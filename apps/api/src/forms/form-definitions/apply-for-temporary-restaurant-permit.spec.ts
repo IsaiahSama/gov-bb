@@ -2,10 +2,13 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
 import {
+  evaluateFormConditions,
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
 } from "@govtech-bb/form-conditions";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { expandSubmission } from "../submissions/submission-expand";
+import { normalizeForStorage } from "../submissions/submission-normalize";
 
 // The confirmation copy follows two answers (#2068): whether an inspection is
 // certain, and whether submitting this form raised an officer request. Both are
@@ -19,13 +22,14 @@ const RECIPE_PATH = path.resolve(
   "recipes/apply-for-temporary-restaurant-permit.json",
 );
 
-async function confirmationStep() {
+async function hydratePermit() {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
-  const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
-  const step = hydrated.steps.find(
-    (s) => s.stepId === "submission-confirmation",
-  );
+  return hydrateForm(serviceContractRecipeSchema.parse(raw), getCatalog());
+}
+
+async function confirmationStep() {
+  const permit = await hydratePermit();
+  const step = permit.steps.find((s) => s.stepId === "submission-confirmation");
   if (!step) throw new Error("no submission-confirmation step");
   return step;
 }
@@ -38,6 +42,26 @@ const valuesFor = (hasFoodLicence?: string, isOrganiser?: string) => ({
     ? { "event-organiser": { "is-organiser": isOrganiser } }
     : {}),
 });
+
+it.each(["yes", "no"])(
+  "keeps event-details.event-name for storage when is-for-event is %s",
+  async (choice) => {
+    const permit = await hydratePermit();
+    const values = {
+      "event-organiser": { "is-for-event": choice },
+      "event-details": { "event-name": "Market Hall" },
+    };
+    const { instances, shapeErrors } = expandSubmission(permit, values);
+    expect(shapeErrors).toEqual([]);
+    const { hiddenStepIds, activeFieldsByInstance } = evaluateFormConditions(
+      permit,
+      values,
+    );
+    expect(
+      normalizeForStorage({ instances, hiddenStepIds, activeFieldsByInstance }),
+    ).toEqual(values);
+  },
+);
 
 const WILL_INSPECT = "**will** inspect where your food is prepared";
 const MAY_INSPECT = "**may** arrange an inspection";

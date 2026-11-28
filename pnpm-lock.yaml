@@ -1022,6 +1022,9 @@ importers:
       '@faker-js/faker':
         specifier: ^10.4.0
         version: 10.5.0
+      '@govtech-bb/form-builder':
+        specifier: workspace:*
+        version: link:../../packages/form-builder
       '@playwright/test':
         specifier: ^1.60.0
         version: 1.61.0
