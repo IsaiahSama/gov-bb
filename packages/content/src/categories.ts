@@ -151,6 +151,11 @@ export const CATEGORY_TAXONOMY: Array<Category> = [
       },
     ],
   },
+  {
+    slug: "youth",
+    title: "Youth",
+    description: "Programmes and opportunities for young people in Barbados",
+  },
 ];
 
 export const CATEGORY_BY_SLUG: Record<string, Category> = Object.fromEntries(

@@ -146,6 +146,13 @@
       "description": "Explore the national flag, coat of arms, anthem, pledge and flower.",
       "parent": "about-barbados",
       "position": 1
+    },
+    {
+      "slug": "youth",
+      "title": "Youth",
+      "description": "Programmes and opportunities for young people in Barbados",
+      "parent": null,
+      "position": 14
     }
   ],
   "pages": [
@@ -2171,6 +2178,22 @@
       "content_slug": "youth-and-community/youth-development-leadership/ydp",
       "published_at": "2026-05-20T00:00:00.000Z",
       "body_markdown": "An umbrella of workshops, projects and learning initiatives for young people aged 9 to 29 in communities across the island.\n\n## Overview\n\nProgramming channel of the Division of Youth Affairs to engage and empower youth across communities. Hosts initiatives like Bridge to the Future, Youth Achieving Results, Web Design for Entrepreneurs, Cyber Security Training, and Bright Sparks Educational Project.\n\n## Who can apply\n\n- Ages 9–29\n- Interest in community, education, skills\n\n## How to apply\n\nComplete the short application form to register your interest. Your progress is saved automatically.\n\n<a data-start-link>Start now</a>\n\n## More information\n\n[Go to the official site for Youth Development Programme](https://linktr.ee/myscebb)",
+      "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital"
+      }
+    },
+    {
+      "url": "/youth/apply-to-the-barbados-youthadvance-corps",
+      "category": "youth",
+      "parent": null,
+      "title": "Apply to the Barbados YouthADVANCE Corps (BYAC)",
+      "description": "Apply to join the Barbados YouthADVANCE Corps (BYAC), a 2-year programme of study, job training, sports, cultural activities and physical training for young people aged 16 to 20.",
+      "visibility": "preview",
+      "form_id": "apply-to-the-barbados-youthadvance-corps",
+      "content_slug": "youth/apply-to-the-barbados-youthadvance-corps",
+      "published_at": "2026-11-30T00:00:00.000Z",
+      "body_markdown": "The 2-year programme includes study, job training, sports, cultural activities and physical training.\n\nThe programme is designed for young people aged 16 to 20 who live in Barbados.\n\nIf you are not a Barbadian citizen, you must also have permission to study in Barbados.\n\n## What you can expect\n\nThe programme offers:\n\n- up to BDS $600 a month, depending on your attendance\n- school and job training at no cost to you\n- uniforms and meals\n\nFor 3 months, you will live and train at the Barbados Defence Force base at Paragon, Christ Church. You will exercise, follow a daily routine and learn to work as a team.\n\nYou must have an adult Barbados ID card to receive these payments.\n\n[Find out how to get an adult ID card](https://www.ebc.gov.bb/registration-information/).\n\nYou may study CSEC subjects or learn skills for work at places such as the Samuel Jackman Prescod Institute of Technology and Barbados Community College.\n\nYou can apply at any time, as new groups start throughout the year.\n\n## Before you start\n\nYou need a Barbados National Identification (ID) number to apply online. If you do not have an ID number, apply in person.\n\nYou can upload these documents with your application, or bring them to your interview:\n\n- 1 recent passport-sized photo\n- your birth certificate\n- your most recent school report\n- any qualifications or certificates you have\n- a Police Certificate of Character (you can still apply if you have a criminal record)\n- 2 referee testimonials\n\nA referee testimonial is a letter from someone who knows you and can speak about your character.\n\nIf you are not a Barbadian citizen, you will also need:\n\n- proof of residency in Barbados\n- proof that you have permission to study in Barbados\n\nThis form takes about 15 minutes to complete.\n\n## How to apply\n\nThere are 2 ways to apply:\n\n1. **Online using this service**\n\n   <a data-start-link>Start now</a>\n\n2. **In person**\n\n   You can get a paper application form from:\n\n   - Barbados YouthADVANCE Corps, No. 33 Warrens Industrial Park, Warrens, St. Michael\n   - Ministry of Youth, Sports and Community Empowerment, Sky Mall, Haggatt Hall, St. Michael\n\n   Return your completed form to either office.\n\n## What happens after you apply\n\n1. BYAC will review your application and contact you about an interview.\n2. You will attend an interview and bring your original documents.\n3. A selection panel will review your application.\n4. BYAC will tell you if you have been accepted.\n\nIf you are under 18, your parent or guardian must attend the interview with you.\n\nAt your interview, tell BYAC about any needs that may affect your time in the programme. This could include childcare or religious needs.\n\nIf you are accepted, BYAC will tell you when your group starts. Wait until you have this date before going to a doctor for a medical check.\n\nYour doctor must complete your medical form within the 2 months before your group starts.\n\n[Download the BYAC Health Assessment Form (PDF)](https://byac.gov.bb/wp-content/uploads/2022/10/Health-Assessment-Form-BYAC.pdf)\n\n## If you need help\n\nContact the Barbados YouthADVANCE Corps.\n\nTelephone: [(246) 535-0180](tel:+12465350180)\n\nEmail: [byac@barbados.gov.bb](mailto:byac@barbados.gov.bb)",
       "frontmatter": {
         "stage": "alpha",
         "service_type": "digital"

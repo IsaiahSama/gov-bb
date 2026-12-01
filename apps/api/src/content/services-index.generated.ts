@@ -758,4 +758,11 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     formId: "ydp",
     visibility: "preview",
   },
+  {
+    slug: "youth/apply-to-the-barbados-youthadvance-corps",
+    title: "Apply to the Barbados YouthADVANCE Corps (BYAC)",
+    category: "youth",
+    formId: "apply-to-the-barbados-youthadvance-corps",
+    visibility: "preview",
+  },
 ];
