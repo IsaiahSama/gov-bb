@@ -49,6 +49,7 @@ import { DeleteSupersededEnvironmentalHealthForms1787942065564 } from "./migrati
 import { RenameEnvironmentalHealthFormIds1788028465564 } from "./migrations/1788028465564-RenameEnvironmentalHealthFormIds";
 import { CreateWaterOpsAlerts1791536637000 } from "./migrations/1791536637000-CreateWaterOpsAlerts";
 import { CreateWaterAlertsTables1785917644000 } from "./migrations/1785917644000-CreateWaterAlertsTables";
+import { DeleteByacServiceStatusRow1796142059129 } from "./migrations/1796142059129-DeleteByacServiceStatusRow";
 
 export const entities = [
   FormComponentEntity,
@@ -100,6 +101,7 @@ export const migrations = [
   RenameEnvironmentalHealthFormIds1788028465564,
   CreateWaterOpsAlerts1791536637000,
   CreateWaterAlertsTables1785917644000,
+  DeleteByacServiceStatusRow1796142059129,
 ];
 
 /**
