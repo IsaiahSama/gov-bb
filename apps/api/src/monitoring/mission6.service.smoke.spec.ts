@@ -95,6 +95,7 @@ const HAS_DB = !!process.env.DB_HOST;
       // national-id is not identity data, so it must never leave the
       // database (see the last test).
       const citizen = {
+        "national-id": "123456-7890",
         you: { email: "a.person@gmail.com", "national-id": "123456-7890" },
       };
       // Applications, form A. 03:30 UTC on 1 Nov is 23:30 on 31 Oct in
