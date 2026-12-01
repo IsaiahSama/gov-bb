@@ -42,6 +42,23 @@ const ROOT_SERVICE_STATUSES_STALE_MS = 60_000
 // preview content client-side after the grant has lapsed server-side.
 const ROOT_VIEW_LEVEL_STALE_MS = COOKIE_MAX_AGE_SECONDS * 1000
 
+/**
+ * `Promise.all`, but it rejects only once every read has settled. A rejection
+ * ends the request, the SSR integration then clears its QueryClient, and a read
+ * still in flight is cancelled with a CancelledError that nothing handles
+ * (before #3860's guard, that exited the server process, #3858).
+ */
+async function allSettledOrThrow<T extends readonly unknown[]>(reads: {
+  [K in keyof T]: Promise<T[K]>
+}): Promise<T> {
+  const results = await Promise.allSettled(reads)
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) throw failed.reason
+  return results.map(
+    (result) => (result as PromiseFulfilledResult<unknown>).value,
+  ) as unknown as T
+}
+
 // Umami analytics. The website id is a `VITE_`-prefixed var, so Vite inlines it
 // at build time from the build-container env (`import.meta.env`) — no runtime
 // env needed, which is what makes it work on Amplify (the SSR compute never
@@ -91,13 +108,14 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     // route ignores. Each branch starts it only once it knows it won't
     // redirect (#3858): a redirect ends the request, the SSR integration then
     // clears this QueryClient, and a read still in flight is cancelled with a
-    // CancelledError that nothing handles, which exits the server process.
+    // CancelledError that nothing handles (before #3860's guard, that exited
+    // the server process).
     const categoryTree = () => queryClient.fetchQuery(categoryTreeQuery())
 
     if (search.preview !== undefined) {
       const { level, redirectTo } = await resolveViewLevel()
       if (redirectTo) throw redirect({ href: redirectTo })
-      const [serviceStatuses, tree] = await Promise.all([
+      const [serviceStatuses, tree] = await allSettledOrThrow([
         getServiceStatuses(),
         categoryTree(),
       ])
@@ -105,7 +123,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       return { level, serviceStatuses, categoryTree: tree }
     }
 
-    const [level, serviceStatuses, tree] = await Promise.all([
+    const [level, serviceStatuses, tree] = await allSettledOrThrow([
       // The grant only changes via a token (handled above, with a full
       // redirect), so within a document it's effectively fixed — but it's capped
       // at the cookie's lifetime so an expired grant can't linger in a tab left
