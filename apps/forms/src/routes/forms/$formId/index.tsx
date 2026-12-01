@@ -510,14 +510,16 @@ function FormView() {
 
   // Visible steps depend on the values of the fields that other steps'
   // visibility conditions reference. `formValues` (subscribed above) already
-  // updates on every value change, so derive a stable primitive key from just
+  // updates on every value change, so derive a stable string key from just
   // those conditional-target values and recompute only when one of them
-  // changes. This replaces a `useStore`-in-a-loop (a rules-of-hooks violation)
-  // whose fresh-array dependency also defeated the memo on every render.
+  // changes. JSON, not String(): a date answer is an object, and String()
+  // reads every object as "[object Object]", so the key would never change.
+  // This replaces a `useStore`-in-a-loop (a rules-of-hooks violation) whose
+  // fresh-array dependency also defeated the memo on every render.
   const conditionalTargetKey = Object.entries(formMeta.stepConditionalTargets)
     .flatMap(([stepId, fieldIds]) =>
       fieldIds.map((fieldId) =>
-        String(formValues[getFullFieldId(stepId, fieldId)] ?? ""),
+        JSON.stringify(formValues[getFullFieldId(stepId, fieldId)] ?? ""),
       ),
     )
     .join("|");
