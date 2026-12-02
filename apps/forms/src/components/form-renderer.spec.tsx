@@ -155,7 +155,6 @@ function makeMeta(overrides: Record<string, unknown> = {}) {
     contactDetails: undefined,
     defaultValues: {},
     repeatSettings: {},
-    stepConditionalTargets: {},
     ...overrides,
   };
 }
@@ -174,7 +173,6 @@ function makePlainField(id: string, fieldId: string, stepId: string) {
     htmlType: "text" as const,
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     behaviours: [],
   };
 }
@@ -858,7 +856,6 @@ describe("FormRenderer", () => {
       htmlType: "show-hide" as any,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [],
     };
     const controlledField = {
@@ -870,7 +867,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [{ type: "fieldConditionalOn", targetFieldId: "toggle" }],
     };
     const step = makeStep("step1", [toggleField, controlledField]);
@@ -907,7 +903,6 @@ describe("FormRenderer", () => {
       htmlType: "radio" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -923,7 +918,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -975,7 +969,6 @@ describe("FormRenderer", () => {
       htmlType: "radio" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1051,7 +1044,6 @@ describe("FormRenderer", () => {
       htmlType: "select" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1067,7 +1059,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -1115,7 +1106,6 @@ describe("FormRenderer", () => {
       htmlType: "checkbox" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "no", label: "No" },
@@ -1131,7 +1121,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",
@@ -1178,7 +1167,6 @@ describe("FormRenderer", () => {
       htmlType: "checkbox" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       options: [
         { value: "yes", label: "Yes" },
         { value: "maybe", label: "Maybe" },
@@ -1195,7 +1183,6 @@ describe("FormRenderer", () => {
       htmlType: "text" as const,
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [
         {
           type: "fieldConditionalOn",

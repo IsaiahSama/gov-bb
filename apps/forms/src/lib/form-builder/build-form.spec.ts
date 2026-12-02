@@ -10,17 +10,13 @@
  *  - check-your-answers is inserted before submission-confirmation when no declaration
  *  - idempotencyKey is the mocked uuid value
  *  - repeatSettings is populated for repeatable steps
- *  - stepConditionalTargets is populated for steps with stepConditionalOn behaviours
  */
 
 vi.mock("uuid", () => ({ v4: () => "test-uuid-123" }));
 
 import { buildForm } from "./build-form";
 import type { ClientServiceContract, ClientPrimitive } from "@forms/types";
-import type {
-  RepeatableBehaviour,
-  StepConditionalOnBehaviour,
-} from "@govtech-bb/form-types";
+import type { RepeatableBehaviour } from "@govtech-bb/form-types";
 
 // ---------------------------------------------------------------------------
 // Minimal fixture helpers
@@ -40,7 +36,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     ...overrides,
   };
 }
@@ -291,42 +286,6 @@ describe("buildForm", () => {
           .find((s) => s.stepId === "child-details")
           ?.fields.map((f) => f.fieldId),
       ).toEqual(["child-school"]);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // stepConditionalTargets
-  // ---------------------------------------------------------------------------
-
-  describe("stepConditionalTargets", () => {
-    it("is populated for steps with stepConditionalOn behaviours", () => {
-      const conditionalBehaviour: StepConditionalOnBehaviour = {
-        type: "stepConditionalOn",
-        targetStepId: "step1",
-        targetFieldId: "hasVisit",
-        operator: "equal",
-        value: "yes",
-      };
-      const contract = makeContract({
-        steps: [
-          makeStep("step1", [makeField("hasVisit", "step1")]),
-          makeStep(
-            "step2",
-            [makeField("details", "step2")],
-            [conditionalBehaviour],
-          ),
-          makeStep("submission-confirmation", []),
-        ],
-      });
-
-      const result = buildForm(contract);
-
-      expect(result.stepConditionalTargets["step1"]).toEqual(["hasVisit"]);
-    });
-
-    it("is an empty object when no steps have stepConditionalOn behaviours", () => {
-      const result = buildForm(makeContract());
-      expect(result.stepConditionalTargets).toEqual({});
     });
   });
 

@@ -4,7 +4,7 @@ import FieldRenderer from ".";
 import type { ClientPrimitive } from "@forms/types";
 
 vi.mock("@forms/lib", () => ({
-  checkConditionalOn: vi.fn().mockReturnValue("required"),
+  checkConditionalOn: vi.fn().mockReturnValue(true),
 }));
 
 function renderParish(value: string | undefined) {
@@ -32,7 +32,6 @@ function renderParish(value: string | undefined) {
     htmlType: "select",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     options: [
       { value: "st-michael", label: "St. Michael" },
       { value: "st-george", label: "St. George" },

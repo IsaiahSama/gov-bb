@@ -223,7 +223,6 @@ export const generateRepeatableAddAnotherField = (
     htmlType: "radio",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     options: [
       { label: "Yes", value: "yes" },
       { label: "No", value: "no" },
@@ -353,17 +352,14 @@ export const addRepeatableStep = ({
     stepId: nextStepId,
   };
 
-  // The real update. Assign a NEW array rather than splicing in place: the
-  // renderer's visibleSteps useMemo is keyed on `formMeta.steps` identity, so an
-  // in-place splice leaves it stale — the guard then sees the freshly added
-  // instance as inactive and bounces the citizen to the next step (#2205).
+  // The real update, as a new array rather than an in-place splice (#2205).
   const currentStepIndex = formMeta.steps.indexOf(currentStep);
   const nextSteps = [...formMeta.steps];
   nextSteps.splice(currentStepIndex + 1, 0, nextStep);
   formMeta.steps = nextSteps;
 
-  // This is a temporary update that will be replaced when the useMemo recalculates visible steps due to the change in formMeta.steps
-  // This is needed, since by the time we call completeAndContinue, the memoized visible steps would not have been recalculated yet
+  // This is a temporary update that will be replaced when the route recalculates visible steps due to the change in formMeta.steps
+  // This is needed, since by the time we call completeAndContinue, the visible steps would not have been recalculated yet
   // Meaning that completeAndContinue will still be operating on the "stale" list of steps.
   // By manually making the update here, and passing it directly to completeAndContinue, completeAndContinue gets to operate on the
   // updated version, or "future state" of visible steps.
@@ -422,8 +418,7 @@ export const removeRepeatableStep = ({
   );
 
   if (deleteFromIndex !== -1) {
-    // New array for the same reason as in addRepeatableStep — keep the memo
-    // keyed on `formMeta.steps` in sync with the removal.
+    // A new array, as in addRepeatableStep.
     const nextSteps = [...formMeta.steps];
     nextSteps.splice(deleteFromIndex, toRemove.length);
     formMeta.steps = nextSteps;

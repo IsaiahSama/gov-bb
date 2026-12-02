@@ -709,7 +709,6 @@ describe("formatDataForSubmission", () => {
       htmlType: "text",
       disabled: false,
       hidden: false,
-      conditionallyHidden: true,
     } as ClientPrimitive;
   }
 

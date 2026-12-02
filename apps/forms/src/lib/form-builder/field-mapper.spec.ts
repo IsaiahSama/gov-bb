@@ -150,12 +150,6 @@ describe("mapFieldToLocale", () => {
     expect(result.hidden).toBe(false);
   });
 
-  it("always sets conditionallyHidden to false", () => {
-    const field = makeTextField("f");
-    const result = mapFieldToLocale(field, step);
-    expect(result.conditionallyHidden).toBe(false);
-  });
-
   it("spreads options from the source field", () => {
     const options = [
       { label: "Yes", value: "yes" },

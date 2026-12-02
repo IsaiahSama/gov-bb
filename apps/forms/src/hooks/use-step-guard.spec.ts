@@ -486,7 +486,6 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     validations: { required: { value: true, error: `${fieldId} is required` } },
   });
   const allSteps: ClientFormStep[] = [

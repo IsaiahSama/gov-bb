@@ -29,8 +29,6 @@ export interface FieldValidationProperties<
   onDynamicAsync?(
     input: FieldValidationContext<TValue, TFieldApi>,
   ): Promise<FieldError[] | undefined>;
-  onBlur?(input: FieldValidationContext<TValue, TFieldApi>): void; // Method called when a field loses focus.
-  onChangeListenTo?: string[];
 }
 
 type stepId = string;

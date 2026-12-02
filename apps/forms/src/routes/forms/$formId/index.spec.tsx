@@ -9,8 +9,7 @@ import type { Mock } from "vitest";
  * - When getFormData returns saved data, it is merged into useForm defaultValues
  * - restoreRepeatableStepsFromStorage is called when savedFormData is present
  * - restoreRepeatableStepsFromStorage is NOT called when savedFormData is null
- * - stepConditionalTargets entries cause additional useStore calls without crashing
- * - Visible steps are recomputed when a targeted answer changes, including a date answer (#3917)
+ * - Visible steps follow the answers, including a date answer (#3917)
  * - Route.loader calls ensureQueryData twice and returns the FormMeta result
  * - Route.validateSearch accepts { step: "..." } and an empty object
  */
@@ -49,7 +48,6 @@ vi.mock("@forms/lib", () => ({
   // Default: every field is visible, so hiddenFields (the complement) is
   // empty. Tests that pin the complement derivation override per-call.
   getVisibleFields: vi.fn((step: { fields: unknown[] }) => step.fields),
-  getFullFieldId: (step: string, field: string) => `${step}_${field}`,
   restoreRepeatableStepsFromStorage: vi.fn(),
   contractQueryOptions: vi.fn(() => ({ queryKey: ["contract"] })),
   formMetaQueryOptions: vi.fn(() => ({ queryKey: ["form-meta"] })),
@@ -144,7 +142,6 @@ const mockFormMeta = {
   contactDetails: undefined,
   defaultValues: {},
   repeatSettings: {},
-  stepConditionalTargets: {},
   idempotencyKey: "key-123",
   version: "1.0.0",
 };
@@ -242,77 +239,38 @@ describe("RouteComponent", () => {
     );
   });
 
-  it("renders without crashing when stepConditionalTargets has entries", () => {
-    const metaWithTargets = {
-      ...mockFormMeta,
-      stepConditionalTargets: {
-        step1: ["field1"],
-        step2: ["field2"],
-      },
+  it("hands the renderer the steps a date answer shows, as the answer changes (#3917)", () => {
+    const parentStep = {
+      stepId: "parent-or-guardian",
+      title: "Parent or guardian",
+      fields: [],
+      behaviours: [],
     };
-    vi.spyOn(Route, "useLoaderData").mockReturnValue(metaWithTargets);
-    render(<Route.component />);
-    expect(screen.getByTestId("form-renderer")).toBeInTheDocument();
-  });
-
-  it("recomputes visible steps when any targeted field on a step changes", () => {
-    vi.spyOn(Route, "useLoaderData").mockReturnValue({
-      ...mockFormMeta,
-      stepConditionalTargets: { step1: ["applyingFor", "hasPermission"] },
-    });
-    let values: Record<string, unknown> = {
-      step1_applyingFor: "individual",
-      step1_hasPermission: "yes",
-    };
-    mockUseStore.mockImplementation((_store: any, selector: any) =>
-      selector ? selector({ values }) : {},
+    let dateOfBirth = { day: "", month: "", year: "" };
+    // Stands in for the evaluator: the parent step shows for an applicant
+    // born after 2008.
+    mockGetVisibleSteps.mockImplementation(() =>
+      Number(dateOfBirth.year) > 2008
+        ? [mockVisibleStep, parentStep]
+        : [mockVisibleStep],
     );
+    const shownSteps = () =>
+      mockFormRendererProps.current.visibleSteps.map(
+        (step: { stepId: string }) => step.stepId,
+      );
 
     const { rerender } = render(<Route.component />);
-
-    // Change each watched field in turn, so keeping only the first or only the
-    // last field per step fails one of the two.
-    for (const [key, value] of [
-      ["step1_applyingFor", "organisation"],
-      ["step1_hasPermission", "no"],
-    ] as const) {
-      const callsBefore = mockGetVisibleSteps.mock.calls.length;
-      values = { ...values, [key]: value };
-      rerender(<Route.component />);
-      expect(
-        mockGetVisibleSteps.mock.calls.length,
-        `changing ${key} did not recompute visible steps`,
-      ).toBeGreaterThan(callsBefore);
-    }
-  });
-
-  it("recomputes visible steps when a targeted date answer changes (#3917)", () => {
-    vi.spyOn(Route, "useLoaderData").mockReturnValue({
-      ...mockFormMeta,
-      stepConditionalTargets: { step1: ["dateOfBirth"] },
-    });
-    let values: Record<string, unknown> = {
-      step1_dateOfBirth: { day: "", month: "", year: "" },
-    };
-    mockUseStore.mockImplementation((_store: any, selector: any) =>
-      selector ? selector({ values }) : {},
-    );
-
-    const { rerender } = render(<Route.component />);
+    expect(shownSteps()).toEqual(["step1"]);
 
     // Filled in as under 18, then corrected to over 18: a step shown by age
     // has to appear and then hide again.
-    for (const dateOfBirth of [
-      { day: "1", month: "6", year: "2012" },
-      { day: "1", month: "6", year: "1990" },
-    ]) {
-      const callsBefore = mockGetVisibleSteps.mock.calls.length;
-      values = { step1_dateOfBirth: dateOfBirth };
+    for (const [year, expected] of [
+      ["2012", ["step1", "parent-or-guardian"]],
+      ["1990", ["step1"]],
+    ] as const) {
+      dateOfBirth = { day: "1", month: "6", year };
       rerender(<Route.component />);
-      expect(
-        mockGetVisibleSteps.mock.calls.length,
-        `changing the date to ${dateOfBirth.year} did not recompute visible steps`,
-      ).toBeGreaterThan(callsBefore);
+      expect(shownSteps()).toEqual(expected);
     }
   });
 
@@ -1159,7 +1117,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "select",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
@@ -1180,7 +1137,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
@@ -1465,7 +1421,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: true,
-          conditionallyHidden: false,
           behaviours: [],
         },
         {
@@ -1477,7 +1432,6 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: true,
           behaviours: [],
         },
         {
@@ -1489,15 +1443,13 @@ describe("RouteComponent onSubmit handler", () => {
           htmlType: "text",
           disabled: false,
           hidden: false,
-          conditionallyHidden: false,
           behaviours: [],
         },
       ],
     };
     mockGetVisibleSteps.mockReturnValue([stepWithHiddenFields]);
-    // #737: hiddenFields is the complement of the evaluated visible set,
-    // not a read of the render-mutated conditionallyHidden flag. Here the
-    // evaluator says only f3 is visible, so f1 and f2 must be stripped.
+    // #737: hiddenFields is the complement of the evaluated visible set. Here
+    // the evaluator says only f3 is visible, so f1 and f2 must be stripped.
     mockGetVisibleFields.mockReturnValueOnce([stepWithHiddenFields.fields[2]]);
     const onSubmit = renderAndExtractOnSubmit();
     (postFormSubmission as Mock).mockResolvedValue({

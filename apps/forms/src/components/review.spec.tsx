@@ -27,7 +27,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     behaviours: [],
     ...overrides,
   };
@@ -241,9 +240,8 @@ describe("Review", () => {
 
   it("does not render a conditional field whose condition fails, even when it holds a stale answer (#737)", () => {
     // The user answered Yes, filled the conditional field, then flipped back
-    // to No. The value stays in form state (keep-but-hide) and the render
-    // flag was never updated because the field never re-mounted — visibility
-    // must come from evaluating the behaviour, not the flag.
+    // to No. The value stays in form state (keep-but-hide); visibility comes
+    // from evaluating the behaviour.
     const steps: ClientFormStep[] = [
       makeStep({
         stepId: "step-1",
@@ -258,7 +256,6 @@ describe("Review", () => {
             id: "step-1_employer",
             fieldId: "employer",
             label: "Name of employer",
-            conditionallyHidden: false, // stale: flag still says visible
             behaviours: [
               {
                 type: "fieldConditionalOn",
@@ -291,7 +288,7 @@ describe("Review", () => {
     expect(screen.queryByText("Acme Ltd")).not.toBeInTheDocument();
   });
 
-  it("renders a conditional field whose condition passes, even when the stale flag says hidden", () => {
+  it("renders a conditional field whose condition passes", () => {
     const steps: ClientFormStep[] = [
       makeStep({
         stepId: "step-1",
@@ -301,7 +298,6 @@ describe("Review", () => {
             id: "step-1_employer",
             fieldId: "employer",
             label: "Name of employer",
-            conditionallyHidden: true, // stale: flag still says hidden
             behaviours: [
               {
                 type: "fieldConditionalOn",

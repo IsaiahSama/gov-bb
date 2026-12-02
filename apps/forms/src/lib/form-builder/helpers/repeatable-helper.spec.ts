@@ -55,7 +55,6 @@ function makeField(fieldId: string, stepId: string): ClientPrimitive {
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
   };
 }
 
@@ -92,7 +91,6 @@ function makeFormMeta(steps: ClientFormStep[]): FormMeta {
     steps,
     defaultValues: {},
     validationProperties: {},
-    stepConditionalTargets: {},
     repeatSettings: {},
     idempotencyKey: "key",
   };
@@ -250,7 +248,6 @@ describe("generateRepeatableAddAnotherField", () => {
     expect(field.htmlType).toBe("radio");
     expect(field.disabled).toBe(false);
     expect(field.hidden).toBe(false);
-    expect(field.conditionallyHidden).toBe(false);
     expect(field.options).toEqual([
       { label: "Yes", value: "yes" },
       { label: "No", value: "no" },

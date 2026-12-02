@@ -194,9 +194,7 @@ export default function Review({
           const stepTitle = resolveStepTitle(step, stepScopedValues);
           // Compute each visible field's display value once, then drop the
           // rows that have no answer so blank fields are omitted entirely.
-          // Visibility is evaluated from current form values (#737) — the
-          // render-mutated conditionallyHidden flag goes stale for fields
-          // that never re-mounted after their controlling answer flipped.
+          // Visibility is evaluated from current form values (#737).
           // Show-hide toggles are UI controls, not answers — never a row,
           // regardless of toggle state.
           const rows = getVisibleFields(step, form)

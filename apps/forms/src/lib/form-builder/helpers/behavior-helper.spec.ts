@@ -4,16 +4,14 @@
  * Unit tests for the behavior helper functions.
  *
  * Coverage:
- *  - checkConditionalOn: empty conditions, passesCondition paths, currentFieldValue branches
+ *  - checkConditionalOn: condition holds / fails, fieldStep fallback
  *  - getVisibleSteps: no behaviours, step visible, step hidden
- *  - getStepConditonalTargets: no behaviours, mixed steps, multiple behaviours
  */
 
 import {
   checkConditionalOn,
   getVisibleSteps,
   getVisibleFields,
-  getStepConditonalTargets,
 } from "./behavior-helper";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import type {
@@ -52,49 +50,22 @@ function makeStep(
 // ---------------------------------------------------------------------------
 
 describe("checkConditionalOn", () => {
-  it("returns 'unknownState' when conditionalOns array is empty", () => {
-    const formApi = makeFormApi();
-    const result = checkConditionalOn("", [], formApi);
-    expect(result).toBe("unknownState");
-  });
+  const colourIsRed: FieldConditionalOnBehaviour = {
+    type: "fieldConditionalOn",
+    targetStepId: "step1",
+    targetFieldId: "colour",
+    operator: "equal",
+    value: "red",
+  };
 
-  it("returns 'notRequired' when no condition passes", () => {
+  it("is false when the condition does not hold", () => {
     const formApi = makeFormApi({ step1_colour: "blue" });
-    const condition: FieldConditionalOnBehaviour = {
-      type: "fieldConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const result = checkConditionalOn("", [condition], formApi);
-    expect(result).toBe("notRequired");
+    expect(checkConditionalOn([colourIsRed], formApi)).toBe(false);
   });
 
-  it("returns 'requiredAndEmpty' when condition passes and currentFieldValue is empty", () => {
+  it("is true when the condition holds", () => {
     const formApi = makeFormApi({ step1_colour: "red" });
-    const condition: FieldConditionalOnBehaviour = {
-      type: "fieldConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const result = checkConditionalOn("", [condition], formApi);
-    expect(result).toBe("requiredAndEmpty");
-  });
-
-  it("returns 'notEmpty' when condition passes and currentFieldValue is non-empty", () => {
-    const formApi = makeFormApi({ step1_colour: "red" });
-    const condition: FieldConditionalOnBehaviour = {
-      type: "fieldConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const result = checkConditionalOn("John", [condition], formApi);
-    expect(result).toBe("notEmpty");
+    expect(checkConditionalOn([colourIsRed], formApi)).toBe(true);
   });
 
   it("uses fieldStep as targetStepId when condition.targetStepId is absent", () => {
@@ -106,8 +77,7 @@ describe("checkConditionalOn", () => {
       operator: "equal" as const,
       value: "red",
     };
-    const result = checkConditionalOn("", [condition], formApi, "step1");
-    expect(result).toBe("requiredAndEmpty");
+    expect(checkConditionalOn([condition], formApi, "step1")).toBe(true);
   });
 
   it("does NOT match a mixed-case value against a lowercase condition (cross-path agreement with the API)", () => {
@@ -124,22 +94,7 @@ describe("checkConditionalOn", () => {
       operator: "equal",
       value: "no",
     };
-    const result = checkConditionalOn("", [condition], formApi);
-    expect(result).toBe("notRequired");
-  });
-
-  it("treats null-ish currentFieldValue as empty string before length check", () => {
-    const formApi = makeFormApi({ step1_colour: "red" });
-    const condition: FieldConditionalOnBehaviour = {
-      type: "fieldConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    // null-ish currentFieldValue → gets coerced to "" before toString
-    const result = checkConditionalOn(null as never, [condition], formApi);
-    expect(result).toBe("requiredAndEmpty");
+    expect(checkConditionalOn([condition], formApi)).toBe(false);
   });
 });
 
@@ -182,7 +137,6 @@ describe("getVisibleSteps", () => {
     const steps = [makeStep("step1", [stepBehaviour])];
     const formApi = makeFormApi({ step0_hasVisit: "yes" });
     const visible = getVisibleSteps(steps, formApi);
-    // condition passes → requiredAndEmpty (since currentFieldValue is "") → not "notRequired" → visible
     expect(visible).toHaveLength(1);
   });
 
@@ -238,7 +192,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     ...overrides,
   };
 }
@@ -280,13 +233,10 @@ describe("getVisibleFields", () => {
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob", "employer"]);
   });
 
-  it("excludes a conditional field when its 'equal' condition fails — even if the stale flag says visible (#737)", () => {
+  it("excludes a conditional field when its 'equal' condition fails, keeping its answer in state (#737)", () => {
     const step = makeStep("step1");
     const employer = makeField("step1", "employer", {
       behaviours: [conditionalOn()],
-      // The render-time flag was never updated because the field never
-      // mounted after the controlling answer flipped — the #737 bug.
-      conditionallyHidden: false,
     });
     step.fields = [makeField("step1", "hasJob"), employer];
     const formApi = makeFormApi({
@@ -295,19 +245,6 @@ describe("getVisibleFields", () => {
     });
     const visible = getVisibleFields(step, formApi);
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob"]);
-  });
-
-  it("ignores the conditionallyHidden flag when the condition passes", () => {
-    const step = makeStep("step1");
-    step.fields = [
-      makeField("step1", "employer", {
-        behaviours: [conditionalOn()],
-        conditionallyHidden: true, // stale flag from a previous render
-      }),
-    ];
-    const formApi = makeFormApi({ step1_hasJob: "yes" });
-    const visible = getVisibleFields(step, formApi);
-    expect(visible.map((f) => f.fieldId)).toEqual(["employer"]);
   });
 
   it("defaults targetStepId to the field's own step when absent", () => {
@@ -374,13 +311,13 @@ describe("getVisibleFields", () => {
     expect(getVisibleFields(step, makeFormApi({}))).toHaveLength(0);
   });
 
-  it("keeps a field visible when its condition passes but the field itself is empty (requiredAndEmpty)", () => {
+  it("keeps a field visible when its condition passes but the field itself is empty", () => {
     const step = makeStep("step1");
     step.fields = [
       makeField("step1", "employer", { behaviours: [conditionalOn()] }),
     ];
-    // hasJob = yes reveals employer; the user hasn't typed anything yet —
-    // the field is required-and-empty, which is still visible.
+    // hasJob = yes reveals employer; the user hasn't typed anything yet,
+    // and the field is still visible.
     const formApi = makeFormApi({ step1_hasJob: "yes" });
     expect(getVisibleFields(step, formApi)).toHaveLength(1);
   });
@@ -453,129 +390,30 @@ describe("getVisibleFields", () => {
     expect(getVisibleFields(step, makeFormApi())).toHaveLength(1);
   });
 
-  it("keeps flag-based behaviour for repeatable steps (per-instance visibility is out of scope)", () => {
-    const step = makeStep("step1", [{ type: "repeatable", min: 1, max: 3 }]);
-    step.fields = [
-      // Condition fails, but on a repeatable step the render-time flag stays
-      // authoritative — per-instance semantics live in form-conditions.
-      makeField("step1", "employer", {
-        behaviours: [conditionalOn()],
-        conditionallyHidden: false,
-      }),
-      makeField("step1", "occupation", { conditionallyHidden: true }),
-      makeField("step1", "secret", { hidden: true }),
-    ];
-    const formApi = makeFormApi({ step1_hasJob: "no" });
-    const visible = getVisibleFields(step, formApi);
-    expect(visible.map((f) => f.fieldId)).toEqual(["employer"]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getStepConditonalTargets
-// ---------------------------------------------------------------------------
-
-describe("getStepConditonalTargets", () => {
-  it("returns an empty object when no steps have behaviours", () => {
-    const steps = [makeStep("step1"), makeStep("step2")];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({});
-  });
-
-  it("returns an empty object when steps have behaviours but no stepConditionalOn", () => {
-    const steps = [makeStep("step1", [{ type: "repeatable", min: 1, max: 3 }])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({});
-  });
-
-  it("maps targetStepId -> [targetFieldId] for a single stepConditionalOn", () => {
-    const behaviour: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
+  it("judges a repeat instance on its own answers", () => {
+    // setupRepeatSteps points an instance's conditions at the instance itself.
+    const instance = (stepId: string) => {
+      const step = makeStep(stepId, [{ type: "repeatable", min: 1, max: 3 }]);
+      step.fields = [
+        makeField(stepId, "hasJob"),
+        makeField(stepId, "employer", {
+          behaviours: [conditionalOn({ targetStepId: stepId })],
+        }),
+        makeField(stepId, "secret", { hidden: true }),
+      ];
+      return step;
     };
-    const steps = [makeStep("step1", [behaviour])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["colour"] });
-  });
-
-  it("uses 'temporary' as key when targetStepId is absent on StepConditionalOnBehaviour", () => {
-    // StepConditionalOnBehaviour requires targetStepId by schema, but the runtime
-    // code uses `?? "temporary"` as a fallback, so we test that path with a cast.
-    const behaviour = {
-      type: "stepConditionalOn" as const,
-      targetFieldId: "colour",
-      operator: "equal" as const,
-      value: "red",
-    } as unknown as StepConditionalOnBehaviour;
-
-    const steps = [makeStep("step1", [behaviour])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ temporary: ["colour"] });
-  });
-
-  it("collects targets from multiple steps", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "fieldA",
-      operator: "equal",
-      value: "yes",
-    };
-    const b2: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "fieldB",
-      operator: "equal",
-      value: "yes",
-    };
-    const steps = [makeStep("step2", [b1]), makeStep("step3", [b2])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["fieldA"], step1: ["fieldB"] });
-  });
-
-  it("keeps every field when behaviours target different fields on the same step", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "applyingFor",
-      operator: "equal",
-      value: "organisation",
-    };
-    const b2: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "hasPermission",
-      operator: "equal",
-      value: "no",
-    };
-    const b3: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "other",
-      operator: "equal",
-      value: "yes",
-    };
-    const steps = [makeStep("step1", [b1, b2]), makeStep("step2", [b3])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({
-      step0: ["applyingFor", "hasPermission", "other"],
+    const formApi = makeFormApi({
+      step1_hasJob: "yes",
+      step1_employer: "Acme Ltd",
+      "step1~1_hasJob": "no",
+      "step1~1_employer": "Old answer", // kept in state, now hidden
     });
-  });
-
-  it("lists a field once when several behaviours target it", () => {
-    const b1: StepConditionalOnBehaviour = {
-      type: "stepConditionalOn",
-      targetStepId: "step0",
-      targetFieldId: "colour",
-      operator: "equal",
-      value: "red",
-    };
-    const b2: StepConditionalOnBehaviour = { ...b1, value: "blue" };
-    const steps = [makeStep("step1", [b1]), makeStep("step2", [b2])];
-    const targets = getStepConditonalTargets(steps);
-    expect(targets).toEqual({ step0: ["colour"] });
+    expect(
+      getVisibleFields(instance("step1"), formApi).map((f) => f.fieldId),
+    ).toEqual(["hasJob", "employer"]);
+    expect(
+      getVisibleFields(instance("step1~1"), formApi).map((f) => f.fieldId),
+    ).toEqual(["hasJob"]);
   });
 });

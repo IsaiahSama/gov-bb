@@ -17,7 +17,6 @@ function step(stepId: string, fieldIds: string[]): ClientFormStep {
       htmlType: "text",
       disabled: false,
       hidden: false,
-      conditionallyHidden: false,
       behaviours: [],
     })),
   } as unknown as ClientFormStep;

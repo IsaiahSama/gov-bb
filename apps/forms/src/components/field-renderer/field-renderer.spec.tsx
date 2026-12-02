@@ -70,7 +70,6 @@ function primitive(
     htmlType,
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     behaviours: [],
     ...overrides,
   };
@@ -102,8 +101,8 @@ describe("FieldRenderer", () => {
   beforeEach(() => {
     mockState = { value: undefined, meta: { isValid: true, errors: [] } };
     vi.clearAllMocks();
-    // Default: checkConditionalOn returns "required" (field is shown)
-    mockCheckConditionalOn.mockReturnValue("required");
+    // Default: the field's conditions hold (field is shown)
+    mockCheckConditionalOn.mockReturnValue(true);
   });
 
   // -------------------------------------------------------------------------
@@ -1025,45 +1024,20 @@ describe("FieldRenderer", () => {
   describe("fieldConditionalOn behaviour", () => {
     const conditionalBehaviour = { type: "fieldConditionalOn" as any };
 
-    it("returns null when checkConditionalOn returns 'notRequired'", () => {
-      mockCheckConditionalOn.mockReturnValue("notRequired");
+    it("returns null when its conditions do not hold", () => {
+      mockCheckConditionalOn.mockReturnValue(false);
       const { container } = renderField(
         primitive("text", { behaviours: [conditionalBehaviour] }),
       );
       expect(container).toBeEmptyDOMElement();
     });
 
-    it("renders normally when checkConditionalOn returns 'required'", () => {
-      mockCheckConditionalOn.mockReturnValue("required");
+    it("renders normally when its conditions hold", () => {
+      mockCheckConditionalOn.mockReturnValue(true);
       const { container } = renderField(
         primitive("text", { behaviours: [conditionalBehaviour] }),
       );
       expect(container.querySelector("input")).toBeTruthy();
-    });
-
-    it("renders normally when checkConditionalOn returns 'unknownState'", () => {
-      mockCheckConditionalOn.mockReturnValue("unknownState");
-      const { container } = renderField(
-        primitive("text", { behaviours: [conditionalBehaviour] }),
-      );
-      expect(container.querySelector("input")).toBeTruthy();
-    });
-
-    it("resets conditionallyHidden to false when field was previously hidden but now shown", () => {
-      mockCheckConditionalOn.mockReturnValue("required");
-      const field = primitive("text", {
-        behaviours: [conditionalBehaviour],
-        conditionallyHidden: true,
-      });
-      renderField(field);
-      expect(field.conditionallyHidden).toBe(false);
-    });
-
-    it("sets conditionallyHidden to true when notRequired", () => {
-      mockCheckConditionalOn.mockReturnValue("notRequired");
-      const field = primitive("text", { behaviours: [conditionalBehaviour] });
-      renderField(field);
-      expect(field.conditionallyHidden).toBe(true);
     });
   });
 

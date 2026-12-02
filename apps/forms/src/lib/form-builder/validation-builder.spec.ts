@@ -9,7 +9,7 @@
  *  - buildValidation: defaults + per-field validation properties
  *  - buildFieldValidationProperties: show-hide / no-validation pass-through,
  *    onDynamic delegating to the shared validator (structured date errors),
- *    onChangeListenTo from behaviours, and cross-field rule resolution.
+ *    and cross-field rule resolution.
  *  - stepPassesValidation: off-screen step check for the return from a Change
  */
 
@@ -30,6 +30,7 @@ import type {
   ClientFormStep,
   ClientServiceContract,
   ClientPrimitive,
+  UploadedFile,
 } from "@forms/types";
 import type { AnyFieldApi, AnyFormApi } from "@tanstack/react-form";
 
@@ -51,7 +52,6 @@ function makeField(
     htmlType: "text",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     ...overrides,
   };
 }
@@ -182,71 +182,6 @@ describe("buildFieldValidationProperties", () => {
 
       const fieldApi = makeFieldApi();
       expect(onDynamic!({ value: "any", fieldApi })).toBeUndefined();
-    });
-
-    it("does not include onChangeListenTo", () => {
-      const field = makeField("name", "step1");
-      const { onChangeListenTo } = buildFieldValidationProperties(field);
-      // When no validations, early return — onChangeListenTo not set
-      expect(onChangeListenTo).toBeUndefined();
-    });
-  });
-
-  // --- onChangeListenTo from behaviours ---
-
-  describe("onChangeListenTo", () => {
-    it("is populated from behaviours that have targetFieldId", () => {
-      const field = makeField("name", "step1", {
-        validations: {},
-        behaviours: [
-          {
-            type: "fieldConditionalOn",
-            targetStepId: "step1",
-            targetFieldId: "colour",
-            operator: "equal",
-            value: "red",
-          },
-        ],
-      });
-      const { onChangeListenTo } = buildFieldValidationProperties(field);
-      expect(onChangeListenTo).toContain("colour");
-    });
-
-    it("is empty array when behaviours have no targetFieldId", () => {
-      const field = makeField("name", "step1", {
-        validations: {},
-        behaviours: [{ type: "repeatable", min: 1, max: 3 }],
-      });
-      const { onChangeListenTo } = buildFieldValidationProperties(field);
-      expect(onChangeListenTo).toEqual([]);
-    });
-
-    it("is empty array when behaviours is absent", () => {
-      const field = makeField("name", "step1", { validations: {} });
-      const { onChangeListenTo } = buildFieldValidationProperties(field);
-      expect(onChangeListenTo).toEqual([]);
-    });
-  });
-
-  // --- onBlur: never emitted. Impossible dates are rejected by validation
-  // ("must be a real date") rather than normalised on blur. ---
-
-  describe("onBlur", () => {
-    it("is not emitted for date fields", () => {
-      const dateField = makeField("dob", "step1", {
-        htmlType: "date",
-        validations: {},
-      });
-      const { onBlur } = buildFieldValidationProperties(dateField);
-      expect(onBlur).toBeUndefined();
-    });
-
-    it("is not emitted for non-date fields", () => {
-      const field = makeField("name", "step1", {
-        validations: { required: { value: true, error: "Required." } },
-      });
-      const { onBlur } = buildFieldValidationProperties(field);
-      expect(onBlur).toBeUndefined();
     });
   });
 
@@ -448,19 +383,13 @@ describe("buildFieldValidationProperties", () => {
   // --- file field onDynamic ---
 
   describe("file field onDynamic", () => {
-    function makeFileList(...files: File[]): FileList {
-      return Object.assign(files, {
-        item: (i: number) => files[i] ?? null,
-      }) as unknown as FileList;
-    }
-
+    // Form state holds the references of uploaded files.
     function makeFile(
       name: string,
       sizeBytes: number,
       type = "text/plain",
-    ): File {
-      const blob = new Blob(["x".repeat(sizeBytes)], { type });
-      return new File([blob], name, { type });
+    ): UploadedFile {
+      return { key: `uploads/${name}`, name, size: sizeBytes, type };
     }
 
     it("returns errors when file exceeds maxSize", () => {
@@ -473,7 +402,7 @@ describe("buildFieldValidationProperties", () => {
       });
       const { onDynamic } = buildFieldValidationProperties(field);
       const fieldApi = makeFieldApi();
-      const files = makeFileList(makeFile("big.pdf", 500));
+      const files = [makeFile("big.pdf", 500)];
       const result = onDynamic!({ value: files, fieldApi });
       expect(result).toEqual(["File too large."]);
     });
@@ -485,7 +414,7 @@ describe("buildFieldValidationProperties", () => {
       });
       const { onDynamic } = buildFieldValidationProperties(field);
       const fieldApi = makeFieldApi();
-      const result = onDynamic!({ value: makeFileList(), fieldApi });
+      const result = onDynamic!({ value: [], fieldApi });
       expect(result).toEqual(["Upload a file."]);
     });
 
@@ -510,7 +439,7 @@ describe("buildFieldValidationProperties", () => {
       });
       const { onDynamic } = buildFieldValidationProperties(field);
       const fieldApi = makeFieldApi();
-      const files = makeFileList(makeFile("small.pdf", 100));
+      const files = [makeFile("small.pdf", 100)];
       const result = onDynamic!({ value: files, fieldApi });
       expect(result).toBeUndefined();
     });
@@ -772,12 +701,6 @@ describe("buildFieldValidationProperties", () => {
       );
       // filled but too short → minLength still fires
       expect(onDynamic!({ value: "ab", fieldApi })).toEqual(["Too short."]);
-    });
-
-    it("adds the optionalIf target to onChangeListenTo so the field re-validates", () => {
-      const { onChangeListenTo } =
-        buildFieldValidationProperties(optionalIfField());
-      expect(onChangeListenTo).toContain("has-middle-name");
     });
 
     it("resolves a same-step target when targetStepId is omitted", () => {
@@ -1084,8 +1007,7 @@ describe("stepPassesValidation", () => {
   });
 
   it("trusts a repeatable step without judging it", () => {
-    // Off-screen, a repeat instance's visibility can't be evaluated
-    // (getVisibleFields reads render flags for repeatables) — see #2932.
+    // Repeat steps are trusted on completion alone — see #2932.
     const repeatable = step2([{ type: "repeatable" } as never]);
     expect(
       stepPassesValidation(repeatable, makeFormApi({ step1_hasJob: "yes" })),

@@ -12,15 +12,12 @@ import { buildStepScopedValues } from "./helpers/value-tree";
 import { placeBeingLocated, ROUTING_COORDINATE } from "../api/geocode";
 import { uploadBlock, uploadBlockCode } from "../api/files";
 import {
-  validate,
   validateDateField,
+  validateField,
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
 import type { StepScopedValues } from "@govtech-bb/form-validation";
-import {
-  evaluateCondition,
-  flattenStepValues,
-} from "@govtech-bb/form-conditions";
+import { evaluateCondition } from "@govtech-bb/form-conditions";
 import type {
   FieldValue,
   OptionalIfBehaviour,
@@ -92,23 +89,23 @@ const isOptionalNow = (
     (b): b is OptionalIfBehaviour => b.type === "optionalIf",
   );
   if (optionalIfs.length === 0) return false;
-  const flatValues = flattenStepValues(allValues);
   return optionalIfs.every((b) => {
     const behaviour = b.targetStepId ? b : { ...b, targetStepId: fieldStepId };
-    return evaluateCondition(behaviour, allValues, flatValues);
+    // Always has a target step, so the flat, step-less lookup is never read.
+    return evaluateCondition(behaviour, allValues, {});
   });
 };
 
-// The shared file runners expect a plain `{ name, size, type }[]`; the live form
-// hands us a `FileList`. Convert at the boundary.
-const fileListToArray = (
-  value: unknown,
-): Array<{ name: string; size: number; type: string }> =>
-  Array.from(value as ArrayLike<File>).map((f) => ({
-    name: f.name,
-    size: f.size,
-    type: f.type,
-  }));
+// The primitive to validate the field against: without its `required` rule
+// while its optionalIf conditions match.
+const primitiveForValues = (
+  field: ClientPrimitive,
+  primitive: Primitive,
+  allValues: StepScopedValues,
+): Primitive =>
+  isOptionalNow(field.behaviours, field.stepId, allValues)
+    ? stripRequired(primitive)
+    : primitive;
 
 // Mirror of the shared validator's per-htmlType notion of "empty". When the app
 // considers the current value empty (via `valueIsEmpty`), substitute the empty
@@ -126,12 +123,9 @@ const SHARED_EMPTY_BY_TYPE: Record<string, unknown> = {
 const emptyForType = (htmlType: string): unknown =>
   htmlType in SHARED_EMPTY_BY_TYPE ? SHARED_EMPTY_BY_TYPE[htmlType] : "";
 
-// Adapt the live current-field value for the shared validator: normalise files
-// to plain objects and collapse "empty" values to the shared empty shape.
-const adaptCurrentValue = (field: ClientPrimitive, raw: unknown): unknown => {
-  const value =
-    field.htmlType === "file" && raw != null ? fileListToArray(raw) : raw;
-
+// Adapt the live current-field value for the shared validator: collapse
+// "empty" values to the shared empty shape.
+const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
   if (valueIsEmpty(value as FieldValue)) return emptyForType(field.htmlType);
   return value;
 };
@@ -274,13 +268,7 @@ const buildRuleValidationProperties = (
     };
   }
 
-  const behaviours = field.behaviours;
   const primitive = clientPrimitiveToPrimitive(field);
-
-  const listenTo =
-    behaviours?.flatMap((b) =>
-      "targetFieldId" in b ? [b.targetFieldId] : [],
-    ) ?? [];
 
   const valueTreesFor = (fieldApi: AnyFieldApi | undefined, value: unknown) => {
     const formValues = (fieldApi?.form?.state?.values ?? {}) as Record<
@@ -299,15 +287,8 @@ const buildRuleValidationProperties = (
         const { stepValues, allValues } = valueTreesFor(fieldApi, value);
         // optionalIf applies here too: relax `required` when its condition
         // matches, exactly as the general path below does.
-        const datePrimitive = isOptionalNow(
-          field.behaviours,
-          field.stepId,
-          allValues,
-        )
-          ? stripRequired(primitive)
-          : primitive;
         const dateError = validateDateField(
-          datePrimitive,
+          primitiveForValues(field, primitive, allValues),
           value,
           allValues,
           stepValues,
@@ -317,36 +298,21 @@ const buildRuleValidationProperties = (
       // Defensive: an unrecognised value shape (neither empty, nor a known
       // primitive/array/date) used to short-circuit as "unknownState" with no
       // error. Preserve that by skipping validation entirely.
-      const adaptedForFiles =
-        field.htmlType === "file" && value != null
-          ? fileListToArray(value)
-          : value;
-      if (valueIsEmpty(adaptedForFiles as FieldValue) === undefined)
-        return undefined;
+      if (valueIsEmpty(value as FieldValue) === undefined) return undefined;
 
       const { stepValues, allValues } = valueTreesFor(fieldApi, value);
 
       // `optionalIf` relaxes `required` when its condition matches; the field
       // is never hidden, so only the required rule is dropped before validating.
-      const primitiveToValidate = isOptionalNow(
-        field.behaviours,
-        field.stepId,
+      const errors = validateField(
+        primitiveForValues(field, primitive, allValues),
+        stepValues[field.fieldId],
         allValues,
-      )
-        ? stripRequired(primitive)
-        : primitive;
-
-      const result = validate({
-        primitives: [primitiveToValidate],
         stepValues,
-        allValues,
-      });
-
-      const errors = result.errors[field.fieldId];
-      if (!errors || errors.length === 0) return undefined;
+      );
+      if (errors.length === 0) return undefined;
       return formatErrors(errors, field.name);
     },
-    onChangeListenTo: listenTo,
   };
 };
 
@@ -393,21 +359,13 @@ const ruleCodes = (
   field: ClientPrimitive,
   formValues: Record<string, unknown>,
 ): string[] => {
-  const primitive = clientPrimitiveToPrimitive(field);
   const { stepValues, allValues } = buildValueTrees(
     field,
     formValues,
     formValues[field.id],
   );
-  const primitiveToValidate = isOptionalNow(
-    field.behaviours,
-    field.stepId,
-    allValues,
-  )
-    ? stripRequired(primitive)
-    : primitive;
   return validateFieldEntries(
-    primitiveToValidate,
+    primitiveForValues(field, clientPrimitiveToPrimitive(field), allValues),
     stepValues[field.fieldId],
     allValues,
     stepValues,
@@ -418,9 +376,8 @@ const ruleCodes = (
 // return from a Change on check-your-answers (#2812, ADR 0130).
 // form.validateField only runs validators on mounted fields, so this judges
 // the step's visible fields directly — the visibility filter matters: a hidden
-// required field must not count. Repeatable steps are trusted on completion
-// alone: getVisibleFields can't evaluate their per-instance conditions
-// off-screen, so a hidden required field would look empty (#2932).
+// required field must not count. Repeatable steps are still trusted on
+// completion alone (#2932).
 export const stepPassesValidation = (
   step: ClientFormStep,
   formApi: AnyFormApi,

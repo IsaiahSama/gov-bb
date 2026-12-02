@@ -5,7 +5,6 @@ import type {
   FieldValidationProperties,
   UploadedFile,
 } from "@forms/types";
-import type { RequiredState } from "@forms/lib";
 import { checkConditionalOn } from "@forms/lib";
 import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
 import FileUpload from "../file-upload";
@@ -57,7 +56,6 @@ export default function FieldRenderer({
 }) {
   if (field.hidden) return null;
 
-  let conditionalRequiredState: RequiredState = "unknownState";
   let fieldArray: FieldArrayBehaviour;
 
   const fieldConditionalOns = field.behaviours?.filter(
@@ -69,22 +67,13 @@ export default function FieldRenderer({
     fieldArray = fieldArrays[0];
   }
 
-  if (fieldConditionalOns && fieldConditionalOns.length > 0) {
-    conditionalRequiredState = checkConditionalOn(
-      form.getFieldValue(field.id),
-      fieldConditionalOns,
-      form,
-      field.stepId,
-    );
-  }
-
-  if (conditionalRequiredState === "notRequired") {
-    field.conditionallyHidden = true;
+  if (
+    fieldConditionalOns &&
+    fieldConditionalOns.length > 0 &&
+    !checkConditionalOn(fieldConditionalOns, form, field.stepId)
+  ) {
     return null;
   }
-
-  // If the field was conditionally hidden before, but reaches here, then it's fine
-  if (field.conditionallyHidden) field.conditionallyHidden = false;
 
   // Content elements carry no value — render outside the form-field wrapper so
   // they never enter form state, validation, or the submission. They still
