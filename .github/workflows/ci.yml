@@ -673,6 +673,92 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$ok" = true ]
 
+      # The form recipes chain (#3216): api v1's spec against a built api_v2
+      # that has imported this checkout's recipe files, on the Postgres
+      # service above. The script builds and starts api_v2, imports, runs the
+      # spec and cleans up. Without its environment the spec skips itself in
+      # the unit run above and here alike, so the report below fails on any
+      # skip. Recipe files are a build input of api_v2, so a recipe-only
+      # change marks it affected.
+      - name: Run the form recipes chain check
+        id: recipes-chain
+        # As for the e2e specs: skip only when the unit tests never started.
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        run: |
+          # Captured first so an nx failure fails the step (bash -e) rather
+          # than reading as "not affected" and passing with nothing run.
+          affected=$(pnpm exec nx show projects --affected --json)
+          # jq -e exits 1 only for "false"; any other non-zero (5 = not JSON)
+          # is an error, not "not affected".
+          found=0
+          jq -e 'index("api") != null or index("api_v2") != null' <<<"$affected" > /dev/null || found=$?
+          # The script is in no nx project, so a change to it alone affects neither.
+          if [ "$found" -eq 1 ] && ! git diff --quiet "$NX_BASE" "$NX_HEAD" -- .github/scripts/form-recipes-chain.sh; then
+            found=0
+          fi
+          if [ "$found" -eq 1 ]; then
+            echo "Neither api nor api_v2 is affected; skipping the form recipes chain check."
+            exit 0
+          fi
+          [ "$found" -eq 0 ] || exit "$found"
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          REPORT_JSON="$PWD/form-recipes-chain.json" \
+            bash .github/scripts/form-recipes-chain.sh 2>&1 | tee recipes-chain-output.txt
+          exit ${PIPESTATUS[0]}
+
+      - name: Report the form recipes chain check
+        if: ${{ !cancelled() && steps.recipes-chain.outputs.ran == 'true' }}
+        env:
+          CHAIN_OUTCOME: ${{ steps.recipes-chain.outcome }}
+        run: |
+          report=form-recipes-chain.json
+          if [ ! -s "$report" ]; then
+            {
+              echo "## ❌ The form recipes chain check did not report"
+              echo ""
+              echo "api_v2 did not build, start or import, or the spec did not run."
+              echo ""
+              echo '```'
+              sed 's/\x1b\[[0-9;]*m//g' recipes-chain-output.txt | tail -100
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          total=$(jq '.numTotalTests' "$report")
+          failed=$(jq '.numFailedTests' "$report")
+          skipped=$(jq '.numPendingTests + .numTodoTests' "$report")
+          if [ "$CHAIN_OUTCOME" = "success" ] && [ "$failed" -eq 0 ] && [ "$skipped" -eq 0 ] && [ "$total" -gt 0 ]; then
+            echo "## ✅ Form recipes resolve the same through api_v2 as from their files ($total tests)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          {
+            echo "## ❌ The form recipes chain check failed"
+            echo ""
+            echo "$total tests, $failed failed, $skipped skipped."
+            echo ""
+            if [ "$skipped" -gt 0 ]; then
+              echo "**$skipped test(s) skipped.** CI must run them all. If the output"
+              echo "shows an error in \`beforeAll\`, api v1 installed no set from api_v2."
+              echo "Otherwise \`FORM_RECIPES_CHAIN_URL\` or"
+              echo "\`FORM_RECIPES_CHAIN_DATABASE_URL\` is unset."
+              echo ""
+            fi
+            echo "<details><summary>Output (last 200 lines)</summary>"
+            echo ""
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' recipes-chain-output.txt | tail -200
+            echo '```'
+            echo "</details>"
+            echo ""
+            echo "**Fix it locally** (needs a Postgres on localhost):"
+            echo '```bash'
+            echo "bash .github/scripts/form-recipes-chain.sh"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
   build:
     name: Build
     runs-on: ubuntu-latest
