@@ -21,12 +21,9 @@ name: Landing v2 perf
 # completion re-runs this check; if that run deploys neither landing nor
 # api_v2, the check waits for the next one that does).
 #
-# Static baseline: staging serves static content until the staging switch
-# (#3227), so until then STAGING_URL makes each run compare sandbox with
-# staging as well as with the fixed budgets. At #3227, delete the STAGING_URL
-# line: the run then checks the fixed budgets only. No load ever goes to prod
-# (decided in #3854). Until then the baseline can be noisy: a green Deploy
-# Sandbox run starts the staging deploy, which can overlap this run.
+# Fixed budgets only. Staging was the static baseline (STAGING_URL) until it
+# switched to api_v2 (#3227), so it isn't compared any more. No load ever goes
+# to prod (decided in #3854).
 
 on:
   # Deploy Sandbox runs only on a push to main or by hand, and this workflow
@@ -161,8 +158,6 @@ jobs:
       # per host.
       - name: Run k6
         env:
-          # Static baseline until #3227. Delete this line at #3227.
-          STAGING_URL: https://staging.alpha.gov.bb
           OUT_DIR: ${{ runner.temp }}
         run: k6 run --quiet apps/landing/perf/ttfb.mjs
 
