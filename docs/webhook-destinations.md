@@ -88,28 +88,30 @@ Keys must match the GeoJSON `properties.name` values of the serving catchments,
 for every form; a mismatch — including a leftover key for a redirected
 catchment — **throws at boot**, by design.
 
-**The `mda_contact` row is not in this form's email path.** Its MDA notification
-resolves via `catchment.mdaEmail` (the per-polyclinic Environmental Health
-inbox), *not* `config.mdaEmail`. So `mda_contact.mda_email` for MOH is unused by
-this form. The row still has to exist, for two other reasons:
+**These forms no longer send an MDA notification email — CaMS is the only route
+(#3962).** The per-polyclinic `catchment.mdaEmail` notification was removed from
+the environmental-health recipes, so a submission reaches the serving
+polyclinic's Environmental Health department **only through the CaMS webhook**.
+Nothing in **these forms'** email path reads the `catchment_contact` table (the
+per-polyclinic inbox) any more, and `mda_contact.mda_email` was never in their
+path — they route by catchment, not `config.mdaEmail` (the path the certificate
+and other `config.mdaEmail` forms still use). (That catchment notification was
+the #3962 citizen-PII leak: `catchment_contact` was seeded with the shared test
+address, so an unupdated row *resolved* to it and the email was sent there.)
+
+The `mda_contact` row still has to exist, for two reasons unrelated to email:
 
 - the **ministry-key walk** this runbook describes (`resolveMinistryKey`) — no
   row, no `ministry_key`, no webhook destination;
 - `resolveDepartmentName`, which names the department in the citizen
   confirmation email.
 
-Don't "clean up" that row because its email looks unused, and don't expect a
-change to it to alter where the MDA notification goes.
+Don't "clean up" that row because its email looks unused.
 
-**Non-prod never emails a real polyclinic.** `resolveCatchmentRecipient`
-overrides the resolved catchment inbox with `SES_DEFAULT_RECIPIENT`
-(`testing@govtech.bb`) and records `DEFAULTED` in `notification_log` whenever
-`MDA_REQUIRE_RECIPIENT` is unset. Two consequences:
-
-- `POLYCLINIC_EMAILS` is a checked-in file shared by every environment — the
-  guard, not the data, is what protects staging.
-- **Production must have `MDA_REQUIRE_RECIPIENT` set**, or prod silently emails
-  the test inbox. Check this before loading the real addresses, not after.
+**Routing itself still runs** — it chooses the webhook's per-polyclinic
+`programme_code` and the polyclinic named on the confirmation page and applicant
+email — but it no longer drives any email to a polyclinic, so the old "non-prod
+must never email a real polyclinic" concern no longer applies to these forms.
 
 **The form is `visibility: "draft"`.** Staging therefore needs
 `ALLOW_PREVIEW_SUBMISSIONS` to accept a submission (ADR 0113); without it a
