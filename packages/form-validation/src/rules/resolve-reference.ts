@@ -1,5 +1,7 @@
-import type { ValidationConfig } from "@govtech-bb/form-types";
-import type { StepScopedValues } from "../types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
 
 const MISSING = Symbol("MISSING");
 
@@ -7,7 +9,7 @@ const MISSING = Symbol("MISSING");
 // same lookup as a rule's own reference.
 export function resolveReference(
   config: Pick<ValidationConfig, "referenceFieldId" | "targetStepId">,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown> = {},
 ): unknown | typeof MISSING {
   const { referenceFieldId, targetStepId } = config;

@@ -1,11 +1,11 @@
-import type { Primitive } from "@govtech-bb/form-types";
-import type { FieldErrors, ValidationResult, StepScopedValues } from "./types";
+import type { Primitive, SubmissionValues } from "@govtech-bb/form-types";
+import type { FieldErrors, ValidationResult } from "./types";
 import { validateField } from "./validate-field";
 
 export interface ValidateOptions {
   primitives: Primitive[];
   stepValues: Record<string, unknown>;
-  allValues?: StepScopedValues;
+  allValues?: SubmissionValues;
 }
 
 export function validateFields({

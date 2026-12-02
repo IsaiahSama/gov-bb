@@ -3,7 +3,6 @@ export type {
   FieldErrorEntry,
   ValidationResult,
   RuleRunner,
-  StepScopedValues,
 } from "./types";
 export type { ValidateOptions } from "./validate-fields";
 export { validateFields as validate } from "./validate-fields";

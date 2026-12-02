@@ -1,21 +1,20 @@
 import type {
   ConditionalHint,
   ConditionalLabel,
-  ConditionalTitle,
   FieldConditionalOnBehaviour,
   FormStep,
   OptionalIfBehaviour,
   StepConditionalOnBehaviour,
   RepeatableBehaviour,
   ServiceContract,
+  SubmissionValues,
 } from "@govtech-bb/form-types";
-import { evaluateCondition, flattenStepValues } from "./internals";
+import { evaluateCondition, firstMatch, flattenStepValues } from "./internals";
 
 // Re-export the low-level condition primitives so clients (e.g. apps/forms)
 // can evaluate a single condition against a value tree without going through
 // the full `evaluateFormConditions` contract walk.
 export { evaluateCondition, flattenStepValues } from "./internals";
-export type { ConditionCriteria } from "./internals";
 
 // Shared confirmation-markdown token interpolation, consumed by both the
 // confirmation page (apps/forms) and the applicant email (apps/api) so the two
@@ -44,16 +43,9 @@ export type { ConfirmationTokens } from "./confirmation-markdown";
  */
 export function resolveStepTitle(
   step: Pick<FormStep, "title" | "conditionalTitle">,
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): string {
-  const conditionalTitles: ConditionalTitle[] = step.conditionalTitle ?? [];
-  if (conditionalTitles.length === 0) return step.title;
-
-  const flatValues = flattenStepValues(values);
-  for (const entry of conditionalTitles) {
-    if (evaluateCondition(entry, values, flatValues)) return entry.title;
-  }
-  return step.title;
+  return firstMatch(step.conditionalTitle, values)?.title ?? step.title;
 }
 
 /**
@@ -72,16 +64,9 @@ export function resolveStepTitle(
  */
 export function resolveFieldLabel(
   field: { label: string; conditionalLabel?: ConditionalLabel[] },
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): string {
-  const conditionalLabels: ConditionalLabel[] = field.conditionalLabel ?? [];
-  if (conditionalLabels.length === 0) return field.label;
-
-  const flatValues = flattenStepValues(values);
-  for (const entry of conditionalLabels) {
-    if (evaluateCondition(entry, values, flatValues)) return entry.label;
-  }
-  return field.label;
+  return firstMatch(field.conditionalLabel, values)?.label ?? field.label;
 }
 
 /**
@@ -95,29 +80,16 @@ export function resolveFieldLabel(
  */
 export function resolveFieldHint(
   field: { hint?: string; conditionalHint?: ConditionalHint[] },
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): string | undefined {
-  const conditionalHints: ConditionalHint[] = field.conditionalHint ?? [];
-  if (conditionalHints.length === 0) return field.hint;
-
-  const flatValues = flattenStepValues(values);
-  for (const entry of conditionalHints) {
-    if (evaluateCondition(entry, values, flatValues)) return entry.hint;
-  }
-  return field.hint;
+  return firstMatch(field.conditionalHint, values)?.hint ?? field.hint;
 }
-
-export type StepScopedValues = Record<
-  string,
-  Record<string, unknown> | Array<Record<string, unknown>>
->;
 
 export interface ConditionResult {
   activeStepIds: Set<string>;
   hiddenStepIds: Set<string>;
-  /** For repeatable steps, the instance-0 projection. Read
-   * `activeFieldsByInstance` for per-instance data. */
-  activeFieldIds: Map<string, Set<string>>;
+  /** Every field of each hidden step. An active step's hidden fields are in
+   * `hiddenFieldsByInstance`. */
   hiddenFieldIds: Map<string, Set<string>>;
   activeFieldsByInstance: Map<string, Array<Set<string>>>;
   hiddenFieldsByInstance: Map<string, Array<Set<string>>>;
@@ -137,7 +109,7 @@ function isRepeatable(
 
 function getInstances(
   step: ServiceContract["steps"][number],
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): Array<Record<string, unknown>> | null {
   const raw = values[step.stepId];
   if (raw === undefined) return null; // step not submitted — no instances
@@ -147,14 +119,13 @@ function getInstances(
 
 export function evaluateFormConditions(
   contract: ServiceContract,
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): ConditionResult {
   const flatValues = flattenStepValues(values);
 
   const result: ConditionResult = {
     activeStepIds: new Set(),
     hiddenStepIds: new Set(),
-    activeFieldIds: new Map(),
     hiddenFieldIds: new Map(),
     activeFieldsByInstance: new Map(),
     hiddenFieldsByInstance: new Map(),
@@ -238,11 +209,6 @@ export function evaluateFormConditions(
     result.activeFieldsByInstance.set(step.stepId, activeByInstance);
     result.hiddenFieldsByInstance.set(step.stepId, hiddenByInstance);
     result.optionalFieldsByInstance.set(step.stepId, optionalByInstance);
-
-    result.activeFieldIds.set(step.stepId, activeByInstance[0] ?? new Set());
-    if (hiddenByInstance[0] && hiddenByInstance[0].size > 0) {
-      result.hiddenFieldIds.set(step.stepId, hiddenByInstance[0]);
-    }
   }
 
   return result;

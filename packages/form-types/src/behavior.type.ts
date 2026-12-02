@@ -35,8 +35,11 @@ export const durationTransformSchema = z.enum([
 ]);
 export type DurationTransform = z.infer<typeof durationTransformSchema>;
 
-export const fieldConditionalOnBehaviourSchema = z.object({
-  type: z.literal("fieldConditionalOn"),
+// The condition every behaviour and per-answer override shares: compare the
+// answer at `targetFieldId` (on `targetStepId`'s step when set) with `value` by
+// `operator`, after deriving a number from a date answer when `transform` is
+// set. `evaluateCondition` in form-conditions reads exactly these keys.
+const conditionSchema = z.object({
   // Targets name a fieldId/stepId, so they inherit the kebab-case id rule.
   targetFieldId: kebabIdSchema,
   targetStepId: kebabIdSchema.optional(),
@@ -50,6 +53,14 @@ export const fieldConditionalOnBehaviourSchema = z.object({
     z.array(z.number()),
   ]),
 });
+export type Condition = z.infer<typeof conditionSchema>;
+
+// The behaviours spread the condition's shape after `type` rather than
+// `.extend` it, so `type` stays the first key of the canonical recipe order.
+export const fieldConditionalOnBehaviourSchema = z.object({
+  type: z.literal("fieldConditionalOn"),
+  ...conditionSchema.shape,
+});
 export type FieldConditionalOnBehaviour = z.infer<
   typeof fieldConditionalOnBehaviourSchema
 >;
@@ -59,17 +70,7 @@ export type FieldConditionalOnBehaviour = z.infer<
 // field is never hidden. Format rules still apply whenever it is filled.
 export const optionalIfBehaviourSchema = z.object({
   type: z.literal("optionalIf"),
-  targetFieldId: kebabIdSchema,
-  targetStepId: kebabIdSchema.optional(),
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
+  ...conditionSchema.shape,
 });
 export type OptionalIfBehaviour = z.infer<typeof optionalIfBehaviourSchema>;
 
@@ -81,18 +82,7 @@ export type OptionalIfBehaviour = z.infer<typeof optionalIfBehaviourSchema>;
 // it identically on the client and the server. Steps carry an ARRAY of these;
 // the first entry whose condition matches wins, and the static title is the
 // fallback when none match.
-export const conditionalTitleSchema = z.object({
-  targetFieldId: kebabIdSchema,
-  targetStepId: kebabIdSchema.optional(),
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
+export const conditionalTitleSchema = conditionSchema.extend({
   title: z.string(),
 });
 export type ConditionalTitle = z.infer<typeof conditionalTitleSchema>;
@@ -105,18 +95,7 @@ export type ConditionalTitle = z.infer<typeof conditionalTitleSchema>;
 // payload, the webhook mapping and the reviewer's columns). Fields carry an
 // ARRAY; the first entry whose condition matches wins, and the static label is
 // the fallback when none do.
-export const conditionalLabelSchema = z.object({
-  targetFieldId: kebabIdSchema,
-  targetStepId: kebabIdSchema.optional(),
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
+export const conditionalLabelSchema = conditionSchema.extend({
   label: z.string(),
 });
 export type ConditionalLabel = z.infer<typeof conditionalLabelSchema>;
@@ -126,18 +105,7 @@ export type ConditionalLabel = z.infer<typeof conditionalLabelSchema>;
 // `hint` in place of its static `Primitive.hint`. Fields carry an ARRAY; the
 // first entry whose condition matches wins, and the static hint (if any) is the
 // fallback when none do.
-export const conditionalHintSchema = z.object({
-  targetFieldId: kebabIdSchema,
-  targetStepId: kebabIdSchema.optional(),
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
+export const conditionalHintSchema = conditionSchema.extend({
   hint: z.string(),
 });
 export type ConditionalHint = z.infer<typeof conditionalHintSchema>;
@@ -154,18 +122,7 @@ export type ConditionalHint = z.infer<typeof conditionalHintSchema>;
 // `default` is the fallback when none do. An empty-string `default` drops the
 // passage entirely (markdown collapses the blank lines), which is how a
 // paragraph is shown to one cohort and omitted for another.
-export const conditionalMarkdownVariantSchema = z.object({
-  targetFieldId: kebabIdSchema,
-  targetStepId: kebabIdSchema.optional(),
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
+export const conditionalMarkdownVariantSchema = conditionSchema.extend({
   content: z.string(),
 });
 export type ConditionalMarkdownVariant = z.infer<
@@ -186,17 +143,9 @@ export type ConditionalMarkdown = z.infer<typeof conditionalMarkdownSchema>;
 
 export const stepConditionalOnBehaviourSchema = z.object({
   type: z.literal("stepConditionalOn"),
-  targetFieldId: kebabIdSchema,
+  ...conditionSchema.shape,
+  // Required here: a step condition always names the step it reads.
   targetStepId: kebabIdSchema,
-  operator: equalityOperationsSchema,
-  transform: durationTransformSchema.optional(),
-  value: z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(z.string()),
-    z.array(z.number()),
-  ]),
 });
 export type StepConditionalOnBehaviour = z.infer<
   typeof stepConditionalOnBehaviourSchema

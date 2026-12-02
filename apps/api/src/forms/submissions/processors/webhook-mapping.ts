@@ -11,7 +11,6 @@ import {
   type SubmissionVisibility,
   type SummarySection,
 } from "@govtech-bb/submission-summary";
-import type { StepScopedValues } from "@govtech-bb/form-conditions";
 
 /**
  * Builds the external "case" payload from a submission using the recipe's
@@ -330,7 +329,7 @@ export function buildMappedCasePayload(args: {
       visibility && {
         sections: buildSubmissionSections({
           contract,
-          values: values as StepScopedValues,
+          values,
           visibility,
         }).filter((section) => !excludedSteps.has(section.stepId)),
       }),

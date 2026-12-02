@@ -1,5 +1,8 @@
-import type { ValidationConfig } from "@govtech-bb/form-types";
-import type { RuleRunner, StepScopedValues } from "../types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
+import type { RuleRunner } from "../types";
 
 interface FileEntry {
   name: string;
@@ -59,7 +62,7 @@ const toBareExts = (allowed: string): string[] => {
 export const fileTypesRunner: (
   value: unknown,
   config: ValidationConfig,
-  allValues?: StepScopedValues,
+  allValues?: SubmissionValues,
 ) => string | null = (value, config) => {
   const allowed = config.value as string[];
   if (!Array.isArray(allowed)) return null;

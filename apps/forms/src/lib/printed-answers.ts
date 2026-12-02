@@ -1,4 +1,4 @@
-import type { StepScopedValues } from "@govtech-bb/form-conditions";
+import type { SubmissionValues } from "@govtech-bb/form-types";
 import {
   buildSubmissionSections,
   summaryValueToText,
@@ -49,7 +49,7 @@ export function buildPrintedAnswers({
       values,
       visibleFieldIdsByStep,
       repeatSettings,
-    ) as StepScopedValues,
+    ) as SubmissionValues,
     visibility: {
       activeStepIds: Object.keys(activeFieldIds),
       hiddenStepIds: [],

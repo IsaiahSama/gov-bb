@@ -1,49 +1,5 @@
-import { durationSince, durationUntil } from "@govtech-bb/expressions";
-import type {
-  DurationTransform,
-  EqualityOperations,
-} from "@govtech-bb/form-types";
-import type { StepScopedValues } from "./index";
-
-// Map the conditional `transform` keyword to the unit + direction the duration
-// primitives expect. `*Since` count backwards from today; `daysUntil` counts
-// forwards to a future date.
-const TRANSFORM_UNIT: Record<DurationTransform, "years" | "months" | "days"> = {
-  yearsSince: "years",
-  monthsSince: "months",
-  daysSince: "days",
-  daysUntil: "days",
-};
-
-// Derive the numeric value from a (date) target using the direction the
-// transform implies.
-const deriveDuration = (
-  value: unknown,
-  transform: DurationTransform,
-): number =>
-  transform === "daysUntil"
-    ? durationUntil(value, TRANSFORM_UNIT[transform])
-    : durationSince(value, TRANSFORM_UNIT[transform]);
-
-// The structural condition fields `evaluateCondition` actually reads. Every
-// `*ConditionalOn` behaviour satisfies it (they add a `type` discriminant), and
-// so does a `ConditionalTitle` entry (it adds a `title`) — so a step's
-// per-answer title override can be evaluated through the same engine without a
-// fake `type`. Widening the parameter to this supertype keeps all existing
-// callers valid (they pass richer subtypes).
-export interface ConditionCriteria {
-  targetFieldId: string;
-  targetStepId?: string;
-  operator: EqualityOperations;
-  transform?: DurationTransform;
-  value: string | number | boolean | string[] | number[];
-  /** Discriminant on the `*ConditionalOn` behaviours; ignored by the evaluator
-   * but permitted so a behaviour object literal is assignable here. */
-  type?: string;
-  /** The override carried by a `ConditionalTitle` entry; ignored by the
-   * evaluator but permitted so a conditional-title literal is assignable. */
-  title?: string;
-}
+import { deriveDuration } from "@govtech-bb/expressions";
+import type { Condition, SubmissionValues } from "@govtech-bb/form-types";
 
 /**
  * Merge non-repeatable step values into a flat lookup. Repeatable-step
@@ -52,7 +8,7 @@ export interface ConditionCriteria {
  * resolved via the instance-scoped lookup in `resolveTargetValue`.
  */
 export function flattenStepValues(
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const stepValue of Object.values(values)) {
@@ -63,8 +19,8 @@ export function flattenStepValues(
 }
 
 function resolveTargetValue(
-  behaviour: ConditionCriteria,
-  values: StepScopedValues,
+  behaviour: Condition,
+  values: SubmissionValues,
   flatValues: Record<string, unknown>,
   instanceLocal?: Record<string, unknown>,
 ): unknown {
@@ -86,8 +42,8 @@ function resolveTargetValue(
 }
 
 export function evaluateCondition(
-  behaviour: ConditionCriteria,
-  values: StepScopedValues,
+  behaviour: Condition,
+  values: SubmissionValues,
   flatValues: Record<string, unknown>,
   instanceLocal?: Record<string, unknown>,
 ): boolean {
@@ -158,4 +114,18 @@ export function evaluateCondition(
     default:
       return false;
   }
+}
+
+/**
+ * The first entry whose condition matches `values`, or undefined when none
+ * does — the one rule behind every per-answer override: step titles, field
+ * labels and hints, and confirmation-markdown passages.
+ */
+export function firstMatch<T extends Condition>(
+  entries: T[] | undefined,
+  values: SubmissionValues,
+): T | undefined {
+  if (!entries?.length) return undefined;
+  const flatValues = flattenStepValues(values);
+  return entries.find((entry) => evaluateCondition(entry, values, flatValues));
 }

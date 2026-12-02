@@ -1,5 +1,9 @@
-import type { Primitive, ValidationType } from "@govtech-bb/form-types";
-import type { FieldErrorEntry, StepScopedValues } from "./types";
+import type {
+  Primitive,
+  SubmissionValues,
+  ValidationType,
+} from "@govtech-bb/form-types";
+import type { FieldErrorEntry } from "./types";
 import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
 import { validateDateField } from "./validate-date";
@@ -31,7 +35,7 @@ function isEmpty(value: unknown, htmlType: string): boolean {
 export function validateFieldEntries(
   field: Primitive,
   value: unknown,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown> = {},
 ): FieldErrorEntry[] {
   const { validations, htmlType } = field;
@@ -78,7 +82,7 @@ export function validateFieldEntries(
 export function validateField(
   field: Primitive,
   value: unknown,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown> = {},
 ): string[] {
   return validateFieldEntries(field, value, allValues, stepValues).map(

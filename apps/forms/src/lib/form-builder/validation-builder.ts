@@ -16,12 +16,12 @@ import {
   validateField,
   validateFieldEntries,
 } from "@govtech-bb/form-validation";
-import type { StepScopedValues } from "@govtech-bb/form-validation";
 import { evaluateCondition } from "@govtech-bb/form-conditions";
 import type {
   FieldValue,
   OptionalIfBehaviour,
   Primitive,
+  SubmissionValues,
 } from "@govtech-bb/form-types";
 
 export const buildValidation = (
@@ -83,7 +83,7 @@ const stripRequired = (primitive: Primitive): Primitive => {
 const isOptionalNow = (
   behaviours: ClientPrimitive["behaviours"],
   fieldStepId: string,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
 ): boolean => {
   const optionalIfs = (behaviours ?? []).filter(
     (b): b is OptionalIfBehaviour => b.type === "optionalIf",
@@ -101,7 +101,7 @@ const isOptionalNow = (
 const primitiveForValues = (
   field: ClientPrimitive,
   primitive: Primitive,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
 ): Primitive =>
   isOptionalNow(field.behaviours, field.stepId, allValues)
     ? stripRequired(primitive)
@@ -131,14 +131,14 @@ const adaptCurrentValue = (field: ClientPrimitive, value: unknown): unknown => {
 };
 
 // Build the `stepValues` (current step, keyed by bare fieldId) and `allValues`
-// (`StepScopedValues`, keyed by stepId) trees the shared validator needs, from
+// (`SubmissionValues`, keyed by stepId) trees the shared validator needs, from
 // the form's full value map. The current field's entry is taken from the live
 // `value` (which may not yet be in form state) rather than from the snapshot.
 const buildValueTrees = (
   field: ClientPrimitive,
   formValues: Record<string, unknown>,
   currentValue: unknown,
-): { stepValues: Record<string, unknown>; allValues: StepScopedValues } => {
+): { stepValues: Record<string, unknown>; allValues: SubmissionValues } => {
   const tree = buildStepScopedValues(formValues) as Record<
     string,
     Record<string, unknown>
@@ -151,7 +151,7 @@ const buildValueTrees = (
 
   return {
     stepValues: tree[field.stepId] ?? {},
-    allValues: tree as StepScopedValues,
+    allValues: tree as SubmissionValues,
   };
 };
 

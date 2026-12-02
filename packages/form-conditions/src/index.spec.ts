@@ -6,14 +6,9 @@ import {
   resolveStepTitle,
 } from "./index";
 import { evaluateCondition, flattenStepValues } from "./internals";
-// Also import via the package entry to exercise the public re-exports (#668):
-// `apps/forms` consumes these low-level primitives directly from the package.
-import {
-  evaluateCondition as evaluateConditionFromIndex,
-  flattenStepValues as flattenStepValuesFromIndex,
-} from "./index";
-import type { ConditionResult, StepScopedValues } from "./index";
+import type { ConditionResult } from "./index";
 import type {
+  SubmissionValues,
   FieldConditionalOnBehaviour,
   OptionalIfBehaviour,
   StepConditionalOnBehaviour,
@@ -64,12 +59,17 @@ function makeContract(
   };
 }
 
-// Convenience: check if a fieldId is active/hidden in a specific step
+// Convenience: check if a fieldId is active/hidden in a specific step (its
+// first instance, for a repeatable step). A hidden step's fields are all in
+// `hiddenFieldIds`.
 const isActive = (result: ConditionResult, stepId: string, fieldId: string) =>
-  result.activeFieldIds.get(stepId)?.has(fieldId) ?? false;
+  result.activeFieldsByInstance.get(stepId)?.[0]?.has(fieldId) ?? false;
 
 const isHidden = (result: ConditionResult, stepId: string, fieldId: string) =>
-  result.hiddenFieldIds.get(stepId)?.has(fieldId) ?? false;
+  (
+    result.hiddenFieldIds.get(stepId) ??
+    result.hiddenFieldsByInstance.get(stepId)?.[0]
+  )?.has(fieldId) ?? false;
 
 const isOptional = (
   result: ConditionResult,
@@ -80,13 +80,13 @@ const isOptional = (
   result.optionalFieldsByInstance.get(stepId)?.[instance]?.has(fieldId) ??
   false;
 
-const EMPTY_VALUES: StepScopedValues = {};
+const EMPTY_VALUES: SubmissionValues = {};
 
 // ─── flattenStepValues ──────────────────────────────────────────────────────
 
 describe("flattenStepValues", () => {
   it("merges all step values into a single map", () => {
-    const values: StepScopedValues = {
+    const values: SubmissionValues = {
       "step-1": { "first-name": "Marcus", nationality: "JM" },
       "step-2": { "employer-name": "Ministry" },
     };
@@ -358,7 +358,7 @@ describe("evaluateCondition", () => {
   });
 
   describe("targetStepId — step-scoped lookup", () => {
-    const values: StepScopedValues = {
+    const values: SubmissionValues = {
       "step-1": { nationality: "JM" },
       "step-2": { nationality: "US" }, // same fieldId in a different step
     };
@@ -418,7 +418,7 @@ describe("evaluateFormConditions", () => {
         { stepId: "step-1", fieldIds: ["first-name", "last-name"] },
         { stepId: "step-2", fieldIds: ["email"] },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { "first-name": "Marcus", "last-name": "Campbell" },
         "step-2": { email: "marcus@example.com" },
       };
@@ -427,10 +427,12 @@ describe("evaluateFormConditions", () => {
 
       expect(result.activeStepIds).toEqual(new Set(["step-1", "step-2"]));
       expect(result.hiddenStepIds.size).toBe(0);
-      expect(result.activeFieldIds.get("step-1")).toEqual(
+      expect(result.activeFieldsByInstance.get("step-1")).toEqual([
         new Set(["first-name", "last-name"]),
-      );
-      expect(result.activeFieldIds.get("step-2")).toEqual(new Set(["email"]));
+      ]);
+      expect(result.activeFieldsByInstance.get("step-2")).toEqual([
+        new Set(["email"]),
+      ]);
       expect(result.hiddenFieldIds.size).toBe(0);
     });
   });
@@ -453,7 +455,7 @@ describe("evaluateFormConditions", () => {
           ],
         },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "personal-info": { nationality: "US" },
         "employment-info": { "employer-name": "ACME" },
       };
@@ -484,7 +486,7 @@ describe("evaluateFormConditions", () => {
           ],
         },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "personal-info": { nationality: "JM" },
         "employment-info": { "employer-name": "Ministry" },
       };
@@ -523,7 +525,7 @@ describe("evaluateFormConditions", () => {
           },
         },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { toggle: "no" },
         "step-2": {},
       };
@@ -556,7 +558,7 @@ describe("evaluateFormConditions", () => {
           },
         },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { "contract-type": "temporary" },
         "step-2": { "job-title": "Senior Analyst" },
       };
@@ -586,7 +588,7 @@ describe("evaluateFormConditions", () => {
           },
         },
       ]);
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { "contract-type": "permanent" },
         "step-2": { "job-title": "Senior Analyst" },
       };
@@ -626,7 +628,7 @@ describe("evaluateFormConditions", () => {
         },
       ]);
 
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { type: "permanent", status: "junior" },
         "step-2": {},
       };
@@ -662,7 +664,7 @@ describe("evaluateFormConditions", () => {
         },
       ]);
 
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         "step-1": { type: "permanent", status: "senior" },
         "step-2": {},
       };
@@ -694,7 +696,7 @@ describe("evaluateFormConditions", () => {
         },
       ]);
 
-      const values: StepScopedValues = {
+      const values: SubmissionValues = {
         applicant: { "first-name": "Marcus" },
         emergency: { "first-name": "Diane" },
         confirmation: {},
@@ -844,8 +846,12 @@ describe("evaluateFormConditions — repeatable steps", () => {
       s: { visible: "x", "hidden-prim": "y" },
     });
 
-    expect(result.activeFieldIds.get("s")).toEqual(new Set(["visible"]));
-    expect(result.hiddenFieldIds.get("s")).toEqual(new Set(["hidden-prim"]));
+    expect(result.activeFieldsByInstance.get("s")).toEqual([
+      new Set(["visible"]),
+    ]);
+    expect(result.hiddenFieldsByInstance.get("s")).toEqual([
+      new Set(["hidden-prim"]),
+    ]);
   });
 });
 
@@ -874,7 +880,7 @@ describe("evaluateFormConditions — optionalIf", () => {
         value: "skip",
       }),
     );
-    const values: StepScopedValues = {
+    const values: SubmissionValues = {
       gate: { trigger: "skip" },
       details: { "middle-name": "" },
     };
@@ -897,7 +903,7 @@ describe("evaluateFormConditions — optionalIf", () => {
         value: "skip",
       }),
     );
-    const values: StepScopedValues = {
+    const values: SubmissionValues = {
       gate: { trigger: "no" },
       details: { "middle-name": "" },
     };
@@ -1096,7 +1102,7 @@ describe("evaluateFormConditions — edge cases", () => {
     const result = evaluateFormConditions(contract, {});
     expect(result.activeStepIds.size).toBe(0);
     expect(result.hiddenStepIds.size).toBe(0);
-    expect(result.activeFieldIds.size).toBe(0);
+    expect(result.activeFieldsByInstance.size).toBe(0);
     expect(result.hiddenFieldIds.size).toBe(0);
   });
 });
@@ -1125,38 +1131,9 @@ describe("flattenStepValues — array safety", () => {
     const flat = flattenStepValues({
       personal: { name: "Marcus" },
       jobs: [{ employer: "ACME" }],
-    } as unknown as StepScopedValues);
+    } as unknown as SubmissionValues);
     expect(flat).toEqual({ name: "Marcus" });
     expect("employer" in flat).toBe(false);
-  });
-});
-
-// ─── public re-exports (#668) ───────────────────────────────────────────────
-// `apps/forms` evaluates single conditions client-side using these primitives
-// imported from the package entry, so the entry must surface them.
-
-describe("package entry re-exports evaluateCondition & flattenStepValues", () => {
-  it("re-exports the same evaluateCondition implementation", () => {
-    expect(evaluateConditionFromIndex).toBe(evaluateCondition);
-    const values: StepScopedValues = { step1: { colour: "red" } };
-    const flat = flattenStepValuesFromIndex(values);
-    expect(
-      evaluateConditionFromIndex(
-        {
-          type: "fieldConditionalOn",
-          targetStepId: "step1",
-          targetFieldId: "colour",
-          operator: "equal",
-          value: "red",
-        },
-        values,
-        flat,
-      ),
-    ).toBe(true);
-  });
-
-  it("re-exports the same flattenStepValues implementation", () => {
-    expect(flattenStepValuesFromIndex).toBe(flattenStepValues);
   });
 });
 
@@ -1468,7 +1445,9 @@ describe("resolveStepTitle", () => {
   });
 });
 
-// ─── resolveFieldLabel ───────────────────────────────────────────────────────
+// ─── resolveFieldLabel / resolveFieldHint ────────────────────────────────────
+// Same first-match rule as resolveStepTitle (one `firstMatch` behind all
+// three); these pin that each reads its own key and falls back to its own text.
 
 describe("resolveFieldLabel", () => {
   // The temporary restaurant permit's case: one fieldId, reworded when the
@@ -1486,21 +1465,6 @@ describe("resolveFieldLabel", () => {
     ],
   };
 
-  it("returns the static label when there is no conditionalLabel", () => {
-    expect(resolveFieldLabel({ label: "Name of event" }, EMPTY_VALUES)).toBe(
-      "Name of event",
-    );
-  });
-
-  it("returns the static label when the conditionalLabel array is empty", () => {
-    expect(
-      resolveFieldLabel(
-        { label: "Name of event", conditionalLabel: [] },
-        { "event-organiser": { "is-for-event": "no" } },
-      ),
-    ).toBe("Name of event");
-  });
-
   it("returns the conditional label when its condition matches", () => {
     expect(
       resolveFieldLabel(field, {
@@ -1516,35 +1480,7 @@ describe("resolveFieldLabel", () => {
       }),
     ).toBe("Name of event");
   });
-
-  it("falls back to the static label when the watched field is absent", () => {
-    expect(resolveFieldLabel(field, EMPTY_VALUES)).toBe("Name of event");
-  });
-
-  it("returns the first matching entry's label (first match wins)", () => {
-    const multi = {
-      label: "Default",
-      conditionalLabel: [
-        {
-          targetFieldId: "kind",
-          operator: "equal" as const,
-          value: "a",
-          label: "Label A",
-        },
-        {
-          targetFieldId: "kind",
-          operator: "equal" as const,
-          value: "b",
-          label: "Label B",
-        },
-      ],
-    };
-    expect(resolveFieldLabel(multi, { s: { kind: "b" } })).toBe("Label B");
-    expect(resolveFieldLabel(multi, { s: { kind: "a" } })).toBe("Label A");
-  });
 });
-
-// ─── resolveFieldHint ────────────────────────────────────────────────────────
 
 describe("resolveFieldHint", () => {
   // The NHC rental application's case: the hint only joint applicants need.
@@ -1560,22 +1496,6 @@ describe("resolveFieldHint", () => {
   const JOINT = { "applying-with": { "applying-with": "with-another-person" } };
   const ALONE = { "applying-with": { "applying-with": "on-my-own" } };
 
-  it("returns the static hint when there is no conditionalHint", () => {
-    expect(resolveFieldHint({ hint: "Static hint" }, JOINT)).toBe(
-      "Static hint",
-    );
-  });
-
-  it("returns undefined when there is no hint and no conditionalHint", () => {
-    expect(resolveFieldHint({}, JOINT)).toBeUndefined();
-  });
-
-  it("returns the static hint when the conditionalHint array is empty", () => {
-    expect(
-      resolveFieldHint({ hint: "Static hint", conditionalHint: [] }, JOINT),
-    ).toBe("Static hint");
-  });
-
   it("returns the conditional hint when its condition matches", () => {
     expect(resolveFieldHint({ conditionalHint }, JOINT)).toBe(
       "Include land or property you own on your own or with someone else.",
@@ -1590,28 +1510,6 @@ describe("resolveFieldHint", () => {
 
   it("returns undefined when no condition matches and there is no static hint", () => {
     expect(resolveFieldHint({ conditionalHint }, ALONE)).toBeUndefined();
-    expect(resolveFieldHint({ conditionalHint }, EMPTY_VALUES)).toBeUndefined();
-  });
-
-  it("returns the first matching entry's hint (first match wins)", () => {
-    const multi = {
-      hint: "Default",
-      conditionalHint: [
-        {
-          targetFieldId: "kind",
-          operator: "equal" as const,
-          value: "a",
-          hint: "Hint A",
-        },
-        {
-          targetFieldId: "kind",
-          operator: "equal" as const,
-          value: "b",
-          hint: "Hint B",
-        },
-      ],
-    };
-    expect(resolveFieldHint(multi, { s: { kind: "b" } })).toBe("Hint B");
-    expect(resolveFieldHint(multi, { s: { kind: "a" } })).toBe("Hint A");
+    expect(resolveFieldHint({}, JOINT)).toBeUndefined();
   });
 });

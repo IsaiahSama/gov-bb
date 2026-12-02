@@ -2,10 +2,10 @@ import {
   isCompleteDateValue,
   formatDateValue,
 } from "@govtech-bb/form-validation";
+import type { SubmissionValues } from "@govtech-bb/form-types";
 import {
   resolveFieldLabel,
   resolveStepTitle,
-  type StepScopedValues,
 } from "@govtech-bb/form-conditions";
 import { isOptionField, resolveOptionDisplay } from "./field-display";
 import type {
@@ -66,7 +66,7 @@ export function buildSubmissionSections({
   visibility,
 }: {
   contract: SummaryContract;
-  values: StepScopedValues;
+  values: SubmissionValues;
   visibility: SubmissionVisibility;
 }): SummarySection[] {
   return contract.steps
@@ -115,7 +115,7 @@ function buildSection(
   step: SummaryStep,
   stepValues: Record<string, unknown>,
   visibility: SubmissionVisibility,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   title: string,
   instanceIndex?: number,
 ): SummarySection {

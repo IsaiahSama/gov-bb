@@ -37,7 +37,7 @@ async function activeApplicantFields(
   const cond = evaluateFormConditions(await hydratedContract(), {
     "applicant-details": values,
   });
-  return cond.activeFieldIds.get("applicant-details");
+  return cond.activeFieldsByInstance.get("applicant-details")?.[0];
 }
 
 // Citizen "No" → residency "Other" → citizen "Yes" left the free-text box

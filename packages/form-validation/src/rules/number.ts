@@ -1,21 +1,13 @@
 import { z } from "zod";
-import type { ValidationConfig } from "@govtech-bb/form-types";
-import {
-  durationSince,
-  durationUntil,
-  type DurationUnit,
-} from "@govtech-bb/expressions";
-import type { RuleRunner, StepScopedValues } from "../types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
+import { deriveDuration } from "@govtech-bb/expressions";
+import type { RuleRunner } from "../types";
 import { resolveReference, MISSING } from "./resolve-reference";
 
 const num = (v: unknown): number => Number(v);
-
-const TRANSFORM_UNIT: Record<string, DurationUnit> = {
-  yearsSince: "years",
-  monthsSince: "months",
-  daysSince: "days",
-  daysUntil: "days",
-};
 
 // The field's number before any `scaleBy`. With `config.transform` set, the
 // field's date value is run through a duration primitive first (e.g. a DOB
@@ -25,13 +17,8 @@ const TRANSFORM_UNIT: Record<string, DurationUnit> = {
 // date. An invalid/empty date yields NaN, which fails every bound below — the
 // gating the #992 fix needs (a 1903 DOB can't satisfy `max: 24, transform:
 // "yearsSince"`).
-const transformed = (value: unknown, config: ValidationConfig): number => {
-  if (!config.transform) return num(value);
-  const unit = TRANSFORM_UNIT[config.transform];
-  return config.transform === "daysUntil"
-    ? durationUntil(value, unit)
-    : durationSince(value, unit);
-};
+const transformed = (value: unknown, config: ValidationConfig): number =>
+  config.transform ? deriveDuration(value, config.transform) : num(value);
 
 // The factor `config.scaleBy` picks from another answer (#3636), or 1 when the
 // rule has no `scaleBy`. An empty answer is SKIP — the rule returns no error,
@@ -42,7 +29,7 @@ const transformed = (value: unknown, config: ValidationConfig): number => {
 const SKIP = Symbol("SKIP");
 const scaleFactor = (
   config: ValidationConfig,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues?: Record<string, unknown>,
 ): number | typeof SKIP => {
   const { scaleBy } = config;
@@ -68,7 +55,7 @@ const scaleFactor = (
 const comparand = (
   value: unknown,
   config: ValidationConfig,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues?: Record<string, unknown>,
 ): number | typeof SKIP => {
   const factor = scaleFactor(config, allValues, stepValues);
