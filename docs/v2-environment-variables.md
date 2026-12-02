@@ -33,6 +33,7 @@ These are set on the ECS task definition and parsed by `apps/api_v2/src/config.t
 | `API_V2_ADMIN_EMAILS` | yes | At least one govtech.bb address. Startup refuses an empty list (ADR 0134) |
 | `PREVIEW_SECRET` | optional | When unset, every preview read is refused. See [Values that must match](#values-that-must-match) |
 | `LANDING_SECRET` | optional | When unset, landing is rate-limited like any other client (#3129). See [Values that must match](#values-that-must-match) |
+| `FORM_RECIPES_SECRET` | optional | When unset, `GET /form-recipes` refuses every caller (#3213). api v1 will send it as `x-form-recipes-token`; nothing reads the route yet |
 | `REVIEW_NOTIFICATIONS` | optional | `off` by default. `ses` also needs `SES_FROM_ADDRESS` and a task role allowed `ses:SendEmail`. Production refuses `log` |
 | `SES_FROM_ADDRESS`, `SES_REGION` | when `ses` | The same sender as `apps/api`. The region falls back to `AWS_DEFAULT_REGION`, then `us-east-1` |
 | `API_V2_EMAIL_MOVES` | sandbox only | The one-off GitHub to Workspace account move (#3418). Staging and prod have no users to move. Remove it once everyone has moved |

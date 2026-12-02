@@ -26,6 +26,7 @@ import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresRoles } from "./adapters/postgres-roles";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
+import { storedFormRecipes } from "./form-recipes";
 import { UserId, type Employee } from "./modules/auth";
 import {
   authorize,
@@ -148,6 +149,7 @@ export function createTestServices(
     index: new EditorIndex(pages),
     categories: new CategoryEditing(pages),
     collections: new CollectionEditing(new PostgresCollections(db)),
+    formRecipes: () => storedFormRecipes(db),
   };
 }
 
@@ -233,7 +235,13 @@ export async function createTestApp(
   options: Partial<
     Pick<
       AppOptions,
-      "auth" | "config" | "logger" | "previewSecret" | "landingSecret" | "ready"
+      | "auth"
+      | "config"
+      | "logger"
+      | "previewSecret"
+      | "landingSecret"
+      | "formRecipesSecret"
+      | "ready"
     >
   > & {
     sessions?: SessionReader;
@@ -264,6 +272,9 @@ export async function createTestApp(
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.previewSecret ? { previewSecret: options.previewSecret } : {}),
     ...(options.landingSecret ? { landingSecret: options.landingSecret } : {}),
+    ...(options.formRecipesSecret
+      ? { formRecipesSecret: options.formRecipesSecret }
+      : {}),
     ready: options.ready ?? (() => ping(db)),
   });
 }

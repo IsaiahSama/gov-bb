@@ -13,6 +13,12 @@
         "name": "x-preview-token",
         "description": "The site's PREVIEW_SECRET, sent server to server. Optional on site reads; with it, `preview` content is served too."
       },
+      "formRecipesToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-form-recipes-token",
+        "description": "api v1's FORM_RECIPES_SECRET, sent server to server. The only credential the form recipes read accepts."
+      },
       "editorSession": {
         "type": "apiKey",
         "in": "cookie",
@@ -1841,6 +1847,103 @@
                   },
                   "required": [
                     "documents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/form-recipes": {
+      "get": {
+        "summary": "Every form's recipe, for api v1",
+        "tags": [
+          "forms"
+        ],
+        "description": "api v1's read of the recipes it serves. Each recipe is as its file has it, keys in the file's order, with the SHA-256 of the file's text; forms are in form id order. The ETag is of the body: send it back as `If-None-Match` for a 304 while no recipe has changed. Never cached (`no-store`). Without the form recipes token, a 401.",
+        "security": [
+          {
+            "formRecipesToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "forms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "form_id": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          },
+                          "recipe": {}
+                        },
+                        "required": [
+                          "form_id",
+                          "sha256",
+                          "recipe"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "forms"
                   ],
                   "additionalProperties": false
                 }
@@ -11236,6 +11339,10 @@
     {
       "name": "search",
       "description": "The text search indexes"
+    },
+    {
+      "name": "forms",
+      "description": "Form recipes, as api v1 reads them; not for the site"
     },
     {
       "name": "meta",

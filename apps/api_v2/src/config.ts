@@ -55,6 +55,8 @@ export interface AppConfig {
   readonly previewSecret?: Redacted<string>;
   /** Landing's token; without it, landing is rate-limited like any client. */
   readonly landingSecret?: Redacted<string>;
+  /** api v1's token for the form recipes; without it, that read is refused. */
+  readonly formRecipesSecret?: Redacted<string>;
   readonly database: DatabaseConfig;
   readonly auth: AuthConfig;
   /** Emails, lowercased, granted the admin role whenever they sign in. */
@@ -165,6 +167,7 @@ const environment = z
     AUTH_BYPASS: z.enum(["true", "false"]).optional(),
     PREVIEW_SECRET: z.string().min(1).optional(),
     LANDING_SECRET: z.string().min(1).optional(),
+    FORM_RECIPES_SECRET: z.string().min(1).optional(),
     // Comma-separated; how an environment always has an admin (ADR 0134).
     API_V2_ADMIN_EMAILS: z
       .string()
@@ -310,6 +313,9 @@ export function parseConfig(
       : {}),
     ...(env.LANDING_SECRET
       ? { landingSecret: new Redacted(env.LANDING_SECRET) }
+      : {}),
+    ...(env.FORM_RECIPES_SECRET
+      ? { formRecipesSecret: new Redacted(env.FORM_RECIPES_SECRET) }
       : {}),
     database: {
       host: env.DB_HOST,

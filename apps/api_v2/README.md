@@ -343,6 +343,7 @@ erDiagram
 | GET      | `/site-version`                        | Opaque token that moves on any content change; the site polls it       |
 | GET      | `/search/documents`                    | Every visible page with its search text in chunks                      |
 | GET      | `/collections/:key/records`            | A data collection and its records (public, without edit versions)    |
+| GET      | `/form-recipes`                        | Every form recipe, for api v1; needs the form recipes token            |
 | GET      | `/docs`                                | Public API reference (Scalar)                                          |
 | GET      | `/docs/openapi.json`                   | Public OpenAPI document                                                |
 | GET      | `/health`                              | Load balancer check: 200 while the process serves; never hits the DB   |
@@ -832,7 +833,7 @@ What it does, in one transaction:
 
 It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","files":N,"added":["<form id>",…],"updated":[…],"removed":[…]}`. `--dry-run` reads each stored recipe's hash and prints what an import would change; it writes nothing. Neither mode migrates, unlike the other imports: the API migrates when it starts, so run this once the API of the same build is up.
 
-No environment runs it yet, and nothing reads the table: api v1 still serves its files.
+`GET /form-recipes` returns the table to a caller that sends `FORM_RECIPES_SECRET` as `x-form-recipes-token` (#3213): every recipe with its hash, in form id order, with an ETag of the body. The preview token does not open it, and without the secret set it refuses everyone. No environment runs the import yet, and api v1 does not read the route: it still serves its files.
 
 ## History protection
 

@@ -245,6 +245,41 @@ export const SCHEMAS = {
     },
   },
 
+  listFormRecipes: {
+    summary: "Every form's recipe, for api v1",
+    description:
+      "api v1's read of the recipes it serves. Each recipe is as its file " +
+      "has it, keys in the file's order, with the SHA-256 of the file's " +
+      "text; forms are in form id order. The ETag is of the body: send it " +
+      "back as `If-None-Match` for a 304 while no recipe has changed. " +
+      "Never cached (`no-store`). Without the form recipes token, a 401.",
+    tags: ["forms"],
+    headers: z.object({
+      "x-form-recipes-token": z
+        .string()
+        .optional()
+        .describe(
+          "api v1's FORM_RECIPES_SECRET, sent server to server. Required: " +
+            "the preview token does not open this read.",
+        ),
+    }),
+    security: [{ formRecipesToken: [] }],
+    response: {
+      200: z.object({
+        forms: z.array(
+          z.object({
+            form_id: z.string(),
+            sha256: z.string(),
+            // Unparsed, so serialising it cannot reorder its keys.
+            recipe: z.unknown(),
+          }),
+        ),
+      }),
+      401: error,
+      500: error,
+    },
+  },
+
   getSiteVersion: {
     summary: "A token that moves whenever content changes",
     description:

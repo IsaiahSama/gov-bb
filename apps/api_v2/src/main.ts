@@ -18,6 +18,7 @@ import {
   ping,
   type DatabaseFailure,
 } from "./db";
+import { storedFormRecipes } from "./form-recipes";
 import { migrate } from "./migrate";
 import { authBypass, registerBypassEmployee } from "./adapters/auth-bypass";
 import type { AuthHandler } from "./routes/auth";
@@ -171,6 +172,7 @@ async function main(): Promise<void> {
       index: new EditorIndex(pages),
       categories: new CategoryEditing(pages),
       collections: new CollectionEditing(new PostgresCollections(db)),
+      formRecipes: () => storedFormRecipes(db),
       access,
       people: new People(roles, config.auth.allowedDomains),
       auth,
@@ -181,6 +183,9 @@ async function main(): Promise<void> {
       },
       ...(config.previewSecret ? { previewSecret: config.previewSecret } : {}),
       ...(config.landingSecret ? { landingSecret: config.landingSecret } : {}),
+      ...(config.formRecipesSecret
+        ? { formRecipesSecret: config.formRecipesSecret }
+        : {}),
       logger,
       ready: () => ping(db),
     });

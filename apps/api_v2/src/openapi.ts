@@ -30,6 +30,10 @@ export const OPENAPI_DOCUMENT = {
         "Data collections: facts many pages repeat, such as a department's phone number, kept once as records",
     },
     { name: "search", description: "The text search indexes" },
+    {
+      name: "forms",
+      description: "Form recipes, as api v1 reads them; not for the site",
+    },
     { name: "meta", description: "Freshness" },
     {
       name: "auth",
@@ -46,6 +50,14 @@ export const OPENAPI_DOCUMENT = {
         description:
           "The site's PREVIEW_SECRET, sent server to server. Optional on " +
           "site reads; with it, `preview` content is served too.",
+      },
+      formRecipesToken: {
+        type: "apiKey" as const,
+        in: "header" as const,
+        name: "x-form-recipes-token",
+        description:
+          "api v1's FORM_RECIPES_SECRET, sent server to server. The only " +
+          "credential the form recipes read accepts.",
       },
       editorSession: {
         type: "apiKey" as const,

@@ -14,8 +14,11 @@ import {
 
 /**
  * The built `import-forms` (#3212) against a database the built server has
- * migrated, with the recipe files the build copied into `dist/form-recipes`.
+ * migrated, with the recipe files the build copied into `dist/form-recipes`,
+ * and the server's `GET /form-recipes` (#3213) over what it stored.
  */
+const SECRET = "e2e-form-recipes-secret";
+
 describe.skipIf(!HAS_DATABASE)("import-forms", () => {
   let server: Server;
   let database: string;
@@ -25,7 +28,10 @@ describe.skipIf(!HAS_DATABASE)("import-forms", () => {
 
   beforeAll(async () => {
     database = await createScratchDatabase();
-    server = await startServer({ DB_NAME: database });
+    server = await startServer({
+      DB_NAME: database,
+      FORM_RECIPES_SECRET: SECRET,
+    });
   }, 60_000);
 
   afterAll(async () => {
@@ -116,5 +122,32 @@ describe.skipIf(!HAS_DATABASE)("import-forms", () => {
     expect(await stored()).toEqual(
       files.map((file) => ({ form_id: file.formId, text: file.text })),
     );
+  });
+
+  it("serves what it stored to FORM_RECIPES_SECRET alone", async () => {
+    const read = (headers: Record<string, string>) =>
+      fetch(`${server.url}/form-recipes`, { headers });
+
+    expect((await read({})).status).toBe(401);
+    expect((await read({ "x-form-recipes-token": "wrong" })).status).toBe(401);
+
+    const response = await read({ "x-form-recipes-token": SECRET });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const { forms } = (await response.json()) as {
+      forms: { form_id: string; recipe: unknown }[];
+    };
+    expect(forms.map((form) => JSON.stringify(form.recipe))).toEqual(
+      files.map((file) => JSON.stringify(JSON.parse(file.text))),
+    );
+    expect(
+      (
+        await read({
+          "x-form-recipes-token": SECRET,
+          "if-none-match": response.headers.get("etag") ?? "",
+        })
+      ).status,
+    ).toBe(304);
   });
 });

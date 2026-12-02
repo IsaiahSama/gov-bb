@@ -15,6 +15,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { sql } from "drizzle-orm";
 import type { Database } from "./db";
+import { ContentStoreUnavailable } from "./modules/page";
+import { err, ok, type Result } from "./modules/result";
 import { forms } from "./schema";
 
 /** The build copies the recipes beside `dist/src`; from source they are read where api v1 keeps them. */
@@ -121,6 +123,33 @@ export async function storedRecipeHashes(
     .select({ formId: forms.formId, sha256: forms.recipeSha256 })
     .from(forms);
   return rows.sort((a, b) => byFormId(a.formId, b.formId));
+}
+
+/** A stored recipe as `GET /form-recipes` returns it. */
+export interface StoredFormRecipe {
+  formId: string;
+  /** The hash of the recipe's text as stored, which is its file's. */
+  sha256: string;
+  /** The recipe, its keys in the order its file lists them. */
+  recipe: unknown;
+}
+
+/** Every stored recipe with its hash, in form id order. */
+export async function storedFormRecipes(
+  db: Database,
+): Promise<Result<StoredFormRecipe[], ContentStoreUnavailable>> {
+  try {
+    const rows = await db
+      .select({
+        formId: forms.formId,
+        sha256: forms.recipeSha256,
+        recipe: forms.recipe,
+      })
+      .from(forms);
+    return ok(rows.sort((a, b) => byFormId(a.formId, b.formId)));
+  } catch (cause) {
+    return err(new ContentStoreUnavailable("storedFormRecipes", cause));
+  }
 }
 
 /**
