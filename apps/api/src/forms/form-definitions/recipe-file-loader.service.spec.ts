@@ -18,9 +18,11 @@ vi.mock("node:fs", async () => {
   };
 });
 import { Logger } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import {
   RecipeFileLoaderService,
   isLeafName,
+  parseRecipe,
 } from "./recipe-file-loader.service";
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
@@ -549,6 +551,169 @@ describe("RecipeFileLoaderService", () => {
       await loader.loadAll();
 
       expect(loader.findByFormId({ formId: "preview-form" })).not.toBeNull();
+    });
+  });
+
+  describe("fileHashes and replaceAll (#3214)", () => {
+    it("keeps the SHA-256 of each file's text as written", async () => {
+      const root = await newRoot({
+        "passport-renewal": "valid-recipe.json",
+        "drivers-licence": "valid-recipe.json",
+      });
+      const text = await fs.readFile(
+        path.join(root, "passport-renewal.json"),
+        "utf8",
+      );
+      // The same recipe with different spacing is a different text.
+      await fs.writeFile(
+        path.join(root, "drivers-licence.json"),
+        JSON.stringify(
+          JSON.parse(
+            await fs.readFile(path.join(root, "drivers-licence.json"), "utf8"),
+          ),
+        ),
+      );
+      const loader = new RecipeFileLoaderService(root);
+
+      await loader.loadAll();
+
+      const hashes = new Map(
+        loader.fileHashes().map((file) => [file.formId, file.sha256]),
+      );
+      expect([...hashes.keys()].sort()).toEqual([
+        "drivers-licence",
+        "passport-renewal",
+      ]);
+      expect(hashes.get("passport-renewal")).toBe(
+        createHash("sha256").update(text).digest("hex"),
+      );
+      expect(hashes.get("drivers-licence")).not.toBe(
+        hashes.get("passport-renewal"),
+      );
+    });
+
+    it("has no hash for a file it refused, or for a missing root", async () => {
+      const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+      await writeFlatRecipe(root, "broken-form", { title: "" });
+      const loader = new RecipeFileLoaderService(root);
+      await loader.loadAll();
+
+      expect(loader.fileHashes().map((file) => file.formId)).toEqual([
+        "passport-renewal",
+      ]);
+
+      const missing = new RecipeFileLoaderService(
+        path.join(os.tmpdir(), "recipes-does-not-exist-xyz"),
+      );
+      await missing.loadAll();
+      expect(missing.fileHashes()).toEqual([]);
+    });
+
+    it("serves an installed set in place of the files, and still describes the files", async () => {
+      const root = await newRoot({
+        "passport-renewal": "valid-recipe.json",
+        "drivers-licence": "valid-recipe.json",
+      });
+      const loader = new RecipeFileLoaderService(root);
+      await loader.loadAll();
+      const fileHashes = loader.fileHashes();
+      const installed = new Map([
+        [
+          "passport-renewal",
+          {
+            ...loader.findByFormId({ formId: "passport-renewal" })!,
+            title: "Installed",
+          },
+        ],
+      ]);
+
+      loader.replaceAll(installed);
+      installed.clear();
+
+      expect(loader.findAll().map((form) => [form.formId, form.title])).toEqual(
+        [["passport-renewal", "Installed"]],
+      );
+      expect(loader.findByFormId({ formId: "drivers-licence" })).toBeNull();
+      expect(loader.fileHashes()).toEqual(fileHashes);
+    });
+  });
+
+  describe("stopWatching (#3214)", () => {
+    const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+
+    afterEach(() => {
+      process.env.NODE_ENV = ORIGINAL_NODE_ENV;
+    });
+
+    it("closes the watcher and drops a pending reload, so an installed set stays", async () => {
+      process.env.NODE_ENV = "development";
+      const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+      const loader = new RecipeFileLoaderService(root);
+      loaders.push(loader);
+      await loader.onModuleInit();
+      const loadAll = vi.spyOn(loader, "loadAll");
+      // A change the watcher has seen but not yet reloaded.
+      (
+        loader as unknown as { handleWatchEvent: (f: string | null) => void }
+      ).handleWatchEvent("passport-renewal.json");
+
+      loader.stopWatching();
+      loader.replaceAll(new Map());
+      await writeFlatRecipe(root, "drivers-licence");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(
+        (loader as unknown as { watcher: unknown }).watcher,
+      ).toBeUndefined();
+      expect(loadAll).not.toHaveBeenCalled();
+      expect(loader.findAll()).toEqual([]);
+    });
+  });
+
+  describe("parseRecipe (#3214)", () => {
+    const validRecipe = async (overrides: Record<string, unknown> = {}) => {
+      const { version: _version, ...base } = JSON.parse(
+        await fs.readFile(
+          path.join(FIXTURES_ROOT, "valid-recipe.json"),
+          "utf8",
+        ),
+      );
+      return { ...base, ...overrides };
+    };
+
+    it("returns a recipe that passes, named in errors by its form id unless told its source", async () => {
+      const recipe = await validRecipe();
+
+      expect(parseRecipe(recipe, "passport-renewal").formId).toBe(
+        "passport-renewal",
+      );
+      expect(() =>
+        parseRecipe({ title: "No form id" }, "passport-renewal"),
+      ).toThrow(/Recipe "passport-renewal" failed validation/);
+      expect(() =>
+        parseRecipe({}, "passport-renewal", "passport-renewal from api_v2"),
+      ).toThrow(/Recipe passport-renewal from api_v2 failed validation/);
+    });
+
+    it("refuses a recipe stored under a name that isn't its formId", async () => {
+      const recipe = await validRecipe();
+
+      expect(() => parseRecipe(recipe, "drivers-licence")).toThrow(
+        'name "drivers-licence" does not match recipe.formId "passport-renewal"',
+      );
+    });
+
+    it("refuses catchmentRouting with no webhook mapping.programmeCode", async () => {
+      const recipe = await validRecipe({
+        catchmentRouting: {
+          coordinatesField: "details.coordinates",
+          parishField: "details.parish",
+        },
+      });
+
+      expect(() => parseRecipe(recipe, "passport-renewal")).toThrow(
+        /catchmentRouting/,
+      );
     });
   });
 

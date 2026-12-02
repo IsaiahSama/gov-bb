@@ -134,7 +134,10 @@ function makeMocks(
   {
     source,
     nodeEnv = "development",
-  }: { source?: "db" | "files" | "both"; nodeEnv?: string } = {
+  }: {
+    source?: "db" | "files" | "both" | "shadow" | "api_v2";
+    nodeEnv?: string;
+  } = {
     source: "files",
     nodeEnv: "development",
   },
@@ -199,6 +202,27 @@ describe("FormDefinitionsService", () => {
 
       expect(fileLoader.findByFormId).toHaveBeenCalled();
     });
+
+    it.each(["shadow", "api_v2"] as const)(
+      "reads the file loader's map, with no warning, when RECIPE_SOURCE=%s (#3214)",
+      async (source) => {
+        const { fileLoader, repo, service } = makeMocks({
+          source,
+          nodeEnv: "production",
+        });
+        (fileLoader.findByFormId as Mock).mockReturnValue(MOCK_RECIPE);
+        const warnSpy = vi
+          .spyOn(Logger.prototype, "warn")
+          .mockImplementation(() => {});
+
+        await service.findByFormId({ formId: "passport-renewal" });
+
+        expect(fileLoader.findByFormId).toHaveBeenCalled();
+        expect(repo.findOne).not.toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalled();
+        warnSpy.mockRestore();
+      },
+    );
 
     it("honors RECIPE_SOURCE=db when NODE_ENV=development", async () => {
       const { repo, service } = makeMocks({

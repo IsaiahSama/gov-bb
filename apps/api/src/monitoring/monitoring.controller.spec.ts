@@ -1,3 +1,4 @@
+import { UnauthorizedException } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
 import { AdminTokenGuard } from "@/common/guards/admin-token.guard";
 import { MonitoringController } from "./monitoring.controller";
@@ -14,6 +15,10 @@ const mockMission6 = {
   report: vi.fn(),
 };
 
+const mockApiV2Recipes = {
+  status: vi.fn(),
+};
+
 describe("MonitoringController", () => {
   let controller: MonitoringController;
 
@@ -23,7 +28,66 @@ describe("MonitoringController", () => {
       mockRepo as never,
       mockWebhookDestinations as never,
       mockMission6 as never,
+      mockApiV2Recipes as never,
     );
+  });
+
+  describe("recipesStatus (GET /monitoring/recipes)", () => {
+    const ORIGINAL_TOKEN = process.env.MONITORING_API_TOKEN;
+
+    afterEach(() => {
+      if (ORIGINAL_TOKEN === undefined) delete process.env.MONITORING_API_TOKEN;
+      else process.env.MONITORING_API_TOKEN = ORIGINAL_TOKEN;
+    });
+
+    it("returns where the form recipes come from", () => {
+      const status = {
+        mode: "shadow",
+        lastSuccessfulReadAt: "2026-12-01T12:00:00.000Z",
+        lastFailure: null,
+        installed: null,
+        differences: {
+          missingFromApiV2: [],
+          differing: ["get-birth-certificate"],
+          extraInApiV2: [],
+        },
+      };
+      mockApiV2Recipes.status.mockReturnValue(status);
+
+      const result = controller.recipesStatus();
+
+      expect(result).toMatchObject({ status: "success" });
+      expect(result.data).toEqual(status);
+    });
+
+    it("is refused without the MONITORING_API_TOKEN, and allowed with it", () => {
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        MonitoringController.prototype.recipesStatus,
+      );
+      expect(guards).toHaveLength(1);
+      expect(guards[0]).toBeInstanceOf(AdminTokenGuard);
+      expect(guards[0]).toMatchObject({
+        envVarNames: ["MONITORING_API_TOKEN"],
+      });
+
+      process.env.MONITORING_API_TOKEN = "monitoring-key";
+      const requestWith = (authorization?: string) =>
+        ({
+          switchToHttp: () => ({
+            getRequest: () => ({ headers: { authorization } }),
+          }),
+        }) as never;
+      expect(() => guards[0].canActivate(requestWith())).toThrow(
+        UnauthorizedException,
+      );
+      expect(() =>
+        guards[0].canActivate(requestWith("Bearer someone-else")),
+      ).toThrow(UnauthorizedException);
+      expect(guards[0].canActivate(requestWith("Bearer monitoring-key"))).toBe(
+        true,
+      );
+    });
   });
 
   describe("webhookDestinationsAudit (GET /monitoring/webhook-destinations)", () => {

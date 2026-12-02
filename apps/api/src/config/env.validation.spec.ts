@@ -154,6 +154,62 @@ describe("envValidationSchema", () => {
     });
   });
 
+  describe("FORM_RECIPES_URL and FORM_RECIPES_SECRET — conditional on RECIPE_SOURCE (#3214)", () => {
+    const recipesFromApiV2 = {
+      FORM_RECIPES_URL: "https://api.example.gov.bb/v2",
+      FORM_RECIPES_SECRET: "recipes-key",
+    };
+
+    it.each(["shadow", "api_v2"])(
+      "requires both when RECIPE_SOURCE=%s",
+      (source) => {
+        const neither = validate({ ...baseEnv, RECIPE_SOURCE: source });
+        expect(neither.error?.message).toMatch(/FORM_RECIPES_URL/);
+        expect(neither.error?.message).toMatch(/FORM_RECIPES_SECRET/);
+
+        const noSecret = validate({
+          ...baseEnv,
+          RECIPE_SOURCE: source,
+          FORM_RECIPES_URL: recipesFromApiV2.FORM_RECIPES_URL,
+        });
+        expect(noSecret.error?.message).toMatch(/FORM_RECIPES_SECRET/);
+        expect(noSecret.error?.message).not.toMatch(/FORM_RECIPES_URL/);
+
+        const noUrl = validate({
+          ...baseEnv,
+          RECIPE_SOURCE: source,
+          FORM_RECIPES_SECRET: recipesFromApiV2.FORM_RECIPES_SECRET,
+        });
+        expect(noUrl.error?.message).toMatch(/FORM_RECIPES_URL/);
+
+        expect(
+          validate({ ...baseEnv, RECIPE_SOURCE: source, ...recipesFromApiV2 })
+            .error,
+        ).toBeUndefined();
+      },
+    );
+
+    it.each([undefined, "files", "db", "both"])(
+      "needs neither when RECIPE_SOURCE=%s",
+      (source) => {
+        const { error, value } = validate({
+          ...baseEnv,
+          ...(source ? { RECIPE_SOURCE: source } : {}),
+        });
+        expect(error).toBeUndefined();
+        expect(value).toMatchObject({
+          FORM_RECIPES_URL: "",
+          FORM_RECIPES_SECRET: "",
+        });
+      },
+    );
+
+    it("rejects a FORM_RECIPES_URL that isn't a URL", () => {
+      const { error } = validate({ ...baseEnv, FORM_RECIPES_URL: "api_v2" });
+      expect(error?.message).toMatch(/FORM_RECIPES_URL/);
+    });
+  });
+
   describe("EZPAY_WEBHOOK_SECRET — conditional on verify-signature", () => {
     it("requires the secret when EZPAY_WEBHOOK_VERIFY_SIGNATURE=true", () => {
       const { error } = validate({

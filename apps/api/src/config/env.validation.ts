@@ -174,6 +174,13 @@ const baseSchema = z
     // Recipe preview (empty disables the per-request preview escape hatch)
     RECIPE_PREVIEW_TOKEN: z.string().default(""),
 
+    // api_v2's base URL and the key for its `GET /form-recipes` (#3214), read
+    // when RECIPE_SOURCE is `shadow` or `api_v2` and required then (see the
+    // refinement below). Separate from API_V2_URL, which also moves /services
+    // onto api_v2's catalog.
+    FORM_RECIPES_URL: urlOrEmpty().default(""),
+    FORM_RECIPES_SECRET: z.string().default(""),
+
     // Comma-separated form IDs whose non-public *published file* recipe may be
     // submitted without a per-request X-Recipe-Preview token, so a
     // feature-flagged form can be tested end-to-end on sandbox/staging. Empty
@@ -278,6 +285,19 @@ export const envValidationSchema = baseSchema
         path: ["SQS_QUEUE_URL"],
         message: '"SQS_QUEUE_URL" is required when SQS_ENABLED=true',
       });
+    }
+    // FORM_RECIPES_URL and FORM_RECIPES_SECRET required when the recipes are
+    // read from api_v2 (#3214). RECIPE_SOURCE itself is not validated here.
+    if (env.RECIPE_SOURCE === "shadow" || env.RECIPE_SOURCE === "api_v2") {
+      for (const name of ["FORM_RECIPES_URL", "FORM_RECIPES_SECRET"] as const) {
+        if (!env[name]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [name],
+            message: `"${name}" is required when RECIPE_SOURCE=${env.RECIPE_SOURCE}`,
+          });
+        }
+      }
     }
     // EZPAY_WEBHOOK_SECRET required when signature verification is on (Joi `.when`).
     if (

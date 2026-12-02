@@ -5,6 +5,7 @@ import {
   type OnModuleInit,
   type OnModuleDestroy,
 } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { watch, type FSWatcher } from "node:fs";
 import * as path from "node:path";
@@ -52,11 +53,44 @@ const WATCH_DEBOUNCE_MS = 250;
  */
 function assertCatchmentRoutingHasProgrammeCode(
   recipe: ServiceContractRecipe,
-  filePath: string,
+  source: string,
 ): void {
   const errors = checkCatchmentRoutingHasMapping(recipe);
   if (errors.length === 0) return;
-  throw new Error(`Recipe ${filePath}: ${errors.join("; ")}`);
+  throw new Error(`Recipe ${source}: ${errors.join("; ")}`);
+}
+
+/**
+ * The checks a recipe gets before api v1 serves it, whether it came from a
+ * file or from api_v2 (#3214): the recipe schema, a `formId` equal to the name
+ * it is stored under, and the catchment-routing rule above. `source` says
+ * where it came from, for the error. Throws on the first failure.
+ */
+export function parseRecipe(
+  value: unknown,
+  formId: string,
+  source = `"${formId}"`,
+): ServiceContractRecipe {
+  const result = serviceContractRecipeSchema.safeParse(value);
+  if (!result.success) {
+    throw new Error(
+      `Recipe ${source} failed validation: ${result.error.message}`,
+    );
+  }
+  const recipe = result.data;
+  if (recipe.formId !== formId) {
+    throw new Error(
+      `Recipe ${source}: name "${formId}" does not match recipe.formId "${recipe.formId}"`,
+    );
+  }
+  assertCatchmentRoutingHasProgrammeCode(recipe, source);
+  return recipe;
+}
+
+/** A form's id and the SHA-256 of its recipe file's text, as written. */
+export interface RecipeTextHash {
+  formId: string;
+  sha256: string;
 }
 
 @Injectable()
@@ -67,6 +101,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   // versioning was removed (#1196): there is one canonical file per form and no
   // legacy versioned fallback (the Phase 2 decommission deleted it).
   private recipes = new Map<string, ServiceContractRecipe>();
+  // formId → SHA-256 of the file's text, for the comparison with api_v2's
+  // stored recipes (#3214). It describes the files, whatever `recipes` holds.
+  private fileSha256 = new Map<string, string>();
 
   // Dev-only hot-reload watcher (see startWatching). Undefined outside
   // development or if the watch fails to attach.
@@ -86,7 +123,16 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleDestroy(): void {
+    this.stopWatching();
+  }
+
+  /**
+   * Stop reloading on file changes. ApiV2RecipesService calls this when the
+   * recipes come from api_v2, so a file edit cannot replace an installed set.
+   */
+  stopWatching(): void {
     if (this.reloadTimer) clearTimeout(this.reloadTimer);
+    this.reloadTimer = undefined;
     this.watcher?.close();
     this.watcher = undefined;
   }
@@ -149,6 +195,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
 
   async loadAll(): Promise<void> {
     const next = new Map<string, ServiceContractRecipe>();
+    const nextSha256 = new Map<string, string>();
 
     let entries: import("node:fs").Dirent[];
     try {
@@ -157,6 +204,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
       // Missing root: treat as no recipes. Other errors propagate.
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         this.recipes = next;
+        this.fileSha256 = nextSha256;
         return;
       }
       throw err;
@@ -177,15 +225,12 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
       }
       const filePath = path.join(this.recipesRoot, file);
       try {
-        const recipe = await this.parseRecipeFile(filePath);
-        const filenameFormId = file.replace(/\.json$/, "");
-        if (recipe.formId !== filenameFormId) {
-          throw new Error(
-            `Recipe ${filePath}: filename "${filenameFormId}" does not match recipe.formId "${recipe.formId}"`,
-          );
-        }
-        assertCatchmentRoutingHasProgrammeCode(recipe, filePath);
+        const { recipe, sha256 } = await this.parseRecipeFile(
+          filePath,
+          file.replace(/\.json$/, ""),
+        );
         next.set(recipe.formId, recipe);
+        nextSha256.set(recipe.formId, sha256);
       } catch (err) {
         const e = err as Error;
         this.logger.error(
@@ -195,17 +240,20 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
     }
 
     this.recipes = next;
+    this.fileSha256 = nextSha256;
     this.logger.log(`Loaded ${next.size} forms from ${this.recipesRoot}`);
   }
 
   /**
-   * Read, JSON-parse and zod-validate a recipe file. Throws with a descriptive
-   * message on any failure. Loads the canonical flat `recipes/{formId}.json`
-   * (#1196: the versioned directory path was removed).
+   * Read, JSON-parse and check a recipe file (`parseRecipe`), and hash its
+   * text. Throws with a descriptive message on any failure. Loads the
+   * canonical flat `recipes/{formId}.json` (#1196: the versioned directory
+   * path was removed).
    */
   private async parseRecipeFile(
     filePath: string,
-  ): Promise<ServiceContractRecipe> {
+    formId: string,
+  ): Promise<{ recipe: ServiceContractRecipe; sha256: string }> {
     const raw = await fs.readFile(filePath, "utf8");
     let parsed: unknown;
     try {
@@ -216,13 +264,23 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
         { cause: err },
       );
     }
-    const result = serviceContractRecipeSchema.safeParse(parsed);
-    if (!result.success) {
-      throw new Error(
-        `Recipe ${filePath} failed validation: ${result.error.message}`,
-      );
-    }
-    return result.data;
+    return {
+      recipe: parseRecipe(parsed, formId, filePath),
+      sha256: createHash("sha256").update(raw).digest("hex"),
+    };
+  }
+
+  /** Each loaded file's form id and the hash of its text, as last read from disk. */
+  fileHashes(): RecipeTextHash[] {
+    return [...this.fileSha256].map(([formId, sha256]) => ({ formId, sha256 }));
+  }
+
+  /**
+   * Serve `recipes` in place of what was loaded. The caller has already put
+   * each one through `parseRecipe`.
+   */
+  replaceAll(recipes: ReadonlyMap<string, ServiceContractRecipe>): void {
+    this.recipes = new Map(recipes);
   }
 
   /**

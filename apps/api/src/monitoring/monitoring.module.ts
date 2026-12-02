@@ -10,7 +10,8 @@ import { WebhookDestinationsModule } from "@/forms/webhook-destinations/webhook-
  * NotificationLogRepository instance (a thin, stateless TypeORM repository over
  * the global DataSource), so it stays decoupled from SubmissionsModule.
  * Imports WebhookDestinationsModule to surface the per-MDA destinations audit,
- * and FormDefinitionsModule for the form titles on the Mission 6 figures.
+ * and FormDefinitionsModule for the form titles on the Mission 6 figures and
+ * the form recipes status.
  */
 @Module({
   imports: [WebhookDestinationsModule, FormDefinitionsModule],
