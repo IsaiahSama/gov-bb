@@ -982,12 +982,12 @@ jobs:
           # shell. The tokens are secrets; the URLs are fixed staging hosts.
           SMOKE_BASE_URL: https://forms.staging.alpha.gov.bb
           SMOKE_LANDING_URL: https://staging.alpha.gov.bb
-          PREVIEW_TOKEN: ${{ secrets.RECIPE_PREVIEW_TOKEN }}
+          PREVIEW_TOKEN: ${{ secrets.RECIPE_PREVIEW_TOKEN_STAGING }}
           # The staging smoke token (shared with smoke-test-forms) — it must match
           # staging's API SMOKE_SUBMISSION_TOKEN, else the API ignores the header
           # and the run submits for real instead of as a smoke test (#3324).
           SMOKE_SUBMISSION_TOKEN: ${{ secrets.SMOKE_SUBMISSION_TOKEN_STAGING }}
-          E2E_CAMS_BASE_URL: https://cases.staging.alpha.gov.bb
+          E2E_CAMS_BASE_URL: https://case-management-staging.alpha.gov.bb
           E2E_CAMS_API_KEY: ${{ secrets.E2E_CAMS_API_KEY }}
         run: |
           if [ -z "$E2E_CAMS_API_KEY" ]; then

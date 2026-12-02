@@ -23,9 +23,9 @@ The run step sets these; the two tokens and the CaMS key come from the
 | --- | --- | --- |
 | `SMOKE_BASE_URL` | `https://forms.staging.alpha.gov.bb` | Fixed staging forms host |
 | `SMOKE_LANDING_URL` | `https://staging.alpha.gov.bb` | Fixed staging landing host |
-| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token |
+| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN_STAGING` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token |
 | `SMOKE_SUBMISSION_TOKEN` | `secrets.SMOKE_SUBMISSION_TOKEN_STAGING` | Marks the submit as a smoke submission (ADR 0087); the staging token (#3324) — must match staging's API `SMOKE_SUBMISSION_TOKEN`, or the API ignores the header and the run submits for real (not a smoke test) |
-| `E2E_CAMS_BASE_URL` | `https://cases.staging.alpha.gov.bb` | Non-prod CaMS base (confirm the real host when provisioning) |
+| `E2E_CAMS_BASE_URL` | `https://case-management-staging.alpha.gov.bb` | Staging CaMS base (non-prod) |
 | `E2E_CAMS_API_KEY` | `secrets.E2E_CAMS_API_KEY` | CaMS `x-api-key` for the `E2E_` test programme; empty ⇒ the job soft-skips |
 
 ## Environment scope — staging only, never prod
@@ -65,7 +65,7 @@ All these steps are per-environment and **staging-scoped** — none ship to prod
 2. **`staging-e2e` secrets.** Set `E2E_CAMS_API_KEY` (the key from step 1) on the
    `staging-e2e` GitHub Environment. The job already reads
    `SMOKE_SUBMISSION_TOKEN_STAGING` (the existing staging smoke token, shared with
-   `smoke-test-forms`) and `RECIPE_PREVIEW_TOKEN`, so no env-level override is
+   `smoke-test-forms`) and `RECIPE_PREVIEW_TOKEN_STAGING`, so no env-level override is
    needed — just confirm both resolve to staging's values.
 3. **`MDA_WEBHOOK_DESTINATIONS` entry.** Add an `E2E` key to staging's
    `MDA_WEBHOOK_DESTINATIONS` secret, pointing `url` at the non-prod CaMS
