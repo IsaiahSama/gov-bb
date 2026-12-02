@@ -96,6 +96,7 @@ describe("migrate", () => {
       "collection_records",
       "content_pages",
       "data_collections",
+      "forms",
       "page_redirects",
       "page_revisions",
       "schema_migrations",

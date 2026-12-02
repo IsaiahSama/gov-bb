@@ -257,8 +257,12 @@ export async function writeSearchChunks(
     .values(chunks.map((chunk, ordinal) => ({ pageId, ordinal, ...chunk })));
 }
 
-/** The audit history's entity kinds for roles (`migrations/0004_role_history.sql`), which aren't content. */
-const ROLE_EVENT_KINDS = ["user_role", "waiting_role"];
+/**
+ * The audit history's entity kinds that aren't site content: roles
+ * (`migrations/0004_role_history.sql`) and stored form recipes
+ * (`migrations/0006_forms_triggers.sql`).
+ */
+const OFF_SITE_EVENT_KINDS = ["user_role", "waiting_role", "form"];
 
 /** Pages, categories, search text and the change log, in the content database. */
 export class PostgresPages
@@ -1276,15 +1280,16 @@ export class PostgresPages
 
   /**
    * The change log's size and newest timestamp, over content only: a role
-   * given or taken away changes no page, so it doesn't move the site's
-   * version or send the editor to read its lists again.
+   * given or taken away, or a form's recipe imported, changes no page, so it
+   * doesn't move the site's version or send the editor to read its lists
+   * again.
    */
   changeLogVersion(): Promise<Result<EstateVersion, ContentStoreUnavailable>> {
     return attempt("changeLogVersion", async () => {
       const [row] = await this.db
         .select({ count: count(), latest: max(changeEvents.occurredAt) })
         .from(changeEvents)
-        .where(notInArray(changeEvents.entityKind, ROLE_EVENT_KINDS));
+        .where(notInArray(changeEvents.entityKind, OFF_SITE_EVENT_KINDS));
       return {
         count: row?.count ?? 0,
         latest: row?.latest?.toISOString() ?? null,

@@ -34,6 +34,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,uid=1001,gid=1001 \
 
 COPY --chown=app:app apps/api_v2/ apps/api_v2/
 COPY --chown=app:app packages/govbbmarkd/ packages/govbbmarkd/
+# api v1's form recipes, which the build copies to dist/form-recipes for
+# import-forms (#3212).
+COPY --chown=app:app apps/api/src/forms/form-definitions/recipes/ apps/api/src/forms/form-definitions/recipes/
 
 RUN pnpm exec nx build api_v2
 

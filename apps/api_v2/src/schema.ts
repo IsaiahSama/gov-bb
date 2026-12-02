@@ -13,12 +13,14 @@
 import {
   boolean,
   bigint,
+  char,
   check,
   customType,
   index,
   integer,
   uniqueIndex,
   foreignKey,
+  json,
   jsonb,
   pgEnum,
   pgSequence,
@@ -547,6 +549,37 @@ export const collectionRecords = pgTable(
     unique("collection_records_collection_key_record_key_key").on(
       table.collectionKey,
       table.recordKey,
+    ),
+  ],
+);
+
+/**
+ * A form's recipe, as api v1 serves it (#3212). `import-forms` writes it from
+ * the recipe files. `json`, not `jsonb`: jsonb re-sorts an object's keys, and
+ * api v1 runs a field's validation rules in key order.
+ */
+export const forms = pgTable(
+  "forms",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    // The name `content_pages.form_id` holds.
+    formId: varchar("form_id", { length: 100 })
+      .notNull()
+      .unique("forms_form_id_key"),
+    recipe: json("recipe").notNull(),
+    recipeSha256: char("recipe_sha256", { length: 64 }).notNull(),
+    version: bigint("version", { mode: "number" })
+      .notNull()
+      .default(sql`nextval('content_edit_version_seq')`),
+    ...timestamps,
+  },
+  (table) => [
+    // The hash is of the stored text, so no row can carry another recipe's.
+    check(
+      "forms_recipe_sha256_check",
+      sql`${table.recipeSha256} = encode(sha256(convert_to(${table.recipe}::text, 'UTF8')), 'hex')`,
     ),
   ],
 );

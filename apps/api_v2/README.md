@@ -265,6 +265,15 @@ erDiagram
     timestamptz(3) created_at
     timestamptz(3) updated_at
   }
+  forms {
+    uuid id PK
+    varchar(100) form_id UK
+    json recipe
+    bpchar(64) recipe_sha256
+    int8 version
+    timestamptz(3) created_at
+    timestamptz(3) updated_at
+  }
   page_redirects {
     uuid id PK
     varchar(512) source_url UK
@@ -801,6 +810,29 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
    It prints one line per difference (`<collection>: collection missing`, `<collection>: field list differs. …`, `<collection>/<record>: record missing` or `record differs from the seed`), then `N differences in M seed collections`, and exits 1 on any. After a run it reports 0, except for the records the run skipped. Records the seed does not have are editors' and are not differences.
 
 5. Paste the dry run's and the real run's JSON lines and the check's output on the issue that added the seed change.
+
+## Importing form recipes (#3212)
+
+`import-forms` copies api v1's form recipe files (`apps/api/src/forms/form-definitions/recipes`) into the `forms` table. The files stay the one source while only files can change a form, so every run makes the table match the files in the image: the build copies them to `dist/form-recipes`. It is compiled into the image beside the other imports:
+
+```sh
+node dist/src/import-forms.js [--dry-run]
+```
+
+Locally, from this directory, run `pnpm import-forms --dry-run` (or without `--dry-run`); it reads `.env` like `pnpm dev`, and reads the recipes from `apps/api`. No `--` separator.
+
+What it does, in one transaction:
+
+- It adds each recipe the table does not have, updates each one whose text differs from its file, and removes each one whose file is gone. A second run with no file change writes nothing.
+- It stores the file's text as written, in a `json` column: api v1 runs a field's validation rules in the order the file lists them, and `jsonb` would re-sort them. So a change in spacing or key order alone is a change.
+- `recipe_sha256` is the SHA-256 of that text, and a check constraint refuses a row whose hash is not its own text's.
+- It refuses, with exit code 1, a folder with no recipe files, a file that is not JSON, a recipe whose `formId` is not its file name (api v1 would not load either) and a form id longer than `forms.form_id`, and writes nothing. A dry run refuses the same files.
+- The `record_change` trigger records each change in `change_events` by `system`, under the entity kind `form`. Those events don't move `GET /site-version`.
+- It holds `forms` against other writes until it commits; reads carry on.
+
+It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","files":N,"added":["<form id>",…],"updated":[…],"removed":[…]}`. `--dry-run` reads each stored recipe's hash and prints what an import would change; it writes nothing. Neither mode migrates, unlike the other imports: the API migrates when it starts, so run this once the API of the same build is up.
+
+No environment runs it yet, and nothing reads the table: api v1 still serves its files.
 
 ## History protection
 

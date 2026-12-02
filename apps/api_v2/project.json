@@ -6,6 +6,11 @@
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/*.json"
+      ],
       "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "apps/api_v2/dist",
@@ -16,9 +21,21 @@
             "glob": "**/*",
             "input": "apps/api_v2/migrations",
             "output": "migrations"
+          },
+          {
+            "glob": "*.json",
+            "input": "apps/api/src/forms/form-definitions/recipes",
+            "output": "form-recipes"
           }
         ]
       }
+    },
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/*.json"
+      ]
     },
     "e2e": {
       "dependsOn": ["build"]
