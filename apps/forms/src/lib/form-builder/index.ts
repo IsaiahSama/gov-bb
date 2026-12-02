@@ -24,9 +24,10 @@ export {
   restoreRepeatableStepsFromStorage,
 } from "./helpers/repeatable-helper";
 export {
-  checkConditionalOn,
   getVisibleSteps,
   getVisibleFields,
+  getVisibleValues,
+  isFieldVisible,
 } from "./helpers/behavior-helper";
 export {
   contractQueryOptions,

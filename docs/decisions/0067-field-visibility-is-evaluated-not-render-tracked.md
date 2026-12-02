@@ -4,6 +4,10 @@
 
 Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted (2026-06-04)
 
+> **Amended 2026-12-02 ([#3948](https://github.com/govtech-bb/gov-bb/issues/3948)):**
+> how an answer on a hidden step or field is judged in later conditions is now
+> [ADR 0141](./0141-hidden-answers-count-as-empty-when-conditions-are-judged.md).
+
 ## Context
 
 Conditional fields (`fieldConditionalOn` behaviours) carry a
@@ -27,7 +31,7 @@ fields, then flipped to No saw the de-selected answers on check-your-answers
 Any consumer that needs to know which fields are visible — review display,
 payload stripping, and future surfaces such as exports, recipient emails, or
 validation summaries — derives it by **evaluating the field's behaviours
-against current form state**, via `getVisibleFields(step, formApi)` in
+against current form state**, via `getVisibleFields(step, formApi, steps)` in
 `apps/forms/src/lib/form-builder/helpers/behavior-helper.ts` (which reuses
 the same shared `@govtech-bb/form-conditions` evaluator the API uses). The
 `conditionallyHidden` flag remains a render-time optimisation private to

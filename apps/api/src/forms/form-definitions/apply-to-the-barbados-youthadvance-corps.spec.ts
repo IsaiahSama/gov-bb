@@ -7,11 +7,10 @@ import {
 } from "@govtech-bb/form-types";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
 
-// Conditions don't cascade: a field whose parent is hidden still reads the
-// parent's stored value, and hidden answers are never cleared. So a field must
-// repeat every condition above it, or an answer left behind keeps it visible
-// (and required). validate-recipes and recipe-invariants.spec.ts cannot see
-// conditions, so this hydrates the real recipe and evaluates them.
+// Hidden answers are never cleared from form state, only judged as empty while
+// hidden (#3948), so the routes below must hold for any answer left behind.
+// validate-recipes and recipe-invariants.spec.ts cannot see conditions, so this
+// hydrates the real recipe and evaluates them.
 const RECIPE_PATH = path.resolve(
   __dirname,
   "recipes/apply-to-the-barbados-youthadvance-corps.json",
@@ -91,4 +90,17 @@ it("skips the emergency contact step when the parent is the emergency contact", 
 
   expect(activeFor("yes")).toBe(false);
   expect(activeFor("no")).toBe(true);
+});
+
+// Under 18, tick "also my emergency contact", then correct the date of birth to
+// 18 or over: the parent step hides, so its tick can't skip the emergency
+// contact and leave the application with neither.
+it("asks for an emergency contact once a corrected date of birth hides the parent step", async () => {
+  const cond = evaluateFormConditions(await hydratedContract(), {
+    "applicant-details": { "applicant-dob": isoYearsAgo(19) },
+    "parent-or-guardian": { "parent-is-emergency-contact": "yes" },
+  });
+
+  expect(cond.hiddenStepIds.has("parent-or-guardian")).toBe(true);
+  expect(cond.activeStepIds.has("emergency-contact")).toBe(true);
 });

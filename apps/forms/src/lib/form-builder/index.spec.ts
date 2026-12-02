@@ -22,7 +22,7 @@ import {
   removeRepeatableStep,
   addRepeatableStep,
   restoreRepeatableStepsFromStorage,
-  checkConditionalOn,
+  isFieldVisible,
   getVisibleSteps,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -42,7 +42,7 @@ describe("lib/form-builder barrel (index.ts)", () => {
     expect(typeof removeRepeatableStep).toBe("function");
     expect(typeof addRepeatableStep).toBe("function");
     expect(typeof restoreRepeatableStepsFromStorage).toBe("function");
-    expect(typeof checkConditionalOn).toBe("function");
+    expect(typeof isFieldVisible).toBe("function");
     expect(typeof getVisibleSteps).toBe("function");
     expect(typeof contractQueryOptions).toBe("function");
     expect(typeof formMetaQueryOptions).toBe("function");
@@ -70,9 +70,8 @@ describe("lib/form-builder barrel (index.ts)", () => {
   it("getVisibleSteps filters a step out when its stepConditionalOn behaviour evaluates to notRequired", () => {
     // Step s1 has no behaviours → always visible.
     // Step s2 is conditional on s1.toggle === 'yes'. A form-API stub that
-    // returns 'no' must hide s2; this exercises the real isStepVisible →
-    // checkConditionalOn pipeline through the barrel rather than the
-    // trivial no-behaviours short-circuit.
+    // returns 'no' must hide s2; this exercises the real condition walk
+    // through the barrel rather than the trivial no-behaviours short-circuit.
     const s1 = { stepId: "s1", title: "S1", fields: [] };
     const s2 = {
       stepId: "s2",

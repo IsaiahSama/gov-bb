@@ -43,7 +43,14 @@ import * as formsLibMock from "@forms/lib";
 import * as formApiMock from "@forms/form-api";
 import * as sessionStorageMock from "../../../lib/session-storage";
 
-vi.mock("@forms/lib", () => ({
+vi.mock("@forms/lib", async () => ({
+  // The real one, so the confirmation's per-answer passages resolve from the
+  // values each test submits (#3948).
+  getVisibleValues: (
+    await vi.importActual<
+      typeof import("../../../lib/form-builder/helpers/behavior-helper")
+    >("../../../lib/form-builder/helpers/behavior-helper")
+  ).getVisibleValues,
   getVisibleSteps: vi.fn(),
   // Default: every field is visible, so hiddenFields (the complement) is
   // empty. Tests that pin the complement derivation override per-call.
@@ -1464,6 +1471,7 @@ describe("RouteComponent onSubmit handler", () => {
     expect(mockGetVisibleFields).toHaveBeenCalledWith(
       stepWithHiddenFields,
       mockFormInstance,
+      expect.any(Array),
     );
     // Inspect the actual hiddenFields arg passed to formatDataForSubmission
     // rather than just confirming the function was called. An inverted
@@ -1551,6 +1559,81 @@ describe("RouteComponent onSubmit handler", () => {
       });
       expect(clearFormState).not.toHaveBeenCalled();
     });
+  });
+
+  it("ignores an answer on a now-hidden step when resolving the confirmation markdown (#3948)", async () => {
+    // The applicant said they have no food licence, then went back and said
+    // they sell no food, which hides that step. Form state keeps the answer
+    // (keep-but-hide), but the confirmation must not branch on it.
+    const steps = [
+      {
+        stepId: "sells-food",
+        title: "Do you sell food?",
+        behaviours: [],
+        fields: [],
+      },
+      {
+        stepId: "food-safety",
+        title: "Food safety",
+        behaviours: [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "sells-food",
+            targetFieldId: "sells-food",
+            operator: "equal",
+            value: "yes",
+          },
+        ],
+        fields: [],
+      },
+      {
+        stepId: "submission-confirmation",
+        title: "Application submitted",
+        behaviours: [],
+        fields: [],
+        markdownContent: "Lead.\n\n{inspection}",
+        conditionalMarkdown: [
+          {
+            token: "inspection",
+            default: "An officer may arrange an inspection.",
+            variants: [
+              {
+                targetStepId: "food-safety",
+                targetFieldId: "has-food-licence",
+                operator: "equal",
+                value: "no",
+                content: "An officer will inspect your set-up.",
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    vi.spyOn(Route, "useLoaderData").mockReturnValue({
+      ...mockFormMeta,
+      steps,
+      contractSteps: steps,
+    });
+    const onSubmit = renderAndExtractOnSubmit();
+    (postFormSubmission as Mock).mockResolvedValue({
+      status: "submitted",
+      data: {
+        id: "ref-001",
+        submittedAt: "2026-05-22T00:00:00Z",
+        formId: "test-form",
+      },
+    });
+    await act(async () => {
+      await onSubmit({
+        value: {
+          "sells-food_sells-food": "no",
+          "food-safety_has-food-licence": "no", // stale answer kept in state
+        },
+      });
+    });
+    expect(mockFormRendererProps.current.submissionState.resolvedMarkdown).toBe(
+      "Lead.\n\nAn officer may arrange an inspection.",
+    );
   });
 
   void storeFormData;

@@ -18,6 +18,7 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
     labelSuffix,
     commitChange,
     insetFieldsByOption,
+    steps,
     formId,
     previewToken,
     draftToken,
@@ -76,6 +77,7 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
                 key={insetField.id}
                 form={form}
                 field={insetField}
+                steps={steps}
                 validationProperties={insetValidation}
                 insetFieldsByOption={nestedInsets}
                 formId={formId}

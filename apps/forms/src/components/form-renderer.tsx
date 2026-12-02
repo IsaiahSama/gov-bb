@@ -29,6 +29,7 @@ import {
   repeatStepConcactenator,
   getRepeatStepCount,
   getInstanceMarker,
+  getVisibleValues,
   buildFieldValidationProperties,
   collectStepErrorCodes,
   stepPassesValidation,
@@ -55,7 +56,6 @@ import {
   resolveFieldLabel,
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
-import { buildStepScopedValues } from "../lib/form-builder/helpers/value-tree";
 
 // The feedback form citizens are sent to from a confirmation page, and its
 // first step. A root-relative path (not the absolute sandbox URL) so the link
@@ -280,8 +280,8 @@ export default function FormRenderer({
 }: FormRendererProps) {
   // Judges steps the applicant isn't on, for the return from a Change (#2812).
   const isStepValid = React.useCallback(
-    (step: ClientFormStep) => stepPassesValidation(step, form),
-    [form],
+    (step: ClientFormStep) => stepPassesValidation(step, form, formMeta.steps),
+    [form, formMeta],
   );
 
   const { navigateToStep, completeAndContinue, currentIndex } = useStepGuard({
@@ -435,7 +435,8 @@ function ActiveStep({
     form.store,
     (state) => {
       if (!hasConditionalLabels) return EMPTY_LABELS;
-      const values = buildStepScopedValues(
+      const values = getVisibleValues(
+        formMeta.steps,
         state.values as Record<string, unknown>,
       );
       const labels: Record<string, string> = {};
@@ -459,7 +460,8 @@ function ActiveStep({
     form.store,
     (state) => {
       if (!hasConditionalHints) return EMPTY_HINTS;
-      const values = buildStepScopedValues(
+      const values = getVisibleValues(
+        formMeta.steps,
         state.values as Record<string, unknown>,
       );
       const hints: Record<string, string | undefined> = {};
@@ -731,7 +733,7 @@ function ActiveStep({
   const resolvedStepTitle = useStore(form.store, (state) =>
     resolveStepTitle(
       currentStep,
-      buildStepScopedValues(state.values as Record<string, unknown>),
+      getVisibleValues(formMeta.steps, state.values as Record<string, unknown>),
     ),
   );
 
@@ -875,6 +877,7 @@ function ActiveStep({
                   key={group.toggle.id}
                   form={form}
                   field={group.toggle}
+                  steps={formMeta.steps}
                   validationProperties={resolveValidators(group.toggle)}
                   formId={formMeta.formId}
                   previewToken={previewToken}
@@ -885,6 +888,7 @@ function ActiveStep({
                       key={field.id}
                       form={form}
                       field={field}
+                      steps={formMeta.steps}
                       validationProperties={resolveValidators(field)}
                       formId={formMeta.formId}
                       previewToken={previewToken}
@@ -910,6 +914,7 @@ function ActiveStep({
                   key={group.field.id}
                   form={form}
                   field={group.field}
+                  steps={formMeta.steps}
                   validationProperties={resolveValidators(group.field)}
                   insetFieldsByOption={insetFieldsByOption}
                   formId={formMeta.formId}
@@ -923,6 +928,7 @@ function ActiveStep({
                 key={group.field.id}
                 form={form}
                 field={group.field}
+                steps={formMeta.steps}
                 validationProperties={resolveValidators(group.field)}
                 formId={formMeta.formId}
                 previewToken={previewToken}

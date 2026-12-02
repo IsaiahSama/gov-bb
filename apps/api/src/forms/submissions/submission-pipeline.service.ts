@@ -49,10 +49,8 @@ function relaxRequired(primitive: Primitive): Primitive {
 // stored. Omitted repeatable steps are left to the min check below.
 //
 // A step whose visibility rests on an answer the payload leaves out is skipped
-// too. The forms app decides visibility from its own state, which keeps a
-// hidden field's stale answer that the payload strips, so the API cannot tell
-// whether the applicant was shown the step (jobstart-plus-programme's
-// `disability-support` is `notEqual "yes"` on a field that hides under 25).
+// too: the API cannot tell whether the applicant was shown it, and not every
+// client sends every answer it showed.
 function withOmittedSteps(
   contract: ServiceContract,
   instances: StepInstance[],

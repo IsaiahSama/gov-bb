@@ -548,7 +548,7 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
         activeSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi),
+        isStepValid: (s) => stepPassesValidation(s, formApi, allSteps),
       }),
     );
     mockNavigate.mockClear();
@@ -608,7 +608,7 @@ describe("issue #2812 scenario — a Change reveals a step via stepConditionalOn
         activeSteps,
         currentStepId: "property-owner",
         returnToReview: true,
-        isStepValid: (s) => stepPassesValidation(s, formApi),
+        isStepValid: (s) => stepPassesValidation(s, formApi, optionalOnly),
       }),
     );
     mockNavigate.mockClear();

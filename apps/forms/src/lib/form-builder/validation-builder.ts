@@ -381,11 +381,12 @@ const ruleCodes = (
 export const stepPassesValidation = (
   step: ClientFormStep,
   formApi: AnyFormApi,
+  steps: ClientFormStep[],
 ): boolean => {
   if (step.behaviours?.some((b) => b.type === "repeatable")) return true;
   return (
     collectStepErrorCodes(
-      getVisibleFields(step, formApi),
+      getVisibleFields(step, formApi, steps),
       formApi.state.values as Record<string, unknown>,
     ).length === 0
   );

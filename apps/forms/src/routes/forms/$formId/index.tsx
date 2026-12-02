@@ -3,6 +3,7 @@ import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
   getVisibleFields,
+  getVisibleValues,
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -49,7 +50,6 @@ import {
   resolveServerFieldErrors,
 } from "../../../lib/server-field-errors";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
-import { buildStepScopedValues } from "../../../lib/form-builder/helpers/value-tree";
 import { formCategory, rememberFormCategory } from "../../../lib/form-category";
 import {
   resolveSubmissionOutcome,
@@ -334,7 +334,7 @@ function FormView() {
       // answers are built from it below, so the two cannot disagree.
       const visibleFieldIdsByStep: Record<string, string[]> = {};
       const hiddenFields = visibleSteps.flatMap((step) => {
-        const visible = getVisibleFields(step, form);
+        const visible = getVisibleFields(step, form, formMeta.steps);
         const visibleFieldIds = new Set(visible.map((field) => field.id));
         visibleFieldIdsByStep[step.stepId] = visible.map(
           (field) => field.fieldId,
@@ -452,7 +452,7 @@ function FormView() {
       const resolvedMarkdown = confirmationStep
         ? resolveConditionalMarkdown(
             confirmationStep,
-            buildStepScopedValues(values as Record<string, unknown>),
+            getVisibleValues(formMeta.steps, values as Record<string, unknown>),
           )
         : undefined;
 

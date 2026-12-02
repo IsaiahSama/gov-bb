@@ -1,11 +1,12 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { ReactNode } from "react";
 import type {
+  ClientFormStep,
   ClientPrimitive,
   FieldValidationProperties,
   UploadedFile,
 } from "@forms/types";
-import { checkConditionalOn } from "@forms/lib";
+import { isFieldVisible } from "@forms/lib";
 import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
 import FileUpload from "../file-upload";
 import type { InsetFieldEntry } from "./render-context";
@@ -27,6 +28,7 @@ export type { InsetFieldEntry };
 export default function FieldRenderer({
   form,
   field,
+  steps,
   validationProperties,
   insetFieldsByOption,
   formId,
@@ -40,6 +42,9 @@ export default function FieldRenderer({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   form: any;
   field: ClientPrimitive;
+  /** Every step of the form: whether this field shows can rest on answers
+   *  anywhere before it. */
+  steps: ClientFormStep[];
   validationProperties: FieldValidationProperties;
   /** Option-value → inset fields that reveal when that option is selected. */
   insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
@@ -70,7 +75,7 @@ export default function FieldRenderer({
   if (
     fieldConditionalOns &&
     fieldConditionalOns.length > 0 &&
-    !checkConditionalOn(fieldConditionalOns, form, field.stepId)
+    !isFieldVisible(field, form, steps)
   ) {
     return null;
   }
@@ -92,6 +97,7 @@ export default function FieldRenderer({
           f,
           fieldArray,
           insetFieldsByOption,
+          steps,
           formId,
           previewToken,
           draftToken,

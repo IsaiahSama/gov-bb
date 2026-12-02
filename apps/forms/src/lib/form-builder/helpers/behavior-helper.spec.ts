@@ -4,18 +4,23 @@
  * Unit tests for the behavior helper functions.
  *
  * Coverage:
- *  - checkConditionalOn: condition holds / fails, fieldStep fallback
  *  - getVisibleSteps: no behaviours, step visible, step hidden
+ *  - getVisibleFields: field conditions, fieldStep fallback, repeat instances
+ *  - answers the applicant can't see (#3948)
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
 import {
-  checkConditionalOn,
   getVisibleSteps,
   getVisibleFields,
+  getVisibleValues,
 } from "./behavior-helper";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
 import type {
   FieldConditionalOnBehaviour,
+  FormStep,
   StepConditionalOnBehaviour,
 } from "@govtech-bb/form-types";
 import type { AnyFormApi } from "@tanstack/react-form";
@@ -44,59 +49,6 @@ function makeStep(
     behaviours,
   };
 }
-
-// ---------------------------------------------------------------------------
-// checkConditionalOn
-// ---------------------------------------------------------------------------
-
-describe("checkConditionalOn", () => {
-  const colourIsRed: FieldConditionalOnBehaviour = {
-    type: "fieldConditionalOn",
-    targetStepId: "step1",
-    targetFieldId: "colour",
-    operator: "equal",
-    value: "red",
-  };
-
-  it("is false when the condition does not hold", () => {
-    const formApi = makeFormApi({ step1_colour: "blue" });
-    expect(checkConditionalOn([colourIsRed], formApi)).toBe(false);
-  });
-
-  it("is true when the condition holds", () => {
-    const formApi = makeFormApi({ step1_colour: "red" });
-    expect(checkConditionalOn([colourIsRed], formApi)).toBe(true);
-  });
-
-  it("uses fieldStep as targetStepId when condition.targetStepId is absent", () => {
-    // The condition has no targetStepId; fieldStep is passed as fallback
-    const formApi = makeFormApi({ step1_colour: "red" });
-    const condition = {
-      type: "fieldConditionalOn" as const,
-      targetFieldId: "colour",
-      operator: "equal" as const,
-      value: "red",
-    };
-    expect(checkConditionalOn([condition], formApi, "step1")).toBe(true);
-  });
-
-  it("does NOT match a mixed-case value against a lowercase condition (cross-path agreement with the API)", () => {
-    // Regression for #668: the retired local evaluator's `equal` was
-    // case-insensitive, so "No" matched `value: "no"` and the field was treated
-    // as required — but the case-sensitive API then 422'd the accepted input.
-    // The shared evaluator is case-sensitive, so the condition does NOT pass and
-    // the client now agrees with the API.
-    const formApi = makeFormApi({ step1_hasJob: "No" });
-    const condition: FieldConditionalOnBehaviour = {
-      type: "fieldConditionalOn",
-      targetStepId: "step1",
-      targetFieldId: "hasJob",
-      operator: "equal",
-      value: "no",
-    };
-    expect(checkConditionalOn([condition], formApi)).toBe(false);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // getVisibleSteps
@@ -211,14 +163,14 @@ describe("getVisibleFields", () => {
   it("includes a field with no behaviours", () => {
     const step = makeStep("step1");
     step.fields = [makeField("step1", "name")];
-    const visible = getVisibleFields(step, makeFormApi());
+    const visible = getVisibleFields(step, makeFormApi(), [step]);
     expect(visible.map((f) => f.fieldId)).toEqual(["name"]);
   });
 
   it("excludes a field with hidden: true", () => {
     const step = makeStep("step1");
     step.fields = [makeField("step1", "secret", { hidden: true })];
-    const visible = getVisibleFields(step, makeFormApi());
+    const visible = getVisibleFields(step, makeFormApi(), [step]);
     expect(visible).toHaveLength(0);
   });
 
@@ -229,7 +181,7 @@ describe("getVisibleFields", () => {
       makeField("step1", "employer", { behaviours: [conditionalOn()] }),
     ];
     const formApi = makeFormApi({ step1_hasJob: "yes" });
-    const visible = getVisibleFields(step, formApi);
+    const visible = getVisibleFields(step, formApi, [step]);
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob", "employer"]);
   });
 
@@ -243,7 +195,7 @@ describe("getVisibleFields", () => {
       step1_hasJob: "no",
       step1_employer: "Acme Ltd", // stale answer kept in state (keep-but-hide)
     });
-    const visible = getVisibleFields(step, formApi);
+    const visible = getVisibleFields(step, formApi, [step]);
     expect(visible.map((f) => f.fieldId)).toEqual(["hasJob"]);
   });
 
@@ -257,10 +209,12 @@ describe("getVisibleFields", () => {
     const visibleWhenYes = getVisibleFields(
       step,
       makeFormApi({ step1_hasJob: "yes" }),
+      [step],
     );
     const visibleWhenNo = getVisibleFields(
       step,
       makeFormApi({ step1_hasJob: "no" }),
+      [step],
     );
     expect(visibleWhenYes).toHaveLength(1);
     expect(visibleWhenNo).toHaveLength(0);
@@ -274,10 +228,12 @@ describe("getVisibleFields", () => {
       }),
     ];
     expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "none" })),
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "none" }), [step]),
     ).toHaveLength(0);
     expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" })),
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" }), [
+        step,
+      ]),
     ).toHaveLength(1);
   });
 
@@ -291,10 +247,12 @@ describe("getVisibleFields", () => {
       }),
     ];
     expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" })),
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "part-time" }), [
+        step,
+      ]),
     ).toHaveLength(1);
     expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "retired" })),
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "retired" }), [step]),
     ).toHaveLength(0);
   });
 
@@ -306,9 +264,9 @@ describe("getVisibleFields", () => {
       }),
     ];
     expect(
-      getVisibleFields(step, makeFormApi({ step1_hasJob: "anything" })),
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "anything" }), [step]),
     ).toHaveLength(1);
-    expect(getVisibleFields(step, makeFormApi({}))).toHaveLength(0);
+    expect(getVisibleFields(step, makeFormApi({}), [step])).toHaveLength(0);
   });
 
   it("keeps a field visible when its condition passes but the field itself is empty", () => {
@@ -319,7 +277,7 @@ describe("getVisibleFields", () => {
     // hasJob = yes reveals employer; the user hasn't typed anything yet,
     // and the field is still visible.
     const formApi = makeFormApi({ step1_hasJob: "yes" });
-    expect(getVisibleFields(step, formApi)).toHaveLength(1);
+    expect(getVisibleFields(step, formApi, [step])).toHaveLength(1);
   });
 
   // AND, not OR. This used to return on the first matching condition, which
@@ -342,6 +300,7 @@ describe("getVisibleFields", () => {
       getVisibleFields(
         step,
         makeFormApi({ step1_hasJob: "yes", step1_hadJobBefore: "yes" }),
+        [step],
       ),
     ).toHaveLength(1);
     // Only one passes → hidden (this is the case that flipped).
@@ -349,6 +308,7 @@ describe("getVisibleFields", () => {
       getVisibleFields(
         step,
         makeFormApi({ step1_hasJob: "no", step1_hadJobBefore: "yes" }),
+        [step],
       ),
     ).toHaveLength(0);
     // Neither passes → hidden.
@@ -356,6 +316,7 @@ describe("getVisibleFields", () => {
       getVisibleFields(
         step,
         makeFormApi({ step1_hasJob: "no", step1_hadJobBefore: "no" }),
+        [step],
       ),
     ).toHaveLength(0);
   });
@@ -373,7 +334,8 @@ describe("getVisibleFields", () => {
       }),
     ];
     const visibleAt = (days: number) =>
-      getVisibleFields(step, makeFormApi({ step1_days: String(days) })).length;
+      getVisibleFields(step, makeFormApi({ step1_days: String(days) }), [step])
+        .length;
     expect(visibleAt(0)).toBe(1);
     expect(visibleAt(13)).toBe(1);
     expect(visibleAt(14)).toBe(0);
@@ -387,7 +349,7 @@ describe("getVisibleFields", () => {
         behaviours: [{ type: "fieldArray", addAnotherLabel: "Add" } as never],
       }),
     ];
-    expect(getVisibleFields(step, makeFormApi())).toHaveLength(1);
+    expect(getVisibleFields(step, makeFormApi(), [step])).toHaveLength(1);
   });
 
   it("judges a repeat instance on its own answers", () => {
@@ -409,11 +371,183 @@ describe("getVisibleFields", () => {
       "step1~1_hasJob": "no",
       "step1~1_employer": "Old answer", // kept in state, now hidden
     });
+    const steps = [instance("step1"), instance("step1~1")];
     expect(
-      getVisibleFields(instance("step1"), formApi).map((f) => f.fieldId),
+      getVisibleFields(steps[0], formApi, steps).map((f) => f.fieldId),
     ).toEqual(["hasJob", "employer"]);
     expect(
-      getVisibleFields(instance("step1~1"), formApi).map((f) => f.fieldId),
+      getVisibleFields(steps[1], formApi, steps).map((f) => f.fieldId),
     ).toEqual(["hasJob"]);
+  });
+
+  it("does NOT match a mixed-case value against a lowercase condition (cross-path agreement with the API)", () => {
+    // Regression for #668: the retired local evaluator's `equal` was
+    // case-insensitive, so "No" matched `value: "no"` and the field was treated
+    // as required — but the case-sensitive API then 422'd the accepted input.
+    const step = makeStep("step1");
+    step.fields = [
+      makeField("step1", "employer", {
+        behaviours: [conditionalOn({ value: "no" })],
+      }),
+    ];
+    expect(
+      getVisibleFields(step, makeFormApi({ step1_hasJob: "No" }), [step]),
+    ).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Answers the applicant can't see (#3948)
+// ---------------------------------------------------------------------------
+
+describe("answers on a hidden step or field (#3948)", () => {
+  const showIf = (
+    targetStepId: string,
+    targetFieldId: string,
+    operator: StepConditionalOnBehaviour["operator"],
+    value: string,
+  ): StepConditionalOnBehaviour => ({
+    type: "stepConditionalOn",
+    targetStepId,
+    targetFieldId,
+    operator,
+    value,
+  });
+
+  // A hides B, and B's answer would otherwise hide C.
+  const steps = [
+    makeStep("a"),
+    makeStep("b", [showIf("a", "answer", "equal", "yes")]),
+    makeStep("c", [showIf("b", "answer", "notEqual", "yes")]),
+  ];
+  const visibleIds = (values: Record<string, unknown>) =>
+    getVisibleSteps(steps, makeFormApi(values)).map((s) => s.stepId);
+
+  it("judges a condition on a field of a hidden step as if it were empty", () => {
+    expect(visibleIds({ a_answer: "no", b_answer: "yes" })).toEqual(["a", "c"]);
+  });
+
+  it("brings the answer back when its step shows again", () => {
+    // The stale "yes" stays in form state while B is hidden...
+    const values = { a_answer: "no", b_answer: "yes" };
+    expect(visibleIds(values)).toEqual(["a", "c"]);
+
+    // ...so flipping A back shows B with it, and it hides C again.
+    values.a_answer = "yes";
+    expect(visibleIds(values)).toEqual(["a", "b"]);
+    expect(values.b_answer).toBe("yes");
+  });
+
+  it("judges a condition on a hidden field of a shown step as if it were empty", () => {
+    const about = makeStep("about");
+    about.fields = [
+      makeField("about", "age-band"),
+      makeField("about", "eligible", {
+        behaviours: [
+          {
+            type: "fieldConditionalOn",
+            targetStepId: "about",
+            targetFieldId: "age-band",
+            operator: "equal",
+            value: "25-plus",
+          },
+        ],
+      }),
+    ];
+    const support = makeStep("support", [
+      showIf("about", "eligible", "notEqual", "yes"),
+    ]);
+
+    const formApi = makeFormApi({
+      "about_age-band": "under-25",
+      about_eligible: "yes",
+    });
+
+    expect(getVisibleFields(about, formApi, [about, support])).toHaveLength(1);
+    expect(
+      getVisibleSteps([about, support], formApi).map((s) => s.stepId),
+    ).toEqual(["about", "support"]);
+  });
+
+  it("leaves hidden answers out of the values titles and passages read", () => {
+    expect(
+      getVisibleValues(steps, { a_answer: "no", b_answer: "yes" }),
+    ).toEqual({ a: { answer: "no" } });
+  });
+
+  // A real recipe's steps with the conditions on them, so these break if
+  // the recipe's conditions change. Fields come from each element's overrides.
+  type RecipeStep = Pick<FormStep, "stepId" | "behaviours"> &
+    Partial<Pick<FormStep, "markdownContent" | "conditionalMarkdown">> & {
+      elements: Array<{ overrides?: Partial<ClientPrimitive> }>;
+    };
+  const readRecipe = (formId: string): RecipeStep[] =>
+    (
+      JSON.parse(
+        fs.readFileSync(
+          path.resolve(
+            __dirname,
+            `../../../../../api/src/forms/form-definitions/recipes/${formId}.json`,
+          ),
+          "utf8",
+        ),
+      ) as { steps: RecipeStep[] }
+    ).steps;
+  const toClientSteps = (recipe: RecipeStep[]): ClientFormStep[] =>
+    recipe.map((step) => ({
+      ...makeStep(step.stepId, step.behaviours),
+      fields: step.elements
+        .filter((element) => element.overrides?.fieldId)
+        .map(({ overrides }) =>
+          makeField(step.stepId, overrides!.fieldId!, {
+            behaviours: overrides!.behaviours,
+            hidden: overrides!.hidden ?? false,
+          }),
+        ),
+    }));
+
+  it("asks for an emergency contact once a corrected BYAC date of birth hides the parent step", () => {
+    const byacSteps = toClientSteps(
+      readRecipe("apply-to-the-barbados-youthadvance-corps"),
+    );
+    const nineteenYearsAgo = String(new Date().getFullYear() - 19);
+
+    const visible = getVisibleSteps(
+      byacSteps,
+      makeFormApi({
+        "applicant-details_applicant-dob": {
+          day: "1",
+          month: "1",
+          year: nineteenYearsAgo,
+        },
+        "parent-or-guardian_parent-is-emergency-contact": ["yes"],
+      }),
+    ).map((s) => s.stepId);
+
+    expect(visible).not.toContain("parent-or-guardian");
+    expect(visible).toContain("emergency-contact");
+  });
+
+  it("drops the organiser-only confirmation passage once the organiser question hides", () => {
+    const recipe = readRecipe("apply-for-temporary-restaurant-permit");
+    const steps = toClientSteps(recipe);
+    const confirmation = recipe.find(
+      (step) => step.stepId === "submission-confirmation",
+    )!;
+    const officerRequestFor = (isForEvent: string) =>
+      (
+        resolveConditionalMarkdown(
+          confirmation,
+          getVisibleValues(steps, {
+            "event-organiser_is-for-event": isForEvent,
+            "event-organiser_is-organiser": "yes",
+          }),
+        ) ?? ""
+      ).includes("we have requested an Environmental Health Officer");
+
+    expect(officerRequestFor("yes")).toBe(true);
+    // "Not for an event" hides the organiser question; its "yes" stays in
+    // form state but no longer counts.
+    expect(officerRequestFor("no")).toBe(false);
   });
 });

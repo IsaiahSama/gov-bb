@@ -1513,3 +1513,252 @@ describe("resolveFieldHint", () => {
     expect(resolveFieldHint({}, JOINT)).toBeUndefined();
   });
 });
+
+describe("evaluateFormConditions — answers the applicant can't see (#3948)", () => {
+  const showIf = (
+    targetStepId: string,
+    targetFieldId: string,
+    value: string,
+  ): StepConditionalOnBehaviour => ({
+    type: "stepConditionalOn",
+    targetStepId,
+    targetFieldId,
+    operator: "equal",
+    value,
+  });
+
+  // A hides B, and B's answer would otherwise hide C.
+  const chain = makeContract([
+    { stepId: "a", fieldIds: ["a-answer"] },
+    {
+      stepId: "b",
+      fieldIds: ["b-answer"],
+      behaviours: [showIf("a", "a-answer", "yes")],
+    },
+    {
+      stepId: "c",
+      fieldIds: ["c-answer"],
+      behaviours: [
+        {
+          type: "stepConditionalOn",
+          targetStepId: "b",
+          targetFieldId: "b-answer",
+          operator: "notEqual",
+          value: "yes",
+        },
+      ],
+    },
+  ]);
+
+  it("judges a condition on a field of a hidden step as if it were empty", () => {
+    const result = evaluateFormConditions(chain, {
+      a: { "a-answer": "no" },
+      b: { "b-answer": "yes" },
+    });
+
+    expect(result.hiddenStepIds).toContain("b");
+    expect(result.activeStepIds).toContain("c");
+  });
+
+  it("still reads the answer while its step is shown", () => {
+    const result = evaluateFormConditions(chain, {
+      a: { "a-answer": "yes" },
+      b: { "b-answer": "yes" },
+    });
+
+    expect(result.activeStepIds).toContain("b");
+    expect(result.hiddenStepIds).toContain("c");
+  });
+
+  it("carries the drop down a chain of steps", () => {
+    const longer = makeContract([
+      ...chain.steps.map((s) => ({
+        stepId: s.stepId,
+        fieldIds: s.elements.map((e) => (e as Primitive).fieldId),
+        behaviours: s.behaviours as StepConditionalOnBehaviour[],
+      })),
+      {
+        stepId: "d",
+        fieldIds: [],
+        behaviours: [showIf("c", "c-answer", "yes")],
+      },
+    ]);
+
+    const result = evaluateFormConditions(longer, {
+      a: { "a-answer": "yes" },
+      b: { "b-answer": "yes" },
+      c: { "c-answer": "yes" },
+    });
+
+    // B shows and its "yes" hides C, so C's stale "yes" can't show D.
+    expect(result.hiddenStepIds).toContain("c");
+    expect(result.hiddenStepIds).toContain("d");
+  });
+
+  it("judges a condition on a hidden field of a shown step as if it were empty", () => {
+    const contract = makeContract([
+      {
+        stepId: "about",
+        fieldIds: ["age-band", "eligible"],
+        fieldBehaviours: {
+          eligible: [
+            {
+              type: "fieldConditionalOn",
+              targetStepId: "about",
+              targetFieldId: "age-band",
+              operator: "equal",
+              value: "25-plus",
+            },
+          ],
+        },
+      },
+      {
+        stepId: "support",
+        fieldIds: ["details"],
+        behaviours: [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "about",
+            targetFieldId: "eligible",
+            operator: "notEqual",
+            value: "yes",
+          },
+        ],
+      },
+    ]);
+
+    const result = evaluateFormConditions(contract, {
+      about: { "age-band": "under-25", eligible: "yes" },
+    });
+
+    expect(isHidden(result, "about", "eligible")).toBe(true);
+    expect(result.activeStepIds).toContain("support");
+  });
+
+  it("drops a hidden field only from its own repeat instance", () => {
+    const contract = {
+      steps: [
+        {
+          stepId: "jobs",
+          behaviours: [
+            { type: "repeatable", min: 0, max: 5 } as RepeatableBehaviour,
+          ],
+          elements: [
+            { fieldId: "has-job" },
+            {
+              fieldId: "employer",
+              behaviours: [
+                {
+                  type: "fieldConditionalOn",
+                  targetFieldId: "has-job",
+                  operator: "equal",
+                  value: "yes",
+                } as FieldConditionalOnBehaviour,
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = evaluateFormConditions(contract, {
+      jobs: [
+        { "has-job": "yes", employer: "ACME" },
+        { "has-job": "no", employer: "Stale" },
+      ],
+    });
+
+    expect(result.visibleValues.jobs).toEqual([
+      { "has-job": "yes", employer: "ACME" },
+      { "has-job": "no" },
+    ]);
+  });
+
+  // `f` hides on its own step; `g` reads `f` with no targetStepId.
+  const showF: FieldConditionalOnBehaviour = {
+    type: "fieldConditionalOn",
+    targetFieldId: "trigger",
+    operator: "equal",
+    value: "show",
+  };
+  const showGIfF: FieldConditionalOnBehaviour = {
+    type: "fieldConditionalOn",
+    targetFieldId: "f",
+    operator: "equal",
+    value: "yes",
+  };
+
+  it("doesn't read another step's answer for a hidden field with the same id", () => {
+    const contract = makeContract([
+      {
+        stepId: "s",
+        fieldIds: ["trigger", "f", "g"],
+        fieldBehaviours: {
+          f: [{ ...showF, targetStepId: "s" }],
+          g: [showGIfF],
+        },
+      },
+      { stepId: "t", fieldIds: ["f"] },
+    ]);
+
+    const result = evaluateFormConditions(contract, {
+      s: { trigger: "hide", f: "yes", g: "answer" },
+      t: { f: "yes" },
+    });
+
+    expect(isHidden(result, "s", "f")).toBe(true);
+    expect(isHidden(result, "s", "g")).toBe(true);
+    expect(result.visibleValues.s).toEqual({ trigger: "hide" });
+  });
+
+  it("doesn't read another step's answer for a hidden field in a repeat instance", () => {
+    const contract = {
+      steps: [
+        {
+          stepId: "people",
+          behaviours: [
+            { type: "repeatable", min: 0, max: 5 } as RepeatableBehaviour,
+          ],
+          elements: [
+            { fieldId: "trigger" },
+            { fieldId: "f", behaviours: [showF] },
+            { fieldId: "g", behaviours: [showGIfF] },
+          ],
+        },
+        { stepId: "t", elements: [{ fieldId: "f" }] },
+      ],
+    };
+
+    const result = evaluateFormConditions(contract, {
+      people: [
+        { trigger: "show", f: "yes", g: "kept" },
+        { trigger: "hide", f: "yes", g: "stale" },
+      ],
+      t: { f: "yes" },
+    });
+
+    const hidden = result.hiddenFieldsByInstance.get("people");
+    expect(hidden?.[0]?.has("g")).toBe(false);
+    expect(hidden?.[1]?.has("f")).toBe(true);
+    expect(hidden?.[1]?.has("g")).toBe(true);
+    expect(result.visibleValues.people).toEqual([
+      { trigger: "show", f: "yes", g: "kept" },
+      { trigger: "hide" },
+    ]);
+  });
+
+  it("returns the visible values and leaves the caller's values untouched", () => {
+    const values: SubmissionValues = {
+      a: { "a-answer": "no" },
+      b: { "b-answer": "yes" },
+    };
+
+    const result = evaluateFormConditions(chain, values);
+
+    expect(result.visibleValues).toEqual({ a: { "a-answer": "no" } });
+    expect(values).toEqual({
+      a: { "a-answer": "no" },
+      b: { "b-answer": "yes" },
+    });
+  });
+});

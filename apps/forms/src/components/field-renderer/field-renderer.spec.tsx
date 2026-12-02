@@ -7,10 +7,10 @@ import FieldRenderer from ".";
 import type { ClientPrimitive } from "@forms/types";
 
 // ---------------------------------------------------------------------------
-// Mock @forms/lib so we can control checkConditionalOn's return value
+// Mock @forms/lib so we can control isFieldVisible's return value
 // ---------------------------------------------------------------------------
 vi.mock("@forms/lib", () => ({
-  checkConditionalOn: vi.fn(),
+  isFieldVisible: vi.fn(),
   // Mirror the real helper: digits only, empty -> undefined, never NaN.
   parseDatePart: (raw: string) => {
     const digits = raw.replace(/\D/g, "");
@@ -18,10 +18,10 @@ vi.mock("@forms/lib", () => ({
   },
 }));
 
-import { checkConditionalOn } from "@forms/lib";
+import { isFieldVisible } from "@forms/lib";
 
-const mockCheckConditionalOn = checkConditionalOn as MockedFunction<
-  typeof checkConditionalOn
+const mockIsFieldVisible = isFieldVisible as MockedFunction<
+  typeof isFieldVisible
 >;
 
 // ---------------------------------------------------------------------------
@@ -102,7 +102,7 @@ describe("FieldRenderer", () => {
     mockState = { value: undefined, meta: { isValid: true, errors: [] } };
     vi.clearAllMocks();
     // Default: the field's conditions hold (field is shown)
-    mockCheckConditionalOn.mockReturnValue(true);
+    mockIsFieldVisible.mockReturnValue(true);
   });
 
   // -------------------------------------------------------------------------
@@ -1025,7 +1025,7 @@ describe("FieldRenderer", () => {
     const conditionalBehaviour = { type: "fieldConditionalOn" as any };
 
     it("returns null when its conditions do not hold", () => {
-      mockCheckConditionalOn.mockReturnValue(false);
+      mockIsFieldVisible.mockReturnValue(false);
       const { container } = renderField(
         primitive("text", { behaviours: [conditionalBehaviour] }),
       );
@@ -1033,7 +1033,7 @@ describe("FieldRenderer", () => {
     });
 
     it("renders normally when its conditions hold", () => {
-      mockCheckConditionalOn.mockReturnValue(true);
+      mockIsFieldVisible.mockReturnValue(true);
       const { container } = renderField(
         primitive("text", { behaviours: [conditionalBehaviour] }),
       );

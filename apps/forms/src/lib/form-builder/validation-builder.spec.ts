@@ -929,7 +929,7 @@ describe("collectStepErrorCodes for an address that writes a routing coordinate"
       state: { values: typed },
       getFieldValue: (id: string) => (typed as Record<string, unknown>)[id],
     } as unknown as AnyFormApi;
-    expect(stepPassesValidation(step, formApi)).toBe(false);
+    expect(stepPassesValidation(step, formApi, [step])).toBe(false);
   });
 });
 
@@ -984,10 +984,12 @@ describe("stepPassesValidation", () => {
   }
 
   it("passes when a visible required field is answered", () => {
+    const step = step2();
     expect(
       stepPassesValidation(
-        step2(),
+        step,
         makeFormApi({ step1_hasJob: "yes", step2_employer: "Acme" }),
+        [step],
       ),
     ).toBe(true);
   });
@@ -995,14 +997,16 @@ describe("stepPassesValidation", () => {
   it("fails when a cross-step condition makes an empty field required", () => {
     // The case completion records can't see: step2 was completed while
     // hasJob was "no", then a Change on step1 switched it to "yes".
+    const step = step2();
     expect(
-      stepPassesValidation(step2(), makeFormApi({ step1_hasJob: "yes" })),
+      stepPassesValidation(step, makeFormApi({ step1_hasJob: "yes" }), [step]),
     ).toBe(false);
   });
 
   it("ignores a required field its condition hides", () => {
+    const step = step2();
     expect(
-      stepPassesValidation(step2(), makeFormApi({ step1_hasJob: "no" })),
+      stepPassesValidation(step, makeFormApi({ step1_hasJob: "no" }), [step]),
     ).toBe(true);
   });
 
@@ -1010,7 +1014,9 @@ describe("stepPassesValidation", () => {
     // Repeat steps are trusted on completion alone — see #2932.
     const repeatable = step2([{ type: "repeatable" } as never]);
     expect(
-      stepPassesValidation(repeatable, makeFormApi({ step1_hasJob: "yes" })),
+      stepPassesValidation(repeatable, makeFormApi({ step1_hasJob: "yes" }), [
+        repeatable,
+      ]),
     ).toBe(true);
   });
 });
