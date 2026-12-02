@@ -62,7 +62,7 @@ FROM node:24.22-alpine3.23@sha256:9b69af715c7f9d038150b54ccccbaeffa9064bbc93e290
 # Alpine security patches ahead of the base image's rebuild cadence. The date
 # busts BuildKit's layer cache; bump it when an Alpine fix must land (see
 # apps/api/Dockerfile).
-RUN apk upgrade --no-cache # refreshed 2026-11-18
+RUN apk upgrade --no-cache # refreshed 2026-12-02
 
 # npm, corepack and node's OpenSSL headers are unused here and flagged by
 # AWS Inspector (see apps/api/Dockerfile).

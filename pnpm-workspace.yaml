@@ -34,6 +34,7 @@ overrides:
   gray-matter@4.0.3>js-yaml: ^4.3.2
   undici@>=7.0.0 <7.30.1: ^7.30.1 # jsdom 28.1.0 resolves 7.29.1
   seroval@>=1.0.0 <1.6.11: ~1.6.11 # TanStack Start/Router resolve 1.6.8
+  cross-spawn@<7.1.0: ^7.1.0 # foreground-child 3.3.1 (via glob) resolves 7.0.6
 
 # pnpm blocks dependency build scripts by default; allowBuilds is the
 # reviewed decision list. true = must run (fetch/verify native binaries).
