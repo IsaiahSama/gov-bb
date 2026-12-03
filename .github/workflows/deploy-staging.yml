@@ -920,15 +920,17 @@ jobs:
   # `E2E_` programme as `isTest`, so the case created is removable, never real.
   # E2E_CAMS_API_KEY is the CaMS x-api-key for that test programme.
   #
-  # SOFT-SKIP (the #3536 lesson). The CaMS read + removeTestCase endpoints this
-  # journey needs are a PROPOSED contract (CaMS exposes only POST /api/cases
-  # today, see apps/forms/e2e/helpers/cams-client.ts) and are not provisioned
-  # yet. So the run step soft-skips (warning + `exit 0`, NOT exit 1) when
-  # E2E_CAMS_API_KEY is empty: the job goes green and never blocks the deploy
-  # while J4 is dormant. This job is deliberately NOT in the `summary` job's
-  # `needs`, and NOT in Deploy Production's gate — once provisioning lands,
-  # RE-ARM it fail-closed (error + exit 1 on an empty key) and add the prod gate,
-  # matching Journey 5's pattern. Full pointer: docs/e2e-j4-case-management.md.
+  # RUNS FOR REAL (provisioned in #3899/#4002): E2E_CAMS_API_KEY is set on the
+  # staging-e2e environment, the CaMS read + removeTestCase endpoints are live
+  # (case-management#821), and the isTest programme + MDA destination + DB rows
+  # exist. So the journey runs on each staging deploy; the run step keeps an
+  # `exit 0` fail-safe only for the case where the key is somehow unset.
+  #
+  # NOT A GATE YET. While the journey is stabilised (#4006) the job is
+  # `continue-on-error` (below), so a red J4 does not fail the deploy, and it is
+  # NOT in Deploy Production's gate. Re-arm per docs/e2e-j4-case-management.md:
+  # flip the key guard to `exit 1`, REMOVE `continue-on-error`, and add a
+  # Journey-4 guard to deploy-prod.yml (like the Journey 5 one).
   journey-case-management:
     name: Journey 4 (submission → case management)
     # Deploy Staging runs only on workflow_dispatch (promoted from sandbox on
@@ -942,6 +944,14 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    # TEMPORARY (#4006): J4 now runs for real on staging but is still being
+    # stabilised. A failed job would otherwise mark the whole Deploy Staging run
+    # red (the deploy itself still succeeds) AND move the next deploy's affected
+    # base back, since `setup` picks it from the last *successful* run. Tolerate
+    # its failure for now. REMOVE this at re-arm — it is what makes a red J4 fail
+    # the run (the `summary` job has `if: always()` and never gates). See the
+    # "Re-arming the gate" checklist in docs/e2e-j4-case-management.md.
+    continue-on-error: true
     # E2E_CAMS_API_KEY lives in this GitHub Environment, visible only to a job
     # that declares it. This job assumes no AWS role, so the environment adds no
     # OIDC behaviour.

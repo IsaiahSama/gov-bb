@@ -2,10 +2,11 @@
  * Journey 4 (#3011/#3861): a submission reaches case-management (CaMS) and back.
  *
  * Runs post-deploy against STAGING (its own `playwright.journey.config.ts`, NOT
- * the smoke config — it must never be swept into `test:smoke`), gating nothing
- * yet: the CaMS read + removeTestCase endpoints are a PROPOSED contract that is
- * not provisioned, so the CI job SOFT-SKIPS (exit 0) until `E2E_CAMS_API_KEY` is
- * set. See the fail-closed re-arming note in deploy-staging.yml.
+ * the smoke config — it must never be swept into `test:smoke`). It runs for real
+ * now (provisioned in #3899/#4002; the CaMS read + removeTestCase endpoints are
+ * live, case-management#821), but is not yet a gate: the job is
+ * `continue-on-error` while it is stabilised (#4006). See the re-arming note in
+ * deploy-staging.yml.
  *
  * The journey, against a DEDICATED non-public test service (`e2e-j4-case-check`)
  * whose webhook maps to a reserved `E2E_`-prefixed test programme (ADR 0087):
@@ -97,7 +98,9 @@ test.describe("Journey 4 — a submission reaches case management and back", () 
     let step = expectStep(page, "details", { exact: true });
     await expect(page.locator("h1")).toContainText("Your details");
     await selectDropdown(page, step, "title", "mr");
-    await fillField(page, step, "first-name", "E2E");
+    // Letters only — the name fields reject digits ("E2E" tripped the
+    // first-name validation and the step never advanced).
+    await fillField(page, step, "first-name", "Casey");
     await fillField(page, step, "last-name", "CaseCheck");
     await selectRadio(page, step, "sex", "male");
     await selectDropdown(page, step, "nationality", "barbadian");
