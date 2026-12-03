@@ -156,7 +156,7 @@ describe("MonitoringController", () => {
 
       const result = await controller.recentNotifications();
 
-      expect(mockRepo.findRecent).toHaveBeenCalledWith(200);
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(200, 0);
       expect(result).toMatchObject({ status: "success" });
       expect(result.data).toEqual([
         {
@@ -176,7 +176,15 @@ describe("MonitoringController", () => {
 
       await controller.recentNotifications("50");
 
-      expect(mockRepo.findRecent).toHaveBeenCalledWith(50);
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(50, 0);
+    });
+
+    it("passes the offset through so older rows can be paged", async () => {
+      mockRepo.findRecent.mockResolvedValue([]);
+
+      await controller.recentNotifications("50", "100");
+
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(50, 100);
     });
 
     it("tolerates a non-Date createdAt (stringifies it) and a null recipient", async () => {

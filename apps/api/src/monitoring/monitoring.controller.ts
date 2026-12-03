@@ -99,9 +99,13 @@ export class MonitoringController {
   @UseGuards(new AdminTokenGuard("MONITORING_API_TOKEN"))
   async recentNotifications(
     @Query("limit") limit?: string,
+    @Query("offset") offset?: string,
   ): Promise<ApiResponseShape<NotificationLogRow[]>> {
+    // offset pages back through older rows (newest first); both are clamped
+    // in the repository, and a missing or bad value means the newest rows.
     const rows = await this.notificationLog.findRecent(
       limit ? Number(limit) : 200,
+      offset ? Number(offset) : 0,
     );
     const data: NotificationLogRow[] = rows.map((r) => ({
       referenceCode: r.referenceCode,
