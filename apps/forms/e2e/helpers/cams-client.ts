@@ -112,3 +112,29 @@ export async function removeTestCase(
     );
   }
 }
+
+/**
+ * POST a raw payload to the intake (`POST /api/cases`) and return its HTTP
+ * status WITHOUT asserting success. J4 uses this to prove CaMS refuses a
+ * contract-violating payload (#3862): a payload missing a required field must be
+ * rejected (400), which is exactly what makes a drifted real payload fail the
+ * webhook (→ no case → the happy-path journey goes red). An invalid payload is
+ * refused at parse, before any programme lookup or write, so it creates nothing.
+ */
+export async function postCasePayload(
+  baseUrl: string,
+  apiKey: string,
+  payload: unknown,
+): Promise<number> {
+  const endpoint = new URL("/api/cases", trustedCamsBase(baseUrl));
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  return res.status;
+}
