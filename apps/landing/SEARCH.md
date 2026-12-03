@@ -1,6 +1,7 @@
 # Alpha search
 
-Alpha uses MiniSearch in the browser to search service entry pages. Routes and
+Alpha uses MiniSearch in the browser to search service entry pages and, on the
+results page, the service categories the home page lists. Routes and
 components receive application-owned `SearchHit` objects through `search()` and
 `suggest()`; MiniSearch result types stay inside `src/lib/search.ts`.
 
@@ -40,8 +41,8 @@ Index text and incoming queries use the same normalization:
 - splitting on punctuation and whitespace, including straight and curly
   apostrophes
 - lower-casing and collapsing repeated whitespace
-- removing question scaffolding such as `where can I`, `please`, `government`
-  and `service`
+- removing question scaffolding such as `where can I`, `please`, `government`,
+  `service` and `services`
 - a small reviewed spelling map, including `license` → `licence`, `color` →
   `colour`, `program` → `programme`, `center` → `centre`, and common inflected
   forms
@@ -109,6 +110,31 @@ item, confirm the term through research or search feedback, and add a relevance
 case with the expected URL. Review aliases like content because an overly broad
 term changes both search and autocomplete.
 
+## Category results
+
+Full search also offers category pages (#3965), so `work and employment` opens
+the Work and employment category instead of returning nothing.
+
+- **The same list as the home page.** The results page passes `search()` the
+  categories `listedCategories()` returns: api_v2's when it is configured, else
+  the static taxonomy filtered by visibility. A category the home page hides,
+  or an editor removed, is never offered. When api_v2 can't list categories,
+  search returns services alone.
+- **Titles only.** A category matches when its title holds every meaningful
+  query word, with the same prefix and one-edit typo rules as service titles.
+  Category descriptions are not searched: their broad words ("taxes",
+  "benefits") would send searches for services Alpha does not offer to a
+  category.
+- **Ranked with services.** Categories use the same ranking tiers. A tie goes
+  to the service, so `birth` lists its birth services before Family, birth and
+  relationships, while `education` leads with the Education category.
+- **Not an alias on services.** A service is never matched by its category's
+  name. That would be the broad-topic alias the keyword rules above rule out,
+  and it would return every Travel service for `citizenship`.
+
+A category result is labelled "Service category" where services say "Digital
+service" or "Information service". Autocomplete stays services only.
+
 ## Autocomplete
 
 Autocomplete is deliberately separate from full search. It combines literal
@@ -145,9 +171,12 @@ The report includes:
 
 The CI gates are at least 85% at rank 1, 100% in the top 3 and top 5, 100%
 negative-query success, and 0% incorrect cases. Each individual case also has
-to meet its own expected rank. The current 50-case baseline is 96.7% for rank
-1 and 100% for top 3, top 5, and negative success; 40% zero results (the 20
-intended negatives); and 0% incorrect.
+to meet its own expected rank. The relevance suite searches with the categories
+the site lists at each case's viewer level, so every negative case also proves
+that no category intrudes. The current 57-case baseline is 91.9% for rank 1
+and 100% for top 3, top 5, and negative success; 35.1% zero results (the 20
+intended negatives); and 0% incorrect. The `birth` category case is
+deliberately behind its two services, at rank 3.
 
 Add confirmed poor queries from aggregate Umami analytics, support, or research
 directly to `SEARCH_RELEVANCE_CASES`. Use the real expected URL and viewer

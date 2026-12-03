@@ -227,6 +227,52 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
     expectedWithin: 1,
   },
 
+  // Category names open the category page (#3965).
+  {
+    kind: 'positive',
+    name: 'category name',
+    query: 'work and employment',
+    expectedHref: '/work-employment',
+    expectedWithin: 1,
+  },
+  {
+    kind: 'positive',
+    name: 'category name with punctuation',
+    query: 'travel, ID and citizenship',
+    expectedHref: '/travel-id-citizenship',
+    expectedWithin: 1,
+  },
+  {
+    kind: 'positive',
+    name: 'one-word category name',
+    query: 'education',
+    expectedHref: '/education',
+    expectedWithin: 1,
+  },
+  {
+    // "services" is scaffolding, like "service" (#3965 review).
+    kind: 'positive',
+    name: 'category name with "services"',
+    query: 'education services',
+    expectedHref: '/education',
+    expectedWithin: 1,
+  },
+  {
+    kind: 'positive',
+    name: 'category word with "services"',
+    query: 'employment services',
+    expectedHref: '/work-employment',
+    expectedWithin: 1,
+  },
+  {
+    // Its title contains "services", which search now ignores.
+    kind: 'positive',
+    name: 'title containing "services"',
+    query: 'sell goods or services at a beach',
+    expectedHref: '/business-trade/sell-goods-services-beach-park',
+    expectedWithin: 1,
+  },
+
   // Ranking: several services are relevant, but the named service must stay near the top.
   {
     kind: 'ranking',
@@ -234,6 +280,15 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
     query: 'birth',
     expectedHref: '/family-birth-relationships/register-a-birth',
     expectedWithin: 3,
+  },
+  {
+    // The category matches "birth" as well as the services do; a tie goes to
+    // the services, so it follows them (#3965).
+    kind: 'ranking',
+    name: 'category after equally matched services',
+    query: 'birth',
+    expectedHref: '/family-birth-relationships',
+    expectedWithin: 5,
   },
   {
     kind: 'ranking',

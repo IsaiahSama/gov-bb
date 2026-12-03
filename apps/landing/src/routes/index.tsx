@@ -3,16 +3,13 @@ import { Heading, Text } from '@govtech-bb/react'
 import { Featured } from '../components/Featured'
 import { HelpfulBox } from '../components/HelpfulBox'
 import { HomeHero } from '../components/HomeHero'
-import { CATEGORIES } from '../content/categories'
 import { POPULAR_SEARCHES } from '../content/popular-searches'
-import { isCategoryVisible } from '../content/registry'
-import type { CategoryTreeResult } from '../lib/api-v2-categories'
-import type { ViewLevel } from '../lib/frontmatter'
 import {
   getServedChatSuggestions,
   getServedServices,
   publicChatSuggestions,
 } from '../lib/chat-suggestions'
+import { listedCategories } from '../lib/listed-categories'
 import { pageHead } from '../lib/page-head'
 import { deriveVisibilityOverlay } from '../lib/service-status'
 
@@ -42,47 +39,11 @@ export const Route = createFileRoute('/')({
   component: Home,
 })
 
-interface HomeCategory {
-  href: string
-  title: string
-  description?: string | null
-}
-
-/**
- * The categories the home page lists: api_v2's when it is configured, else the
- * static taxonomy. Null when api_v2 can't say. The static list
- * would bring back categories an editor removed.
- */
-function homeCategories(
-  tree: CategoryTreeResult,
-  level: ViewLevel,
-  overlay: ReturnType<typeof deriveVisibilityOverlay>,
-): HomeCategory[] | null {
-  switch (tree.kind) {
-    case 'disabled':
-      return CATEGORIES.filter((cat) =>
-        isCategoryVisible(cat, level, overlay),
-      ).map((cat) => ({
-        href: `/${cat.slug}`,
-        title: cat.title,
-        description: cat.description,
-      }))
-    case 'found':
-      return tree.categories.map((cat) => ({
-        href: cat.url,
-        title: cat.title,
-        description: cat.description,
-      }))
-    default:
-      return null
-  }
-}
-
 function Home() {
   const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
   const overlay = deriveVisibilityOverlay(serviceStatuses)
   const { questions, servedServices } = Route.useLoaderData()
-  const categories = homeCategories(categoryTree, level, overlay)
+  const categories = listedCategories(categoryTree, level, overlay)
 
   return (
     <>
