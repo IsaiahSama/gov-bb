@@ -18,6 +18,12 @@ const HAS_DB = !!process.env.DB_HOST;
     const prefix = `__smoke-m6-${Date.now()}-`;
     const formA = `${prefix}a`;
     const formB = `${prefix}b`;
+    // The survey's own form id here, so only this run's responses are read.
+    const survey = `${prefix}survey`;
+    // The services the feedback is about: real form ids (the feed only passes
+    // on a value shaped like one).
+    const svcA = "get-birth-certificate";
+    const svcB = "apply-for-food-business-licence";
     let dataSource: DataSource;
     let service: Mission6Service;
 
@@ -206,6 +212,85 @@ const HAS_DB = !!process.env.DB_HOST;
       ]);
     });
 
+    // Feedback survey responses (6.6, 6.8), as the recipe stores them: each
+    // answer under its step id. 03:30 UTC on 1 Nov is still October in Barbados.
+    const answer = (
+      service: unknown,
+      ease: unknown,
+      clarity: unknown,
+      problem: unknown,
+      extra = {},
+    ) => ({
+      "difficulty-rating": {
+        "referring-service": service,
+        "difficulty-rating": ease,
+      },
+      "clarity-rating": { "clarity-rating": clarity },
+      "technical-problems": {
+        "technical-problems": problem,
+        "technical-problems-description": "free text never read",
+      },
+      "areas-for-improvement": {
+        "areas-for-improvement": "free text never read",
+      },
+      ...extra,
+    });
+    beforeAll(async () => {
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-01 05:00",
+        answer(svcA, "very-easy", "clear", "no"),
+      );
+      await submission(
+        survey,
+        "complete",
+        "2026-11-02 05:00",
+        answer(svcA, "very-easy", "clear", "no"),
+      );
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-01 03:30",
+        answer(svcA, "easy", "very-unclear", "yes"),
+      );
+      // An older flat submission: answers at the top level.
+      await submission(survey, "submitted", "2026-11-03 05:00", {
+        "referring-service": svcB,
+        "difficulty-rating": "difficult",
+        "clarity-rating": "unclear",
+        "technical-problems": "no",
+      });
+      // No service recorded, an unknown answer, and a typed "service".
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-03 05:00",
+        answer(undefined, "neither", "neither", "no"),
+      );
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-03 05:00",
+        answer("Jane Doe", "nonsense", "clear", "no"),
+      );
+      // Left out: a team test, and not a response that reached us.
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-03 05:00",
+        answer(svcA, "very-easy", "very-clear", "no", {
+          you: { email: "dev@govtech.bb" },
+        }),
+      );
+      await submission(
+        survey,
+        "draft",
+        "2026-11-03 05:00",
+        answer(svcA, "very-easy", "very-clear", "no"),
+      );
+    });
+
     afterAll(async () => {
       if (!dataSource?.isInitialized) return;
       await dataSource.query(
@@ -228,7 +313,9 @@ const HAS_DB = !!process.env.DB_HOST;
 
     it("counts applications by service and Barbados month, tests left out", async () => {
       const r = await service.report();
-      expect(ours(r.applications)).toEqual([
+      // The survey's own responses are applications to the survey form; this
+      // test is about forms A and B.
+      expect(ours(r.applications).filter((x) => x.formId !== survey)).toEqual([
         { formId: formA, month: "2026-10", applications: 1, leftOutAsTests: 0 },
         { formId: formA, month: "2026-11", applications: 2, leftOutAsTests: 2 },
         { formId: formB, month: "2026-11", applications: 2, leftOutAsTests: 0 },
@@ -255,9 +342,9 @@ const HAS_DB = !!process.env.DB_HOST;
       }[] = [];
       const recording = new Mission6Service(
         {
-          query: async (sql: string) => {
-            const rows = await dataSource.query(sql);
-            seen.push(...rows);
+          query: async (sql: string, params?: unknown[]) => {
+            const rows = await dataSource.query(sql, params);
+            seen.push(...rows.filter((r: { formId?: string }) => r.formId));
             return rows;
           },
         } as never,
@@ -268,6 +355,54 @@ const HAS_DB = !!process.env.DB_HOST;
       const keys = ours(seen).flatMap((r) => Object.keys(r.identity ?? {}));
       expect(keys).toContain("you.email");
       expect(keys.filter((k) => !/(email|name)/i.test(k))).toEqual([]);
+    });
+
+    it("counts survey responses by month, service and combination of answers, reading only the answers", async () => {
+      const r = await service.surveyCounts(survey, new Set());
+      expect(r.leftOutAsTests).toBe(1);
+      expect(r.rows).toEqual([
+        {
+          month: "2026-10",
+          service: svcA,
+          ease: "easy",
+          clarity: "very-unclear",
+          technicalProblem: "yes",
+          responses: 1,
+        },
+        {
+          month: "2026-11",
+          service: svcB,
+          ease: "difficult",
+          clarity: "unclear",
+          technicalProblem: "no",
+          responses: 1,
+        },
+        {
+          month: "2026-11",
+          service: svcA,
+          ease: "very-easy",
+          clarity: "clear",
+          technicalProblem: "no",
+          responses: 2,
+        },
+        {
+          month: "2026-11",
+          service: null,
+          ease: "neither",
+          clarity: "neither",
+          technicalProblem: "no",
+          responses: 1,
+        },
+        {
+          month: "2026-11",
+          service: null,
+          ease: null,
+          clarity: "clear",
+          technicalProblem: "no",
+          responses: 1,
+        },
+      ]);
+      expect(JSON.stringify(r)).not.toMatch(/free text|Jane/);
     });
   },
 );
