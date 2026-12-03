@@ -68,3 +68,48 @@ describe("NotificationLogRepository.reconcileDeliveryStatus", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("NotificationLogRepository.findRecent", () => {
+  function withFind() {
+    const repo = makeRepo();
+    const find = vi.fn().mockResolvedValue([]);
+    (repo as any).find = find;
+    return { repo, find };
+  }
+
+  it("returns the newest 200 by default, newest first with id breaking ties", async () => {
+    const { repo, find } = withFind();
+    await repo.findRecent();
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        order: { createdAt: "DESC", id: "DESC" },
+        take: 200,
+        skip: 0,
+      }),
+    );
+  });
+
+  it("skips the newest rows by offset to page back", async () => {
+    const { repo, find } = withFind();
+    await repo.findRecent(50, 100);
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 50, skip: 100 }),
+    );
+  });
+
+  it("clamps limit to 1..500 and offset to 0..1,000,000, treating bad values as the defaults", async () => {
+    const { repo, find } = withFind();
+    await repo.findRecent(9999, -5);
+    expect(find).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 500, skip: 0 }),
+    );
+    await repo.findRecent(Number.NaN, Number.NaN);
+    expect(find).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 200, skip: 0 }),
+    );
+    await repo.findRecent(10, 5_000_000);
+    expect(find).toHaveBeenLastCalledWith(
+      expect.objectContaining({ take: 10, skip: 1_000_000 }),
+    );
+  });
+});

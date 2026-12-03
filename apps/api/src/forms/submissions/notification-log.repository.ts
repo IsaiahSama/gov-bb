@@ -61,13 +61,18 @@ export class NotificationLogRepository extends BaseRepository<NotificationLogEnt
    * Delivery view. Read-only projection of the human-relevant columns (no
    * submission_id / error). `delivery_status` is included so the console can
    * show SES-reconciled delivery truth (null until the SesEventConsumer fills
-   * it). `limit` is clamped to [1, 500].
+   * it). `limit` is clamped to [1, 500]. `offset` skips that many of the
+   * newest rows, so the console can page back through older ones; it is
+   * clamped to [0, 1,000,000]. Ties on created_at are broken by id so a page
+   * boundary never repeats or drops a row.
    */
-  async findRecent(limit = 200): Promise<NotificationLogEntity[]> {
+  async findRecent(limit = 200, offset = 0): Promise<NotificationLogEntity[]> {
     const take = Math.min(Math.max(Math.trunc(limit) || 200, 1), 500);
+    const skip = Math.min(Math.max(Math.trunc(offset) || 0, 0), 1_000_000);
     return this.find({
-      order: { createdAt: "DESC" },
+      order: { createdAt: "DESC", id: "DESC" },
       take,
+      skip,
       select: {
         referenceCode: true,
         formId: true,
