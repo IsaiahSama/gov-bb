@@ -35,7 +35,7 @@ export interface Mission6PaymentsRow {
  */
 export interface Mission6SurveyRow {
   month: string;
-  /** The form the feedback is about (its form id), or null when none was recorded or it isn't a form id. */
+  /** The form the feedback is about (one of our form ids), or null when none was recorded or it isn't one of our forms. */
   service: string | null;
   ease: SurveyEase | null;
   clarity: SurveyClarity | null;
@@ -50,8 +50,12 @@ export interface Mission6Report {
   applications: Mission6ApplicationsRow[];
   payments: Mission6PaymentsRow[];
   survey: Mission6SurveyRow[];
-  /** Internal only: survey responses left out as team tests. */
-  surveyLeftOutAsTests: number;
+  /**
+   * Internal only: survey responses about our own `e2e-` forms, left out.
+   * The team's own feedback on real forms can't be told apart: the survey
+   * asks for no name or email.
+   */
+  surveyLeftOutAsE2e: number;
 }
 
 // The exit survey's answer values (recipes/exit-survey.json, unchanged since
@@ -80,8 +84,9 @@ const oneOf = <T extends string>(
   typeof v === "string" && (allowed as readonly string[]).includes(v)
     ? (v as T)
     : null;
-// The service comes from the "Give feedback" link's ?source=, so only a value
-// shaped like a form id is passed on.
+// The service comes from the "Give feedback" link's ?source=, which a citizen
+// can edit. So a value is passed on only when it is one of our forms (see
+// surveyCounts); this pattern is the first, cheap check.
 const FORM_ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 // The applicant's identity answers: every answer whose field id mentions
@@ -140,8 +145,7 @@ const SURVEY_SQL = `
          coalesce(fs.values #>> '{difficulty-rating,referring-service}', fs.values ->> 'referring-service') as service,
          coalesce(fs.values #>> '{difficulty-rating,difficulty-rating}', fs.values ->> 'difficulty-rating') as ease,
          coalesce(fs.values #>> '{clarity-rating,clarity-rating}', fs.values ->> 'clarity-rating') as clarity,
-         coalesce(fs.values #>> '{technical-problems,technical-problems}', fs.values ->> 'technical-problems') as "technicalProblem",
-         ${IDENTITY_SQL} as identity
+         coalesce(fs.values #>> '{technical-problems,technical-problems}', fs.values ->> 'technical-problems') as "technicalProblem"
   from form_submissions fs
   where fs.form_id = $1
     and jsonb_typeof(fs.values) = 'object'
@@ -153,7 +157,6 @@ interface SurveyRaw {
   ease: string | null;
   clarity: string | null;
   technicalProblem: string | null;
-  identity: IdentityAnswers;
 }
 
 interface ApplicationRow {
@@ -188,12 +191,18 @@ export class Mission6Service {
     const namedInboxes = parseNamedTestInboxes(
       process.env.TEST_APPLICANT_EMAILS,
     );
-    const [appRows, payRows, forms, survey] = await Promise.all([
+    const [appRows, payRows, forms] = await Promise.all([
       this.dataSource.query<ApplicationRow[]>(APPLICATIONS_SQL),
       this.dataSource.query<PaymentRow[]>(PAYMENTS_SQL),
       this.formDefinitions.findAll(true),
-      this.surveyCounts(SURVEY_FORM_ID, namedInboxes),
     ]);
+    // Our forms: the ones the API lists, plus any with applications, so
+    // feedback about a retired form still counts.
+    const ourForms = new Set([
+      ...forms.map((f) => f.formId),
+      ...appRows.map((r) => r.formId),
+    ]);
+    const survey = await this.surveyCounts(SURVEY_FORM_ID, ourForms);
 
     const applications = new Map<string, Mission6ApplicationsRow>();
     for (const r of appRows) {
@@ -249,35 +258,38 @@ export class Mission6Service {
         .map(({ cents, ...row }) => ({ ...row, amountBbd: cents / 100 }))
         .sort(byFormThenMonth),
       survey: survey.rows,
-      surveyLeftOutAsTests: survey.leftOutAsTests,
+      surveyLeftOutAsE2e: survey.leftOutAsE2e,
     };
   }
 
   /**
-   * Survey responses by month, service and combination of answers. A team
-   * test (the same rule as applications) or feedback about one of our own
-   * e2e forms is left out and only counted. Public so the Postgres smoke spec
-   * can point it at its own form id.
+   * Survey responses by month, service and combination of answers. Feedback
+   * about one of our own `e2e-` forms is left out and only counted. The
+   * team's own feedback on real forms can't be told apart (the survey asks
+   * for no name or email), so it is counted like anyone's. The service is
+   * passed on only when it is one of `ourForms`; anything else a citizen
+   * could have put in the link becomes null. Public so the Postgres smoke
+   * spec can point it at its own form id.
    */
   async surveyCounts(
     formId: string,
-    namedInboxes = parseNamedTestInboxes(process.env.TEST_APPLICANT_EMAILS),
-  ): Promise<{ rows: Mission6SurveyRow[]; leftOutAsTests: number }> {
+    ourForms: ReadonlySet<string>,
+  ): Promise<{ rows: Mission6SurveyRow[]; leftOutAsE2e: number }> {
     const raw = await this.dataSource.query<SurveyRaw[]>(SURVEY_SQL, [formId]);
     const rows = new Map<string, Mission6SurveyRow>();
-    let leftOutAsTests = 0;
+    let leftOutAsE2e = 0;
     for (const r of raw) {
-      const service =
+      const shaped =
         typeof r.service === "string" && FORM_ID.test(r.service)
           ? r.service
           : null;
-      if (
-        isTestApplicant(r.identity, namedInboxes) ||
-        service?.startsWith("e2e")
-      ) {
-        leftOutAsTests++;
+      // Checked on the shape, so feedback on an e2e form we don't list is
+      // still left out.
+      if (shaped?.startsWith("e2e-")) {
+        leftOutAsE2e++;
         continue;
       }
+      const service = shaped && ourForms.has(shaped) ? shaped : null;
       const row: Mission6SurveyRow = {
         month: r.month,
         service,
@@ -301,6 +313,7 @@ export class Mission6Service {
     const by = (a: string | null, b: string | null) =>
       a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b);
     return {
+      leftOutAsE2e,
       rows: [...rows.values()].sort(
         (a, b) =>
           by(a.month, b.month) ||
@@ -309,7 +322,6 @@ export class Mission6Service {
           by(a.clarity, b.clarity) ||
           by(a.technicalProblem, b.technicalProblem),
       ),
-      leftOutAsTests,
     };
   }
 }

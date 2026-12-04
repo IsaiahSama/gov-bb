@@ -274,14 +274,21 @@ const HAS_DB = !!process.env.DB_HOST;
         "2026-11-03 05:00",
         answer("Jane Doe", "nonsense", "clear", "no"),
       );
-      // Left out: a team test, and not a response that reached us.
+      // A "service" shaped like a form id that isn't one of ours: a citizen
+      // can edit the link, so it must not reach the console.
       await submission(
         survey,
         "submitted",
         "2026-11-03 05:00",
-        answer(svcA, "very-easy", "very-clear", "no", {
-          you: { email: "dev@govtech.bb" },
-        }),
+        answer("jane-doe-2468123456", "easy", "clear", "no"),
+      );
+      // Left out: feedback about our own e2e form, and not a response that
+      // reached us.
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-03 05:00",
+        answer("e2e-j4-case-check", "very-easy", "very-clear", "no"),
       );
       await submission(
         survey,
@@ -358,8 +365,8 @@ const HAS_DB = !!process.env.DB_HOST;
     });
 
     it("counts survey responses by month, service and combination of answers, reading only the answers", async () => {
-      const r = await service.surveyCounts(survey, new Set());
-      expect(r.leftOutAsTests).toBe(1);
+      const r = await service.surveyCounts(survey, new Set([svcA, svcB]));
+      expect(r.leftOutAsE2e).toBe(1);
       expect(r.rows).toEqual([
         {
           month: "2026-10",
@@ -388,6 +395,14 @@ const HAS_DB = !!process.env.DB_HOST;
         {
           month: "2026-11",
           service: null,
+          ease: "easy",
+          clarity: "clear",
+          technicalProblem: "no",
+          responses: 1,
+        },
+        {
+          month: "2026-11",
+          service: null,
           ease: "neither",
           clarity: "neither",
           technicalProblem: "no",
@@ -402,7 +417,7 @@ const HAS_DB = !!process.env.DB_HOST;
           responses: 1,
         },
       ]);
-      expect(JSON.stringify(r)).not.toMatch(/free text|Jane/);
+      expect(JSON.stringify(r)).not.toMatch(/free text|Jane|jane-doe/);
     });
   },
 );
