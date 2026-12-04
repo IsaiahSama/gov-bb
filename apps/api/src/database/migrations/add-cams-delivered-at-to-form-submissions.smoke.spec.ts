@@ -1,5 +1,5 @@
 import { DataSource, QueryRunner } from "typeorm";
-import { AddCamsDeliveredAtToFormSubmissions1795590876000 } from "@govtech-bb/database";
+import { AddCamsDeliveredAtToFormSubmissions1796400240000 } from "@govtech-bb/database";
 
 const HAS_DB = !!process.env.DB_HOST;
 
@@ -11,7 +11,7 @@ const HAS_DB = !!process.env.DB_HOST;
   () => {
     let dataSource: DataSource;
     let qr: QueryRunner;
-    const migration = new AddCamsDeliveredAtToFormSubmissions1795590876000();
+    const migration = new AddCamsDeliveredAtToFormSubmissions1796400240000();
 
     beforeAll(async () => {
       dataSource = new DataSource({

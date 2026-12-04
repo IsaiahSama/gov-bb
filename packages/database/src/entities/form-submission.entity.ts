@@ -61,7 +61,7 @@ export class FormSubmissionEntity extends TimestampedEntity {
 
   // When CaMS first accepted this submission's case hand-off (a 2xx from the
   // mapped webhook). Null = not handed off yet, failed, or not a CaMS form.
-  // Submissions from before the column existed were all stamped with their
+  // Submissions submitted before the column existed were stamped with their
   // submitted_at, CaMS or not. The status lookup reads it only for a CaMS form
   // the tracker has no record of (#3714).
   @Column({ name: "cams_delivered_at", type: "timestamp", nullable: true })

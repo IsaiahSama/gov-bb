@@ -5,7 +5,7 @@ import { MigrationInterface, QueryRunner } from "typeorm";
 // lookup gave them before: most were delivered, and nothing records which
 // hand-offs failed in the past. Only submissions from here on can answer
 // "sending" while their hand-off is pending or has failed.
-export class AddCamsDeliveredAtToFormSubmissions1795590876000 implements MigrationInterface {
+export class AddCamsDeliveredAtToFormSubmissions1796400240000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
       `ALTER TABLE "form_submissions" ADD "cams_delivered_at" TIMESTAMP`,
