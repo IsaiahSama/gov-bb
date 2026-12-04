@@ -25,13 +25,16 @@ export const PREVIEW_TOKEN = "x-preview-token";
 export const LANDING_TOKEN = "x-landing-token";
 
 /** A request header's first value. */
-function headerOf(request: FastifyRequest, name: string): string | undefined {
+export function headerOf(
+  request: FastifyRequest,
+  name: string,
+): string | undefined {
   const header = request.headers[name];
   return Array.isArray(header) ? header[0] : header;
 }
 
 /** Whether `token` is the secret, compared in constant time. */
-function isSecret(token: string, secret: Redacted<string>): boolean {
+export function isSecret(token: string, secret: Redacted<string>): boolean {
   // Hashing first gives equal lengths, which timingSafeEqual requires.
   const digest = (value: string) => createHash("sha256").update(value).digest();
   return timingSafeEqual(digest(token), digest(secret.reveal()));
@@ -54,7 +57,10 @@ function viewerOf(
 }
 
 /** Whether an `If-None-Match` list names this entity tag, compared weakly as RFC 9110 asks. */
-function matches(ifNoneMatch: string | undefined, etag: string): boolean {
+export function matches(
+  ifNoneMatch: string | undefined,
+  etag: string,
+): boolean {
   return (ifNoneMatch ?? "")
     .split(",")
     .map((tag) => tag.trim().replace(/^W\//, ""))

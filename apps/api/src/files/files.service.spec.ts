@@ -808,6 +808,21 @@ describe("FilesService", () => {
       });
     });
 
+    // A file field on a hidden step reaches this check without being
+    // validated, so a crafted `[null]` must be refused here, not throw.
+    it("rejects a null file entry instead of throwing", async () => {
+      const contract = makeContract();
+      const errors = await service.verifySubmissionFiles(
+        FilesService.collectFileFieldsByStep(contract),
+        { documents: { policeCertificate: [null] } },
+      );
+      expect(errors).toEqual({
+        documents: {
+          policeCertificate: ["Uploaded file not found"],
+        },
+      });
+    });
+
     describe("GuardDuty scan check (#2939)", () => {
       const file = (key: string) => ({
         key,

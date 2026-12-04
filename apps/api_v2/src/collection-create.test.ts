@@ -7,7 +7,8 @@
 import { sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { UserId, type Employee, type Role } from "./modules/auth";
+import { UserId, type Employee } from "./modules/auth";
+import type { Role } from "./modules/permissions";
 import { ok } from "./modules/result";
 import {
   createTestApp,
@@ -82,7 +83,8 @@ const written = async () =>
   (
     await test.db.execute(
       sql`select (select count(*)::int from data_collections) as collections,
-                 (select count(*)::int from change_events) as events`,
+                 (select count(*)::int from change_events
+                   where entity_kind not in ('user_role', 'waiting_role')) as events`,
     )
   ).rows[0];
 
@@ -101,7 +103,8 @@ describe("who can create a collection", () => {
       expect(
         (
           await test.db.execute(
-            sql`select entity_kind, action, actor from change_events`,
+            sql`select entity_kind, action, actor from change_events
+                where entity_kind not in ('user_role', 'waiting_role')`,
           )
         ).rows,
       ).toEqual([
@@ -121,7 +124,8 @@ describe("who can create a collection", () => {
     expect(response.statusCode).toBe(403);
     expect(response.json()).toEqual({
       error: "forbidden",
-      message: "You need the admin or approver role to do this.",
+      message:
+        "You don't have permission to create a collection. Ask an admin for the approver or admin role.",
     });
     expect(await written()).toEqual(before);
   });

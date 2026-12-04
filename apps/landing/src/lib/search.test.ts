@@ -6,6 +6,7 @@ import type { ViewLevel } from './frontmatter'
 import { normalizeSearchQuery, search, suggest } from './search'
 import { PAGES } from '../content/registry'
 import type { ApiV2SearchDocument } from './api-v2-site'
+import { listedCategories } from './listed-categories'
 
 vi.mock('@govtech-bb/govbbmarkd', async (importOriginal) => {
   const actual = await importOriginal<typeof markd>()
@@ -43,6 +44,11 @@ describe('query normalization', () => {
     expect(normalizeSearchQuery('where can I get a government service')).toBe(
       '',
     )
+  })
+
+  it('treats "services" as scaffolding, as it does "service"', () => {
+    expect(normalizeSearchQuery('education services')).toBe('education')
+    expect(normalizeSearchQuery('government services')).toBe('')
   })
 })
 
@@ -292,5 +298,77 @@ describe('search index', () => {
     search('birth certificate', 'public', undefined, [])
 
     expect(analyzeContentMarkdown).not.toHaveBeenCalled()
+  })
+})
+
+describe('category results (#3965)', () => {
+  const listed = listedCategories({ kind: 'disabled' }, 'public') ?? []
+  const find = (query: string, categories = listed) =>
+    search(query, 'public', undefined, undefined, categories)
+  const categoryHrefs = (query: string, categories = listed) =>
+    find(query, categories)
+      .filter((hit) => hit.kind === 'category')
+      .map((hit) => hit.href)
+
+  it('returns the category page for its name, first', () => {
+    const [first] = find('work and employment')
+    expect(first).toMatchObject({
+      kind: 'category',
+      href: '/work-employment',
+      title: 'Work and employment',
+    })
+    expect(find('Travel, ID and citizenship')[0]?.href).toBe(
+      '/travel-id-citizenship',
+    )
+  })
+
+  it("shows the category's description, as the home page does", () => {
+    expect(find('work and employment')[0]?.description).toBe(
+      'Find a job, develop skills, or manage employment changes',
+    )
+  })
+
+  it('matches part of a category name and a one-letter typo', () => {
+    expect(categoryHrefs('employment')).toEqual(['/work-employment'])
+    // One missing letter, the same allowance services get (SEARCH.md).
+    expect(categoryHrefs('employmet')).toEqual(['/work-employment'])
+  })
+
+  it('needs every query word in the category title', () => {
+    expect(categoryHrefs('work permit')).toEqual([])
+  })
+
+  it('never matches on a category description', () => {
+    // "taxes" is only in Money and financial support's description.
+    expect(categoryHrefs('taxes')).toEqual([])
+  })
+
+  it('ranks a service before a category when they match equally well', () => {
+    const hits = find('birth')
+    const service = hits.findIndex((hit) => hit.kind === 'service')
+    const category = hits.findIndex(
+      (hit) => hit.href === '/family-birth-relationships',
+    )
+    expect(service).toBe(0)
+    expect(category).toBeGreaterThan(service)
+  })
+
+  it('offers only the categories the site lists', () => {
+    const withoutWork = listed.filter(
+      (category) => category.href !== '/work-employment',
+    )
+    expect(categoryHrefs('work and employment', withoutWork)).toEqual([])
+  })
+
+  it('searches services alone when no categories are listed', () => {
+    expect(search('work and employment')).toEqual([])
+    expect(search('birth')).toEqual(find('birth', []))
+  })
+
+  it('keeps a category on-site for an unsafe stored URL', () => {
+    const [hit] = find('zebra', [
+      { href: '/\\outside.test/page', title: 'Zebra', description: null },
+    ])
+    expect(hit?.href).toBe('/')
   })
 })

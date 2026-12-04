@@ -129,15 +129,16 @@ A standalone, alphabetised index of all pages where `stage: alpha` and the slug 
 
 ## 5. Search (`/search-results`)
 
-A client-side service search powered by MiniSearch. See [SEARCH.md](./SEARCH.md) for the relevance policy, editorial guidance, regression dataset and quality metrics.
+A client-side search of services and service categories, powered by MiniSearch. See [SEARCH.md](./SEARCH.md) for the relevance policy, editorial guidance, regression dataset and quality metrics.
 
 - A search bar appears on the home page, `/services`, and `/search-results`. Submission navigates to `/search-results?q=<query>`.
-- The index is built once from service entry pages. Service sub-pages such as `/start` are excluded.
+- The service index is built once from service entry pages. Service sub-pages such as `/start` are excluded.
+- Category pages are offered too: the same categories the home page lists to the viewer, matched on their titles only. See [Category results](./SEARCH.md#category-results) in SEARCH.md.
 - Title, curated keywords and description determine whether a service is relevant. Body text is supporting evidence only and cannot admit a result.
 - Results prefer strict AND matching, with a one-edit typo allowance for longer terms and final-word prefix matching from 3 characters. If strict matching finds nothing strong, an exact-term fallback requires at least two title/keyword terms and 50% query coverage.
 - Curated frontmatter `keywords` provide abbreviations, spelling variants and citizen terminology. Search does not generate broad global synonyms or title acronyms.
 - Results are ordered by exact title phrase, then complete title, keyword and description coverage before the MiniSearch score is used.
-- Hits are presented as a list with title, description and digital/information service type. Existing visibility and runtime overlay rules are preserved.
+- Hits are presented as a list with title, description and type: Digital service, Information service or Service category. Existing visibility and runtime overlay rules are preserved.
 - Queries with no confident result show helpful suggestions and a link to browse all services.
 - Autocomplete starts after three trimmed characters and shows at most five ranked service-title suggestions.
 - Suggestions have a dedicated high-confidence strategy using official-title prefixes, titles and aliases only. They do not use descriptions, body text or the relaxed full-search fallback.

@@ -129,10 +129,9 @@ describe("route gates", () => {
     expect(new RegExp(pattern.value).test("no")).toBe(false);
   });
 
-  // Gate values are not cleared when a field is hidden, so a "No" left behind
-  // after switching to "Yourself" would still match `has-permission = no`. The
-  // route condition stops that stale answer showing the warning on the self
-  // route.
+  // Gate values are not cleared when a field is hidden, so a "No" is left
+  // behind after switching to "Yourself". The route condition keeps the
+  // warning off the self route either way.
   it("explains the permission rule only on the organisation route", async () => {
     const notice = await field(
       "who-are-you-applying-for",

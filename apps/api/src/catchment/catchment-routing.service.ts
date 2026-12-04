@@ -151,12 +151,11 @@ export class CatchmentRoutingService implements OnModuleInit {
     );
     if (!programmeCode) {
       // No fallback code is invented here: returning null makes the caller's
-      // resolvedCatchment undefined, so the webhook falls back to the
-      // recipe's own mapping.programmeCode and catchment.mdaEmail fails
-      // loudly — resolveCatchmentRecipient finds no recipient, the !recipient
-      // guard throws NonRetryableError, and sqs-consumer.service.ts logs it
-      // and deletes the message rather than letting it churn into the DLQ —
-      // rather than misrouting. This file's existing fail-loud stance.
+      // resolvedCatchment undefined, so the webhook falls back to the recipe's
+      // own mapping.programmeCode (no per-polyclinic suffix) rather than
+      // misrouting. (No recipe emails catchment.mdaEmail any more — removed in
+      // #3962 — so routing now only feeds the webhook's programme code and the
+      // confirmation polyclinic.)
       //
       // Composition means this now fires only when the recipe carries no
       // mapped webhook, or the catchment has no suffix — both of which boot

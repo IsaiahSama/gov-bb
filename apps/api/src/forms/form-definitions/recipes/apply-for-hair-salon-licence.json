@@ -464,13 +464,6 @@
       }
     },
     {
-      "type": "email",
-      "config": {
-        "recipientField": "catchment.mdaEmail",
-        "subject": "A new hair or beauty business registration application has been received"
-      }
-    },
-    {
       "type": "webhook",
       "config": {
         "method": "POST",
@@ -499,7 +492,7 @@
     }
   ],
   "createdAt": "2026-08-20T17:42:48.875Z",
-  "updatedAt": "2026-10-08T21:50:00.000Z",
+  "updatedAt": "2026-12-01T17:40:40.000Z",
   "meta": {
     "visibility": "preview"
   },

@@ -52,12 +52,12 @@ function activeOf(steps: string[], active: Set<string>): string[] {
 function planningNumberAsked(cond: Awaited<ReturnType<typeof conditions>>) {
   return {
     new:
-      cond.activeFieldIds
-        .get("application-type")
+      cond.activeFieldsByInstance
+        .get("application-type")?.[0]
         ?.has("planning-application-number") ?? false,
     renewal:
-      cond.activeFieldIds
-        .get("renewal-check")
+      cond.activeFieldsByInstance
+        .get("renewal-check")?.[0]
         ?.has("changed-planning-application-number") ?? false,
   };
 }
@@ -182,7 +182,7 @@ it.each([
       "applying-for": { "applying-for": applyingFor },
     });
     expect(activeOf(HOLDER_STEPS, cond.activeStepIds)).toEqual(expected);
-    const active = cond.activeFieldIds.get("applying-for")!;
+    const active = cond.activeFieldsByInstance.get("applying-for")![0];
     // Each branch has its own permission question, so each gets its own stop copy.
     for (const id of ["person-has-permission", "business-has-permission"]) {
       expect(active.has(id)).toBe(id === permissionField);
@@ -229,7 +229,7 @@ it.each([
           "applying-for": { "applying-for": applyingFor },
           [stepId]: { [gate]: answer },
         })
-      ).activeFieldIds.get(stepId)!;
+      ).activeFieldsByInstance.get(stepId)![0];
       for (const id of addressFields) expect(active.has(id), id).toBe(shown);
     }
   },

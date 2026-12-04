@@ -1,3 +1,6 @@
+import { UnauthorizedException } from "@nestjs/common";
+import { GUARDS_METADATA } from "@nestjs/common/constants";
+import { AdminTokenGuard } from "@/common/guards/admin-token.guard";
 import { MonitoringController } from "./monitoring.controller";
 
 const mockRepo = {
@@ -8,6 +11,14 @@ const mockWebhookDestinations = {
   getAudit: vi.fn(),
 };
 
+const mockMission6 = {
+  report: vi.fn(),
+};
+
+const mockApiV2Recipes = {
+  status: vi.fn(),
+};
+
 describe("MonitoringController", () => {
   let controller: MonitoringController;
 
@@ -16,7 +27,67 @@ describe("MonitoringController", () => {
     controller = new MonitoringController(
       mockRepo as never,
       mockWebhookDestinations as never,
+      mockMission6 as never,
+      mockApiV2Recipes as never,
     );
+  });
+
+  describe("recipesStatus (GET /monitoring/recipes)", () => {
+    const ORIGINAL_TOKEN = process.env.MONITORING_API_TOKEN;
+
+    afterEach(() => {
+      if (ORIGINAL_TOKEN === undefined) delete process.env.MONITORING_API_TOKEN;
+      else process.env.MONITORING_API_TOKEN = ORIGINAL_TOKEN;
+    });
+
+    it("returns where the form recipes come from", () => {
+      const status = {
+        mode: "shadow",
+        lastSuccessfulReadAt: "2026-12-01T12:00:00.000Z",
+        lastFailure: null,
+        installed: null,
+        differences: {
+          missingFromApiV2: [],
+          differing: ["get-birth-certificate"],
+          extraInApiV2: [],
+        },
+      };
+      mockApiV2Recipes.status.mockReturnValue(status);
+
+      const result = controller.recipesStatus();
+
+      expect(result).toMatchObject({ status: "success" });
+      expect(result.data).toEqual(status);
+    });
+
+    it("is refused without the MONITORING_API_TOKEN, and allowed with it", () => {
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        MonitoringController.prototype.recipesStatus,
+      );
+      expect(guards).toHaveLength(1);
+      expect(guards[0]).toBeInstanceOf(AdminTokenGuard);
+      expect(guards[0]).toMatchObject({
+        envVarNames: ["MONITORING_API_TOKEN"],
+      });
+
+      process.env.MONITORING_API_TOKEN = "monitoring-key";
+      const requestWith = (authorization?: string) =>
+        ({
+          switchToHttp: () => ({
+            getRequest: () => ({ headers: { authorization } }),
+          }),
+        }) as never;
+      expect(() => guards[0].canActivate(requestWith())).toThrow(
+        UnauthorizedException,
+      );
+      expect(() =>
+        guards[0].canActivate(requestWith("Bearer someone-else")),
+      ).toThrow(UnauthorizedException);
+      expect(guards[0].canActivate(requestWith("Bearer monitoring-key"))).toBe(
+        true,
+      );
+    });
   });
 
   describe("webhookDestinationsAudit (GET /monitoring/webhook-destinations)", () => {
@@ -33,6 +104,35 @@ describe("MonitoringController", () => {
 
       expect(result).toMatchObject({ status: "success" });
       expect(result.data).toEqual(audit);
+    });
+  });
+
+  describe("mission6Report (GET /monitoring/mission6)", () => {
+    it("returns the Mission 6 figures", async () => {
+      const report = {
+        generatedAt: "2026-11-26T19:00:00.000Z",
+        services: { "form-a": "Apply for A" },
+        applications: [],
+        payments: [],
+      };
+      mockMission6.report.mockResolvedValue(report);
+
+      const result = await controller.mission6Report();
+
+      expect(result).toMatchObject({ status: "success" });
+      expect(result.data).toEqual(report);
+    });
+
+    it("is behind the MONITORING_API_TOKEN guard", () => {
+      const guards = Reflect.getMetadata(
+        GUARDS_METADATA,
+        MonitoringController.prototype.mission6Report,
+      );
+      expect(guards).toHaveLength(1);
+      expect(guards[0]).toBeInstanceOf(AdminTokenGuard);
+      expect(guards[0]).toMatchObject({
+        envVarNames: ["MONITORING_API_TOKEN"],
+      });
     });
   });
 
@@ -56,7 +156,7 @@ describe("MonitoringController", () => {
 
       const result = await controller.recentNotifications();
 
-      expect(mockRepo.findRecent).toHaveBeenCalledWith(200);
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(200, 0);
       expect(result).toMatchObject({ status: "success" });
       expect(result.data).toEqual([
         {
@@ -76,7 +176,15 @@ describe("MonitoringController", () => {
 
       await controller.recentNotifications("50");
 
-      expect(mockRepo.findRecent).toHaveBeenCalledWith(50);
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(50, 0);
+    });
+
+    it("passes the offset through so older rows can be paged", async () => {
+      mockRepo.findRecent.mockResolvedValue([]);
+
+      await controller.recentNotifications("50", "100");
+
+      expect(mockRepo.findRecent).toHaveBeenCalledWith(50, 100);
     });
 
     it("tolerates a non-Date createdAt (stringifies it) and a null recipient", async () => {

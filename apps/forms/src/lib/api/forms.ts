@@ -75,6 +75,7 @@ const makeFetch = async <T extends ApiResponse>(
     method: "POST" | "GET" | "DELETE" | "PATCH";
     headers?: HeadersInit;
     body?: string; // JSON.stringify it before passing it.
+    cache?: RequestCache;
   } = { method: "GET" },
 ): Promise<{
   body: T;
@@ -153,7 +154,12 @@ export const fetchFormDefinition = async (
   const { body } = await makeFetch<FormDefinitionResponse>(
     `/form-definitions/${encodeURIComponent(contractId)}`,
     { not_found: `The form "${contractId}" could not be found.` },
-    Object.keys(headers).length > 0 ? { method: "GET", headers } : undefined,
+    // On Back, Forward and a restored tab, Chrome serves requests made before
+    // the page's `load` event from its HTTP cache without asking the API, even
+    // a weeks-old copy. An old definition can lack a field the API now
+    // requires, and the submission then fails with a 422 (#3886). "no-cache"
+    // makes the browser check with the API before it uses a cached copy.
+    { method: "GET", headers, cache: "no-cache" },
   );
 
   try {
@@ -344,6 +350,16 @@ export const formatDataForSubmission = (
     // step has a sharedFields behaviour. In that case the base step is a
     // separate "shared values" page, NOT an instance — see setupRepeatSteps.
     const hasSharedFields = Object.keys(sharedData ?? {}).length > 0;
+    // A shared answer can outlive its field's visibility: the restore after
+    // a reload refills it from storage (#3901). Send only the shared answers
+    // that the base step still shows. `sharedData` itself keeps them all.
+    const hiddenFieldIds = new Set(hiddenFields.map((field) => field.id));
+    const visibleSharedData = Object.fromEntries(
+      Object.entries(sharedData ?? {}).filter(
+        ([fieldId]) =>
+          !hiddenFieldIds.has(`${stepId}${stepFieldIdConcactenator}${fieldId}`),
+      ),
+    );
 
     for (const orderedStepId of currentRepeatSettings.orderedStepIds) {
       // Don't fold the base step as an instance for a shared-fields step: its
@@ -385,7 +401,7 @@ export const formatDataForSubmission = (
       // Similarly, the values for shared fields shall be put in each array instance.
       collapsedRepeatables[stepId].push({
         ...currentRepeatable,
-        ...sharedData,
+        ...visibleSharedData,
       });
     }
     toDelete.push(...currentRepeatSettings.orderedStepIds.slice(1));

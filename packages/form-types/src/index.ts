@@ -91,6 +91,7 @@ export {
 } from "./behavior.type";
 
 export type {
+  Condition,
   Behaviour,
   FieldConditionalOnBehaviour,
   OptionalIfBehaviour,

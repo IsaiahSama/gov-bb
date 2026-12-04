@@ -110,6 +110,32 @@ const AUTO_APPLY_TOOLS = new Set([
   "apply_content_patch",
   "update_service_details",
 ]);
+const EDIT_TOOL_TIMEOUT_MS = 60_000;
+const READ_TOOL_TIMEOUT_MS = 30_000;
+const TIMED_OUT = Symbol("timed out");
+// Ends a stalled client tool call with onTimeout's result. The handler's work
+// is not cancelled, so a late save can still land.
+function withTimeout<A extends unknown[], R>(
+  handler: (...args: A) => Promise<R>,
+  ms: number,
+  onTimeout: (...args: A) => R,
+): (...args: A) => Promise<R> {
+  return async (...args) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(resolve, ms, TIMED_OUT);
+    });
+    try {
+      const result = await Promise.race([handler(...args), timedOut]);
+      return result === TIMED_OUT ? onTimeout(...args) : result;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+const readTimedOut = () => {
+  throw new Error("Reading the service took too long. Try again.");
+};
 type Approval = {
   kind: "tool-approval";
   id: string;
@@ -119,6 +145,7 @@ type Approval = {
   status: string;
   canResolve: boolean;
   resolveInterrupt: (approved: boolean) => void;
+  cancel: () => void;
 };
 export type AssistantProps = {
   user: string;
@@ -474,6 +501,20 @@ type CurrentEditor = React.RefObject<{
   open: boolean;
 }>;
 
+// The open form, named by its service or by its form id — the id the model
+// sees for it, and its only id when no service draft holds it (#3875). A
+// listed service with that id is a different service, so it keeps its own
+// draft.
+function isOpenForm(editor: CurrentEditor["current"], serviceId: string) {
+  const { kind, documentId, services } = editor.context;
+  return (
+    kind === "form" &&
+    (serviceId === editor.target?.serviceId ||
+      (serviceId === documentId &&
+        !services.some((service) => service.serviceId === serviceId)))
+  );
+}
+
 function ChatSession({
   conversation,
   controls,
@@ -659,17 +700,28 @@ function ChatSession({
     },
     [current, finishEdit],
   );
+  const editTimedOut = useCallback(
+    (_input: Proposal, toolContext?: { toolCallId?: string }) => {
+      finishEdit(toolContext?.toolCallId ?? "");
+      return {
+        applied: false,
+        message:
+          "The change did not finish in time. It may still be saved — check the draft before you try again.",
+      };
+    },
+    [finishEdit],
+  );
   const externalTarget = useCallback(
     (toolName: string, proposal: Proposal) => {
       if (toolName === "update_service_details") return true;
       if (!proposal.target) return false;
       const editor = current.current;
+      if (toolName !== "apply_content_patch")
+        return !isOpenForm(editor, proposal.target.serviceId);
       return (
         proposal.target.serviceId !== editor.target?.serviceId ||
-        (toolName === "apply_content_patch"
-          ? editor.context.kind !== "content" ||
-            proposal.target.pagePath !== editor.target?.pagePath
-          : editor.context.kind !== "form")
+        editor.context.kind !== "content" ||
+        proposal.target.pagePath !== editor.target?.pagePath
       );
     },
     [current],
@@ -691,9 +743,16 @@ function ChatSession({
         );
       setActivity({ id, validating: true });
       try {
-        const change = external
-          ? await prepareServiceEdit(toolName, proposal)
-          : await current.current.prepare(proposal);
+        const change = await withTimeout(
+          async () =>
+            external
+              ? prepareServiceEdit(toolName, proposal)
+              : current.current.prepare(proposal),
+          EDIT_TOOL_TIMEOUT_MS,
+          () => {
+            throw new Error("Checking the change took too long. Try again.");
+          },
+        )();
         if (
           !active.current ||
           !current.current.open ||
@@ -755,13 +814,26 @@ function ChatSession({
       finishEdit(interrupt.toolCallId);
       return;
     }
+    // Stop, close and unmount call chat.stop(), which already ended the
+    // interrupt.
     if (
       !active.current ||
       !current.current.open ||
-      current.current.readOnly ||
       started !== generation.current
     ) {
       finishEdit(interrupt.toolCallId);
+      return;
+    }
+    // A read-only run resumes in ask mode, where the server has no edit
+    // tools and refuses an approval or a rejection. Cancel the call instead
+    // of leaving it pending.
+    if (current.current.readOnly) {
+      finishEdit(interrupt.toolCallId);
+      try {
+        interrupt.cancel();
+      } catch {
+        autoHandled.current.delete(interrupt.id);
+      }
       return;
     }
     approved.current.set(interrupt.toolCallId, change);
@@ -776,15 +848,41 @@ function ChatSession({
   const tools = useMemo(
     () =>
       [
-        toolDefinition(proposeFormTool).client(execute),
-        toolDefinition(proposeContentTool).client(execute),
+        toolDefinition(proposeFormTool).client(
+          withTimeout(execute, EDIT_TOOL_TIMEOUT_MS, editTimedOut),
+        ),
+        toolDefinition(proposeContentTool).client(
+          withTimeout(execute, EDIT_TOOL_TIMEOUT_MS, editTimedOut),
+        ),
         toolDefinition(askQuestionsTool).client(),
-        toolDefinition(updateServiceDetailsTool).client(execute),
-        toolDefinition(readServiceTool).client(readService),
-        toolDefinition(readPageTool).client(readPage),
-        toolDefinition(readFormTool).client(readForm),
+        toolDefinition(updateServiceDetailsTool).client(
+          withTimeout(execute, EDIT_TOOL_TIMEOUT_MS, editTimedOut),
+        ),
+        toolDefinition(readServiceTool).client(
+          withTimeout(readService, READ_TOOL_TIMEOUT_MS, readTimedOut),
+        ),
+        toolDefinition(readPageTool).client(
+          withTimeout(readPage, READ_TOOL_TIMEOUT_MS, readTimedOut),
+        ),
+        toolDefinition(readFormTool).client(
+          withTimeout(
+            async (input: { serviceId: string }) => {
+              const { serviceId } = readFormTool.inputSchema.parse(input);
+              const editor = current.current;
+              if (!isOpenForm(editor, serviceId))
+                return readForm({ serviceId });
+              return {
+                serviceId,
+                recipe: editor.context.document,
+                note: "This is the form open in the editor. Leave out target to edit it.",
+              };
+            },
+            READ_TOOL_TIMEOUT_MS,
+            readTimedOut,
+          ),
+        ),
       ] as const,
-    [execute],
+    [current, execute, editTimedOut],
   );
   const chat = useChat<typeof tools>({
     threadId: thread,
@@ -817,6 +915,13 @@ function ChatSession({
         if (chunk.toolName && AUTO_APPLY_TOOLS.has(chunk.toolName))
           setActivity({ id: chunk.toolCallId, validating: true });
       }
+    },
+    // A run that stopped (server RUN_ERROR or a dropped stream) will not finish its tool calls.
+    onError() {
+      setActivity((value) =>
+        value?.validating ? { ...value, validating: false } : value,
+      );
+      setQuestionsStopped(true);
     },
     onInterruptStateChange(state, { source }) {
       if (source !== "live") return;
@@ -859,6 +964,19 @@ function ChatSession({
       upload.current?.abort();
     }
   }, [open, stop]);
+  // A read-only editor skips Auto and shows the review card. When the claim
+  // comes back, retry this run's approvals so their Auto card does not wait
+  // forever. Restored approvals have no binding and stay manual.
+  useEffect(() => {
+    if (readOnly || latest.current.permission !== "auto") return;
+    for (const interrupt of chat.interrupts)
+      if (
+        interrupt.kind === "tool-approval" &&
+        bindings.current.has(interrupt.toolCallId)
+      )
+        void autoApply(interrupt);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a claim change retries
+  }, [readOnly]);
   useEffect(() => {
     const viewport = feed.current;
     const content = viewport?.firstElementChild;
@@ -953,6 +1071,10 @@ function ChatSession({
     }
   };
   const responding = chat.isLoading || chat.resuming || uploading;
+  // A failed continuation after a tool result: Retry resends it, a new prompt drops it.
+  const retryableResume = chat.interruptErrors.some(
+    ({ code, retryable }) => code === "transport" && retryable,
+  );
   const busy = responding || pendingEdits.size > 0;
   const lastUserIndex = chat.messages
     .map((message) => message.role)
@@ -1005,6 +1127,7 @@ function ChatSession({
       (attachment && attachment.status !== "ready")
     )
       return;
+    if (retryableResume) chat.stop();
     setInput("");
     setNotice("");
     follow.current = true;
@@ -1191,7 +1314,9 @@ function ChatSession({
                     part.state === "approval-requested" ||
                     (part.name === "ask_questions" &&
                       part.state === "input-complete" &&
-                      part.output === undefined);
+                      part.output === undefined &&
+                      !questionsStopped &&
+                      messageIndex > lastUserIndex);
                   const running =
                     messageIndex === chat.messages.length - 1 && busy;
                   const status = failed
@@ -1524,6 +1649,7 @@ function ChatSession({
                           void extract(pendingFile.current);
                         else if (attachment && attachment.status !== "ready")
                           void extract();
+                        else if (retryableResume) chat.retryInterrupts();
                         else void chat.reload();
                       }}
                       variant="ghost"

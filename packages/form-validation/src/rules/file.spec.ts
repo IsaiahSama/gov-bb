@@ -8,6 +8,19 @@ const file = (name: string, size: number, type?: string) => ({
   type,
 });
 
+// A crafted submission can put anything in a file value. None of these is a
+// file, so each must fail the rule: not throw (a 500 on submit), not pass.
+const MALFORMED_ENTRIES: unknown[] = [
+  "x",
+  {},
+  null,
+  { key: 1 },
+  { name: 5, size: 1 },
+  { name: "a.pdf" },
+  { name: "a.pdf", size: "1" },
+  { name: "a.pdf", size: 1, type: 5 },
+];
+
 describe("fileTypesRunner", () => {
   it("passes when all files have allowed extension", () => {
     expect(
@@ -81,6 +94,12 @@ describe("fileTypesRunner", () => {
     expect(
       fileTypesRunner([file("README", 100, ".pdf")], cfg([".pdf"]), {}),
     ).toBeNull();
+  });
+
+  it.each(MALFORMED_ENTRIES)("fails a malformed entry %j", (entry) => {
+    expect(fileTypesRunner([entry], cfg([".pdf"]), {})).toBe(
+      "Allowed file types: .pdf",
+    );
   });
 
   it("handles non-array value gracefully (returns null for empty file list)", () => {
@@ -179,6 +198,12 @@ describe("itemMaxSizeRunner", () => {
       itemMaxSizeRunner([file("a.pdf", 9999)], cfg(100, "File too big"), {}),
     ).toBe("File too big");
   });
+
+  it.each(MALFORMED_ENTRIES)("fails a malformed entry %j", (entry) => {
+    expect(itemMaxSizeRunner([entry], cfg(100), {})).toBe(
+      "Each file must be at most 100 bytes",
+    );
+  });
 });
 
 describe("maxSizeRunner", () => {
@@ -202,5 +227,11 @@ describe("maxSizeRunner", () => {
     expect(
       maxSizeRunner([file("a.pdf", 9999)], cfg(100, "Too large total"), {}),
     ).toBe("Too large total");
+  });
+
+  it.each(MALFORMED_ENTRIES)("fails a malformed entry %j", (entry) => {
+    expect(maxSizeRunner([entry], cfg(1000), {})).toBe(
+      "Total file size must be at most 1000 bytes",
+    );
   });
 });

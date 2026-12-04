@@ -5,12 +5,12 @@ import {
   resolveConditionalMarkdown,
   resolveFieldHint,
   resolveFieldLabel,
-  type StepScopedValues,
 } from "@govtech-bb/form-conditions";
 import {
   serviceContractRecipeSchema,
   type Primitive,
   type ServiceContract,
+  type SubmissionValues,
 } from "@govtech-bb/form-types";
 import { validateField } from "@govtech-bb/form-validation";
 import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
@@ -91,7 +91,7 @@ function answers(opts: {
   country?: string;
   coCountry?: string;
   sameAddress?: "yes" | "no";
-}): StepScopedValues {
+}): SubmissionValues {
   return {
     "application-type": { "application-type": opts.type },
     "applying-with": {
@@ -116,7 +116,7 @@ function answers(opts: {
   };
 }
 
-async function activeSteps(values: StepScopedValues): Promise<string[]> {
+async function activeSteps(values: SubmissionValues): Promise<string[]> {
   const c = await contract();
   const result = evaluateFormConditions(c, values);
   return c.steps
@@ -126,10 +126,10 @@ async function activeSteps(values: StepScopedValues): Promise<string[]> {
 
 async function activeFields(
   stepId: string,
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): Promise<Set<string>> {
   const result = evaluateFormConditions(await contract(), values);
-  return result.activeFieldIds.get(stepId) ?? new Set();
+  return result.activeFieldsByInstance.get(stepId)?.[0] ?? new Set();
 }
 
 // --- removed questions -------------------------------------------------------

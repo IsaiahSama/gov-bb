@@ -1,5 +1,8 @@
-import type { ValidationConfig } from "@govtech-bb/form-types";
-import type { RuleRunner, StepScopedValues } from "../types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
+import type { RuleRunner } from "../types";
 
 interface FileEntry {
   name: string;
@@ -19,8 +22,22 @@ interface FileEntry {
  */
 export const UNVERIFIED_CONTENT_TYPE = "application/octet-stream";
 
-const toFiles = (v: unknown): FileEntry[] =>
-  Array.isArray(v) ? (v as FileEntry[]) : [];
+// A submitted file value is client-supplied JSON, so an entry can be anything.
+// One that is not a file (`"x"`, `null`, `{}`) fails the rule instead of
+// throwing: `toFiles` returns null for it.
+const isFileEntry = (v: unknown): v is FileEntry => {
+  const f = v as Partial<FileEntry> | null;
+  return (
+    typeof f?.name === "string" &&
+    typeof f.size === "number" &&
+    (f.type === undefined || typeof f.type === "string")
+  );
+};
+
+const toFiles = (v: unknown): FileEntry[] | null => {
+  if (!Array.isArray(v)) return [];
+  return v.every(isFileEntry) ? v : null;
+};
 
 // The bare, dotless, lowercase extension of a filename ("doc.PDF" -> "pdf").
 const extOf = (name: string): string => {
@@ -59,7 +76,7 @@ const toBareExts = (allowed: string): string[] => {
 export const fileTypesRunner: (
   value: unknown,
   config: ValidationConfig,
-  allValues?: StepScopedValues,
+  allValues?: SubmissionValues,
 ) => string | null = (value, config) => {
   const allowed = config.value as string[];
   if (!Array.isArray(allowed)) return null;
@@ -70,7 +87,9 @@ export const fileTypesRunner: (
   // the extension covers the common case where `file.type` is empty.
   const allowedExts = new Set(allowed.flatMap(toBareExts));
   const allowedMimes = new Set(allowed.map((t) => t.toLowerCase()));
-  for (const file of toFiles(value)) {
+  const files = toFiles(value);
+  if (files === null) return msg;
+  for (const file of files) {
     const ext = extOf(file.name);
     const mime = (file.type ?? "").toLowerCase();
     if (!allowedExts.has(ext) && !(mime !== "" && allowedMimes.has(mime))) {
@@ -83,7 +102,9 @@ export const fileTypesRunner: (
 export const itemMaxSizeRunner: RuleRunner = (value, config) => {
   const maxBytes = config.value as number;
   const msg = config.error ?? `Each file must be at most ${maxBytes} bytes`;
-  for (const file of toFiles(value)) {
+  const files = toFiles(value);
+  if (files === null) return msg;
+  for (const file of files) {
     if (file.size > maxBytes) return msg;
   }
   return null;
@@ -93,6 +114,8 @@ export const maxSizeRunner: RuleRunner = (value, config) => {
   const maxBytes = config.value as number;
   const msg =
     config.error ?? `Total file size must be at most ${maxBytes} bytes`;
-  const total = toFiles(value).reduce((sum, f) => sum + f.size, 0);
+  const files = toFiles(value);
+  if (files === null) return msg;
+  const total = files.reduce((sum, f) => sum + f.size, 0);
   return total <= maxBytes ? null : msg;
 };

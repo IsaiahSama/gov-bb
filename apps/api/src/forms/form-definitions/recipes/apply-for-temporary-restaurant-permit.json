@@ -3,20 +3,13 @@
   "title": "Apply for a permit to operate a temporary restaurant",
   "description": "Apply for a permit to serve food or drink at a temporary event, such as a stall, booth or bar operating for up to 30 days.",
   "createdAt": "2026-07-23T00:00:00Z",
-  "updatedAt": "2026-10-08T21:50:00.000Z",
+  "updatedAt": "2026-12-01T17:40:40.000Z",
   "processors": [
     {
       "type": "email",
       "config": {
         "subject": "Your temporary restaurant permit application has been received",
         "recipientField": "applicant-details.email"
-      }
-    },
-    {
-      "type": "email",
-      "config": {
-        "subject": "A new temporary restaurant permit application has been received",
-        "recipientField": "catchment.mdaEmail"
       }
     },
     {

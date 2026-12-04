@@ -34,6 +34,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,uid=1001,gid=1001 \
 
 COPY --chown=app:app apps/api_v2/ apps/api_v2/
 COPY --chown=app:app packages/govbbmarkd/ packages/govbbmarkd/
+# api v1's form recipes, which the build copies to dist/form-recipes for
+# import-forms (#3212).
+COPY --chown=app:app apps/api/src/forms/form-definitions/recipes/ apps/api/src/forms/form-definitions/recipes/
 
 RUN pnpm exec nx build api_v2
 
@@ -59,8 +62,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,uid=1001,gid=1001 \
 # migrate step.
 FROM node:24.22-alpine3.23@sha256:9b69af715c7f9d038150b54ccccbaeffa9064bbc93e2904c29591ca097316af1 AS runner
 
-# Alpine security patches ahead of the base image's rebuild cadence.
-RUN apk upgrade --no-cache
+# Alpine security patches ahead of the base image's rebuild cadence. The date
+# busts BuildKit's layer cache; bump it when an Alpine fix must land (see
+# apps/api/Dockerfile).
+RUN apk upgrade --no-cache # refreshed 2026-11-18
 
 # npm, corepack and node's OpenSSL headers are unused here and flagged by
 # AWS Inspector (see apps/api/Dockerfile).

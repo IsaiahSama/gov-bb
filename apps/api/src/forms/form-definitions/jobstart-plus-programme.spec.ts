@@ -44,7 +44,7 @@ function activeApplicantFields(
       "disability-eligibility": "no",
     },
   });
-  return cond.activeFieldIds.get("applicant-details");
+  return cond.activeFieldsByInstance.get("applicant-details")?.[0];
 }
 
 it("blocks a 'No' to the disability question and accepts a 'Yes'", async () => {

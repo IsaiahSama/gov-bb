@@ -226,10 +226,11 @@ it("requires the staff list as a document, not a headcount", async () => {
 });
 
 // The catchment half of the recipe. A wrong path here is the worst kind of
-// silent failure: geometry never resolves, so `catchment.mdaEmail` finds no
-// recipient and the polyclinic that has to inspect the premises is never told —
-// once per submission, at runtime, with nothing red anywhere. Assert the paths
-// name fields the recipe actually has.
+// silent failure: geometry never resolves, so the webhook can't compose the
+// per-polyclinic programme code (it falls back to the bare mapping.programmeCode)
+// and the confirmation page shows the generic "your local polyclinic" — once per
+// submission, at runtime, with nothing red anywhere. Assert the paths name
+// fields the recipe actually has.
 describe("Environmental Health routing", () => {
   async function recipe(): Promise<{
     processors: { type: string; config: Record<string, never> }[];
@@ -238,7 +239,7 @@ describe("Environmental Health routing", () => {
     return JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   }
 
-  it("routes both the case and the notification to the serving polyclinic", async () => {
+  it("routes the case to the serving polyclinic, without emailing the shared MDA inbox (#3962)", async () => {
     const { processors } = await recipe();
 
     const webhook = processors.find((p) => p.type === "webhook");
@@ -255,8 +256,12 @@ describe("Environmental Health routing", () => {
     const recipients = processors
       .filter((p) => p.type === "email")
       .map((p) => (p.config as { recipientField?: string }).recipientField);
+    // The applicant still gets their confirmation. The MDA notification is gone:
+    // the case reaches the serving polyclinic via the CaMS webhook, so there is
+    // no email to catchment.mdaEmail — the notification that carried citizen PII
+    // to the seeded shared inbox (`testing@govtech.bb`, #2353) in #3962.
     expect(recipients).toContain("applicant-details.applicant-email");
-    expect(recipients).toContain("catchment.mdaEmail");
+    expect(recipients).not.toContain("catchment.mdaEmail");
   });
 
   it("points catchmentRouting at fields the recipe actually has", async () => {

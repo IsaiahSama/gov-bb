@@ -11,8 +11,8 @@ import { parishAt } from "./parish-at";
  * `geocodeTargets` — which only fires when the applicant picks a suggestion. A
  * free-typed address, an address Nominatim has no match for, or a `/geocode`
  * outage all leave it empty, and then nothing routes: the CMS gets no
- * coordinate, `catchment.mdaEmail` finds no inbox, and the confirmation page
- * shows the generic "your local polyclinic".
+ * coordinate and the confirmation page shows the generic "your local
+ * polyclinic".
  *
  * Each value is the **centre of the parish itself**, not the polyclinic that
  * serves it. The filled coordinate is persisted and reaches the CMS, where a

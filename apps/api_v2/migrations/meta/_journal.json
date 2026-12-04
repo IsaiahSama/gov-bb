@@ -22,6 +22,34 @@
       "when": 1794857240264,
       "tag": "0002_legacy_rollback",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795714611982,
+      "tag": "0003_waiting_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795726470584,
+      "tag": "0004_role_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796170856441,
+      "tag": "0005_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796170856838,
+      "tag": "0006_forms_triggers",
+      "breakpoints": true
     }
   ]
 }

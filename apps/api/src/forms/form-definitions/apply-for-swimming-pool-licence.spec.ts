@@ -90,7 +90,7 @@ it.each([
           "applying-for": { "applying-for": applyingFor },
           [stepId]: { [gate]: answer },
         })
-      ).activeFieldIds.get(stepId)!;
+      ).activeFieldsByInstance.get(stepId)![0];
       for (const id of addressFields) expect(active.has(id), id).toBe(shown);
     }
   },
@@ -103,7 +103,7 @@ it("asks for the type of property only for another type", async () => {
   ] as const) {
     const active = (
       await conditions({ "pool-location": { "property-type": type } })
-    ).activeFieldIds.get("pool-location")!;
+    ).activeFieldsByInstance.get("pool-location")![0];
     expect(active.has("property-type-other")).toBe(shown);
   }
 });
@@ -120,13 +120,13 @@ it("asks each pool for its licence number only on a renewal", async () => {
       "pool-details": { "pool-name": "Main pool" },
     });
     expect(
-      cond.activeFieldIds
-        .get("about-application")!
+      cond.activeFieldsByInstance
+        .get("about-application")![0]
         .has("planning-application-number"),
     ).toBe(!renewal);
-    expect(cond.activeFieldIds.get("pool-details")!.has("licence-number")).toBe(
-      renewal,
-    );
+    expect(
+      cond.activeFieldsByInstance.get("pool-details")![0].has("licence-number"),
+    ).toBe(renewal);
   }
 });
 
@@ -148,7 +148,7 @@ it.each([
   for (const type of ["new", "renewal"] as const) {
     const active = (
       await conditions({ "about-application": { "application-type": type } })
-    ).activeFieldIds.get(stepId)!;
+    ).activeFieldsByInstance.get(stepId)![0];
     expect(active.has(fieldId), type).toBe(type === "new");
   }
 });
@@ -172,7 +172,7 @@ it("asks for the pool operator once, only when the applicant does not manage the
       "operator-details": { "manages-pool": answer },
     });
     expect(cond.activeStepIds.has("operator-details")).toBe(true);
-    const active = cond.activeFieldIds.get("operator-details")!;
+    const active = cond.activeFieldsByInstance.get("operator-details")![0];
     for (const id of operatorFields) expect(active.has(id), id).toBe(shown);
   }
 

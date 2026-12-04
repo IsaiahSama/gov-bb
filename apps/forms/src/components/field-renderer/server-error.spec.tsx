@@ -13,7 +13,6 @@ const fileField: ClientPrimitive = {
   htmlType: "file",
   disabled: false,
   hidden: false,
-  conditionallyHidden: false,
   behaviours: [],
   validations: {
     required: { value: true, error: "Upload a site plan of the hotel." },

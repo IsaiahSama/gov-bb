@@ -6,7 +6,7 @@ import FieldRenderer from ".";
 import type { ClientPrimitive } from "@forms/types";
 
 vi.mock("@forms/lib", () => ({
-  checkConditionalOn: vi.fn().mockReturnValue("required"),
+  checkConditionalOn: vi.fn().mockReturnValue(true),
   parseDatePart: (raw: string) => {
     const digits = raw.replace(/\D/g, "");
     return digits === "" ? undefined : Number(digits);
@@ -103,7 +103,6 @@ function addressLookupField(
     htmlType: "address-lookup",
     disabled: false,
     hidden: false,
-    conditionallyHidden: false,
     behaviours: [],
     geocodeTargets,
   } as ClientPrimitive;

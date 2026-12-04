@@ -12,7 +12,6 @@ const base = {
   htmlType: "content",
   disabled: false,
   hidden: false,
-  conditionallyHidden: false,
 } as unknown as ClientPrimitive;
 
 describe("renderContentElement", () => {

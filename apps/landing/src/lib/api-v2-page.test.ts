@@ -166,6 +166,7 @@ describe('fetchApiV2Page', () => {
     expect(contentSource(result as ApiV2Result)).toBe('static-fallback')
     expect(logged(error)).toEqual({
       event: 'api_v2_fallback',
+      level: 'error',
       reason: 'preview_token',
       url: '/x',
       status: 401,
@@ -236,6 +237,7 @@ describe('fetchApiV2Page', () => {
       expect(result).toEqual({ kind: 'miss', reason: 'status' })
       expect(logged(error)).toEqual({
         event: 'api_v2_fallback',
+        level: 'error',
         reason: 'status',
         url: '/x',
         status,
@@ -259,6 +261,7 @@ describe('fetchApiV2Page', () => {
     expect(result).toEqual({ kind: 'miss', reason: 'network' })
     expect(logged(error)).toEqual({
       event: 'api_v2_fallback',
+      level: 'error',
       reason: 'network',
       url: '/x',
       error: 'fetch failed: connect ECONNREFUSED: socket closed',
@@ -280,6 +283,7 @@ describe('fetchApiV2Page', () => {
     })
     expect(logged(warn)).toEqual({
       event: 'api_v2_fallback',
+      level: 'warn',
       reason: 'rejected',
       url: '/x',
       status: 400,
@@ -305,6 +309,7 @@ describe('fetchApiV2Page', () => {
       })
       expect(logged(warn)).toEqual({
         event: 'api_v2_fallback',
+        level: 'warn',
         reason: 'rejected',
         url: '/x',
         status,
@@ -353,6 +358,7 @@ describe('fetchApiV2Page', () => {
     expect(await pending).toEqual({ kind: 'miss', reason: 'timeout' })
     expect(logged(error)).toMatchObject({
       event: 'api_v2_fallback',
+      level: 'error',
       reason: 'timeout',
       url: '/x',
       error: 'aborted',
@@ -390,6 +396,7 @@ describe('fetchApiV2Page', () => {
     expect(result).toEqual({ kind: 'miss', reason: 'malformed' })
     expect(logged(error)).toEqual({
       event: 'api_v2_fallback',
+      level: 'error',
       reason: 'malformed',
       url: '/x',
     })
@@ -446,6 +453,7 @@ describe('fetchApiV2Page', () => {
       expect(result).toEqual({ kind: 'miss', reason: 'malformed' })
       expect(logged(error)).toEqual({
         event: 'api_v2_fallback',
+        level: 'error',
         reason: 'malformed',
         url: '/x',
       })
@@ -622,6 +630,7 @@ describe('fetchApiV2Page', () => {
     expect(result).toEqual({ kind: 'miss', reason: 'no_target' })
     expect(logged(error)).toEqual({
       event: 'api_v2_fallback',
+      level: 'error',
       reason: 'no_target',
       url: '/old',
     })
@@ -664,6 +673,7 @@ describe('fetchApiV2Page', () => {
       })
       expect(logged(warn)).toEqual({
         event: 'api_v2_fallback',
+        level: 'warn',
         reason: 'bad_redirect',
         url: '/old',
         to: target,
@@ -764,6 +774,32 @@ describe('loadApiV2Page', () => {
     expect(
       fetchImpl.mock.calls.filter(([url]) => String(url).includes('/pages?')),
     ).toHaveLength(6)
+  })
+
+  it('leaves no api_v2 read in flight once a read resolves, past max-age too (#3935)', async () => {
+    // Amplify compute (Lambda) freezes the process once the response is
+    // sent: a read still in flight then times out on the next request, as a
+    // false `timeout` that trips the breaker.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    const cache = createApiV2Cache(createApiV2Breaker())
+    let inFlight = 0
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      inFlight++
+      await new Promise((r) => setTimeout(r, 5))
+      inFlight--
+      return jsonResponse(200, pageBody(), {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      })
+    })
+    // Fresh, cached, then past max-age: inside and beyond the SWR window.
+    for (const at of [0, 30_000, 60_000, 120_000, 400_000]) {
+      now.mockReturnValue(at)
+      expect(
+        await loadApiV2Page(cache, BASE, '/x', undefined, undefined, fetchImpl),
+      ).toMatchObject({ kind: 'page' })
+      expect(inFlight).toBe(0)
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(4)
   })
 
   /** api_v2 with one preview page: a 404 to the public, the page to a reviewer. */
@@ -1090,6 +1126,7 @@ describe('resolveApiV2Page', () => {
     })
     expect(logged(warn)).toMatchObject({
       event: 'api_v2_fallback',
+      level: 'warn',
       reason: 'compile',
       url: '/x',
       error: expect.any(String),

@@ -996,6 +996,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/form-recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every form's recipe, for api v1
+         * @description api v1's read of the recipes it serves. Each recipe is as its file has it, keys in the file's order, with the SHA-256 of the file's text; forms are in form id order. The ETag is of the body: send it back as `If-None-Match` for a 304 while no recipe has changed. Never cached (`no-store`). Without the form recipes token, a 401.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            forms: {
+                                form_id: string;
+                                sha256: string;
+                                recipe: unknown;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages/{id}": {
         parameters: {
             query?: never;
@@ -4174,7 +4247,7 @@ export interface paths {
         };
         /**
          * Everyone who has signed in, with their roles
-         * @description Needs the admin role (403 otherwise).
+         * @description Needs the admin role (403 otherwise). `waiting` lists the roles given by email to people who haven't signed in yet.
          */
         get: {
             parameters: {
@@ -4196,7 +4269,14 @@ export interface paths {
                                 id: string;
                                 email: string;
                                 name: string;
-                                roles: ("editor" | "approver" | "admin")[];
+                                roles: ("reader" | "editor" | "approver" | "admin")[];
+                            }[];
+                            waiting: {
+                                /** Format: uuid */
+                                id: string;
+                                email: string;
+                                /** @enum {string} */
+                                role: "editor" | "approver" | "admin";
                             }[];
                         };
                     };
@@ -4277,7 +4357,7 @@ export interface paths {
         get?: never;
         /**
          * Grant an employee a role
-         * @description Needs the admin role (403 otherwise). Records the admin as the grantor; a role already held is left as it was. 404 for someone who has never signed in.
+         * @description Needs the admin role (403 otherwise). Records the admin as the grantor; a role already held is left as it was. 404 for someone who has never signed in. 403, with the reason, for `reader`, which everyone holds without a grant.
          */
         put: {
             parameters: {
@@ -4285,7 +4365,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    role: "editor" | "approver" | "admin";
+                    role: "reader" | "editor" | "approver" | "admin";
                 };
                 cookie?: never;
             };
@@ -4387,7 +4467,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke an employee's role
-         * @description Needs the admin role (403 otherwise). It applies to their next request. A role they do not hold is not an error.
+         * @description Needs the admin role (403 otherwise). It applies to their next request. A role they do not hold is not an error. 403, with the reason, for `reader`, which nobody can lose, and for revoking your own role when it is the one that lets you manage roles.
          */
         delete: {
             parameters: {
@@ -4395,7 +4475,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    role: "editor" | "approver" | "admin";
+                    role: "reader" | "editor" | "approver" | "admin";
                 };
                 cookie?: never;
             };
@@ -4485,6 +4565,239 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/editor/waiting-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a role by email, to someone who may not have signed in yet
+         * @description Needs the admin role (403 otherwise). The role becomes theirs with their next request, or their first once they sign in. A role already waiting for that address is left as it was. 403, with the reason, for `reader`; 400, with the reason, for an address on a domain that can't sign in.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        /** @enum {string} */
+                        role: "reader" | "editor" | "approver" | "admin";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            email: string;
+                            /** @enum {string} */
+                            role: "editor" | "approver" | "admin";
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/editor/waiting-roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take away a role given by email that hasn't reached its person yet
+         * @description Needs the admin role (403 otherwise). 404 when it isn't waiting any more: taken away already, or moved by its person's first sign-in.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/editor/me": {
         parameters: {
             query?: never;
@@ -4492,7 +4805,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in employee and their roles */
+        /** The signed-in employee, their roles and what those let them do */
         get: {
             parameters: {
                 query?: never;
@@ -4512,7 +4825,99 @@ export interface paths {
                             id: string;
                             email: string;
                             name: string;
-                            roles: ("editor" | "approver" | "admin")[];
+                            roles: ("reader" | "editor" | "approver" | "admin")[];
+                            /** @description Everything the employee's roles let them do, without repeats. The editor decides what to offer from this list; api_v2 checks each change itself. */
+                            permissions: ("content:read" | "pages:edit" | "pages:publish" | "collections:edit" | "collections:manage" | "categories:manage" | "people:read" | "people:manage")[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            message?: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/editor/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every role, with what it lets a person do
+         * @description Any signed-in employee can read it. The editor shows these words, so it needs no wording of its own for any role.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            roles: {
+                                /** @enum {string} */
+                                role: "reader" | "editor" | "approver" | "admin";
+                                /** @description One phrase for each permission the role holds, in table order. Each completes "This role lets you …". */
+                                lets: string[];
+                                /** @description Every signed-in employee holds it, without being given it, and nobody can give it or take it away. */
+                                everyone: boolean;
+                            }[];
                         };
                     };
                 };

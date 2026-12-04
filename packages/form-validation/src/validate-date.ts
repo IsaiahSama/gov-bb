@@ -1,10 +1,10 @@
 import type {
   DateValue,
   Primitive,
+  SubmissionValues,
   ValidationConfig,
   ValidationType,
 } from "@govtech-bb/form-types";
-import type { StepScopedValues } from "./types";
 import { RULE_REGISTRY } from "./rules";
 import { runRule } from "./rules/run-rule";
 import { parseDate } from "./rules/date";
@@ -166,7 +166,7 @@ const joinParts = (parts: readonly DatePart[]): string => parts.join(" and ");
 export function validateDateField(
   field: Primitive,
   value: unknown,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown> = {},
 ): DateValidationError | null {
   const { validations, label } = field;
@@ -269,7 +269,7 @@ export function validateDateField(
 function runConfiguredRules(
   field: Primitive,
   value: unknown,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown>,
 ): DateValidationError | null {
   const { validations, label } = field;
@@ -310,7 +310,7 @@ function defaultRuleMessage(
   type: ValidationType,
   label: string,
   config: ValidationConfig,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown>,
 ): string | undefined {
   if (isSimpleDateRule(type)) return SIMPLE_RULE_MESSAGES[type](label);

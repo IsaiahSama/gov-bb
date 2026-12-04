@@ -34,7 +34,6 @@ export interface ClientPrimitive {
   defaultValue?: unknown;
   disabled: boolean;
   hidden: boolean;
-  conditionallyHidden: boolean;
   options?: Option[];
   groups?: OptionGroup[];
   multiple?: boolean;

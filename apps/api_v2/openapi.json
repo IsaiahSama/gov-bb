@@ -13,6 +13,12 @@
         "name": "x-preview-token",
         "description": "The site's PREVIEW_SECRET, sent server to server. Optional on site reads; with it, `preview` content is served too."
       },
+      "formRecipesToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-form-recipes-token",
+        "description": "api v1's FORM_RECIPES_SECRET, sent server to server. The only credential the form recipes read accepts."
+      },
       "editorSession": {
         "type": "apiKey",
         "in": "cookie",
@@ -1841,6 +1847,103 @@
                   },
                   "required": [
                     "documents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/form-recipes": {
+      "get": {
+        "summary": "Every form's recipe, for api v1",
+        "tags": [
+          "forms"
+        ],
+        "description": "api v1's read of the recipes it serves. Each recipe is as its file has it, keys in the file's order, with the SHA-256 of the file's text; forms are in form id order. The ETag is of the body: send it back as `If-None-Match` for a 304 while no recipe has changed. Never cached (`no-store`). Without the form recipes token, a 401.",
+        "security": [
+          {
+            "formRecipesToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "forms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "form_id": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          },
+                          "recipe": {}
+                        },
+                        "required": [
+                          "form_id",
+                          "sha256",
+                          "recipe"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "forms"
                   ],
                   "additionalProperties": false
                 }
@@ -8059,7 +8162,7 @@
         "tags": [
           "admin"
         ],
-        "description": "Needs the admin role (403 otherwise).",
+        "description": "Needs the admin role (403 otherwise). `waiting` lists the roles given by email to people who haven't signed in yet.",
         "security": [
           {
             "editorSession": []
@@ -8092,6 +8195,7 @@
                             "items": {
                               "type": "string",
                               "enum": [
+                                "reader",
                                 "editor",
                                 "approver",
                                 "admin"
@@ -8107,10 +8211,41 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "waiting": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "editor",
+                              "approver",
+                              "admin"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "email",
+                          "role"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
-                    "employees"
+                    "employees",
+                    "waiting"
                   ],
                   "additionalProperties": false
                 }
@@ -8214,7 +8349,7 @@
         "tags": [
           "admin"
         ],
-        "description": "Needs the admin role (403 otherwise). Records the admin as the grantor; a role already held is left as it was. 404 for someone who has never signed in.",
+        "description": "Needs the admin role (403 otherwise). Records the admin as the grantor; a role already held is left as it was. 404 for someone who has never signed in. 403, with the reason, for `reader`, which everyone holds without a grant.",
         "parameters": [
           {
             "schema": {
@@ -8229,6 +8364,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "reader",
                 "editor",
                 "approver",
                 "admin"
@@ -8387,7 +8523,7 @@
         "tags": [
           "admin"
         ],
-        "description": "Needs the admin role (403 otherwise). It applies to their next request. A role they do not hold is not an error.",
+        "description": "Needs the admin role (403 otherwise). It applies to their next request. A role they do not hold is not an error. 403, with the reason, for `reader`, which nobody can lose, and for revoking your own role when it is the one that lets you manage roles.",
         "parameters": [
           {
             "schema": {
@@ -8402,6 +8538,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "reader",
                 "editor",
                 "approver",
                 "admin"
@@ -8534,9 +8671,340 @@
         }
       }
     },
+    "/editor/waiting-roles": {
+      "post": {
+        "summary": "Give a role by email, to someone who may not have signed in yet",
+        "tags": [
+          "admin"
+        ],
+        "description": "Needs the admin role (403 otherwise). The role becomes theirs with their next request, or their first once they sign in. A role already waiting for that address is left as it was. 403, with the reason, for `reader`; 400, with the reason, for an address on a domain that can't sign in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "reader",
+                      "editor",
+                      "approver",
+                      "admin"
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "role"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "editor",
+                        "approver",
+                        "admin"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "role"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/editor/waiting-roles/{id}": {
+      "delete": {
+        "summary": "Take away a role given by email that hasn't reached its person yet",
+        "tags": [
+          "admin"
+        ],
+        "description": "Needs the admin role (403 otherwise). 404 when it isn't waiting any more: taken away already, or moved by its person's first sign-in.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/editor/me": {
       "get": {
-        "summary": "The signed-in employee and their roles",
+        "summary": "The signed-in employee, their roles and what those let them do",
         "tags": [
           "auth"
         ],
@@ -8567,17 +9035,168 @@
                       "items": {
                         "type": "string",
                         "enum": [
+                          "reader",
                           "editor",
                           "approver",
                           "admin"
                         ]
                       }
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "content:read",
+                          "pages:edit",
+                          "pages:publish",
+                          "collections:edit",
+                          "collections:manage",
+                          "categories:manage",
+                          "people:read",
+                          "people:manage"
+                        ]
+                      },
+                      "description": "Everything the employee's roles let them do, without repeats. The editor decides what to offer from this list; api_v2 checks each change itself."
                     }
                   },
                   "required": [
                     "id",
                     "email",
                     "name",
+                    "roles",
+                    "permissions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/editor/roles": {
+      "get": {
+        "summary": "Every role, with what it lets a person do",
+        "tags": [
+          "auth"
+        ],
+        "description": "Any signed-in employee can read it. The editor shows these words, so it needs no wording of its own for any role.",
+        "security": [
+          {
+            "editorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "reader",
+                              "editor",
+                              "approver",
+                              "admin"
+                            ]
+                          },
+                          "lets": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "One phrase for each permission the role holds, in table order. Each completes \"This role lets you …\"."
+                          },
+                          "everyone": {
+                            "type": "boolean",
+                            "description": "Every signed-in employee holds it, without being given it, and nobody can give it or take it away."
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "lets",
+                          "everyone"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
                     "roles"
                   ],
                   "additionalProperties": false
@@ -10720,6 +11339,10 @@
     {
       "name": "search",
       "description": "The text search indexes"
+    },
+    {
+      "name": "forms",
+      "description": "Form recipes, as api v1 reads them; not for the site"
     },
     {
       "name": "meta",

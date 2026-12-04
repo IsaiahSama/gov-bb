@@ -85,7 +85,8 @@ function makeMocks(options: MakeMocksOptions = {}) {
 
   const submissionRepo = {
     findOne: vi.fn().mockResolvedValue(existingEntity),
-    tx: vi.fn().mockImplementation((cb) => cb(txRepo)),
+    create: txRepo.create,
+    save: txRepo.save,
     count: vi.fn().mockResolvedValue(0),
   } as unknown as FormSubmissionRepository;
 
@@ -288,19 +289,14 @@ describe("SubmissionsService", () => {
         create: vi.fn().mockImplementation((data) => ({ ...data })),
         save: vi.fn().mockResolvedValue(created),
       };
-      let attempts = 0;
+      txRepo.save.mockRejectedValueOnce({
+        code: "23505",
+        constraint: "UQ_form_submissions_reference_code",
+      });
       const submissionRepo = {
         findOne: vi.fn().mockResolvedValue(null),
-        tx: vi.fn().mockImplementation((cb) => {
-          attempts += 1;
-          if (attempts === 1) {
-            return Promise.reject({
-              code: "23505",
-              constraint: "UQ_form_submissions_reference_code",
-            });
-          }
-          return cb(txRepo);
-        }),
+        create: txRepo.create,
+        save: txRepo.save,
       } as unknown as FormSubmissionRepository;
 
       const service = new SubmissionsService(
@@ -323,7 +319,7 @@ describe("SubmissionsService", () => {
 
       const result = await service.submit(BASE_DTO);
 
-      expect(attempts).toBe(2); // first tx threw 23505, second succeeded
+      expect(txRepo.save).toHaveBeenCalledTimes(2); // first insert threw 23505, second succeeded
       expect(result.outcome).toBe("created");
     });
 
@@ -345,7 +341,8 @@ describe("SubmissionsService", () => {
       };
       const submissionRepo = {
         findOne: vi.fn().mockResolvedValue(null),
-        tx: vi.fn().mockImplementation((cb) => cb(txRepo)),
+        create: txRepo.create,
+        save: txRepo.save,
         count: vi.fn().mockResolvedValue(0),
       } as unknown as FormSubmissionRepository;
 
@@ -561,26 +558,66 @@ describe("SubmissionsService", () => {
       expect(processorFactory.resolveSplit as Mock).toHaveBeenCalledWith([]);
     });
 
-    it("returns the existing submission when double-check pessimistic write finds a race duplicate", async () => {
-      // Branch: `if (doubleCheck)` inside the tx callback
-      const doubleCheckEntity = makeEntity({ id: "race-entity" });
-      const { service, submissionRepo } = makeMocks();
+    it("answers a same-key race as a replay of the winning row, with no side effects", async () => {
+      const write = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation(() => true);
+      try {
+        const winner = makeEntity({ id: "race-entity" });
+        const { service, submissionRepo, txRepo, eventEmitter } = makeMocks();
 
-      // First findOne returns null (idempotency key not yet present)
-      (submissionRepo.findOne as Mock).mockResolvedValue(null);
+        // The pre-check misses; the insert then hits the idempotency-key constraint.
+        (submissionRepo.findOne as Mock)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(winner);
+        txRepo.save.mockRejectedValueOnce({
+          code: "23505",
+          constraint: "UQ_form_submissions_idempotency_key",
+        });
 
-      // Inside the tx, the pessimistic read finds a duplicate
-      const txRepo = {
-        findOne: vi.fn().mockResolvedValue(doubleCheckEntity),
-        create: vi.fn(),
-        save: vi.fn(),
-      };
-      (submissionRepo.tx as Mock).mockImplementation((cb) => cb(txRepo));
+        const result = await service.submit(BASE_DTO);
+
+        expect(txRepo.save).toHaveBeenCalledTimes(1);
+        expect(result.data).toBe(winner);
+        expect(result.outcome).toBe("duplicate");
+        expect(result.statusCode).toBe(HttpStatus.OK);
+        expect(eventEmitter.emit).not.toHaveBeenCalled();
+        expect(
+          write.mock.calls.some((c) =>
+            String(c[0]).includes('"submission_accepted"'),
+          ),
+        ).toBe(false);
+      } finally {
+        write.mockRestore();
+      }
+    });
+
+    it("does not run the payment again for a same-key race", async () => {
+      const winner = makeEntity({
+        id: "race-entity",
+        status: FormSubmissionStatus.PENDING_PAYMENT,
+      });
+      const payment = {
+        type: "payment",
+        gatesPipeline: true,
+        process: vi.fn().mockResolvedValue({ kind: "deferred", data: {} }),
+      } as unknown as ISubmissionProcessor;
+      const { service, submissionRepo, txRepo } = makeMocks({
+        gating: [payment],
+        processors: [{ type: "payment", config: { amount: 10 } }],
+      });
+      (submissionRepo.findOne as Mock)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winner);
+      txRepo.save.mockRejectedValueOnce({
+        code: "23505",
+        constraint: "UQ_form_submissions_idempotency_key",
+      });
 
       const result = await service.submit(BASE_DTO);
 
-      expect(txRepo.create).not.toHaveBeenCalled();
-      expect(result.data).toBe(doubleCheckEntity);
+      expect(payment.process).not.toHaveBeenCalled();
+      expect(result.outcome).toBe("duplicate");
     });
   });
 
@@ -598,7 +635,8 @@ describe("SubmissionsService", () => {
       };
       const submissionRepo = {
         findOne: vi.fn().mockResolvedValue(null),
-        tx: vi.fn().mockImplementation((cb) => cb(txRepo)),
+        create: txRepo.create,
+        save: txRepo.save,
         count: vi.fn().mockResolvedValue(0),
       } as unknown as FormSubmissionRepository;
       const pipeline = {
@@ -676,7 +714,8 @@ describe("SubmissionsService", () => {
       };
       const submissionRepo = {
         findOne: vi.fn().mockResolvedValue(null),
-        tx: vi.fn().mockImplementation((cb) => cb(txRepo)),
+        create: txRepo.create,
+        save: txRepo.save,
         count: vi.fn().mockResolvedValue(0),
       } as unknown as FormSubmissionRepository;
       const pipeline = {

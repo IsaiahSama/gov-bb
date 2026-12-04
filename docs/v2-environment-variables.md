@@ -33,6 +33,7 @@ These are set on the ECS task definition and parsed by `apps/api_v2/src/config.t
 | `API_V2_ADMIN_EMAILS` | yes | At least one govtech.bb address. Startup refuses an empty list (ADR 0134) |
 | `PREVIEW_SECRET` | optional | When unset, every preview read is refused. See [Values that must match](#values-that-must-match) |
 | `LANDING_SECRET` | optional | When unset, landing is rate-limited like any other client (#3129). See [Values that must match](#values-that-must-match) |
+| `FORM_RECIPES_SECRET` | optional | When unset, `GET /form-recipes` refuses every caller (#3213). api v1 sends it as `x-form-recipes-token` when its `RECIPE_SOURCE` is `shadow` or `api_v2` (#3214) |
 | `REVIEW_NOTIFICATIONS` | optional | `off` by default. `ses` also needs `SES_FROM_ADDRESS` and a task role allowed `ses:SendEmail`. Production refuses `log` |
 | `SES_FROM_ADDRESS`, `SES_REGION` | when `ses` | The same sender as `apps/api`. The region falls back to `AWS_DEFAULT_REGION`, then `us-east-1` |
 | `API_V2_EMAIL_MOVES` | sandbox only | The one-off GitHub to Workspace account move (#3418). Staging and prod have no users to move. Remove it once everyone has moved |
@@ -65,15 +66,19 @@ These belong to other apps but change at a v2 cutover.
 |---|---|---|
 | feature_flagging (Amplify) | `EDITOR_V2_URL` | The editor_v2 origin. Set it **after** the environment's import and `check-import` pass, then rebuild the feature_flagging branch: it is baked in at build time, so page rows stay editable until that build finishes. Once built, page rows are frozen (#3226, #3465). While it is set, `import-estate` must not run in that environment (api_v2 README, import step) |
 | api v1 (ECS) | `API_V2_URL` | The api_v2 base URL with `/v2`. `GET /services` then reads api_v2's `/catalog` (#3249). Unsetting it is the rollback |
+| api v1 (ECS) | `RECIPE_SOURCE` | `files` (the default), `shadow` or `api_v2` (#3214). `shadow` serves the recipe files and compares them with api_v2's stored recipes; `api_v2` serves api_v2's. Setting it back to `files` is the rollback. No environment sets it yet |
+| api v1 (ECS) | `FORM_RECIPES_URL` | The api_v2 base URL with `/v2`, for `GET /form-recipes`. Required when `RECIPE_SOURCE` is `shadow` or `api_v2`. Use the final URL (`https`, the real host): api v1 follows no redirect, and `GET /monitoring/recipes` then shows `fetch failed: unexpected redirect`. Separate from `API_V2_URL`, which also moves `GET /services` |
+| api v1 (ECS) | `FORM_RECIPES_SECRET` | The key api v1 sends as `x-form-recipes-token`. Required when `RECIPE_SOURCE` is `shadow` or `api_v2` |
 | chat ingest | `API_V2_URL` | The api_v2 base URL with `/v2`. The ingest then reads api_v2 instead of the markdown (#3252) |
 | GitHub repository variable | `CONTENT_FREEZE` | `true` at step 0 of the prod import. CI then refuses landing markdown edits (`content-freeze.yml`) |
 
 ## Values that must match
 
-Two sets of values must be equal within each environment. Nothing checks them yet (#3781), so a mismatch shows up only as failing previews or a rate-limited landing.
+Three sets of values must be equal within each environment. Nothing checks them yet (#3781), so a mismatch shows up only as failing previews or a rate-limited landing.
 
 - **Preview token:** api v1's `RECIPE_PREVIEW_TOKEN`, api_v2's `PREVIEW_SECRET` and landing's `PREVIEW_SECRET`.
 - **Landing token:** api_v2's `LANDING_SECRET` and landing's `LANDING_SECRET`. alpha-infra generates one value per environment and feeds it to both sides (alpha-infra#848), so the pair stays equal as long as nobody edits either side by hand.
+- **Form recipes token:** api v1's `FORM_RECIPES_SECRET` and api_v2's `FORM_RECIPES_SECRET` (#3213, #3214). A mismatch shows up as a failed read in api v1's `GET /monitoring/recipes`, and api v1 keeps serving what it had.
 
 ## Where each environment stands
 

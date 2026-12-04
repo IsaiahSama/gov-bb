@@ -3,7 +3,7 @@ import { canDropPreviewToken } from "../../../lib/preview-url";
 import {
   getVisibleSteps,
   getVisibleFields,
-  getFullFieldId,
+  getVisibleValues,
   restoreRepeatableStepsFromStorage,
   contractQueryOptions,
   formMetaQueryOptions,
@@ -15,6 +15,7 @@ import {
   type FormSearchParams,
 } from "../../../types/form-search-param.type";
 import { useForm, useStore, revalidateLogic } from "@tanstack/react-form";
+import { shallow } from "@tanstack/react-store";
 import type {
   RepeatableStepSettings,
   FormValues,
@@ -44,9 +45,11 @@ import {
 } from "@forms/form-api";
 import { trackEvent } from "../../../lib/analytics";
 import { LANDING_URL } from "../../../config/landing";
-import { resolveServerFieldErrors } from "../../../lib/server-field-errors";
+import {
+  findStaleDefinitionStep,
+  resolveServerFieldErrors,
+} from "../../../lib/server-field-errors";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
-import { buildStepScopedValues } from "../../../lib/form-builder/helpers/value-tree";
 import { formCategory, rememberFormCategory } from "../../../lib/form-category";
 import {
   resolveSubmissionOutcome,
@@ -180,13 +183,21 @@ function FormView() {
     return stored ? applyPaymentReturn(stored, payment) : stored;
   });
 
+  // A page load that finds this form already started in the tab (a refresh,
+  // or the reload after the form changed, #3901) is the same application:
+  // keep the first start time, so `duration_seconds` covers all of it, and
+  // count no second start. A successful submit clears the start time. The
+  // receipt starts nothing: the next application in the tab starts its own
+  // timer on its first form step.
   React.useEffect(() => {
+    if (step === "submission-confirmation") return;
+    if (getFormStartTime(formMeta.formId) !== null) return;
     trackEvent("form-start", {
       form: formMeta.formId,
       category: formCategory(formMeta.formId),
     });
     persistFormStartTime(formMeta.formId);
-  }, [formMeta.formId]);
+  }, [formMeta.formId, step]);
 
   // Secret hygiene: once a `?preview=` token has unlocked the form, drop it from
   // the URL (matching landing) so the secret doesn't linger in history. Only
@@ -317,16 +328,13 @@ function FormView() {
     },
     onSubmit: async ({ value }) => {
       const values = value as FormValues;
-      // Hidden = the complement of the evaluated visible set (#737). The
-      // render-mutated conditionallyHidden flag goes stale for fields that
-      // never re-mounted after their controlling answer flipped, which
-      // would leak de-selected answers into the payload.
+      // Hidden = the complement of the evaluated visible set (#737).
       // Keyed by stepId, the visible field ids per step — the submission
       // payload's hidden set is its complement, and the printed confirmation's
       // answers are built from it below, so the two cannot disagree.
       const visibleFieldIdsByStep: Record<string, string[]> = {};
       const hiddenFields = visibleSteps.flatMap((step) => {
-        const visible = getVisibleFields(step, form);
+        const visible = getVisibleFields(step, form, formMeta.steps);
         const visibleFieldIds = new Set(visible.map((field) => field.id));
         visibleFieldIdsByStep[step.stepId] = visible.map(
           (field) => field.fieldId,
@@ -338,6 +346,15 @@ function FormView() {
         repeatableStepSettingsRef.current,
         hiddenFields,
       );
+      // A failed submission: the general failure panel, or with a stale step
+      // the form-changed panel. Both start from this state.
+      const failed: SubmissionState = {
+        submissionSuccess: false,
+        hasPayment: false,
+        referenceNumber: "",
+        date: "",
+        serviceName: formMeta.formId,
+      };
       let response;
       try {
         response = await postFormSubmission(formMeta, formattedData, preview);
@@ -346,10 +363,37 @@ function FormView() {
         // Put those messages back on the fields they name and return the
         // citizen to the step holding the first one, so they can see and fix
         // it — rather than the generic failure panel and a retry that would
-        // fail identically (#1257). A bundle nothing maps to (a renamed field,
-        // a repeatable step's per-instance shape) falls through to the panel:
-        // no feedback at all is worse than imprecise feedback.
+        // fail identically (#1257). A bundle nothing maps to (a step a
+        // condition hides, a repeatable step's per-instance shape) falls
+        // through to the panel: no feedback at all is worse than imprecise
+        // feedback.
         if (error instanceof FormValidationError) {
+          // A bundle that names a step or a field this copy of the form does
+          // not have: the browser kept an old definition (#3886). The citizen
+          // cannot fix a field the form does not show, so tell them the form
+          // changed and offer a reload (#3901). Checked against the contract's
+          // steps, keyed as the API keys the bundle: every step, not only the
+          // visible ones (a field a condition hides is not a missing field),
+          // and a repeatable step with all its fields, before the split
+          // across a shared page and one page per instance. Only a 422 is
+          // the API's verdict on the answers: makeFetch also throws this
+          // error for any other status that carries `meta.errors`.
+          const staleStepId =
+            error.status === 422
+              ? findStaleDefinitionStep(error.errors, formMeta.contractSteps)
+              : undefined;
+          if (staleStepId) {
+            trackEvent("form-submit-error", {
+              form: formMeta.formId,
+              category: formCategory(formMeta.formId),
+              errors: "stale-definition",
+            });
+            setSubmissionState({
+              ...failed,
+              staleDefinitionStepId: staleStepId,
+            });
+            return;
+          }
           const { byFieldId, stepId } = resolveServerFieldErrors(
             error.errors,
             visibleSteps,
@@ -392,13 +436,7 @@ function FormView() {
         // Commit a failed state so the confirmation step shows the
         // "Something went wrong" panel with a retry, instead of leaving the
         // citizen frozen with no feedback. No response means no reference data.
-        setSubmissionState({
-          submissionSuccess: false,
-          hasPayment: false,
-          referenceNumber: "",
-          date: "",
-          serviceName: formMeta.formId,
-        });
+        setSubmissionState(failed);
         return;
       }
 
@@ -414,7 +452,7 @@ function FormView() {
       const resolvedMarkdown = confirmationStep
         ? resolveConditionalMarkdown(
             confirmationStep,
-            buildStepScopedValues(values as Record<string, unknown>),
+            getVisibleValues(formMeta.steps, values as Record<string, unknown>),
           )
         : undefined;
 
@@ -467,26 +505,14 @@ function FormView() {
     storeFormData(formMeta.formId, formValues);
   }, [formMeta.formId, formValues]);
 
-  // Visible steps depend on the values of the fields that other steps'
-  // visibility conditions reference. `formValues` (subscribed above) already
-  // updates on every value change, so derive a stable primitive key from just
-  // those conditional-target values and recompute only when one of them
-  // changes. This replaces a `useStore`-in-a-loop (a rules-of-hooks violation)
-  // whose fresh-array dependency also defeated the memo on every render.
-  const conditionalTargetKey = Object.entries(formMeta.stepConditionalTargets)
-    .flatMap(([stepId, fieldIds]) =>
-      fieldIds.map((fieldId) =>
-        String(formValues[getFullFieldId(stepId, fieldId)] ?? ""),
-      ),
-    )
-    .join("|");
-
-  const visibleSteps = React.useMemo(
+  // The steps whose conditions hold for the current answers, re-evaluated on
+  // every change, so any answer a condition reads (a date included, #3917)
+  // can show or hide a step. shallow keeps the same array while the steps
+  // shown are the same ones.
+  const visibleSteps = useStore(
+    form.store,
     () => getVisibleSteps(formMeta.steps, form),
-    // `form` is a stable ref; the recompute is intentionally keyed off the
-    // conditional-target values captured in conditionalTargetKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [conditionalTargetKey, formMeta.steps],
+    shallow,
   );
 
   return (

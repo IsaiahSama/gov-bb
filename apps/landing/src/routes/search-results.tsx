@@ -4,6 +4,8 @@ import { Heading, Link, Text } from '@govtech-bb/react'
 import { z } from 'zod'
 import { ServiceSearch } from '../components/ServiceSearch'
 import { search } from '../lib/search'
+import type { SearchHit } from '../lib/search'
+import { listedCategories } from '../lib/listed-categories'
 import { loadApiV2SearchDocuments } from '../lib/api-v2-site'
 import { trackEvent } from '../lib/analytics'
 import { trackSearchOnce } from '../lib/search-events'
@@ -29,13 +31,24 @@ export const Route = createFileRoute('/search-results')({
   component: SearchResultsPage,
 })
 
+/** What kind of page a result opens, shown under it. */
+function resultType(hit: SearchHit): string {
+  if (hit.kind === 'category') return 'Service category'
+  return hit.digital ? 'Digital service' : 'Information service'
+}
+
 function SearchResultsPage() {
   const { q } = Route.useSearch()
-  const { level, serviceStatuses } = Route.useRouteContext()
+  const { level, serviceStatuses, categoryTree } = Route.useRouteContext()
   const apiV2Documents = Route.useLoaderData()
   const query = q.trim()
   const overlay = deriveVisibilityOverlay(serviceStatuses)
-  const hits = query ? search(query, level, overlay, apiV2Documents) : []
+  // The categories the home page lists, so search never offers a hidden one
+  // (#3965). None when api_v2 can't say.
+  const categories = listedCategories(categoryTree, level, overlay) ?? []
+  const hits = query
+    ? search(query, level, overlay, apiV2Documents, categories)
+    : []
 
   useEffect(() => {
     if (query) trackSearchOnce(query, hits.length)
@@ -137,7 +150,7 @@ function SearchResultsPage() {
                     <Text as="p">{hit.description}</Text>
                   ) : null}
                   <Text as="p" className="text-body-sm text-grey-70">
-                    {hit.digital ? 'Digital service' : 'Information service'}
+                    {resultType(hit)}
                   </Text>
                 </li>
               ))}

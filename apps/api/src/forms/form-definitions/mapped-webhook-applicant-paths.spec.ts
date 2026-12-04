@@ -115,9 +115,9 @@ it("resolves every mapped webhook's applicant paths to real hydrated fields", as
 });
 
 // The same silent failure one step further along: a `catchmentRouting` path
-// naming no real field resolves no polyclinic, so `catchment.mdaEmail` finds no
-// recipient and the composed per-polyclinic programme code falls back to the
-// bare one — a queue the CMS does not have. Both are runtime-only, and a bare
+// naming no real field resolves no polyclinic, so the composed per-polyclinic
+// programme code falls back to the bare one — a queue the CMS does not have.
+// It is runtime-only, and a bare
 // registry ref makes it easy to get wrong: `components/parish` with no override
 // hydrates to fieldId "parish", not the name the step's siblings suggest.
 it("resolves every catchmentRouting path to a real hydrated field", async () => {

@@ -2,7 +2,11 @@ import React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { AnyFormApi } from "@tanstack/react-form";
 import type { ClientFormStep, ClientPrimitive, FormMeta } from "@forms/types";
-import { getInstanceMarker, getVisibleFields } from "@forms/lib";
+import {
+  getInstanceMarker,
+  getVisibleFields,
+  getVisibleValues,
+} from "@forms/lib";
 import type { DateValue } from "@govtech-bb/form-types";
 import { Heading, Link, SummaryList, Text } from "@govtech-bb/react";
 import {
@@ -10,7 +14,6 @@ import {
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
 import { resolveOptionDisplay } from "@govtech-bb/submission-summary";
-import { buildStepScopedValues } from "../lib/form-builder/helpers/value-tree";
 import { trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
 
@@ -182,7 +185,8 @@ export default function Review({
 
   // Step titles may carry per-answer overrides (#871); resolve each against the
   // current values so the review heading matches what the applicant saw.
-  const stepScopedValues = buildStepScopedValues(
+  const stepScopedValues = getVisibleValues(
+    formMeta.steps,
     form.state.values as Record<string, unknown>,
   );
 
@@ -194,12 +198,10 @@ export default function Review({
           const stepTitle = resolveStepTitle(step, stepScopedValues);
           // Compute each visible field's display value once, then drop the
           // rows that have no answer so blank fields are omitted entirely.
-          // Visibility is evaluated from current form values (#737) — the
-          // render-mutated conditionallyHidden flag goes stale for fields
-          // that never re-mounted after their controlling answer flipped.
+          // Visibility is evaluated from current form values (#737).
           // Show-hide toggles are UI controls, not answers — never a row,
           // regardless of toggle state.
-          const rows = getVisibleFields(step, form)
+          const rows = getVisibleFields(step, form, formMeta.steps)
             .filter((field) => field.htmlType !== "show-hide")
             // Content elements carry no submission value (non-field static
             // guidance) — never a summary row, regardless of value fallback.

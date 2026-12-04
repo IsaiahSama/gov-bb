@@ -15,6 +15,7 @@
     "sync-estate": "tsx scripts/sync-estate.ts",
     "import-collections": "tsx --env-file-if-exists=.env src/import-collections.ts",
     "check-collections": "tsx scripts/check-collections.ts",
+    "import-forms": "tsx --env-file-if-exists=.env src/import-forms.ts",
     "reindex-search": "tsx --env-file-if-exists=.env src/reindex-search.ts",
     "redact-change-events": "tsx --env-file-if-exists=.env src/redact-change-events.ts",
     "lint:fix": "oxlint --fix",

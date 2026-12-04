@@ -6,6 +6,7 @@ import {
   serviceContractRecipeSchema,
 } from "@govtech-bb/form-types";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
+import { sendsToCams } from "../submissions/processors/webhook-mapping";
 
 // Guards the invariants RecipeFileLoaderService relies on. Recipes are flat
 // `recipes/{formId}.json` files (versioning retired, #1196); the loader parses
@@ -298,6 +299,43 @@ it("no recipe uses the retired nextSteps field (#2442)", async () => {
           `${file}: step "${step.stepId}" has the retired nextSteps field — author confirmation copy in markdownContent instead`,
         );
       }
+    }
+  }
+
+  expect(problems).toEqual([]);
+});
+
+// A form that sends to case management (CaMS) must NOT also email
+// `catchment.mdaEmail`. Once CaMS is the destination (reviewers see the case
+// there) that per-polyclinic MDA notification is redundant — and it was the
+// citizen-PII leak in #3962: every `catchment_contact` row was seeded with the
+// shared test address (`testing@govtech.bb`, migration #2353), so an unupdated
+// row *resolved* to it and the notification was SENT there. (It is not a
+// default-inbox fallback — the catchment path has none; an unresolved recipient
+// fails NO_RECIPIENT and sends nothing. The `config.mdaEmail` path is the one
+// with a default-inbox fallback, so this check is scoped to `catchment.mdaEmail`
+// and does not touch a `config.mdaEmail` form like the science camp.)
+it("a recipe that sends to CaMS does not also email catchment.mdaEmail (#3962)", async () => {
+  const problems: string[] = [];
+  const recipes = await readRecipeFiles();
+
+  for (const { file, raw } of recipes) {
+    const processors = (raw as { processors?: unknown }).processors;
+    if (!Array.isArray(processors)) continue;
+    // Same "sends to CaMS" definition the runtime uses (trackable, #2587).
+    if (!sendsToCams(processors as { type: string; config?: unknown }[]))
+      continue;
+
+    const emailsCatchmentInbox = processors.some(
+      (p) =>
+        (p as { type?: string }).type === "email" &&
+        (p as { config?: { recipientField?: unknown } }).config
+          ?.recipientField === "catchment.mdaEmail",
+    );
+    if (emailsCatchmentInbox) {
+      problems.push(
+        `${file}: sends to CaMS but also emails catchment.mdaEmail — the case goes to CaMS, so this notification is redundant and carried citizen PII to the seeded shared inbox (#3962)`,
+      );
     }
   }
 

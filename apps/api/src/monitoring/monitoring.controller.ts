@@ -9,6 +9,11 @@ import {
   WebhookDestinationsService,
   type WebhookDestinationsAudit,
 } from "@/forms/webhook-destinations/webhook-destinations.service";
+import {
+  ApiV2RecipesService,
+  type ApiV2RecipesStatus,
+} from "@/forms/form-definitions/api-v2-recipes.service";
+import { Mission6Service, type Mission6Report } from "./mission6.service";
 
 /** Read-only projection returned to the monitoring console's Delivery tab. */
 export interface NotificationLogRow {
@@ -50,7 +55,32 @@ export class MonitoringController {
   constructor(
     private readonly notificationLog: NotificationLogRepository,
     private readonly webhookDestinations: WebhookDestinationsService,
+    private readonly mission6: Mission6Service,
+    private readonly apiV2Recipes: ApiV2RecipesService,
   ) {}
+
+  @Get("recipes")
+  @ApiBearerAuth()
+  @UseGuards(new AdminTokenGuard("MONITORING_API_TOKEN"))
+  recipesStatus(): ApiResponseShape<ApiV2RecipesStatus> {
+    // Where this API's form recipes come from (#3214): the RECIPE_SOURCE mode,
+    // when api_v2 was last read, and in shadow mode which forms' stored text
+    // differs from the files. Form ids and times only — no recipe, no secret.
+    return ApiResponse.success(this.apiV2Recipes.status(), {
+      message: "Form recipes status retrieved",
+    });
+  }
+
+  @Get("mission6")
+  @ApiBearerAuth()
+  @UseGuards(new AdminTokenGuard("MONITORING_API_TOKEN"))
+  async mission6Report(): Promise<ApiResponseShape<Mission6Report>> {
+    // Count-only figures for the console's Mission 6 page: applications and
+    // payments by service and month, team tests left out. No personal data.
+    return ApiResponse.success(await this.mission6.report(), {
+      message: "Mission 6 figures retrieved",
+    });
+  }
 
   @Get("webhook-destinations")
   @ApiBearerAuth()
@@ -69,9 +99,13 @@ export class MonitoringController {
   @UseGuards(new AdminTokenGuard("MONITORING_API_TOKEN"))
   async recentNotifications(
     @Query("limit") limit?: string,
+    @Query("offset") offset?: string,
   ): Promise<ApiResponseShape<NotificationLogRow[]>> {
+    // offset pages back through older rows (newest first); both are clamped
+    // in the repository, and a missing or bad value means the newest rows.
     const rows = await this.notificationLog.findRecent(
       limit ? Number(limit) : 200,
+      offset ? Number(offset) : 0,
     );
     const data: NotificationLogRow[] = rows.map((r) => ({
       referenceCode: r.referenceCode,

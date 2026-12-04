@@ -1,6 +1,10 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { type AnyFormApi } from "@tanstack/react-form";
-import type { ClientPrimitive, FieldValidationProperties } from "@forms/types";
+import type {
+  ClientFormStep,
+  ClientPrimitive,
+  FieldValidationProperties,
+} from "@forms/types";
 import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type {
@@ -33,6 +37,7 @@ export function buildFieldRenderContext(args: {
   f: AnyFieldApi;
   fieldArray?: FieldArrayBehaviour;
   insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
+  steps: ClientFormStep[];
   formId?: string;
   previewToken?: string;
   draftToken?: string;
@@ -43,6 +48,7 @@ export function buildFieldRenderContext(args: {
     f,
     fieldArray,
     insetFieldsByOption,
+    steps,
     formId,
     previewToken,
     draftToken,
@@ -133,6 +139,7 @@ export function buildFieldRenderContext(args: {
     requiredProps,
     autoComplete,
     insetFieldsByOption,
+    steps,
     formId,
     previewToken,
     draftToken,

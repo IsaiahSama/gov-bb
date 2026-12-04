@@ -496,7 +496,7 @@ export class FilesService {
       fileFieldsByStep,
       values,
     )) {
-      if (typeof item.key === "string" && item.key.length > 0) {
+      if (typeof item?.key === "string" && item.key.length > 0) {
         locations.push({ key: item.key, loc });
       } else {
         keyless.push(loc);

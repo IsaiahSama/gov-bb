@@ -134,7 +134,7 @@ it("rejects a concurrent write after preparing a proposal", async () => {
       page: { ...snapshot.pages[0], body: "Another editor" },
     },
   });
-  await expect(change.apply()).rejects.toThrow("Another tab saved");
+  await expect(change.apply()).rejects.toThrow("changed after you opened it");
   const saved = await getServiceDraft({ data: { serviceId } });
   expect(saved.pages.map((page) => page.body)).toEqual([
     "Another editor",
@@ -246,7 +246,7 @@ it("takes the After submission decisions as a pair, as the Details page does (#2
 
 it("refuses unknown services and pages without adopting them, redacts reads, and caps output size", async () => {
   await expect(readService({ serviceId: "unknown" })).rejects.toThrow(
-    "Open this service",
+    "has no draft in this browser's service workspace",
   );
   await expect(
     prepareServiceEdit("update_service_details", {
@@ -254,7 +254,9 @@ it("refuses unknown services and pages without adopting them, redacts reads, and
       target: { serviceId: "unknown" },
       patch: { title: "New" },
     }),
-  ).rejects.toThrow("Open this service");
+  ).rejects.toThrow(
+    "To edit the document open in the editor, leave out target",
+  );
   await expect(
     readPage({ serviceId, pagePath: "apps/landing/src/content/other.md" }),
   ).rejects.toThrow("does not belong");
@@ -316,6 +318,43 @@ it("edits an existing form through the recipe save and does not attach a missing
   });
 });
 
+it("refuses a form edit that leaves out existing steps unless they are listed in removeStepIds (#3876)", async () => {
+  const step = (stepId: string) => ({ stepId, title: stepId, elements: [] });
+  const recipe = draftRecipeSchema.parse({
+    formId: "application",
+    title: "Original",
+    steps: [step("one"), step("two")],
+  });
+  await saveServiceDraft({
+    data: {
+      expectedRevision: 1,
+      snapshot: {
+        ...snapshot,
+        manifest: { ...snapshot.manifest, formId: recipe.formId },
+        recipe,
+      },
+    },
+  });
+  const proposal = {
+    summary: "Drop step two",
+    target: { serviceId },
+    recipe: { formId: "application", title: "Original", steps: [step("one")] },
+  };
+  await expect(
+    prepareServiceEdit("apply_form_draft", proposal),
+  ).rejects.toThrow("Resend the full recipe, including unchanged steps: two.");
+  const change = await prepareServiceEdit("apply_form_draft", {
+    ...proposal,
+    removeStepIds: ["two"],
+  });
+  expect(
+    (change.after.steps as { stepId: string }[]).map((item) => item.stepId),
+  ).not.toContain("two");
+  expect(
+    (change.after.steps as { stepId: string }[]).map((item) => item.stepId),
+  ).toContain("one");
+});
+
 it("refreshes the service workspace and rejects a stale setup snapshot after an assistant save", async () => {
   const [service] = mergeServiceRows([], await listServiceDrafts());
   const { result } = renderHook(() => useServiceState(service));
@@ -333,7 +372,7 @@ it("refreshes the service workspace and rejects a stale setup snapshot after an 
   await act(async () => {
     expect(await result.current.save(setupSnapshot)).toBeNull();
   });
-  expect(result.current.error).toContain("Another tab saved");
+  expect(result.current.error).toContain("changed after you opened it");
   expect((await getServiceDraft({ data: { serviceId } })).manifest.title).toBe(
     "Assistant title",
   );

@@ -15,11 +15,16 @@ import {
   validatorCompiler,
 } from "fastify-type-provider-zod";
 import { OPENAPI_DOCUMENT } from "./openapi";
+import type { StoredFormRecipe } from "./form-recipes";
+import type { ContentStoreUnavailable } from "./modules/page";
 import type { Redacted } from "./modules/redacted";
+import type { Result } from "./modules/result";
 import { authRoutes, type AuthHandler } from "./routes/auth";
 import { editorRoutes } from "./routes/editor";
+import { formRecipeRoutes } from "./routes/form-recipes";
 import { siteRoutes } from "./routes/site";
-import type { EmployeeGate, RoleRecords } from "./services/editor-access";
+import type { EmployeeGate } from "./services/editor-access";
+import type { IPeople } from "./services/people";
 import type { ICategoryEditing } from "./services/category-editing";
 import type { CollectionEditing } from "./services/collection-editing";
 import type { EditorIndex } from "./services/editor-index";
@@ -57,9 +62,13 @@ export interface AppOptions {
   readonly index: EditorIndex;
   readonly categories: ICategoryEditing;
   readonly collections: CollectionEditing;
+  /** Every stored form recipe, for api v1's read. */
+  readonly formRecipes: () => Promise<
+    Result<StoredFormRecipe[], ContentStoreUnavailable>
+  >;
   readonly access: EmployeeGate;
-  /** Who holds which role, for the admin routes. */
-  readonly roles: RoleRecords;
+  /** Who has signed in and which roles they hold, for the admin routes. */
+  readonly people: IPeople;
   readonly auth: AuthHandler;
   readonly config: {
     readonly apiOrigin: string;
@@ -71,6 +80,8 @@ export interface AppOptions {
   readonly previewSecret?: Redacted<string>;
   /** Landing's token; with it, site reads skip the rate limit. */
   readonly landingSecret?: Redacted<string>;
+  /** api v1's token; without it, the form recipes read is refused. */
+  readonly formRecipesSecret?: Redacted<string>;
   /** The root logger shared with database and authentication adapters. */
   readonly logger?: FastifyBaseLogger;
   /** Whether the database answers; `/health/db` reports it, never the load balancer. */
@@ -180,13 +191,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         previewSecret: options.previewSecret,
         landingSecret: options.landingSecret,
       });
+      await api.register(formRecipeRoutes, {
+        recipes: options.formRecipes,
+        secret: options.formRecipesSecret,
+      });
       await api.register(editorRoutes, {
         editing: options.editing,
         index: options.index,
         categories: options.categories,
         collections: options.collections,
         access: options.access,
-        roles: options.roles,
+        people: options.people,
         editorOrigin: config.editorOrigin,
       });
       await api.register(authRoutes, {

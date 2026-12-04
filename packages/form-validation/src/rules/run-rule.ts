@@ -1,5 +1,8 @@
-import type { ValidationConfig } from "@govtech-bb/form-types";
-import type { RuleRunner, StepScopedValues } from "../types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
+import type { RuleRunner } from "../types";
 import { resolveReference, MISSING } from "./resolve-reference";
 
 // For cross-field rules (config.reference set), pre-resolves the reference using
@@ -10,7 +13,7 @@ export function runRule(
   runner: RuleRunner,
   value: unknown,
   config: ValidationConfig,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues: Record<string, unknown>,
 ): string | null {
   if (config.referenceFieldId === undefined) {

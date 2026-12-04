@@ -63,7 +63,6 @@ const baseField: FileUploadProps["field"] = {
   htmlType: "file",
   disabled: false,
   hidden: false,
-  conditionallyHidden: false,
   behaviours: [],
   validations: {
     fileTypes: {

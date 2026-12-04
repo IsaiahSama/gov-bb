@@ -8,7 +8,6 @@ import type {
   ClientFormStep,
 } from "@forms/types";
 import { buildValidation } from "./validation-builder";
-import { getStepConditonalTargets } from "./helpers/behavior-helper";
 import { setupRepeatSteps } from "./helpers/repeatable-helper";
 import { v4 as uuidv4 } from "uuid";
 
@@ -17,9 +16,6 @@ export const buildForm = (contract: ClientServiceContract): FormMeta => {
 
   // Build the per-field validation handlers and defaults.
   const { defaults, properties }: FormValidation = buildValidation(contract);
-
-  // Get fields with conditional on values to watch for changes.
-  const stepConditionalTargets = getStepConditonalTargets(contract.steps);
 
   // Configure repeatable steps with their minimum and config state
   const repeatSettings: RepeatableStepSettings = {};
@@ -68,7 +64,6 @@ export const buildForm = (contract: ClientServiceContract): FormMeta => {
     contractSteps: contract.steps,
     defaultValues: defaults,
     validationProperties: properties,
-    stepConditionalTargets,
     repeatSettings,
     idempotencyKey,
   };

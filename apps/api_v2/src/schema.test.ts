@@ -12,6 +12,7 @@ import {
   collectionRecords,
   contentPages,
   dataCollections,
+  forms,
   pageRedirects,
   pageRevisions,
   searchChunks,
@@ -53,6 +54,7 @@ const TABLES = {
   page_revisions: pageRevisions,
   data_collections: dataCollections,
   collection_records: collectionRecords,
+  forms,
 };
 
 describe("the Drizzle schema and the migration", () => {

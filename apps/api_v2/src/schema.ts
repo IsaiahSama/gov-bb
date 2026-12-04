@@ -13,12 +13,14 @@
 import {
   boolean,
   bigint,
+  char,
   check,
   customType,
   index,
   integer,
   uniqueIndex,
   foreignKey,
+  json,
   jsonb,
   pgEnum,
   pgSequence,
@@ -31,7 +33,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { ROLES } from "./modules/auth";
+import { GRANTABLE_ROLES } from "./modules/permissions";
 import type { CollectionSchema, RecordData } from "./modules/collection";
 import {
   REVISION_STATUSES,
@@ -327,7 +329,8 @@ export const searchChunks = pgTable(
  * writes a row on every change to a content table (`record_change`) and on
  * each review step of a page's revision (`record_review`), both in
  * `migrations/0001_triggers.sql`, which is what a live-update feed would read
- * from. `actor` is the user whose transaction
+ * from. It also writes one for every role given or taken away, as
+ * `user_role` and `waiting_role` (`migrations/0004_role_history.sql`). `actor` is the user whose transaction
  * made the change, or `system`.
  *
  * The snapshot is the row that changed, so its shape follows the action, not
@@ -397,7 +400,7 @@ export const userRoles = pgTable(
   "user_roles",
   {
     userId: text("user_id").notNull(),
-    role: text("role", { enum: ROLES }).notNull(),
+    role: text("role").notNull(),
     // The admin who granted it; null when api_v2 granted it itself: admin
     // and editor from API_V2_ADMIN_EMAILS, or the default editor role that
     // first sign-in granted before #3412.
@@ -418,7 +421,35 @@ export const userRoles = pgTable(
     }).onDelete("cascade"),
     check(
       "user_roles_role_check",
-      sql`${table.role} in ('editor', 'approver', 'admin')`,
+      sql`${table.role} in (${sql.raw(GRANTABLE_ROLES.map((role) => `'${role}'`).join(", "))})`,
+    ),
+  ],
+);
+
+/**
+ * A role an admin gave by email to someone who hasn't signed in yet. It moves
+ * to user_roles with that person's first request, and goes from here.
+ */
+export const waitingRoles = pgTable(
+  "waiting_roles",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    // Lowercased, as sign-in lowercases the address it admits.
+    email: text("email").notNull(),
+    role: text("role").notNull(),
+    // The admin who gave it, as user_roles.granted_by records once it moves.
+    grantedBy: text("granted_by").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("waiting_roles_email_role_key").on(table.email, table.role),
+    check(
+      "waiting_roles_role_check",
+      sql`${table.role} in (${sql.raw(GRANTABLE_ROLES.map((role) => `'${role}'`).join(", "))})`,
     ),
   ],
 );
@@ -518,6 +549,37 @@ export const collectionRecords = pgTable(
     unique("collection_records_collection_key_record_key_key").on(
       table.collectionKey,
       table.recordKey,
+    ),
+  ],
+);
+
+/**
+ * A form's recipe, as api v1 serves it (#3212). `import-forms` writes it from
+ * the recipe files. `json`, not `jsonb`: jsonb re-sorts an object's keys, and
+ * api v1 runs a field's validation rules in key order.
+ */
+export const forms = pgTable(
+  "forms",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    // The name `content_pages.form_id` holds.
+    formId: varchar("form_id", { length: 100 })
+      .notNull()
+      .unique("forms_form_id_key"),
+    recipe: json("recipe").notNull(),
+    recipeSha256: char("recipe_sha256", { length: 64 }).notNull(),
+    version: bigint("version", { mode: "number" })
+      .notNull()
+      .default(sql`nextval('content_edit_version_seq')`),
+    ...timestamps,
+  },
+  (table) => [
+    // The hash is of the stored text, so no row can carry another recipe's.
+    check(
+      "forms_recipe_sha256_check",
+      sql`${table.recipeSha256} = encode(sha256(convert_to(${table.recipe}::text, 'UTF8')), 'hex')`,
     ),
   ],
 );

@@ -69,11 +69,14 @@ BetterAuth has four core tables: `auth_user`, `auth_session`, `auth_account`, an
 
 Signing in decides who is an employee; roles decide what they can do (ADR 0134). Roles are rows in `user_roles` (migration `008_user_roles`, numbered after #3340's 006 and 007), read on every request, so a revocation applies to the employee's next request.
 
-- `editor` writes: creating, saving and deleting pages. A new user has no role at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
+- `reader` reads all the content. Every signed-in employee holds it without a row in `user_roles`, and nobody can grant or revoke it (ADR 0134, amended for #3697).
+- `editor` writes: creating, saving and deleting pages. A new user holds only `reader` at their first sign-in: they can read the editor but not write until an admin grants `editor` (ADR 0134, amended for #3412). Under GitHub sign-in api_v2 granted it by default, and migration `009_default_editor_role` granted it once to everyone who had signed in before; those grants stay.
 - `approver` changes what citizens see: changing a page's `visibility`, deleting a `public` page, adding, moving, renaming or deleting a hidden `start` sub-page of a `public` page (it decides whether that page's Start link shows), rejecting or publishing a pending revision, and creating, editing, reordering and deleting categories, so landing shows only category changes an approver made (#3201). These are direct actions, with no request waiting for a second approver, except that an approver can't make public content they changed (see Making a page public). An editor who isn't an approver can make every other edit, and submit a revision for review.
-- `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. An admin or an approver creates data collections (`POST /collections`, #3681). A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
+- `admin` lists employees and grants and revokes roles (`/editor/employees…`), recording who granted each. An admin can also give a role by email to someone who hasn't signed in yet (`/editor/waiting-roles…`, body `{ email, role }`, on an allowed sign-in domain): it waits in `waiting_roles` and becomes theirs with their first request, when the session check moves it to `user_roles`. An admin or an approver creates data collections (`POST /collections`, #3681). A signed-in employee whose email `API_V2_ADMIN_EMAILS` lists is granted `admin` and `editor`, with no grantor, if they lack them, so a listed admin can write as well as grant roles; an admin cannot revoke a listed admin's roles for good.
 
-A refusal is a 403 `{error: "forbidden", message}` and the database is unchanged. Reads stay open to every signed-in employee, roles or not. Each write route names the role it needs in its route options (`config: { role: "editor" }`, or `"approver"` for publishing and rejecting revisions and for every category write), or several roles any one of which will do (`["admin", "approver"]` for creating a collection, whose 403 names both), and the editor scope's `onRequest` hook enforces it; a write route that names none is refused to everyone, and `src/route-auth.test.ts` fails until it names one. That test also fails when a route that changes what citizens see names neither `approver` nor is one of the page writes (`POST`, `PUT` and `DELETE /pages…`) whose approver check sits in `PageEditing`, because only some of their writes need one.
+What each role lets a person do is one table, `ROLE_PERMISSIONS` in `src/modules/permissions.ts`, the only place that ties a role to a permission. The editor scope's `onRequest` hook only says who is asking. Each service decides what they may do: it calls `authorize(actor, permission)` before it reads or writes, and a store opens a write transaction only with the grant that check returns, so a write that skips its check doesn't compile. A refusal is a 403 `{error: "forbidden", message}`, whose message names what was refused and the roles that allow it, and the database is unchanged. Reads stay open to every signed-in employee, except the list of people, which needs `people:read`. `src/route-auth.test.ts` sends a valid request to every write route as an employee who holds only `reader`, and fails if any of them writes. Fastify checks a request's shape before the service runs, so someone without the permission who sends a malformed request gets a 400, not a 403; nothing is read or written either way.
+
+Every role given or taken away adds a row to `change_events` (#3705, migration `0004_role_history`), so a revoke leaves a record after its `user_roles` row is gone. A change to `user_roles` is entity kind `user_role`, under the person's user id, with the row as its snapshot. A role given by email is `waiting_role`, under the waiting row's id and never the address, since a snapshot can be redacted but an entity id can't. The actor is the admin, from the people service's `app.user_id`. With no admin behind it, the actor is `system`: the roles `API_V2_ADMIN_EMAILS` gives, and a first sign-in moving a waiting role to `user_roles`, which is logged once, as a `user_role`, with the giver still in its snapshot's `granted_by`. A waiting role the person holds already is logged as its `waiting_role` taken away. Role events aren't content: page history leaves them out, and so do `GET /site-version` and the editor's `GET /version`.
 
 ### Making a page public
 
@@ -81,7 +84,7 @@ Making a page public approves its content, so the self-approval rule (ADR 0134) 
 
 Unpublishing a page and deleting a `public` page stay direct approver actions: they take content away from citizens rather than show them unreviewed content. Deleting a Preview or Draft page needs only the editor role (#3187), unless it is a `start` sub-page of a `public` page: that is an approver's, because removing it can show the page's Start link.
 
-Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee and their roles, which the editor uses to hide what they cannot do.
+Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. `GET /editor/roles` describes every role in words.
 
 ### Write preconditions and cutover
 
@@ -92,7 +95,7 @@ review commands send `expected_version` in JSON. Page/category/record DELETEs
 send it as a canonical decimal query value. Category reorder and record writes
 use the additional baselines documented below.
 
-Authentication, Origin and role checks still run first. Missing or malformed
+Authentication and Origin checks still run first. Missing or malformed
 versions return 400, without looking up the target. With valid input, missing targets return 404 and stale versions return
 409 `version_conflict`, including stale no-ops. Business conflicts such as
 `under_review`, `not_submitted`, `record_exists` and `category_in_use` retain
@@ -262,6 +265,15 @@ erDiagram
     timestamptz(3) created_at
     timestamptz(3) updated_at
   }
+  forms {
+    uuid id PK
+    varchar(100) form_id UK
+    json recipe
+    bpchar(64) recipe_sha256
+    int8 version
+    timestamptz(3) created_at
+    timestamptz(3) updated_at
+  }
   page_redirects {
     uuid id PK
     varchar(512) source_url UK
@@ -297,6 +309,13 @@ erDiagram
     text granted_by "nullable"
     timestamptz(3) granted_at
   }
+  waiting_roles {
+    uuid id PK
+    text email "unique (email, role)"
+    text role
+    text granted_by
+    timestamptz(3) granted_at
+  }
   auth_user ||--o{ auth_account : "userId -> id"
   auth_user ||--o{ auth_session : "userId -> id"
   categories |o--o{ categories : "parent_id -> id"
@@ -324,6 +343,7 @@ erDiagram
 | GET      | `/site-version`                        | Opaque token that moves on any content change; the site polls it       |
 | GET      | `/search/documents`                    | Every visible page with its search text in chunks                      |
 | GET      | `/collections/:key/records`            | A data collection and its records (public, without edit versions)    |
+| GET      | `/form-recipes`                        | Every form recipe, for api v1; needs the form recipes token            |
 | GET      | `/docs`                                | Public API reference (Scalar)                                          |
 | GET      | `/docs/openapi.json`                   | Public OpenAPI document                                                |
 | GET      | `/health`                              | Load balancer check: 200 while the process serves; never hits the DB   |
@@ -592,7 +612,7 @@ Before every run, confirm in the Amplify Console that the environment's feature_
 
 Sandbox re-imports while no editor has written there (#3234). Staging (#3229) and prod (#3230) import after `v2-rewrite` merges into `main` (#3131), inside the #3164 cutover windows. Every run imports the snapshot on the deploying branch at the deployed commit.
 
-On sandbox, `.github/workflows/check-estate-drift.yml` runs step 5's check after each Deploy Sandbox run and nightly. Both triggers fire only for the file on `main`. Drift turns that workflow's run red, never the deploy's. #3311 deletes the workflow at sandbox's cutover, because from then on the database is the source of truth.
+On staging, `.github/workflows/check-estate-drift.yml` runs step 5's check after each Deploy Staging run and nightly, from a checkout of the `staging` branch. Both triggers fire only for the file on `main`. Drift turns that workflow's run red, never the deploy's. It checked sandbox until sandbox's cutover (#3311). #3227 deletes the workflow at staging's cutover, because from then on the database is the source of truth.
 
 The variables each environment needs, and where each value comes from, are listed in [docs/v2-environment-variables.md](../../docs/v2-environment-variables.md). Check them before a cutover.
 
@@ -791,6 +811,29 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
    It prints one line per difference (`<collection>: collection missing`, `<collection>: field list differs. …`, `<collection>/<record>: record missing` or `record differs from the seed`), then `N differences in M seed collections`, and exits 1 on any. After a run it reports 0, except for the records the run skipped. Records the seed does not have are editors' and are not differences.
 
 5. Paste the dry run's and the real run's JSON lines and the check's output on the issue that added the seed change.
+
+## Importing form recipes (#3212)
+
+`import-forms` copies api v1's form recipe files (`apps/api/src/forms/form-definitions/recipes`) into the `forms` table. The files stay the one source while only files can change a form, so every run makes the table match the files in the image: the build copies them to `dist/form-recipes`. It is compiled into the image beside the other imports:
+
+```sh
+node dist/src/import-forms.js [--dry-run]
+```
+
+Locally, from this directory, run `pnpm import-forms --dry-run` (or without `--dry-run`); it reads `.env` like `pnpm dev`, and reads the recipes from `apps/api`. No `--` separator.
+
+What it does, in one transaction:
+
+- It adds each recipe the table does not have, updates each one whose text differs from its file, and removes each one whose file is gone. A second run with no file change writes nothing.
+- It stores the file's text as written, in a `json` column: api v1 runs a field's validation rules in the order the file lists them, and `jsonb` would re-sort them. So a change in spacing or key order alone is a change.
+- `recipe_sha256` is the SHA-256 of that text, and a check constraint refuses a row whose hash is not its own text's.
+- It refuses, with exit code 1, a folder with no recipe files, a file that is not JSON, a recipe whose `formId` is not its file name (api v1 would not load either) and a form id longer than `forms.form_id`, and writes nothing. A dry run refuses the same files.
+- The `record_change` trigger records each change in `change_events` by `system`, under the entity kind `form`. Those events don't move `GET /site-version`.
+- It holds `forms` against other writes until it commits; reads carry on.
+
+It prints `database: <name> host: <addr>`, then one JSON line: `{"mode":"dry-run"|"import","files":N,"added":["<form id>",…],"updated":[…],"removed":[…]}`. `--dry-run` reads each stored recipe's hash and prints what an import would change; it writes nothing. Neither mode migrates, unlike the other imports: the API migrates when it starts, so run this once the API of the same build is up.
+
+`GET /form-recipes` returns the table to a caller that sends `FORM_RECIPES_SECRET` as `x-form-recipes-token` (#3213): every recipe with its hash, in form id order, with an ETag of the body. The preview token does not open it, and without the secret set it refuses everyone. No environment runs the import yet, and api v1 does not read the route: it still serves its files.
 
 ## History protection
 

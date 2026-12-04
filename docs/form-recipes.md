@@ -26,10 +26,14 @@
 - The API serves them from disk. No DB. The `form_definitions` table is
   builder scratch space — not a runtime source.
 - Authors publish via `apps/form_builder` → it opens a PR that adds the
-  recipe file → review → merge → restart the API → the recipe is live.
-- The `RECIPE_SOURCE` env var defaults to `files`. `db` is a
-  dev-only escape hatch (`NODE_ENV=development` required) for previewing
-  builder drafts without going through the publish PR.
+  recipe file → review → merge → restart the API → the recipe is live. With
+  `RECIPE_SOURCE=api_v2`, the API instead serves api_v2's stored recipes and
+  reads them again every minute, so a recipe api_v2 holds goes live without a
+  restart (#3214).
+- The `RECIPE_SOURCE` env var defaults to `files`. `shadow` and `api_v2` read
+  api_v2's stored recipes (see [Environment configuration](#recipe_source)).
+  `db` is a dev-only escape hatch (`NODE_ENV=development` required) for
+  previewing builder drafts without going through the publish PR.
 
 ---
 
@@ -101,6 +105,13 @@ you ever move it:
 | `files` *(default)* | Serve from disk via `RecipeFileLoaderService`. |
 | `db` (only with `NODE_ENV=development`) | Serve from `form_definitions` rows. Lets builder drafts surface without going through the publish PR. |
 | `db` (with `NODE_ENV` not `development`) | **Ignored.** A warning is logged and the API falls back to `files`. |
+| `shadow` | Serve from disk, and once a minute compare the files with api_v2's stored recipes. `GET /monitoring/recipes` reports what differs (#3214). |
+| `api_v2` | Serve api_v2's stored recipes, read again once a minute, without a restart. The files serve until the first good read; a failed read keeps what is served (#3214). |
+| any other value | **Ignored.** A warning is logged and the API serves `files`. |
+
+`shadow` and `api_v2` also need `FORM_RECIPES_URL` and `FORM_RECIPES_SECRET`;
+see [v2-environment-variables.md](v2-environment-variables.md). Setting
+`RECIPE_SOURCE` back to `files` is the rollback.
 
 The prod gate lives in `FormDefinitionsService.source()`. End-user callers
 don't need to remember it — they call `getRecipe()` and the right source is

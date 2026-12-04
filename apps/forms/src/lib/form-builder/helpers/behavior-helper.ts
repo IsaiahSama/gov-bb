@@ -1,152 +1,84 @@
-import type {
-  FieldConditionalOnBehaviour,
-  FieldValue,
-  StepConditionalOnBehaviour,
-} from "@govtech-bb/form-types";
 import type { AnyFormApi } from "@tanstack/react-form";
 import type { ClientFormStep, ClientPrimitive } from "@forms/types";
+import type { SubmissionValues } from "@govtech-bb/form-types";
 import {
-  evaluateCondition,
-  flattenStepValues,
+  evaluateFormConditions,
+  type ConditionResult,
+  type ConditionStep,
 } from "@govtech-bb/form-conditions";
-import type { RequiredState } from "../validation-methods";
 import { buildStepScopedValues } from "./value-tree";
 
-export const checkConditionalOn = (
-  currentFieldValue: FieldValue,
-  conditionalOns: FieldConditionalOnBehaviour[] | StepConditionalOnBehaviour[],
-  formApi: AnyFormApi,
-  fieldStep?: string,
-): RequiredState => {
-  if (conditionalOns.length === 0) return "unknownState";
+// The client's steps in the shape the shared walk reads. A field condition
+// with no target step reads the field's own step, as the client always has.
+// Repeat instances are already steps of their own (`step~N`) whose conditions
+// point at that instance, so none is walked as repeatable.
+const toConditionSteps = (steps: ClientFormStep[]): ConditionStep[] =>
+  steps.map((step) => ({
+    stepId: step.stepId,
+    behaviours: step.behaviours?.filter((b) => b.type !== "repeatable"),
+    elements: step.fields.map((field) => ({
+      fieldId: field.fieldId,
+      isHidden: field.hidden,
+      behaviours: field.behaviours?.map((b) =>
+        (b.type === "fieldConditionalOn" || b.type === "optionalIf") &&
+        !b.targetStepId
+          ? { ...b, targetStepId: field.stepId }
+          : b,
+      ),
+    })),
+  }));
 
-  // Build the stepId → { fieldId: value } tree (and its flat projection) the
-  // shared evaluator consumes, from the form's composite-keyed state. This is
-  // the same evaluator `apps/api` uses, so a condition's verdict here matches
-  // the server's for the same values.
-  const formValues = (formApi.state?.values ?? {}) as Record<string, unknown>;
-  const values = buildStepScopedValues(formValues);
-  // `flatValues` is only consulted by the shared evaluator when a condition has
-  // no `targetStepId` AND no `fieldStep` fallback. Because `flattenStepValues`
-  // last-wins-merges synthetic repeatable instance steps (they share bare
-  // fieldIds), this flat lookup would be ambiguous inside a repeatable — but it
-  // is unreachable in practice: callers always pass the field's `fieldStep`, so
-  // resolution goes through `values[targetStepId][targetFieldId]` instead.
-  const flatValues = flattenStepValues(values);
-
-  // AND semantics: the field is active only when EVERY condition matches. This
-  // loop used to return on the FIRST match, which silently OR'd them — the
-  // opposite of `applyConditions` in @govtech-bb/form-conditions (`.every()`),
-  // which is what the API applies. A stacked range like `gte 0` + `lt 14` is
-  // the documented way to express a window, and under OR it matched everything
-  // outside the window instead of the intersection inside it.
-  const allConditionsPass = conditionalOns.every((condition) => {
-    // Preserve the client's historical `targetStepId ?? fieldStep` resolution:
-    // a condition with no explicit target step resolves against the field's own
-    // step. The shared evaluator reads `values[targetStepId][targetFieldId]`
-    // (falling back to `flatValues[targetFieldId]` when there is no
-    // `targetStepId`), so default the behaviour's `targetStepId` to `fieldStep`.
-    const behaviour =
-      condition.targetStepId || !fieldStep
-        ? condition
-        : { ...condition, targetStepId: fieldStep };
-
-    return evaluateCondition(behaviour, values, flatValues);
-  });
-
-  if (!allConditionsPass) return "notRequired";
-
-  if (!currentFieldValue) currentFieldValue = "";
-  return currentFieldValue.toString().length === 0
-    ? "requiredAndEmpty"
-    : "notEmpty";
-};
-
-const isStepVisible = (step: ClientFormStep, formApi: AnyFormApi) => {
-  if (!step.behaviours || step.behaviours.length === 0) return true;
-  const stepBehaviours: StepConditionalOnBehaviour[] = step.behaviours.filter(
-    (b) => b.type === "stepConditionalOn",
+// #737, #3948: visibility is evaluated from the current answers by the same
+// walk the API runs, so the screen, check-your-answers and the payload agree
+// with the server. An answer on a hidden step or field counts as empty for
+// everything after it, but form state is never cleared, so showing it again
+// restores what the user typed (keep-but-hide).
+const evaluateConditions = (
+  steps: ClientFormStep[],
+  formValues: Record<string, unknown>,
+): ConditionResult =>
+  evaluateFormConditions(
+    { steps: toConditionSteps(steps) },
+    buildStepScopedValues(formValues),
   );
-  const requiredState = checkConditionalOn("", stepBehaviours, formApi);
 
-  if (requiredState === "notRequired") return false;
-  return true;
-};
+const formValuesOf = (formApi: AnyFormApi) =>
+  (formApi.state?.values ?? {}) as Record<string, unknown>;
 
-const isFieldVisible = (
+const visibleIn = (result: ConditionResult, field: ClientPrimitive) =>
+  result.activeFieldsByInstance.get(field.stepId)?.[0]?.has(field.fieldId) ??
+  false;
+
+export const isFieldVisible = (
   field: ClientPrimitive,
   formApi: AnyFormApi,
-): boolean => {
-  if (field.hidden) return false;
+  steps: ClientFormStep[],
+): boolean =>
+  visibleIn(evaluateConditions(steps, formValuesOf(formApi)), field);
 
-  const fieldConditionalOns = field.behaviours?.filter(
-    (b) => b.type === "fieldConditionalOn",
-  );
-  if (!fieldConditionalOns || fieldConditionalOns.length === 0) return true;
-
-  // Mirrors the mount-time check in field-renderer.tsx: a field whose
-  // conditions all fail is "notRequired" → hidden.
-  const requiredState = checkConditionalOn(
-    formApi.getFieldValue(field.id) as FieldValue,
-    fieldConditionalOns,
-    formApi,
-    field.stepId,
-  );
-  return requiredState !== "notRequired";
-};
-
-// #737: visibility as an evaluated fact, not a render artifact. The
-// `conditionallyHidden` flag is mutated as a render side-effect, so a
-// conditional field that never re-mounts after its controlling answer flips
-// keeps a stale flag — leaking de-selected answers into check-your-answers
-// and the submission payload. Evaluating the behaviours directly gives
-// review/submit the truth regardless of what last rendered. Form state is
-// never cleared, so flipping the answer back restores what the user typed
-// (keep-but-hide).
 export const getVisibleFields = (
   step: ClientFormStep,
   formApi: AnyFormApi,
+  steps: ClientFormStep[],
 ): ClientPrimitive[] => {
-  // Repeatable steps keep the render-flag behaviour: their fields have
-  // per-instance visibility semantics (see `activeFieldsByInstance` in
-  // @govtech-bb/form-conditions) that a step-scoped evaluation can't
-  // represent. Follow-up tracked in #737.
-  const isRepeatable = step.behaviours?.some((b) => b.type === "repeatable");
-  if (isRepeatable) {
-    return step.fields.filter(
-      (field) => !field.hidden && !field.conditionallyHidden,
-    );
-  }
-
-  return step.fields.filter((field) => isFieldVisible(field, formApi));
+  const result = evaluateConditions(steps, formValuesOf(formApi));
+  return step.fields.filter((field) => visibleIn(result, field));
 };
 
 export const getVisibleSteps = (
   formSteps: ClientFormStep[],
   formApi: AnyFormApi,
 ): ClientFormStep[] => {
-  return formSteps.filter((step) => isStepVisible(step, formApi));
+  const { hiddenStepIds } = evaluateConditions(
+    formSteps,
+    formValuesOf(formApi),
+  );
+  return formSteps.filter((step) => !hiddenStepIds.has(step.stepId));
 };
 
-export const getStepConditonalTargets = (
-  formSteps: ClientFormStep[],
-): Record<string, string[]> => {
-  const obj: Record<string, string[]> = {};
-
-  for (const formStep of formSteps) {
-    if (!formStep.behaviours) continue;
-    const stepBehaviours: StepConditionalOnBehaviour[] =
-      formStep.behaviours?.filter((b) => b.type === "stepConditionalOn");
-    if (!stepBehaviours || stepBehaviours.length === 0) continue;
-
-    // A step can be targeted on several fields (by one step or many); keep
-    // every one so a change to any of them re-evaluates step visibility.
-    for (const stepBehaviour of stepBehaviours) {
-      const fieldIds = (obj[stepBehaviour.targetStepId ?? "temporary"] ??= []);
-      if (!fieldIds.includes(stepBehaviour.targetFieldId)) {
-        fieldIds.push(stepBehaviour.targetFieldId);
-      }
-    }
-  }
-  return obj;
-};
+// The answers without any the applicant can't see: what per-answer titles,
+// labels, hints and passages resolve from, as the API's do from the payload.
+export const getVisibleValues = (
+  steps: ClientFormStep[],
+  formValues: Record<string, unknown>,
+): SubmissionValues => evaluateConditions(steps, formValues).visibleValues;

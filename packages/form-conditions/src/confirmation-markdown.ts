@@ -1,8 +1,5 @@
-import type { ConditionalMarkdown, FormStep } from "@govtech-bb/form-types";
-import { evaluateCondition, flattenStepValues } from "./internals";
-// Type-only, so this back-reference to the barrel is erased at compile time and
-// creates no runtime cycle — the same shape `internals.ts` already uses.
-import type { StepScopedValues } from "./index";
+import type { FormStep, SubmissionValues } from "@govtech-bb/form-types";
+import { firstMatch } from "./internals";
 
 /**
  * How one confirmation `{token}` behaves when it is substituted.
@@ -175,23 +172,16 @@ export function interpolateConfirmationMarkdown(
  */
 export function resolveConditionalMarkdown(
   step: Pick<FormStep, "markdownContent" | "conditionalMarkdown">,
-  values: StepScopedValues,
+  values: SubmissionValues,
 ): string | undefined {
   const { markdownContent } = step;
   if (markdownContent === undefined) return undefined;
 
-  const segments: ConditionalMarkdown[] = step.conditionalMarkdown ?? [];
-  if (segments.length === 0) return markdownContent;
-
-  const flatValues = flattenStepValues(values);
   let result = markdownContent;
-  for (const segment of segments) {
-    const match = segment.variants.find((variant) =>
-      evaluateCondition(variant, values, flatValues),
-    );
+  for (const segment of step.conditionalMarkdown ?? []) {
     result = result.replaceAll(
       `{${segment.token}}`,
-      match?.content ?? segment.default,
+      firstMatch(segment.variants, values)?.content ?? segment.default,
     );
   }
   return result;

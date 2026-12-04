@@ -4,8 +4,6 @@ import type { ContactDetails } from "@govtech-bb/form-types";
 import type { ClientFormStep } from "./field-mapper.type";
 import type { FieldValidationProperties } from "./validation.type";
 import type { RepeatableStepSettings } from "./repeatable.type";
-type stepId = string;
-type fieldId = string;
 
 export interface FormMeta {
   // Meta information for the client to render.
@@ -24,7 +22,6 @@ export interface FormMeta {
   contractSteps: ClientFormStep[];
   defaultValues: Record<string, unknown>;
   validationProperties: Record<string, FieldValidationProperties>;
-  stepConditionalTargets: Record<stepId, fieldId[]>;
   repeatSettings: RepeatableStepSettings;
   idempotencyKey: string;
 }

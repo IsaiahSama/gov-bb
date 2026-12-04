@@ -39,7 +39,7 @@ async function loadDraft(serviceId: string) {
     )
   )
     throw new Error(
-      "Open this service in the workspace before asking the assistant to read or edit it.",
+      "This service has no draft in this browser's service workspace, so the assistant cannot read or edit it. To edit the document open in the editor, leave out target. To work on another service, open it from Services first.",
     );
   return getServiceDraft({ data: { serviceId } });
 }
@@ -185,7 +185,13 @@ export async function prepareServiceEdit(
       },
       catalog,
     );
-    const next = prepareFormDraft(current, parsed.recipe, catalog, true);
+    const next = prepareFormDraft(
+      current,
+      parsed.recipe,
+      catalog,
+      true,
+      parsed.removeStepIds,
+    );
     const recipe = serializeRecipeDraft(next);
     const validation = await validateRecipe({ data: { recipe } });
     return {

@@ -1,4 +1,7 @@
-import type { ValidationConfig } from "@govtech-bb/form-types";
+import type {
+  SubmissionValues,
+  ValidationConfig,
+} from "@govtech-bb/form-types";
 
 export type FieldErrors = Record<string, string[]>;
 
@@ -19,17 +22,12 @@ export interface ValidationResult {
   errors: FieldErrors;
 }
 
-export type StepScopedValues = Record<
-  string,
-  Record<string, unknown> | Array<Record<string, unknown>>
->;
-
 // `stepValues` is the current step (or repeatable instance), which a reference
 // on the same step resolves from first. Only the numeric runners read it, for
 // `scaleBy` (#3636); `runRule` pre-resolves the other cross-field references.
 export type RuleRunner = (
   value: unknown,
   config: ValidationConfig,
-  allValues: StepScopedValues,
+  allValues: SubmissionValues,
   stepValues?: Record<string, unknown>,
 ) => string | null;

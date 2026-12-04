@@ -36,32 +36,30 @@ export interface BehaviourTypeDescriptor {
   supportedHtmlTypes?: string[];
 }
 
+// The params of a condition (form-types `Condition`), shared by every
+// condition-driven behaviour. Target Step precedes Target Field: the editor
+// scopes (and gates) the field picker on the selected step (#519).
+const CONDITION_PARAMS: BehaviourParamDescriptor[] = [
+  {
+    name: "targetStepId",
+    label: "Target Step",
+    kind: "stepRef",
+    optional: true,
+  },
+  { name: "targetFieldId", label: "Target Field", kind: "fieldRef" },
+  { name: "operator", label: "Operator", kind: "operator" },
+  // Optional date→number derivation, surfaced only for numeric operators
+  // (gte/lte/gt/lt) — e.g. gate on an age derived from a DOB. (#1020)
+  { name: "transform", label: "Transform", kind: "transform", optional: true },
+  { name: "value", label: "Value", kind: "value" },
+];
+
 export const BEHAVIOUR_TYPE_DESCRIPTORS: BehaviourTypeDescriptor[] = [
   {
     type: "fieldConditionalOn",
     label: "Field Conditional On",
     scopes: ["field"],
-    // Target Step precedes Target Field: the editor scopes (and gates) the
-    // field picker on the selected step (#519).
-    params: [
-      {
-        name: "targetStepId",
-        label: "Target Step",
-        kind: "stepRef",
-        optional: true,
-      },
-      { name: "targetFieldId", label: "Target Field", kind: "fieldRef" },
-      { name: "operator", label: "Operator", kind: "operator" },
-      // Optional date→number derivation, surfaced only for numeric operators
-      // (gte/lte/gt/lt) — e.g. gate on an age derived from a DOB. (#1020)
-      {
-        name: "transform",
-        label: "Transform",
-        kind: "transform",
-        optional: true,
-      },
-      { name: "value", label: "Value", kind: "value" },
-    ],
+    params: CONDITION_PARAMS,
   },
   {
     // Relaxes `required` when the condition matches, without hiding the
@@ -72,43 +70,16 @@ export const BEHAVIOUR_TYPE_DESCRIPTORS: BehaviourTypeDescriptor[] = [
     type: "optionalIf",
     label: "Optional If",
     scopes: ["field"],
-    params: [
-      {
-        name: "targetStepId",
-        label: "Target Step",
-        kind: "stepRef",
-        optional: true,
-      },
-      { name: "targetFieldId", label: "Target Field", kind: "fieldRef" },
-      { name: "operator", label: "Operator", kind: "operator" },
-      // Optional date→number derivation, surfaced only for numeric operators
-      // (gte/lte/gt/lt) — e.g. gate on an age derived from a DOB. (#1020)
-      {
-        name: "transform",
-        label: "Transform",
-        kind: "transform",
-        optional: true,
-      },
-      { name: "value", label: "Value", kind: "value" },
-    ],
+    params: CONDITION_PARAMS,
   },
   {
     type: "stepConditionalOn",
     label: "Step Conditional On",
     scopes: ["step"],
+    // A step condition always names the step it reads.
     params: [
       { name: "targetStepId", label: "Target Step", kind: "stepRef" },
-      { name: "targetFieldId", label: "Target Field", kind: "fieldRef" },
-      { name: "operator", label: "Operator", kind: "operator" },
-      // Optional date→number derivation, surfaced only for numeric operators
-      // (gte/lte/gt/lt) — e.g. gate on an age derived from a DOB. (#1020)
-      {
-        name: "transform",
-        label: "Transform",
-        kind: "transform",
-        optional: true,
-      },
-      { name: "value", label: "Value", kind: "value" },
+      ...CONDITION_PARAMS.slice(1),
     ],
   },
   {
