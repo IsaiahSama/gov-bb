@@ -10,7 +10,10 @@ name: Landing v2 Smoke
 #   Start link. Nothing is submitted;
 # - visibility gating: preview pages 404 for the public, and a page whose form
 #   is under maintenance, form_disabled or closed shows its notice, no Start
-#   link, and a 404 `/start` step.
+#   link, and a 404 `/start` step;
+# - accessibility (#3145): an axe scan of every catalog page and the start
+#   steps its Start links lead through fails on any serious or critical WCAG
+#   A/AA violation, as forms-a11y.yml does for forms.
 #
 # The gate job decides whether the smoke runs. On a Deploy Sandbox
 # completion it skips green, with a notice, when that run did not succeed,
@@ -146,7 +149,7 @@ jobs:
           run_smoke "No sampled page answered static or api_v2; running the smoke."
 
   smoke:
-    name: Smoke (api_v2 source, Start links, visibility gating)
+    name: Smoke (api_v2 source, Start links, visibility gating, a11y)
     needs: gate
     if: needs.gate.outputs.run == 'true'
     # On the smoke, not the workflow: a newer deploy of landing or api_v2
