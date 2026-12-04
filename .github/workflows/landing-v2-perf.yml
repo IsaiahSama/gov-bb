@@ -1,10 +1,12 @@
 name: Landing v2 perf
 
 # Time to first byte of landing served from api_v2 (#3147) and of unknown
-# URLs (#3149), in one k6 run against sandbox landing, deployed from main.
+# URLs (#3149), in one k6 run against sandbox landing, deployed from main,
+# and Lighthouse scores of its template pages (#3151).
 # Runs after each green Deploy Sandbox run that deployed landing or api_v2,
 # and by hand. A failed budget turns this run red; it doesn't hold back a deploy.
-# Budgets and URLs: apps/landing/perf/.
+# Budgets and URLs: apps/landing/perf/ (Lighthouse pages:
+# apps/landing/e2e/parity/templates.ts).
 #
 # The gate job probes up to 5 public catalog pages (leaving out landing's
 # feature routes, `src/routes/**/-meta.ts`, which never send
@@ -139,11 +141,14 @@ jobs:
     permissions:
       contents: read
     # One perf job at a time on any ref, so no host takes two loads at once.
-    # A later run queues (the newest queued one wins) and never stops one
-    # that is measuring. Job-level, so a run the gate skips never waits.
+    # Later jobs queue in order and never stop one that is measuring:
+    # `queue: max`, because the default (`single`) lets a new pending job
+    # cancel an older pending one, and the Lighthouse job shares this group.
+    # Job-level, so a run the gate skips never waits.
     concurrency:
       group: landing-v2-perf
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -171,3 +176,74 @@ jobs:
               "$OUT_DIR/verdict.json"
             exit 1
           fi
+
+  lighthouse:
+    name: Landing Lighthouse (api_v2)
+    # Starts after this run's TTFB job, even a failed one.
+    needs: [gate, ttfb]
+    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # The TTFB job's group and queue, so Lighthouse never measures sandbox
+    # while another run's k6 loads it, and no run's pending job is cancelled.
+    concurrency:
+      group: landing-v2-perf
+      cancel-in-progress: false
+      queue: max
+    env:
+      LHCI: "@lhci/cli@0.16.1"
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: ".nvmrc"
+
+      # The visual parity check's template pages, 3 runs each in the runner's
+      # Google Chrome. A page sandbox answers 404 for (not public yet) is
+      # skipped. Fixed budgets only: staging reads api_v2 too
+      # (alpha-infra#865), so it is no static baseline.
+      - name: Run Lighthouse
+        run: |
+          set -euo pipefail
+          urls=()
+          for path in $(node -e "import('./apps/landing/e2e/parity/templates.ts').then(({ TEMPLATES }) => TEMPLATES.forEach((t) => console.log(t.path)))"); do
+            status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$PREVIEW_URL$path")"
+            if [ "$status" = 404 ]; then
+              echo "::notice::Skipped $path: sandbox landing answers 404."
+            else
+              urls+=("--url=$PREVIEW_URL$path")
+            fi
+          done
+          pnpm dlx "$LHCI" collect --config=apps/landing/perf/lighthouserc.yml "${urls[@]}"
+          pnpm dlx "$LHCI" upload --target=filesystem --outputDir="$RUNNER_TEMP/lighthouse"
+
+      - name: Upload reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: landing-lighthouse
+          path: ${{ runner.temp }}/lighthouse
+          retention-days: 14
+
+      - name: Record scores
+        run: |
+          set -euo pipefail
+          {
+            echo "### Lighthouse, mobile, median of 3 runs"
+            echo
+            echo "| Page | Performance | Accessibility | Best practices | SEO | LCP | CLS | TBT |"
+            echo "| --- | --: | --: | --: | --: | --: | --: | --: |"
+            echo "| Budget | ≥ 90 | ≥ 95 | ≥ 90 | ≥ 90 | ≤ 2500 ms | ≤ 0.1 | ≤ 200 ms |"
+            jq -r '.[] | select(.isRepresentativeRun) | .jsonPath' "$RUNNER_TEMP/lighthouse/manifest.json" |
+              xargs jq -r '(.categories | map_values(.score * 100 | round)) as $s | .audits as $a |
+                "| \(.requestedUrl | sub("^https://[^/]+"; "")) | \($s.performance) | \($s.accessibility) | \($s["best-practices"]) | \($s.seo) | \($a["largest-contentful-paint"].numericValue | round) ms | \($a["cumulative-layout-shift"].numericValue * 1000 | round / 1000) | \($a["total-blocking-time"].numericValue | round) ms |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Runs even if the summary step fails, so the budget lines always show.
+      - name: Check budgets
+        if: ${{ !cancelled() }}
+        run: pnpm dlx "$LHCI" assert --config=apps/landing/perf/lighthouserc.yml

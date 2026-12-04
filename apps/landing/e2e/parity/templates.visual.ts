@@ -7,47 +7,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { TEMPLATES } from './templates.ts'
 
 const V2 = process.env.V2_BASE_URL ?? 'https://sandbox.alpha.gov.bb'
 const STATIC = process.env.STATIC_BASE_URL ?? 'https://staging.alpha.gov.bb'
-
-/**
- * `source` is the `x-content-source` the api_v2 host must send: `api_v2`
- * for every template except the self-rendered page, which must still come
- * from static. An exact match also rules out a page api_v2 missed (served
- * `static`), which would otherwise compare static with static.
- */
-const TEMPLATES = [
-  {
-    name: 'category-listing',
-    path: '/family-birth-relationships',
-    source: 'api_v2',
-  },
-  // No subcategory index or tables-and-details page is public on either
-  // host yet; these are skipped while both answer 404 (see below).
-  { name: 'subcategory-index', path: '/youth-and-community', source: 'api_v2' },
-  {
-    name: 'service-page',
-    path: '/family-birth-relationships/register-a-birth',
-    source: 'api_v2',
-  },
-  {
-    name: 'start-page',
-    path: '/family-birth-relationships/get-birth-certificate/start',
-    source: 'api_v2',
-  },
-  {
-    name: 'tables-and-details',
-    path: '/pensions-and-gratuities/calculate-your-pension/about-government-pensions',
-    source: 'api_v2',
-  },
-  {
-    // Self-rendered (.tsx) page: must still render from static.
-    name: 'self-rendered',
-    path: '/health-and-emergency-services/stormready/checklist',
-    source: 'static',
-  },
-]
 
 /** Load a page; returns its status and `x-content-source`. */
 async function load(page: Page, url: string) {
