@@ -44,7 +44,9 @@ vi.mock('../lib/api-v2-categories', async (importOriginal) => {
   }
 })
 
-type Head = () => { scripts?: Record<string, unknown>[] }
+type Head = (arg: { matches: unknown[] }) => {
+  scripts?: Record<string, unknown>[]
+}
 
 type BeforeLoad = (arg: {
   context: { queryClient: QueryClient }
@@ -254,7 +256,9 @@ describe('root head Umami script', () => {
   // TanStack <Link> stops navigating in place. Clicks go through
   // installClickListener instead.
   it('keeps Umami auto-track off', () => {
-    const umami = head().scripts?.find((s) => 'data-website-id' in s)
+    const umami = head({ matches: [] }).scripts?.find(
+      (s) => 'data-website-id' in s,
+    )
     expect(umami).toMatchObject({
       'data-website-id': 'test-website-id',
       'data-auto-track': 'false',
@@ -264,7 +268,9 @@ describe('root head Umami script', () => {
 
   // #3503: the query string can hold water alert tokens and search text.
   it('keeps query strings out of the URLs Umami records', () => {
-    const umami = head().scripts?.find((s) => 'data-website-id' in s)
+    const umami = head({ matches: [] }).scripts?.find(
+      (s) => 'data-website-id' in s,
+    )
     expect(umami).toMatchObject({ 'data-exclude-search': 'true' })
   })
 })

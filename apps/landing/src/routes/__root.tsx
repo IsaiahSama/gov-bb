@@ -147,11 +147,22 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 
     return { level, serviceStatuses, categoryTree: tree }
   },
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Government Services | Government of Barbados' },
+      // Every 404 renders the root's NotFoundPage, and a route that isn't
+      // found sets no title of its own, so without this it would announce
+      // itself with the homepage's title (#4020). When the root is the
+      // not-found boundary, as it is here, the router marks it `_notFound`
+      // and leaves its status 'success'; a deeper boundary gets 'notFound'.
+      {
+        title: matches.some(
+          (match) => match._notFound || match.status === 'notFound',
+        )
+          ? 'Page not found | Government of Barbados'
+          : 'Government Services | Government of Barbados',
+      },
       { name: 'theme-color', content: '#000000' },
       // Open Graph / Twitter defaults. Per-page routes override the title,
       // description and url (via `pageHead`); these site-wide values aren't
