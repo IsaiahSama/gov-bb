@@ -338,6 +338,59 @@ describe("importFormRecipes", () => {
     await app.close();
   });
 
+  it("starts a new form open, and keeps a form's maintenance flag when its recipe changes", async () => {
+    const flagOf = async (formId: string) =>
+      (
+        await testDb.db
+          .select({ underMaintenance: forms.underMaintenance })
+          .from(forms)
+          .where(eq(forms.formId, formId))
+      )[0]?.underMaintenance;
+    await importFormRecipes(testDb.db, [PERMIT, LICENCE]);
+
+    expect(await flagOf(PERMIT.formId)).toBe(false);
+    expect(await flagOf(LICENCE.formId)).toBe(false);
+
+    await testDb.db
+      .update(forms)
+      .set({ underMaintenance: true })
+      .where(eq(forms.formId, LICENCE.formId));
+    expect(
+      await importFormRecipes(testDb.db, [
+        PERMIT,
+        { ...LICENCE, text: LICENCE.text.replace("Renew", "Extend") },
+      ]),
+    ).toEqual({ added: [], updated: [LICENCE.formId], removed: [] });
+
+    expect(await flagOf(LICENCE.formId)).toBe(true);
+    expect(await flagOf(PERMIT.formId)).toBe(false);
+  });
+
+  it("records a change to the maintenance flag as a form event, and leaves GET /site-version as it was", async () => {
+    await importFormRecipes(testDb.db, [LICENCE]);
+    const app = await createTestApp(testDb.db);
+    const version = async () =>
+      (await app.inject({ url: "/site-version" })).json().version;
+    const before = await version();
+
+    await testDb.db
+      .update(forms)
+      .set({ underMaintenance: true })
+      .where(eq(forms.formId, LICENCE.formId));
+
+    const [event] = (
+      await testDb.db.execute<{ action: string; under_maintenance: boolean }>(
+        sql`select action::text as action,
+                   (snapshot->>'under_maintenance')::boolean as under_maintenance
+            from change_events where entity_kind = 'form'
+            order by event_order desc limit 1`,
+      )
+    ).rows;
+    expect(event).toEqual({ action: "updated", under_maintenance: true });
+    expect(await version()).toBe(before);
+    await app.close();
+  });
+
   it("lets two imports that start together take turns", async () => {
     const files = readRecipeFiles();
 

@@ -50,6 +50,13 @@
       "when": 1796170856838,
       "tag": "0006_forms_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796649042351,
+      "tag": "0007_forms_under_maintenance",
+      "breakpoints": true
     }
   ]
 }
