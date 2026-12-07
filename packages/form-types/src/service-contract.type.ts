@@ -185,18 +185,6 @@ export const serviceContractRecipeSchema =
   serviceContractRecipeBaseSchema.superRefine(checkRecipeRuleValues);
 export type ServiceContractRecipe = z.infer<typeof serviceContractRecipeSchema>;
 
-// Lenient draft-save gate (#1499). It relaxes only `createdAt`/`updatedAt` to
-// optional — a mid-edit draft may not yet carry stamped timestamps. Everything
-// else (formId, title, steps, version, meta) stays exactly as strict as the
-// recipe schema.
-export const draftRecipeSchema = serviceContractRecipeBaseSchema
-  .extend({
-    createdAt: dateTimeFormatSchema.optional(),
-    updatedAt: dateTimeFormatSchema.optional(),
-  })
-  .superRefine(checkRecipeRuleValues);
-export type DraftRecipe = z.infer<typeof draftRecipeSchema>;
-
 /**
  * Resolve a recipe's effective visibility. An absent `meta` or absent
  * `visibility` defaults to `preview` — recipes are private by default and must

@@ -178,7 +178,6 @@ export {
 export type {
   ServiceContract,
   ServiceContractRecipe,
-  DraftRecipe,
   DateTimeFormat,
   ContactDetails,
   CatchmentRouting,

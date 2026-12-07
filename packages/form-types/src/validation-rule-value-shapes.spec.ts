@@ -1,5 +1,4 @@
 import {
-  draftRecipeSchema,
   serviceContractRecipeSchema,
   serviceContractSchema,
 } from "./service-contract.type";
@@ -206,14 +205,6 @@ describe("recipe schema rejects off-shape rule values (#2384)", () => {
         ],
       }).success,
     ).toBe(true);
-  });
-
-  it("applies to the draft-save gate too", () => {
-    expect(
-      draftRecipeSchema.safeParse(
-        recipeWith({ fileTypes: { value: "application/pdf,image/png" } }),
-      ).success,
-    ).toBe(false);
   });
 });
 
