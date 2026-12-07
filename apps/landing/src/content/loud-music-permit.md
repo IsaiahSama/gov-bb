@@ -2,15 +2,15 @@
 title: "Get a permit to play loud music"
 description: "Apply for a permit to play loud music at an event in Barbados. A permit is required before holding events with amplified music."
 stage: "alpha"
-publish_date: 2025-10-24
+publish_date: 2026-12-07
 category: business-trade
 ---
 
 If you are organising an event, you may also need to apply for one or more of the following: 
 
-- a license to sell and serve alcohol. You must [apply for a liquor license](https://liquorlicence.gov.bb/) from the police.
+- a licence to sell and serve alcohol. You must [apply for a liquor licence](https://liquorlicence.gov.bb/) from the police.
 
-- a permit to play copyrighted music. You must [apply for a music license through COSCAP](https://coscap.org/tariffs).
+- a permit to play copyrighted music. You must [apply for a music licence through COSCAP](https://coscap.org/tariffs).
 
 - a health certificate to sell and serve food
 
@@ -24,7 +24,7 @@ If there is an entry or ticket fee to your event, you may need to [register with
 
 ---
 
-## Who needs a license to play loud music?
+## Who needs a permit to play loud music?
 
 Businesses, organisations and individuals need a permit if they want to play loud music. 
 
@@ -56,9 +56,9 @@ The following groups do not need a permit to play loud music:
 
 ---
 
-## How to apply for a license 
+## How to apply for a permit
 
-The Commissioner of Police advises you should apply for a loud music license 4 weeks before your event. However, to be safe, it is a good idea to do it as soon as possible.
+The Commissioner of Police advises you should apply for a loud music permit 4 weeks before your event. However, to be safe, it is a good idea to do it as soon as possible.
 
 The application steps are largely the same regardless of whether you are applying as an individual, or on behalf of a business, organisation or venue. 
 
