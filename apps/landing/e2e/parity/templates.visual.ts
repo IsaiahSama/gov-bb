@@ -10,7 +10,7 @@ import type { Page } from '@playwright/test'
 import { TEMPLATES } from './templates.ts'
 
 const V2 = process.env.V2_BASE_URL ?? 'https://sandbox.alpha.gov.bb'
-const STATIC = process.env.STATIC_BASE_URL ?? 'https://staging.alpha.gov.bb'
+const STATIC = process.env.STATIC_BASE_URL ?? 'https://alpha.gov.bb'
 
 /** Load a page; returns its status and `x-content-source`. */
 async function load(page: Page, url: string) {

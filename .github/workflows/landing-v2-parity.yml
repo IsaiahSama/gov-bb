@@ -30,10 +30,10 @@ name: Landing v2 Parity
 # landing goes red instead of skipping. A catalog that can't be read fails
 # the gate.
 #
-# Static baseline (decided on #3853): staging.alpha.gov.bb, static until the
-# staging switch (#3227). At #3227, STATIC_BASE_URL moves to prod
-# (alpha.gov.bb, static until the prod switch on 2 Dec). At the prod switch
-# no static baseline is left, and this workflow is retired.
+# Static baseline (decided on #3853): prod, alpha.gov.bb, static until the
+# prod switch (#3228). Staging was the baseline until it switched to api_v2
+# on 25 Nov (#3227). At the prod switch no static baseline is left, and this
+# workflow is retired.
 
 on:
   # Deploy Sandbox runs only on a push to main or by hand, and this workflow
@@ -48,7 +48,7 @@ permissions:
 
 env:
   V2_BASE_URL: https://sandbox.alpha.gov.bb
-  STATIC_BASE_URL: https://staging.alpha.gov.bb
+  STATIC_BASE_URL: https://alpha.gov.bb
   CATALOG_URL: https://api.sandbox.alpha.gov.bb/v2/catalog
 
 jobs:
