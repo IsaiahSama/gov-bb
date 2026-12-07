@@ -60,6 +60,30 @@ const toListItem = (p: ContentPage): CategoryListItem => ({
   href: `/${p.url}`,
 })
 
+/**
+ * A page's description. A `/start` step often has none (or an empty one), so
+ * it borrows its service page's from the same source the step came from
+ * (#3995): Lighthouse's SEO audit fails a page with no meta description.
+ */
+async function pageDescription(
+  page: SerializedContentPage,
+  fromApiV2: boolean,
+): Promise<string | undefined> {
+  if (page.frontmatter.description || !page.slug.endsWith('/start')) {
+    return page.frontmatter.description || undefined
+  }
+  const serviceUrl = page.url.replace(/\/start$/, '')
+  if (!fromApiV2) return findPage(serviceUrl)?.frontmatter.description
+  const service = await getApiV2Page({ data: `/${serviceUrl}` })
+  return service.kind === 'page'
+    ? service.page.frontmatter.description
+    : undefined
+}
+
+/** A `<meta name="description">`, or none for an empty description. */
+const descriptionMeta = (description: string | null | undefined) =>
+  description ? [{ name: 'description', content: description }] : []
+
 type LoaderData =
   | {
       // A static page sends only its URL across the loader→client
@@ -89,6 +113,9 @@ type LoaderData =
       /** The records the page's `::contact` blocks name (#3185), read now so
        * a changed record shows with no page edit and no deploy. */
       contactRecords: ContactRecords
+      /** The page's description, or for a `/start` step with none its
+       * service page's (#3995), for the meta description. */
+      description?: string
     }
   | {
       // api_v2 mode (ADR 0132): a category's own pages and its subcategories,
@@ -278,6 +305,7 @@ export const Route = createFileRoute('/$')({
         underMaintenance,
         applicationClosed,
         contactRecords,
+        description: await pageDescription(page, v2Page !== undefined),
         level: v2Page
           ? v2Page.frontmatter.visibility
           : pageLevel(page, overlay),
@@ -344,17 +372,16 @@ export const Route = createFileRoute('/$')({
       const page = loaderData.page ?? findPage(loaderData.url)
       if (!page) return {}
       const title = page.frontmatter.title
+      const { description } = loaderData
       const isPublic = loaderData.level === 'public'
       // Canonical/OG only for indexable pages — a gated page is noindex.
       const seo = isPublic
-        ? seoTags(title, page.frontmatter.description ?? '', `/${page.url}`)
+        ? seoTags(title, description ?? '', `/${page.url}`)
         : undefined
       return {
         meta: [
           { title },
-          ...(page.frontmatter.description
-            ? [{ name: 'description', content: page.frontmatter.description }]
-            : []),
+          ...descriptionMeta(description),
           // A gated page only reaches here for a token holder, but keep
           // crawlers out in case the URL is ever shared.
           ...(isPublic ? [] : [{ name: 'robots', content: 'noindex' }]),
@@ -395,7 +422,14 @@ export const Route = createFileRoute('/$')({
         sitePath(category.url),
       )
 
-      return { meta: [{ title }, ...seo.meta], links: seo.links }
+      return {
+        meta: [
+          { title },
+          ...descriptionMeta(category.description),
+          ...seo.meta,
+        ],
+        links: seo.links,
+      }
     }
     if (loaderData.kind === 'subcategory') {
       const { category, subcategory } = loaderData
@@ -406,7 +440,14 @@ export const Route = createFileRoute('/$')({
         `/${category.slug}/${subcategory.slug}`,
       )
 
-      return { meta: [{ title }, ...seo.meta], links: seo.links }
+      return {
+        meta: [
+          { title },
+          ...descriptionMeta(subcategory.description),
+          ...seo.meta,
+        ],
+        links: seo.links,
+      }
     }
     const { category } = loaderData
     const seo = seoTags(
@@ -414,7 +455,14 @@ export const Route = createFileRoute('/$')({
       category.description ?? '',
       `/${category.slug}`,
     )
-    return { meta: [{ title: category.title }, ...seo.meta], links: seo.links }
+    return {
+      meta: [
+        { title: category.title },
+        ...descriptionMeta(category.description),
+        ...seo.meta,
+      ],
+      links: seo.links,
+    }
   },
   component: ContentRoute,
 })

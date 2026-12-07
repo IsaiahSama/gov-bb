@@ -24,4 +24,4 @@ The form asks for:
 - the applicant’s name, address and Barbados National Identification (ID) number
 - the full name, date of marriage, place of marriage and Barbados National Identification (ID) number of the husband and the wife
 
-<a data-start-link>Start</a>
+<a data-start-link>Start now</a>

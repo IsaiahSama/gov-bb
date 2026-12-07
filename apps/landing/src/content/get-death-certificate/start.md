@@ -27,4 +27,4 @@ The form asks for:
 - the deceased’s full name, date of death, place of death and Barbados National Identification (ID) number
 - the cause of death
 
-<a data-start-link>Start</a>
+<a data-start-link>Start now</a>

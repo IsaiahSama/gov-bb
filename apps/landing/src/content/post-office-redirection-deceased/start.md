@@ -24,4 +24,4 @@ You will need to share:
 - start date of redirection
 - end date of the redirection
 
-<a data-start-link>Start</a>
+<a data-start-link>Start now</a>

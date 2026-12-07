@@ -52,5 +52,34 @@
     "category": "family-birth-relationships",
     "subcategory": null,
     "visibility": "preview"
+  },
+  "start": {
+    "url": "/family-birth-relationships/replace-a-lost-birth-record/start",
+    "frontmatter": {
+      "title": "Replace a lost birth record"
+    },
+    "body_markdown": "## Before you start\n\nIt takes about 10 minutes.",
+    "form_id": null,
+    "hide_start_links": false,
+    "breadcrumbs": [
+      {
+        "name": "Births (api_v2 trail)",
+        "url": "/family-birth-relationships"
+      },
+      {
+        "name": "Lost birth record (api_v2 trail)",
+        "url": "/family-birth-relationships/replace-a-lost-birth-record"
+      },
+      {
+        "name": "Start",
+        "url": "/family-birth-relationships/replace-a-lost-birth-record/start"
+      }
+    ],
+    "published_at": "2026-01-15T00:00:00.000Z",
+    "content_updated_at": "2026-01-15T00:00:00.000Z",
+    "updated_at": "2026-01-15T00:00:00.000Z",
+    "category": "family-birth-relationships",
+    "subcategory": null,
+    "visibility": "public"
   }
 }

@@ -172,3 +172,19 @@ describe('robots meta on api_v2 pages (#3257)', () => {
     expect(head.links).toBeUndefined()
   })
 })
+
+describe('meta description on an api_v2 /start step (#3995)', () => {
+  it('with none of its own, it uses its service page description', async () => {
+    expect(fixture.start.frontmatter).not.toHaveProperty('description')
+    const { description } = fixture.public.frontmatter
+    const head = await headFor(fixture.start.url, 'public')
+    expect(head.meta).toContainEqual({
+      name: 'description',
+      content: description,
+    })
+    expect(head.meta).toContainEqual({
+      property: 'og:description',
+      content: description,
+    })
+  })
+})
