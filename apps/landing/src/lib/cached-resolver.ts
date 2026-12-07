@@ -12,6 +12,13 @@
 /** Backoff between cold-start retries; the last value repeats if exceeded. */
 const RETRY_DELAYS_MS = [200, 500, 1000]
 
+/**
+ * After a cold start fails, cold calls return `emptyValue` for this long
+ * without fetching, so a down API costs one retry sequence per window rather
+ * than one per request (#2963).
+ */
+export const NEGATIVE_TTL_MS = 10_000
+
 function retryDelayMs(attempt: number): number {
   return RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)]
 }
@@ -37,6 +44,8 @@ export interface CachedEntry<T> {
  *   return `emptyValue`. Cold starts retry `coldStartRetries` times first so a
  *   momentary blip on the first-ever request doesn't blank the page; a warm
  *   (stale) instance never retries — it falls back to its cache immediately.
+ *   For `NEGATIVE_TTL_MS` after that failure, cold calls return `emptyValue`
+ *   at once, with no fetch and no backoff.
  *
  * Pure with respect to time and I/O — `now`, `fetcher`, the cache accessors, and
  * `sleep` are injected so behaviour can be tested without the network or timers.
@@ -54,7 +63,7 @@ export async function resolveCachedValue<T>({
   onFetchFailure,
 }: {
   /** Reuse the same holder for every caller of this feed. */
-  cache: { inFlight?: Promise<T> }
+  cache: { inFlight?: Promise<T>; failedAt?: number }
   now: number
   ttlMs: number
   fetcher: () => Promise<T>
@@ -72,6 +81,14 @@ export async function resolveCachedValue<T>({
   const cached = getCached()
   if (cached && now - cached.fetchedAt < ttlMs) {
     return cached.value
+  }
+
+  if (
+    !cached &&
+    cache.failedAt !== undefined &&
+    now - cache.failedAt < NEGATIVE_TTL_MS
+  ) {
+    return emptyValue
   }
 
   if (cache.inFlight) return cache.inFlight
@@ -95,6 +112,10 @@ export async function resolveCachedValue<T>({
       return cached.value
     }
 
+    // ponytail: stamped with the request's start time, so slow failures eat
+    // into the window; a hanging API (15s per attempt) outlasts it. That needs
+    // a retry budget under the SSR deadline, not a longer window.
+    cache.failedAt = now
     onFetchFailure?.(lastErr)
     return emptyValue
   })()
