@@ -45,6 +45,9 @@ async function shoot(page: Page, height: number) {
 
 for (const { name, path, source } of TEMPLATES) {
   test(`${name} (${path})`, async ({ page, context }, testInfo) => {
+    // Prod loads Umami: keep test page views out of its analytics. Both
+    // pages come from this context.
+    await context.route(/umami\.is/, (route) => route.abort())
     const v2Page = await context.newPage()
     const base = await load(page, STATIC + path)
     const v2 = await load(v2Page, V2 + path)
@@ -54,6 +57,9 @@ for (const { name, path, source } of TEMPLATES) {
     )
     expect(v2.status, 'api_v2 status').toBe(base.status)
     expect(v2.source, 'x-content-source').toBe(source)
+    // Fail, not pass silently, once the baseline itself serves api_v2.
+    if (source === 'api_v2')
+      expect(base.source, 'baseline x-content-source').toBe('static')
 
     const height = Math.max(await pageHeight(page), await pageHeight(v2Page))
     const baseShot = await shoot(page, height)

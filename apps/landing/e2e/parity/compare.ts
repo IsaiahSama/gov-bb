@@ -26,13 +26,18 @@ export interface PageSnapshot {
 
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+const dropEnv = (host: string) =>
+  host.replace(/(^|\.)(?:sandbox|staging)\.(alpha\.gov\.bb)$/, '$1$2')
+
 /**
  * A link or redirect target, comparable across hosts: same-origin URLs become
  * paths, a trailing slash is dropped, Vite's content hash is removed from
  * `/assets/` files (`/assets/x-AbC123_d.css` → `/assets/x.css`), and the
- * environment is dropped from sibling apps (`forms.staging.alpha.gov.bb` →
- * `forms.alpha.gov.bb`): each landing links to its own environment's forms,
- * chat and tracking apps, which isn't a content difference.
+ * environment is dropped from hosts (`forms.staging.alpha.gov.bb` →
+ * `forms.alpha.gov.bb`, `sandbox.alpha.gov.bb` → `alpha.gov.bb`): each
+ * landing links to its own environment's forms, chat and tracking apps, and
+ * a link to prod is same-origin only on prod, neither of which is a content
+ * difference.
  */
 export function normalizeTarget(href: string, pageUrl: string): string {
   let url: URL
@@ -41,7 +46,9 @@ export function normalizeTarget(href: string, pageUrl: string): string {
   } catch {
     return href
   }
-  const sameOrigin = url.origin === new URL(pageUrl).origin
+  const page = new URL(pageUrl)
+  const sameOrigin =
+    url.protocol === page.protocol && dropEnv(url.host) === dropEnv(page.host)
   let path = url.pathname.replace(
     /^(\/assets\/.*)-[A-Za-z0-9_-]{8}(\.[a-z0-9]+)$/,
     '$1$2',
@@ -49,11 +56,7 @@ export function normalizeTarget(href: string, pageUrl: string): string {
   if (path.length > 1) path = path.replace(/\/+$/, '')
   const rest = path + url.search + url.hash
   if (sameOrigin) return rest
-  const host = url.host.replace(
-    /^([a-z0-9-]+)\.(?:sandbox|staging)\.alpha\.gov\.bb$/,
-    '$1.alpha.gov.bb',
-  )
-  return `${url.protocol}//${host}${rest}`
+  return `${url.protocol}//${dropEnv(url.host)}${rest}`
 }
 
 export function snapshot(
