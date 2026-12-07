@@ -1,7 +1,7 @@
 # 0062 — Validation-relaxing recipe edits are in-place, no version bump
 
 **Date:** 2026-06-04
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Superseded by [0097](0097-recipe-versioning-removed-one-flat-file-per-form.md) (2026-11-30): recipe versions were removed, so no edit needs a version bump. Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted
 
 ## Context
 

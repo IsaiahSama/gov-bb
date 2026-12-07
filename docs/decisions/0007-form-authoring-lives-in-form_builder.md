@@ -1,7 +1,7 @@
 # 0007 — Form-authoring tooling lives in apps/form_builder
 
 **Date:** 2026-05-20  
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Deprecated (2026-11-30): `main` no longer follows it. `apps/editor_v2` also authors forms, so `apps/form_builder` is not the one home for authoring tools. Kept as a historical record. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 
 ## Context
 

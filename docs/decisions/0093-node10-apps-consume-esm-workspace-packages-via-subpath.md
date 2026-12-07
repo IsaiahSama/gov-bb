@@ -1,6 +1,6 @@
 # 0093 — Node10/CJS apps consume shared ESM workspace packages via a narrow subpath
 
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder_api`, a v1 app; kept as a historical record. Previously: no status recorded.
+**Status:** Deprecated (2026-11-30): `packages/ai-bedrock` is gone; `apps/form_builder_api` uses `@tanstack/ai-bedrock`. Kept as a historical record. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder_api`; before that no status recorded.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0089 — The submission reference is the one canonical cross-system ID
 
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: no status recorded.
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for api v1 (`apps/api`). When submissions move to api_v2 (#3233), api_v2 must meet the same rule (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that no status recorded.
 
 ## Context
 

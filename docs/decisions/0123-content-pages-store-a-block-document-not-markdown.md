@@ -1,7 +1,7 @@
 # 0123 — `content_pages` stores a block document, not markdown
 
 **Date:** 2026-09-24
-**Status:** Deferred (2026-10-01) — `apps/api_v2` stores and serves `body_markdown` for now, and landing_v2 renders it (migration `002_markdown_pages`, #2861); the block document returns later as a change of its own. `packages/block-kit`, which held the block document's format, was removed as unused on 2026-11-05; its last version is in 3a63405a5.
+**Status:** Superseded by [editor_v2 ADR 0007](../../apps/editor_v2/docs/decisions/0007-service-workspaces-and-markdown-pages.md) (2026-11-30): pages store GovBB Markdown in `content_pages.body_markdown`, and `packages/block-kit` was removed (#3589). Previously: Deferred (2026-10-01) — `apps/api_v2` stores and serves `body_markdown` for now, and landing_v2 renders it (migration `002_markdown_pages`, #2861); the block document returns later as a change of its own. `packages/block-kit`, which held the block document's format, was removed as unused on 2026-11-05; its last version is in 3a63405a5.
 
 ## Context
 

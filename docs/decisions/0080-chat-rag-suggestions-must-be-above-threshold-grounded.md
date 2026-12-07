@@ -1,7 +1,7 @@
 # 0080 — Chat service suggestions must be above-threshold grounded
 
 **Date:** 2026-06-10
-**Status:** Accepted
+**Status:** Deprecated (2026-11-30): about `apps/chat`, which moved to the govbb-chatbot repo (#3739); kept as a historical record. Previously: Accepted
 
 ## Context
 

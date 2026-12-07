@@ -1,7 +1,7 @@
 # 0081 — Save Changes overwrites in place; Deploy is the only path that cuts a version
 
 **Date:** 2026-06-10
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Superseded by [0097](0097-recipe-versioning-removed-one-flat-file-per-form.md) (2026-11-30): recipe versions were removed, so no path cuts a version. Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 
 ## Context
 

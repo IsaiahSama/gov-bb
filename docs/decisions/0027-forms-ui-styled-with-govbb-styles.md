@@ -1,6 +1,6 @@
 # 0027 — Forms UI is styled with the `@govtech-bb/styles` package
 
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted (2026-05-27)
+**Status:** Deprecated (2026-11-30): `apps/forms` no longer uses `@govtech-bb/styles`; it uses `@govtech-bb/frontend` and `@govtech-bb/react`. Kept as a historical record. Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted (2026-05-27)
 **Applies to:** `apps/forms` — its field renderer, form chrome composition, and any future form-facing UI.
 
 ## Context

@@ -115,6 +115,19 @@ describe("renderIndex", () => {
     );
     expect(index).not.toContain("## Deprecated");
   });
+
+  it("shows the link text when another ADR series supersedes", () => {
+    const index = renderIndex([
+      {
+        file: "0123-a.md",
+        number: "0123",
+        title: "A",
+        status: "Superseded by [editor_v2 ADR 0007](../x.md) (2026-11-30)",
+        kind: "Superseded",
+      },
+    ]);
+    expect(index).toContain("| [0123](0123-a.md) | A | editor_v2 ADR 0007 |");
+  });
 });
 
 describe("checkAdrs", () => {

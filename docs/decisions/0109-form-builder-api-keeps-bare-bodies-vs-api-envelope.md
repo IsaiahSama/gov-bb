@@ -1,6 +1,6 @@
 # 0109 — form_builder_api keeps bare response bodies; apps/api keeps its envelope
 
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder_api`, a v1 app; kept as a historical record. Previously: no status recorded.
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for `apps/form_builder_api`, until it is retired (#3222). It is not guidance for api_v2 or editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder_api`; before that no status recorded.
 
 ## Context
 

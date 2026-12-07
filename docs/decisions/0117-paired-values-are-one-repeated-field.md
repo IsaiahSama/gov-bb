@@ -1,7 +1,7 @@
 # 0117 — A repeating pair of values is one field, not two field arrays
 
 **Date:** 2026-08-20
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted
 
 ## Context
 

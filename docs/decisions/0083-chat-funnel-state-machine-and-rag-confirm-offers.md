@@ -6,7 +6,7 @@ Supersedes, in part: [78. Chat form handoff can be RAG-driven](0078-chat-form-ha
 
 ## Status
 
-Accepted
+Deprecated (2026-11-30): about `apps/chat`, which moved to the govbb-chatbot repo (#3739); kept as a historical record. Previously: Accepted
 
 ## Context
 
