@@ -55,13 +55,6 @@ const currentSourceOnly = new Set([
   "/about-barbados/national-symbols/national-pledge",
 ]);
 
-// Route-backed pages with no Markdown body, so there is no body for checkPagePreservation to keep
-const emptyBodies = new Set([
-  "/bank-holiday-calendar",
-  "/health-and-emergency-services/find-an-emergency-shelter",
-  "/health-and-emergency-services/water-outages",
-]);
-
 const convertedHtmlPages = [
   "/pensions-and-gratuities/calculate-your-pension/about-government-pensions",
   "/business-trade/crop-over-permits",
@@ -129,11 +122,15 @@ describe("frozen GovBB Markdown regressions", () => {
 });
 
 describe("api_v2 seed pages", () => {
-  test("finds the seed's pages", () => {
+  test("finds the seed's pages, including every listed source-only page", () => {
     expect(estatePages.length).toBeGreaterThan(0);
+    const urls = new Set(estatePages.map(({ url }) => url));
+
+    for (const url of currentSourceOnly) expect(urls, url).toContain(url);
   });
 
-  for (const { url, source } of estatePages.filter(({ url }) => !emptyBodies.has(url)))
+  // Route-backed pages have no Markdown body, so there is no body for checkPagePreservation to keep
+  for (const { url, source } of estatePages.filter(({ body }) => body !== ""))
     test(url, () => {
       checkPagePreservation(url, source, currentSourceOnly.has(url));
     });
