@@ -60,4 +60,11 @@ describe('dead-end events (#3513)', () => {
       app: 'landing',
     })
   })
+
+  it('calls the services directory by one name (#4020)', () => {
+    const { container } = render(<NotFoundPage />)
+    const text = container.textContent ?? ''
+    expect(text).toContain('services directory')
+    expect(text).not.toMatch(/service directory/i)
+  })
 })

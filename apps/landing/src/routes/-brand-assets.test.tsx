@@ -50,7 +50,7 @@ it('links the root icons and the static manifest from the root head', async () =
   const head = Route.options.head as (arg: unknown) => {
     links: Array<Record<string, string>>
   }
-  const { links } = head({})
+  const { links } = head({ matches: [] })
   expect(links).toEqual(
     expect.arrayContaining([
       { rel: 'manifest', href: '/manifest.json' },

@@ -31,6 +31,21 @@ function skip(reason: string): void {
   test.skip(true, reason)
 }
 
+// #4020: an address that doesn't exist answers 404 and says so in its title,
+// rather than presenting itself as the homepage. The title is read from the
+// server's HTML, so it also catches a router upgrade that stops marking the
+// root as the not-found boundary.
+test('a made-up address is not found', async ({ request }) => {
+  const env = readSmokeEnv(process.env)
+  const response = await request.get(
+    `${env.landing}/smoke-made-up-address-4020`,
+    { maxRedirects: 0 },
+  )
+  expect(response.status()).toBe(404)
+  const title = (await response.text()).match(/<title>([^<]*)<\/title>/)?.[1]
+  expect(title).toBe('Page not found | Government of Barbados')
+})
+
 test('preview pages are hidden from the public', async ({ request }) => {
   const env = readSmokeEnv(process.env)
   const token = process.env.SMOKE_API_V2_PREVIEW_TOKEN
