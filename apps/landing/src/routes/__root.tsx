@@ -264,7 +264,7 @@ function NotFoundPage() {
         'Return to the homepage',
         'Browse our services directory',
       ]}
-      secondary={{ label: 'Browse our service directory', href: '/services' }}
+      secondary={{ label: 'Browse our services directory', href: '/services' }}
       primary={{ label: 'Return to homepage', href: '/' }}
     />
   )
