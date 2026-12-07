@@ -10,7 +10,18 @@ the test case. Background: #3011, #3861, ADR 0087.
 endpoints are live (case-management#821) and staging is provisioned (#3899/#4002:
 the `staging-e2e` key, the `isTest` programme, `MDA_WEBHOOK_DESTINATIONS["E2E"]`,
 the DB rows). So `E2E_CAMS_API_KEY` is set and the journey **runs for real** on
-each staging deploy — it no longer soft-skips. It is **not yet a gate**: while it
+each staging deploy — it no longer soft-skips.
+
+A non-public form is **view-only unless its id is in staging's
+`PREVIEW_SUBMISSION_FORM_IDS`** (ADR 0114): the `?preview=` token opens the form
+but does **not** authorise its submit — the forms app drops the token from the
+URL once the form unlocks, and the submit path does not read the preview cookie
+(#1682). Until `e2e-j4-case-check` is added there (provisioning step 5), the
+submit returns `400 "This recipe is an unpublished preview and cannot be
+submitted"` and the journey is red — harmless today only because the job is
+`continue-on-error`. (The #4027 diagnostic is what surfaced this body.)
+
+It is **not yet a gate**: while it
 is being stabilised (#4006) the job is `continue-on-error`, so a red J4 does not
 fail the deploy. See [Re-arming the gate](#re-arming-the-gate). The run step keeps
 an `exit 0` fail-safe only for the case where the key is somehow unset.
@@ -24,7 +35,7 @@ The run step sets these; the two tokens and the CaMS key come from the
 | --- | --- | --- |
 | `SMOKE_BASE_URL` | `https://forms.staging.alpha.gov.bb` | Fixed staging forms host |
 | `SMOKE_LANDING_URL` | `https://staging.alpha.gov.bb` | Fixed staging landing host |
-| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN_STAGING` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token |
+| `PREVIEW_TOKEN` | `secrets.RECIPE_PREVIEW_TOKEN_STAGING` | Opens the non-public test form (`?preview=`); must match **staging's** recipe-preview token. This only **views** the form — submitting it needs the form in `PREVIEW_SUBMISSION_FORM_IDS` (provisioning step 5), not this token |
 | `SMOKE_SUBMISSION_TOKEN` | `secrets.SMOKE_SUBMISSION_TOKEN_STAGING` | Marks the submit as a smoke submission (ADR 0087); the staging token (#3324) — must match staging's API `SMOKE_SUBMISSION_TOKEN`, or the API ignores the header and the run submits for real (not a smoke test) |
 | `E2E_CAMS_BASE_URL` | `https://case-management-staging.alpha.gov.bb` | Staging CaMS base (non-prod) |
 | `E2E_CAMS_API_KEY` | `secrets.E2E_CAMS_API_KEY` | CaMS `x-api-key` for the `E2E_` test programme; empty ⇒ the job soft-skips |
@@ -96,6 +107,21 @@ All these steps are per-environment and **staging-scoped** — none ship to prod
    Do **not** run this on prod — the test form is `preview` (invisible), and an
    `E2E` row in prod would only make the boot-time webhook audit log a false
    "ministry E2E has no destination" error.
+5. **Allow the test form to submit (`PREVIEW_SUBMISSION_FORM_IDS`).**
+   `e2e-j4-case-check` is `visibility: preview` (non-public). Submitting a
+   non-public form needs `bypassVisibility`, which the submit controller grants
+   only from a forwarded `X-Recipe-Preview` header **or** this allowlist (ADR
+   0114) — and the header never arrives, because the forms app drops `?preview=`
+   from the URL once the form unlocks and the submit path does not read the
+   preview cookie (#1682). So add `e2e-j4-case-check` to staging's
+   `PREVIEW_SUBMISSION_FORM_IDS`. This env lives in the **staging API ECS task
+   definition, managed by tofu in alpha-infra** (the gov-bb deploy only swaps the
+   image), so it is set there, not in this repo. **Append** to the existing
+   comma-separated list, e.g.
+   `PREVIEW_SUBMISSION_FORM_IDS=apply-for-temporary-restaurant-permit,e2e-j4-case-check`.
+   Leave prod empty (ADR 0114); the form is `preview` there anyway, so nothing
+   changes on prod. The bypass only reaches non-public **published file** recipes
+   (which `e2e-j4-case-check` is) — DB-only builder drafts stay unsubmittable.
 
 ## Re-arming the gate
 
@@ -124,8 +150,10 @@ live on #3861 until re-arm:
 - **Tracker status (#3011 AC): not checked** — no non-prod tracker exists yet;
   recorded as a gap here per #3011's "or the gap is recorded" escape hatch.
 - **First real run** (case created + reference match + files copied) proven
-  green, then the [re-arming](#re-arming-the-gate) steps (fail-closed guard,
-  remove `continue-on-error`, the prod gate) — tracked in #4008.
+  green — currently blocked on provisioning step 5 (`e2e-j4-case-check` added to
+  staging's `PREVIEW_SUBMISSION_FORM_IDS`, an alpha-infra change) — then the
+  [re-arming](#re-arming-the-gate) steps (fail-closed guard, remove
+  `continue-on-error`, the prod gate) — tracked in #4008.
 
 ## Related
 
