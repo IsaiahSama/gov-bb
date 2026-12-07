@@ -1,5 +1,7 @@
 # 0087 — A smoke submission produces zero side-effects; every `submission.created` consumer gates on it
 
+**Status:** Accepted
+
 ## Context
 
 The post-deploy and per-PR live smoke matrices (`deploy-sandbox.yml` /

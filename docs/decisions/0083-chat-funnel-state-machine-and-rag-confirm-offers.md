@@ -1,4 +1,4 @@
-# 83. Chat funnel is an explicit state machine; RAG matches become confirmable offers
+# 0083 — Chat funnel is an explicit state machine; RAG matches become confirmable offers
 
 Date: 2026-06-11
 
