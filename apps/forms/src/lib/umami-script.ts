@@ -7,7 +7,7 @@ const DEFAULT_UMAMI_SRC = "https://cloud.umami.is/script.js";
  * environments that don't set VITE_UMAMI_WEBSITE_ID send nothing to Umami.
  * UMAMI_SCRIPT_ATTRIBUTES turns auto-tracking off (page views come from the
  * router subscriber in main.tsx) and keeps the query string, which carries
- * ?draft= and ?preview= tokens, out of the URLs Umami records.
+ * the ?preview= token, out of the URLs Umami records.
  */
 export function loadUmamiScript(
   websiteId: string | undefined,

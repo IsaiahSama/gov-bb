@@ -9,12 +9,6 @@ export const formSearchParamSchema = z.object({
    */
   preview: z.string().optional(),
   /**
-   * Operator DB-draft token (`?draft=`). Forwarded as `X-Recipe-Draft` so a
-   * reviewer sees the in-progress builder scratch; submission stays blocked
-   * (#1682).
-   */
-  draft: z.string().optional(),
-  /**
    * The id of the form a citizen came from when sent to a feedback form (e.g.
    * the exit survey's "Give feedback on this service" link sets
    * `?source=<originating-formId>`). Seeded into the conventional

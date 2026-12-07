@@ -664,8 +664,7 @@ async function main(): Promise<void> {
 
 // Only run main() when executed directly, not when imported by tests.
 // Root package.json has no `"type": "module"`, so this file runs as CJS
-// under both ts-jest and tsx — `require.main === module` works. Same guard
-// as archive-merged-drafts.ts.
+// under both ts-jest and tsx — `require.main === module` works.
 //
 // This was `process.env.GITHUB_EVENT_NAME`, which reads as "only under GitHub
 // Actions" but is set on EVERY Actions step — including the one that runs this

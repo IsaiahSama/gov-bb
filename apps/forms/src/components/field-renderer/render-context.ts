@@ -40,7 +40,6 @@ export function buildFieldRenderContext(args: {
   steps: ClientFormStep[];
   formId?: string;
   previewToken?: string;
-  draftToken?: string;
 }) {
   const {
     field,
@@ -51,7 +50,6 @@ export function buildFieldRenderContext(args: {
     steps,
     formId,
     previewToken,
-    draftToken,
   } = args;
 
   let errorMessage = "";
@@ -142,7 +140,6 @@ export function buildFieldRenderContext(args: {
     steps,
     formId,
     previewToken,
-    draftToken,
   };
 }
 

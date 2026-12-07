@@ -22,7 +22,6 @@ export function renderRadioField(ctx: FieldRenderContext): JSX.Element {
     steps,
     formId,
     previewToken,
-    draftToken,
   } = ctx;
 
   // Keep the field ID on the fieldset; let the package generate option IDs.
@@ -67,7 +66,6 @@ export function renderRadioField(ctx: FieldRenderContext): JSX.Element {
                         insetFieldsByOption={nestedInsets}
                         formId={formId}
                         previewToken={previewToken}
-                        draftToken={draftToken}
                       />
                     ),
                   )

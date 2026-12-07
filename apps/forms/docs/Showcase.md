@@ -4,7 +4,7 @@ From `apps/forms`, run `pnpm demo` and open **http://127.0.0.1:4175/forms/showca
 
 This uses the actual forms app with a local mock API. Normal `dev` and `build` are unchanged. File bytes are discarded; submissions are not saved or sent. No email or payment processor runs. Stop the server with Ctrl+C. Use `DEMO_PORT=4176 pnpm demo` if the port is occupied.
 
-The introduction links to sample answers, reset, draft mode, closed/not-found/error pages and every confirmation state. These shortcuts replace only this demo's session storage. Sample answers mark steps complete so you can jump to review with `?step=check-your-answers`; the blank journey exercises the normal step guards. The pending-payment button simulates a successful payment locally. Separate shortcuts show payment failure and payment setup failure.
+The introduction links to sample answers, reset, closed/not-found/error pages and every confirmation state. These shortcuts replace only this demo's session storage. Sample answers mark steps complete so you can jump to review with `?step=check-your-answers`; the blank journey exercises the normal step guards. The pending-payment button simulates a successful payment locally. Separate shortcuts show payment failure and payment setup failure.
 
 `contracts/showcase-contract.json` is a resolved service contract for the forms renderer, not a registry-ref recipe for the form builder. The demo serves it at `/__demo/contract.json`. Keep its mock-only links and submission choices out of published services.
 

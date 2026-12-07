@@ -30,7 +30,6 @@ import { RegistryService } from "@/registry/registry.service";
 import type { ServiceStatusService } from "@/services/service-status.service";
 import type { FormConfigService } from "../form-config/form-config.service";
 import { ApiV2RecipesService } from "./api-v2-recipes.service";
-import type { FormDefinitionRepository } from "./form-definition.repository";
 import { FormDefinitionsService } from "./form-definitions.service";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
 
@@ -80,8 +79,8 @@ async function readRecipeFiles(): Promise<RecipeFile[]> {
 
 /**
  * What is not under test, fixed and the same on both sides: each form's
- * `service_status`, its `form_config` processors, an empty `form_definitions`
- * table and a registry with no custom components. The statuses are chosen
+ * `service_status`, its `form_config` processors and a registry with no
+ * custom components. The statuses are chosen
  * from the files so the public, maintenance and closed lists each hold a
  * form and the comparison of them is not of empty lists.
  */
@@ -113,13 +112,9 @@ function standIns(files: readonly RecipeFile[]) {
         ? [{ type: "payment", config: {} } as never as Processor]
         : [],
   } as never as FormConfigService;
-  const formDefinitions = {
-    find: async () => [],
-    findOne: async () => null,
-  } as never as FormDefinitionRepository;
   const registry = () => new RegistryService({ find: async () => [] } as never);
 
-  return { serviceStatus, formConfig, formDefinitions, registry };
+  return { serviceStatus, formConfig, registry };
 }
 
 const configFor = (mode: RecipeSourceMode) => {
@@ -143,17 +138,14 @@ async function recipeSide(
   mode: RecipeSourceMode,
   files: readonly RecipeFile[],
 ): Promise<RecipeSide> {
-  const { serviceStatus, formConfig, formDefinitions, registry } =
-    standIns(files);
+  const { serviceStatus, formConfig, registry } = standIns(files);
   const loader = new RecipeFileLoaderService(RECIPES_ROOT);
   await loader.loadAll();
   const registryService = registry();
   const config = configFor(mode);
   const forms = new FormDefinitionsService(
-    formDefinitions,
     registryService,
     loader,
-    config,
     formConfig,
     serviceStatus,
   );

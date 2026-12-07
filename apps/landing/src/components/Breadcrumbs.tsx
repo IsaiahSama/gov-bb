@@ -33,8 +33,7 @@ export function Breadcrumbs({
   categoryTree = STATIC_CATEGORIES,
   trail,
 }: {
-  /** Render the trail for this path instead of the current location — used by
-   *  the /preview-start-page route to show the previewed page's crumbs. */
+  /** Render the trail for this path instead of the current location. */
   pathname?: string
   /** Where category labels come from: api_v2's tree, or the static taxonomy. */
   categoryTree?: CategoryTreeResult

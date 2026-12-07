@@ -142,7 +142,6 @@ export class FilesService {
   async presignUpload(
     dto: PresignUploadDto,
     previewToken?: string,
-    draftToken?: string,
     // A valid shared `preview` cookie grants the visibility bypass on its own
     // (#2116) — the browser drops the URL token but still sends the cookie.
     previewCookieBypass = false,
@@ -153,7 +152,6 @@ export class FilesService {
       dto.stepId,
       dto.fieldId,
       this.isValidRecipeToken(previewToken) || previewCookieBypass,
-      this.isValidRecipeToken(draftToken),
     );
 
     this.assertContentTypeAllowed(field, dto.contentType, dto.fileName);
@@ -188,7 +186,6 @@ export class FilesService {
   async confirmUpload(
     dto: ConfirmUploadDto,
     previewToken?: string,
-    draftToken?: string,
     // See presignUpload — the shared `preview` cookie grants the bypass (#2116).
     previewCookieBypass = false,
   ): Promise<FileAttachmentDto> {
@@ -217,7 +214,6 @@ export class FilesService {
       dto.stepId,
       dto.fieldId,
       this.isValidRecipeToken(previewToken) || previewCookieBypass,
-      this.isValidRecipeToken(draftToken),
     );
 
     let head;
@@ -628,18 +624,16 @@ export class FilesService {
     formId: string,
     stepId: string,
     fieldId: string,
-    // Mirror the form-GET sourcing so the file-field config matches the recipe
+    // Mirror the form-GET path so the file-field config matches the recipe
     // the citizen/reviewer loaded: bypassVisibility serves a non-public
-    // published recipe; draft sources the in-progress DB scratch (#1682).
+    // published recipe (#1682).
     bypassVisibility = false,
-    draft = false,
   ): Promise<Primitive> {
     let contract;
     try {
       contract = await this.formDefs.findByFormId({
         formId,
         bypassVisibility,
-        draft,
       });
     } catch {
       throw new BadRequestException(`Form not found: ${formId}`);

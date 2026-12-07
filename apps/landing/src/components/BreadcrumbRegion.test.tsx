@@ -3,11 +3,11 @@
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BreadcrumbRegion, usePreviewBreadcrumbPath } from './BreadcrumbRegion'
+import { BreadcrumbRegion } from './BreadcrumbRegion'
 
 interface MockMatch {
   status: 'success' | 'error'
-  staticData: { breadcrumbMode?: 'location' | 'preview' }
+  staticData: { breadcrumbMode?: 'location' }
   /** Every router match has one; the root's carries the category tree. */
   context: { categoryTree?: { kind: 'disabled' } }
 }
@@ -18,7 +18,7 @@ vi.mock('@tanstack/react-router', () => ({
   useMatches: ({
     select,
   }: {
-    select: (matches: MockMatch[]) => 'location' | 'preview' | undefined
+    select: (matches: MockMatch[]) => 'location' | undefined
   }) => select(router.matches),
 }))
 
@@ -72,32 +72,5 @@ describe('BreadcrumbRegion', () => {
     )
 
     expect(screen.queryByRole('navigation')).toBeNull()
-  })
-
-  it('renders the public path registered by the preview route', () => {
-    router.matches = [
-      {
-        status: 'success',
-        staticData: { breadcrumbMode: 'preview' },
-        context: { categoryTree: { kind: 'disabled' } },
-      },
-    ]
-
-    function PreviewRoute() {
-      usePreviewBreadcrumbPath('/services/example')
-      return <main />
-    }
-
-    render(
-      <BreadcrumbRegion>
-        <PreviewRoute />
-      </BreadcrumbRegion>,
-    )
-
-    expect(
-      screen
-        .getByRole('navigation', { name: 'Breadcrumb' })
-        .getAttribute('data-pathname'),
-    ).toBe('/services/example')
   })
 })

@@ -413,30 +413,13 @@ describe("RouteComponent", () => {
     });
   });
 
-  it("passes isDraft=true to FormRenderer when a draft token is in search", () => {
-    vi.spyOn(Route, "useSearch").mockReturnValue({
-      step: "step1",
-      draft: "tok",
-    });
-    render(<Route.component />);
-    expect(mockFormRendererProps.current.isDraft).toBe(true);
-  });
-
-  it("does NOT set isDraft for a preview token — preview is submittable (#1682)", () => {
+  it("forwards the preview token to FormRenderer for file uploads", () => {
     vi.spyOn(Route, "useSearch").mockReturnValue({
       step: "step1",
       preview: "tok",
     });
     render(<Route.component />);
-    expect(mockFormRendererProps.current.isDraft).toBe(false);
-    // The preview token is still forwarded for file uploads.
     expect(mockFormRendererProps.current.previewToken).toBe("tok");
-  });
-
-  it("passes isDraft=false to FormRenderer when no draft token is in search", () => {
-    vi.spyOn(Route, "useSearch").mockReturnValue({ step: "step1" });
-    render(<Route.component />);
-    expect(mockFormRendererProps.current.isDraft).toBe(false);
   });
 
   it("passes returnToReview=true when the search carries returnTo (#2812)", () => {
@@ -592,7 +575,7 @@ describe("Route.loader", () => {
     const result = await Route.loader({
       params: { formId: "test-form" },
       context: { queryClient: mockQueryClient },
-      deps: { preview: undefined, draft: undefined },
+      deps: { preview: undefined },
     } as any);
     expect(mockQueryClient.ensureQueryData).toHaveBeenCalledTimes(2);
     expect(result).toBe(mockFormMeta);
@@ -609,12 +592,12 @@ describe("Route.loader", () => {
     await Route.loader({
       params: { formId: "test-form" },
       context: { queryClient: mockQueryClient },
-      deps: { preview: undefined, draft: undefined },
+      deps: { preview: undefined },
     } as any);
     expect(rememberFormCategory).toHaveBeenCalledWith("test-form", "education");
   });
 
-  it("passes formId and undefined preview/draft to contractQueryOptions on first call", async () => {
+  it("passes formId and undefined preview to contractQueryOptions on first call", async () => {
     const { contractQueryOptions } = vi.mocked(formsLibMock);
     const mockQueryClient = {
       ensureQueryData: vi.fn().mockResolvedValue(mockFormMeta),
@@ -622,16 +605,12 @@ describe("Route.loader", () => {
     await Route.loader({
       params: { formId: "test-form" },
       context: { queryClient: mockQueryClient },
-      deps: { preview: undefined, draft: undefined },
+      deps: { preview: undefined },
     } as any);
-    expect(contractQueryOptions).toHaveBeenCalledWith(
-      "test-form",
-      undefined,
-      undefined,
-    );
+    expect(contractQueryOptions).toHaveBeenCalledWith("test-form", undefined);
   });
 
-  it("passes formId, contract result, and undefined preview/draft to formMetaQueryOptions on second call", async () => {
+  it("passes formId, contract result, and undefined preview to formMetaQueryOptions on second call", async () => {
     const { formMetaQueryOptions } = vi.mocked(formsLibMock);
     const mockQueryClient = {
       ensureQueryData: vi.fn().mockResolvedValue(mockFormMeta),
@@ -639,12 +618,11 @@ describe("Route.loader", () => {
     await Route.loader({
       params: { formId: "test-form" },
       context: { queryClient: mockQueryClient },
-      deps: { preview: undefined, draft: undefined },
+      deps: { preview: undefined },
     } as any);
     expect(formMetaQueryOptions).toHaveBeenCalledWith(
       "test-form",
       mockFormMeta,
-      undefined,
       undefined,
     );
   });
@@ -658,42 +636,13 @@ describe("Route.loader", () => {
     await Route.loader({
       params: { formId: "test-form" },
       context: { queryClient: mockQueryClient },
-      deps: { preview: "s3cret", draft: undefined },
+      deps: { preview: "s3cret" },
     } as any);
-    expect(contractQueryOptions).toHaveBeenCalledWith(
-      "test-form",
-      "s3cret",
-      undefined,
-    );
+    expect(contractQueryOptions).toHaveBeenCalledWith("test-form", "s3cret");
     expect(formMetaQueryOptions).toHaveBeenCalledWith(
       "test-form",
       mockFormMeta,
       "s3cret",
-      undefined,
-    );
-  });
-
-  it("forwards the draft token to both query options when deps.draft is set", async () => {
-    const { contractQueryOptions, formMetaQueryOptions } =
-      vi.mocked(formsLibMock);
-    const mockQueryClient = {
-      ensureQueryData: vi.fn().mockResolvedValue(mockFormMeta),
-    };
-    await Route.loader({
-      params: { formId: "test-form" },
-      context: { queryClient: mockQueryClient },
-      deps: { preview: undefined, draft: "d-s3cret" },
-    } as any);
-    expect(contractQueryOptions).toHaveBeenCalledWith(
-      "test-form",
-      undefined,
-      "d-s3cret",
-    );
-    expect(formMetaQueryOptions).toHaveBeenCalledWith(
-      "test-form",
-      mockFormMeta,
-      undefined,
-      "d-s3cret",
     );
   });
 });
@@ -724,7 +673,7 @@ describe("Route.loader on a feedback form", () => {
           ensureQueryData: vi.fn().mockResolvedValue(feedbackFormMeta),
         },
       },
-      deps: { preview: undefined, draft: undefined, source },
+      deps: { preview: undefined, source },
     } as any);
 
   it("sends a citizen who arrived without a referring form to the homepage", async () => {
@@ -748,22 +697,20 @@ describe("Route.loader on a feedback form", () => {
 });
 
 describe("Route.loaderDeps", () => {
-  it("extracts the preview and draft tokens and source from search when present", () => {
+  it("extracts the preview token and source from search when present", () => {
     const result = Route.loaderDeps({
-      search: { preview: "s3cret", draft: "d-s3cret", source: "some-form" },
+      search: { preview: "s3cret", source: "some-form" },
     } as any);
     expect(result).toEqual({
       preview: "s3cret",
-      draft: "d-s3cret",
       source: "some-form",
     });
   });
 
-  it("returns preview, draft and source as undefined when not present in search", () => {
+  it("returns preview and source as undefined when not present in search", () => {
     const result = Route.loaderDeps({ search: {} } as any);
     expect(result).toEqual({
       preview: undefined,
-      draft: undefined,
       source: undefined,
     });
   });

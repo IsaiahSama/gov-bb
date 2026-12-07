@@ -128,12 +128,9 @@ export class FormDefinitionsController {
   async get(
     @Param("formId") formId: string,
     // `?preview=` → visibility bypass: serve the published recipe of a
-    // non-public form (submission stays allowed). `?draft=` → DB scratch
-    // sourcing: serve the in-progress builder draft (submission blocked). Both
-    // validate against RECIPE_PREVIEW_TOKEN and both bypass the #1646 gate
-    // (#1682).
+    // non-public form (submission stays allowed). Validated against
+    // RECIPE_PREVIEW_TOKEN; bypasses the #1646 gate.
     @Headers("x-recipe-preview") previewToken?: string,
-    @Headers("x-recipe-draft") draftToken?: string,
     @Res({ passthrough: true }) res?: Response,
     // The shared `preview` cookie (set by landing's SSR or minted below). Its
     // presence grants the visibility bypass cross-app — see #1646 Phase 3.
@@ -142,15 +139,14 @@ export class FormDefinitionsController {
     // No browser, CDN or proxy may store any response this handler sends
     // (#3903). On Back, Forward and restored tabs, Chrome reuses a stored copy
     // however old, and sends no request (#3886); `no-cache` does not stop
-    // this. Preview and draft responses can also carry non-public or
-    // unpublished DB content. Set first, so the 410 and 404 error responses
+    // this. Preview responses can also carry non-public content. Set first, so the 410 and 404 error responses
     // carry it too.
     res?.setHeader("Cache-Control", "no-store");
 
     const override = await this.disabledOverridesService.find(formId);
     if (override) {
       // 410 Gone — the kill switch is engaged. Body shape matches the spec.
-      // A disabled form remains disabled even with a valid preview/draft token.
+      // A disabled form remains disabled even with a valid preview token.
       throw new HttpException(
         { disabled: true, reason: override.reason },
         HttpStatus.GONE,
@@ -162,13 +158,10 @@ export class FormDefinitionsController {
       "",
     );
     const validPreviewToken = isValidSecretToken(configuredToken, previewToken);
-    const draft = isValidSecretToken(configuredToken, draftToken);
 
     // A shared `preview` cookie grants the visibility bypass by its PRESENCE
     // alone — the value is only the level, never a secret (#1646 Phase 3, a
-    // forgeable rollout gate per ADR 0028/0099). It NEVER triggers DB sourcing;
-    // a `draft`-level cookie bypasses visibility but the in-progress DB scratch
-    // still requires the per-request X-Recipe-Draft secret header (ADR 0026).
+    // forgeable rollout gate per ADR 0028/0099).
     const cookieValue = readPreviewCookie(cookieHeader);
     const hasPreviewCookie =
       cookieValue !== undefined &&
@@ -179,7 +172,7 @@ export class FormDefinitionsController {
     // itself, so the API mints it here when a valid preview token arrives via
     // header (the SPA forwarding a `?preview=` URL token). Byte-identical to
     // landing's cookie (name/domain/path) so the browser stores ONE shared
-    // grant. The `?draft=` path mints no cookie — DB sourcing stays per-request.
+    // grant.
     if (validPreviewToken && res) {
       const domain =
         this.configService.get<string>("PREVIEW_COOKIE_DOMAIN", "") ||
@@ -197,7 +190,6 @@ export class FormDefinitionsController {
     const data = await this.formDefinitionsService.findByFormId({
       formId,
       bypassVisibility,
-      draft,
     });
     // The forms app tags its analytics events with this category (#3250). It
     // comes from the services index, so the form needs no copy of it. Always

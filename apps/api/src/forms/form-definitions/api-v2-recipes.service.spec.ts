@@ -180,25 +180,12 @@ describe("ApiV2RecipesService", () => {
       });
     });
 
-    it("makes no request for the development-only db and both modes", async () => {
-      const loader = await loaderOver({ permit: await recipeText("permit") });
-      const service = serviceOver(
-        loader,
-        configWith({ RECIPE_SOURCE: "both" }),
-      );
-
-      await started(service);
-
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(service.status().mode).toBe("files");
-    });
-
     it("warns about a value it doesn't know, and serves the files", async () => {
       const warn = vi
         .spyOn(Logger.prototype, "warn")
         .mockImplementation(() => {});
       const loader = await loaderOver({ permit: await recipeText("permit") });
-      for (const known of ["files", "db", "both", "shadow", "api_v2"]) {
+      for (const known of ["files", "shadow", "api_v2"]) {
         serviceOver(loader, configWith({ RECIPE_SOURCE: known }));
       }
       serviceOver(loader, configWith({}));

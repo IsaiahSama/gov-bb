@@ -28,9 +28,6 @@ applications:
               value: "nosniff"
             - key: "Referrer-Policy"
               value: "strict-origin-when-cross-origin"
-            # frame-ancestors allows the form_builder's /content live preview to
-            # embed this app (modern browsers ignore X-Frame-Options when
-            # frame-ancestors is present; DENY stays as the legacy fallback).
             - key: "X-Frame-Options"
               value: "DENY"
             - key: "Permissions-Policy"
@@ -40,7 +37,7 @@ applications:
             # and the script tag (rendered from VITE_UMAMI_WEBSITE_ID) never
             # executes — see issue #1364 follow-up.
             - key: "Content-Security-Policy"
-              value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self' https:; frame-ancestors https://*.alpha.gov.bb; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+              value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
   - appRoot: apps/forms
     frontend:
       buildPath: /

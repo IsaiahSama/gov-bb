@@ -9,8 +9,8 @@ import type { Request } from "express";
 import { resolveTokenAuth } from "../resolve-token-auth";
 
 /**
- * Authenticates the apps/api admin endpoints (the per-form kill switch and the
- * draft-archive endpoint) behind a shared admin token.
+ * Authenticates the apps/api admin endpoints (e.g. the per-form kill switch)
+ * behind a shared admin token.
  *
  * Reads `Authorization: Bearer <token>` and validates it against the first
  * configured env var in `envVarNames` (default `["ARCHIVE_DRAFTS_TOKEN"]`).

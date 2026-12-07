@@ -21,7 +21,6 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
     steps,
     formId,
     previewToken,
-    draftToken,
   } = ctx;
 
   const selectValue = f.state.value as string | undefined;
@@ -82,7 +81,6 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
                 insetFieldsByOption={nestedInsets}
                 formId={formId}
                 previewToken={previewToken}
-                draftToken={draftToken}
               />
             ),
           )}

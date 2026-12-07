@@ -6,8 +6,8 @@ import { readdirSync } from 'node:fs'
 //
 // The entry chunk carries its own budget because a total would miss the
 // regression it exists to catch: a static import of `src/utils/markdown`
-// (e.g. in src/lib/api-v2-page.ts) moves ~340 KB of remark/rehype out of the
-// lazy preview-start-page chunk and into the entry every page loads, so the
+// (e.g. in src/lib/api-v2-page.ts) moves ~340 KB of remark/rehype out of its
+// lazy chunk and into the entry every page loads, so the
 // entry grows by ~100 KB gzip while the total barely moves.
 //
 // If a budget fails, check what grew before raising it.

@@ -21,7 +21,6 @@
         { "env": "VITE_FORMS_API_URL" },
         { "env": "VITE_FORMS_URL" },
         { "env": "VITE_SITE_URL" },
-        { "env": "VITE_START_PAGE_EDITOR_ORIGIN" },
         { "env": "VITE_TRACKER_URL" },
         { "env": "VITE_UMAMI_SRC" },
         { "env": "VITE_UMAMI_WEBSITE_ID" }

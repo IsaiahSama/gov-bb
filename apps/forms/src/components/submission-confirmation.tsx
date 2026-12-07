@@ -43,15 +43,16 @@ const formatDate = (value?: string) => {
 // A full page load, not a router navigation, so the browser gets the new form
 // definition. The answers and the completed steps are in sessionStorage, so the
 // applicant goes back to `stepId` with their answers. Keep the search params
-// that select the definition (`preview`, `draft`) and the feedback form's
-// `source`. Remove the others, such as `payment`. The router's own serializer
-// reads and writes them, so a step ID such as `false` stays a string.
+// that select the definition (`preview`) and the feedback form's `source`.
+// Remove the others, such as `payment`. The router's own serializer reads and
+// writes them, so a step ID such as `false` stays a string.
 function reloadFormAtStep(stepId: string) {
-  const { preview, draft, source }: Record<string, unknown> =
-    defaultParseSearch(window.location.search);
+  const { preview, source }: Record<string, unknown> = defaultParseSearch(
+    window.location.search,
+  );
   window.location.assign(
     window.location.pathname +
-      defaultStringifySearch({ step: stepId, preview, draft, source }),
+      defaultStringifySearch({ step: stepId, preview, source }),
   );
 }
 

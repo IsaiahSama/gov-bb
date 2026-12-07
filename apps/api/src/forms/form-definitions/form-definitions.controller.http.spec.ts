@@ -71,17 +71,8 @@ describe("GET /form-definitions/:formId — wire Cache-Control", () => {
     request(app.getHttpServer()).get("/form-definitions/passport-renewal");
 
   it.each([
-    ["public", {}, { bypassVisibility: false, draft: false }],
-    [
-      "preview",
-      { "X-Recipe-Preview": "s3cret" },
-      { bypassVisibility: true, draft: false },
-    ],
-    [
-      "draft",
-      { "X-Recipe-Draft": "s3cret" },
-      { bypassVisibility: false, draft: true },
-    ],
+    ["public", {}, { bypassVisibility: false }],
+    ["preview", { "X-Recipe-Preview": "s3cret" }, { bypassVisibility: true }],
   ])("sends no-store on a %s 200", async (_kind, headers, flags) => {
     const res = await getForm().set(headers).expect(200);
 

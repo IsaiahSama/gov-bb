@@ -89,7 +89,6 @@ export default function FileUpload({
   errorId,
   formId,
   previewToken,
-  draftToken,
   onUploadsChange,
 }: FileUploadProps) {
   const files = value ?? [];
@@ -262,7 +261,6 @@ export default function FileUpload({
           stepId: presignStepId,
           fieldId: field.fieldId,
           previewToken,
-          draftToken,
           // Progress events come many times a second; re-render only when
           // the bar would move a whole percent.
           onProgress: (progress) => {
@@ -283,7 +281,6 @@ export default function FileUpload({
         stepId: presignStepId,
         fieldId: field.fieldId,
         previewToken,
-        draftToken,
         signal,
       });
       if (signal.aborted) return;
@@ -314,9 +311,8 @@ export default function FileUpload({
   // #2384: the value is declared `string[]`, but a builder-authored recipe
   // reached production carrying a comma-separated string, so `.map` threw and
   // the error boundary replaced the whole step with "Something went wrong".
-  // The recipe schema now rejects that shape, but DB drafts (`?draft=`) never
-  // pass through CI, so normalise here too — the same tolerance
-  // `fileTypesRunner` already applies on the validation side.
+  // The recipe schema now rejects that shape; normalise here too — the same
+  // tolerance `fileTypesRunner` already applies on the validation side.
   const configuredFileTypes: unknown = field.validations?.fileTypes?.value;
   const rawFileTypes: string[] = Array.isArray(configuredFileTypes)
     ? configuredFileTypes
@@ -328,11 +324,11 @@ export default function FileUpload({
       : [];
 
   // A file field with no `fileTypes` cannot say what it accepts. That is a
-  // recipe defect — `validate-recipes` now rejects it, so it can only reach a
-  // citizen through a DB draft — and it is not something an applicant can act
-  // on, so it degrades rather than blocks: a typed file still uploads (exactly
-  // what the API's presign gate allows), and only an unidentifiable one is
-  // refused. Warn once in the console for whoever is reviewing the form.
+  // recipe defect — `validate-recipes` now rejects it — and it is not something
+  // an applicant can act on, so it degrades rather than blocks: a typed file
+  // still uploads (exactly what the API's presign gate allows), and only an
+  // unidentifiable one is refused. Warn once in the console for whoever is
+  // reviewing the form.
   const configuredTypes = field.validations?.fileTypes;
   const isUnconstrained = rawFileTypes.length === 0;
   React.useEffect(() => {

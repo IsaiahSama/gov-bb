@@ -189,7 +189,7 @@ describe("envValidationSchema", () => {
       },
     );
 
-    it.each([undefined, "files", "db", "both"])(
+    it.each([undefined, "files"])(
       "needs neither when RECIPE_SOURCE=%s",
       (source) => {
         const { error, value } = validate({

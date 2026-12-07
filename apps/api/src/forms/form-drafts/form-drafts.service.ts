@@ -34,10 +34,7 @@ export class FormDraftsService {
     const existing = await this.draftRepo.findOne({ where: { draftId } });
     if (existing) return existing;
 
-    // Confirm the form is published before creating a draft. Routed through
-    // FormDefinitionsService.getRecipe so end-user drafts only succeed for
-    // published recipes (files-mode) — they can no longer reach an
-    // unpublished `form_definitions` row directly. See issue #145.
+    // Confirm the form is published (and visible) before creating a draft.
     const recipe = await this.formDefinitionsService.getRecipe({ formId });
     if (!recipe) {
       throw AppError.notFound("Form definition", { formId });

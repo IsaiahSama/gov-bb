@@ -1,7 +1,6 @@
 # Local-dev stack for the gov-bb monorepo. One command brings up postgres,
 # api, landing, and forms; the api waits for postgres to be healthy
-# before starting, runs migrations on boot, and optionally seeds an example
-# FormDefinition (controlled by SEED_ON_BOOT in .env).
+# before starting and runs migrations on boot.
 #
 # Bring it up:    docker compose up
 # Tear it down:   docker compose down
@@ -105,7 +104,6 @@ services:
       DB_NAME: ${DB_NAME:-modular_forms}
       DB_SYNCHRONIZE: "false"
       DB_LOGGING: ${DB_LOGGING:-false}
-      SEED_ON_BOOT: ${SEED_ON_BOOT:-true}
       EZPAY_BASE_URL: ${EZPAY_BASE_URL:-https://test.ezpay.gov.bb}
       EZPAY_DEPARTMENT_API_KEYS: ${EZPAY_DEPARTMENT_API_KEYS:-{}}
       EZPAY_WEBHOOK_VERIFY_SIGNATURE: ${EZPAY_WEBHOOK_VERIFY_SIGNATURE:-false}

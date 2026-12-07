@@ -1,6 +1,4 @@
 import { Test } from "@nestjs/testing";
-import { DraftArchiveController } from "@/forms/form-definitions/draft-archive.controller";
-import { DraftArchiveService } from "@/forms/form-definitions/draft-archive.service";
 import { FormDisabledOverridesAdminController } from "@/forms/form-disabled-overrides/form-disabled-overrides.admin.controller";
 import { FormDisabledOverridesService } from "@/forms/form-disabled-overrides/form-disabled-overrides.service";
 import { ServiceStatusController } from "@/services/service-status.controller";
@@ -22,12 +20,10 @@ describe("admin controllers boot with their guards", () => {
   it("compiles and inits a module hosting both admin controllers", async () => {
     const mod = await Test.createTestingModule({
       controllers: [
-        DraftArchiveController,
         FormDisabledOverridesAdminController,
         ServiceStatusController,
       ],
       providers: [
-        { provide: DraftArchiveService, useValue: {} },
         { provide: FormDisabledOverridesService, useValue: {} },
         { provide: ServiceStatusService, useValue: {} },
       ],

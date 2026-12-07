@@ -216,24 +216,6 @@ describe("FileUpload", () => {
     );
   });
 
-  it("forwards the draftToken prop to sendFile (#1682)", async () => {
-    const user = userEvent.setup();
-    const { fileInput } = renderComponent({
-      formId: "f1",
-      draftToken: "draft-tok",
-    });
-
-    await user.upload(
-      fileInput,
-      makeFile("report.pdf", "application/pdf", 512),
-    );
-
-    await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
-    expect(mockSendFile).toHaveBeenCalledWith(
-      expect.objectContaining({ draftToken: "draft-tok" }),
-    );
-  });
-
   it("appends a newly uploaded file to existing files in the list", async () => {
     const user = userEvent.setup();
     mockCheckFile.mockResolvedValue(makeUploaded("new.jpg", "image/jpeg", 200));
@@ -656,8 +638,8 @@ describe("FileUpload", () => {
   // string, which reached this component and threw "map is not a function" —
   // the error boundary then replaced the whole step with "Something went
   // wrong", making the form impossible to navigate past. The schema now
-  // rejects that shape, but DB drafts never pass through CI, so the renderer
-  // tolerates it the way `fileTypesRunner` already does.
+  // rejects that shape; the renderer also tolerates it the way
+  // `fileTypesRunner` already does.
   it("tolerates a comma-separated fileTypes string instead of crashing", () => {
     renderComponent({
       field: {

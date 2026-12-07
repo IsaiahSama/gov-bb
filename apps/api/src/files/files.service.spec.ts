@@ -231,57 +231,30 @@ describe("FilesService", () => {
       it("resolves with bypassVisibility:true when the preview token is valid", async () => {
         await service.presignUpload(dto, "secret-preview-token");
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: true, draft: false }),
+          expect.objectContaining({ bypassVisibility: true }),
         );
       });
 
-      it("resolves with draft:true when the draft token is valid", async () => {
-        await service.presignUpload(dto, undefined, "secret-preview-token");
-        expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: false, draft: true }),
-        );
-      });
-
-      it("resolves with no bypass/draft when no token is supplied", async () => {
+      it("resolves with no bypass when no token is supplied", async () => {
         await service.presignUpload(dto);
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: false, draft: false }),
+          expect.objectContaining({ bypassVisibility: false }),
         );
       });
 
-      it("resolves with no bypass/draft when the token is invalid", async () => {
-        await service.presignUpload(dto, "wrong-token", "wrong-token");
+      it("resolves with no bypass when the token is invalid", async () => {
+        await service.presignUpload(dto, "wrong-token");
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: false, draft: false }),
+          expect.objectContaining({ bypassVisibility: false }),
         );
       });
 
       it("resolves with bypassVisibility:true from the preview-cookie grant alone (#2116)", async () => {
-        // No header token — the cookie bypass carries the grant. Visibility
-        // only: draft stays false (the cookie never sources DB scratch).
-        await service.presignUpload(dto, undefined, undefined, true);
+        // No header token — the cookie bypass carries the grant.
+        await service.presignUpload(dto, undefined, true);
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: true, draft: false }),
+          expect.objectContaining({ bypassVisibility: true }),
         );
-      });
-
-      it("presigns a DB-only draft only with a valid draft token", async () => {
-        // Simulate an unpublished draft: resolvable only on the draft path.
-        formDefs.findByFormId.mockImplementation(
-          ({ draft }: { draft?: boolean }) =>
-            draft
-              ? Promise.resolve(makeContract())
-              : Promise.reject(new Error("not found")),
-        );
-        await expect(service.presignUpload(dto)).rejects.toThrow(
-          BadRequestException,
-        );
-        const r = await service.presignUpload(
-          dto,
-          undefined,
-          "secret-preview-token",
-        );
-        expect(r.uploadUrl).toMatch(/^https?:\/\//);
       });
     });
   });
@@ -516,44 +489,15 @@ describe("FilesService", () => {
       it("resolves with bypassVisibility:true when the preview token is valid", async () => {
         await service.confirmUpload(confirmDto, "secret-preview-token");
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: true, draft: false }),
+          expect.objectContaining({ bypassVisibility: true }),
         );
       });
 
-      it("resolves with draft:true when the draft token is valid", async () => {
-        await service.confirmUpload(
-          confirmDto,
-          undefined,
-          "secret-preview-token",
-        );
-        expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: false, draft: true }),
-        );
-      });
-
-      it("resolves with no bypass/draft when no token is supplied", async () => {
+      it("resolves with no bypass when no token is supplied", async () => {
         await service.confirmUpload(confirmDto);
         expect(formDefs.findByFormId).toHaveBeenCalledWith(
-          expect.objectContaining({ bypassVisibility: false, draft: false }),
+          expect.objectContaining({ bypassVisibility: false }),
         );
-      });
-
-      it("confirms a DB-only draft only with a valid draft token", async () => {
-        formDefs.findByFormId.mockImplementation(
-          ({ draft }: { draft?: boolean }) =>
-            draft
-              ? Promise.resolve(makeContract())
-              : Promise.reject(new Error("not found")),
-        );
-        await expect(service.confirmUpload(confirmDto)).rejects.toThrow(
-          BadRequestException,
-        );
-        const r = await service.confirmUpload(
-          confirmDto,
-          undefined,
-          "secret-preview-token",
-        );
-        expect(r.size).toBe(1234);
       });
     });
   });

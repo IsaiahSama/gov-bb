@@ -75,13 +75,8 @@ describe("FilesController", () => {
       contentType: "application/pdf",
       size: 1,
     };
-    await controller.presignUpload(dto, "tok", "drafttok");
-    expect(svc.presignUpload).toHaveBeenCalledWith(
-      dto,
-      "tok",
-      "drafttok",
-      false,
-    );
+    await controller.presignUpload(dto, "tok");
+    expect(svc.presignUpload).toHaveBeenCalledWith(dto, "tok", false);
   });
 
   it("forwards a preview-cookie bypass to presignUpload (#2116)", async () => {
@@ -104,15 +99,9 @@ describe("FilesController", () => {
     await controller.presignUpload(
       dto,
       undefined,
-      undefined,
       "session=abc; preview=preview",
     );
-    expect(svc.presignUpload).toHaveBeenCalledWith(
-      dto,
-      undefined,
-      undefined,
-      true,
-    );
+    expect(svc.presignUpload).toHaveBeenCalledWith(dto, undefined, true);
   });
 
   it("forwards the x-recipe-preview header to confirmUpload", async () => {
@@ -130,13 +119,8 @@ describe("FilesController", () => {
       stepId: "s",
       fieldId: "fi",
     };
-    await controller.confirmUpload(dto, "tok", "drafttok");
-    expect(svc.confirmUpload).toHaveBeenCalledWith(
-      dto,
-      "tok",
-      "drafttok",
-      false,
-    );
+    await controller.confirmUpload(dto, "tok");
+    expect(svc.confirmUpload).toHaveBeenCalledWith(dto, "tok", false);
   });
 
   it("forwards a preview-cookie bypass to confirmUpload (#2116)", async () => {
@@ -154,12 +138,7 @@ describe("FilesController", () => {
       stepId: "s",
       fieldId: "fi",
     };
-    await controller.confirmUpload(dto, undefined, undefined, "preview=draft");
-    expect(svc.confirmUpload).toHaveBeenCalledWith(
-      dto,
-      undefined,
-      undefined,
-      true,
-    );
+    await controller.confirmUpload(dto, undefined, "preview=draft");
+    expect(svc.confirmUpload).toHaveBeenCalledWith(dto, undefined, true);
   });
 });

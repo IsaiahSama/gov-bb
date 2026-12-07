@@ -40,17 +40,17 @@ import { fetchContract } from "./form-fetcher";
 export const CONTRACT_CACHE_KEY = "service-contract" as const;
 
 /**
- * Normalize an operator recipe token (preview or draft): an empty or
- * whitespace-only value becomes `undefined`. Shared by both cache tiers so the
- * contract key, the FormMeta key, and the X-Recipe-Preview / X-Recipe-Draft
- * header guards can never disagree about whether a request is tokened.
+ * Normalize the operator preview token: an empty or whitespace-only value
+ * becomes `undefined`. Shared by both cache tiers so the contract key, the
+ * FormMeta key, and the X-Recipe-Preview header guard can never disagree about
+ * whether a request is tokened.
  */
 export const normalizePreviewToken = (preview?: string): string | undefined =>
   preview?.trim() ? preview.trim() : undefined;
 
 /**
  * Prefix for built FormMeta cache entries.
- * Full key shape: ["form-schema", formId, preview | null, draft | null]
+ * Full key shape: ["form-schema", formId, preview | null]
  *
  * #1196: recipe versioning is retired — a form resolves to one canonical
  * recipe, so the key no longer carries a version.
@@ -61,10 +61,6 @@ export const FORM_SCHEMA_CACHE_KEY = "form-schema" as const;
  * Returns the canonical cache key tuple for a built FormMeta.
  * Useful when manually invalidating or reading from the query cache.
  *
- * The preview and draft tokens are separate key segments (#1682) so a
- * draft-sourced FormMeta (DB scratch) can never collide with — or be served as
- * — a public or preview (published) FormMeta for the same formId.
- *
  * @example
  *   queryClient.invalidateQueries({ queryKey: formSchemaCacheKey("my-form") });
  *   queryClient.invalidateQueries({ queryKey: formSchemaCacheKey("my-form", "tok") });
@@ -72,13 +68,11 @@ export const FORM_SCHEMA_CACHE_KEY = "form-schema" as const;
 export const formSchemaCacheKey = (
   formId: string,
   preview?: string,
-  draft?: string,
-): readonly [string, string, string | null, string | null] =>
+): readonly [string, string, string | null] =>
   [
     FORM_SCHEMA_CACHE_KEY,
     formId,
     normalizePreviewToken(preview) ?? null,
-    normalizePreviewToken(draft) ?? null,
   ] as const;
 
 // ---------------------------------------------------------------------------
@@ -96,32 +90,21 @@ export const formSchemaCacheKey = (
  * @param formId   The form identifier (path param from the URL).
  * @param preview  Optional operator preview token sourced from the `?preview=`
  *                 URL search param. When present, the token is forwarded to the
- *                 API as the `X-Recipe-Preview` header so the server returns the
- *                 unpublished DB draft instead of the published file recipe.
+ *                 API as the `X-Recipe-Preview` header so the server serves a
+ *                 non-public recipe.
  *                 Including preview in the cache key ensures a preview response
  *                 can never collide with — or be served as — a normal (published)
  *                 response for the same formId.
  *                 An empty or whitespace-only value is treated as no preview so
  *                 the cache key and the header guard can never disagree.
  */
-export const contractQueryOptions = (
-  formId: string,
-  preview?: string,
-  draft?: string,
-) => {
-  // Treat an empty/blank ?preview=/?draft= the same as absent, so the cache key
-  // and the header guards can never disagree. Preview and draft are distinct
-  // key segments so their responses can never collide (#1682).
+export const contractQueryOptions = (formId: string, preview?: string) => {
+  // Treat an empty/blank ?preview= the same as absent, so the cache key and the
+  // header guard can never disagree.
   const previewToken = normalizePreviewToken(preview);
-  const draftToken = normalizePreviewToken(draft);
   return queryOptions<ClientServiceContract>({
-    queryKey: [
-      CONTRACT_CACHE_KEY,
-      formId,
-      previewToken ?? null,
-      draftToken ?? null,
-    ] as const,
-    queryFn: () => fetchContract(formId, previewToken, draftToken),
+    queryKey: [CONTRACT_CACHE_KEY, formId, previewToken ?? null] as const,
+    queryFn: () => fetchContract(formId, previewToken),
     staleTime: 60_000,
     gcTime: 10 * 60_000,
   });
@@ -164,10 +147,9 @@ export const formMetaQueryOptions = (
   formId: string,
   clientContract: ClientServiceContract,
   preview?: string,
-  draft?: string,
 ) =>
   queryOptions<FormMeta>({
-    queryKey: formSchemaCacheKey(formId, preview, draft),
+    queryKey: formSchemaCacheKey(formId, preview),
     queryFn: () =>
       import("./build-form").then((m) => m.buildForm(clientContract)),
     staleTime: 60_000,

@@ -192,10 +192,10 @@ export class SubmissionPipelineService {
    * `bypassVisibility` lets an authorized ?preview= submission resolve a
    * published-but-flagged (non-public) recipe so it submits normally (#1682).
    *
-   * On a NotFoundException we probe the DB scratch (`getRecipe({ draft: true })`):
-   * if the recipe exists only as an unpublished draft, it's draft-sourced and
-   * not submittable — surface a clear 400; if it's genuinely unknown, re-throw
-   * the original 404. Any non-NotFound error is re-thrown unchanged.
+   * On a NotFoundException we look past the visibility gate: if the recipe
+   * exists but is hidden from the public, it is not submittable — surface a
+   * clear 400; if it's genuinely unknown, re-throw the original 404. Any
+   * non-NotFound error is re-thrown unchanged.
    */
   private async resolveSubmittableContract({
     formId,
@@ -213,11 +213,11 @@ export class SubmissionPipelineService {
     } catch (err) {
       if (!(err instanceof NotFoundException)) throw err;
 
-      const draftRecipe = await this.formDefinitionsService.getRecipe({
+      const hiddenRecipe = await this.formDefinitionsService.getRecipe({
         formId,
-        draft: true,
+        bypassVisibility: true,
       });
-      if (draftRecipe) {
+      if (hiddenRecipe) {
         throw AppError.badRequest(
           "This recipe is an unpublished preview and cannot be submitted. Publish the form before submitting.",
         );

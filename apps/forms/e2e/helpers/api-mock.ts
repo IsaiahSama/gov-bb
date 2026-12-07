@@ -17,8 +17,7 @@ export const test = base.extend({
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Methods": "POST, PUT, OPTIONS",
-      "Access-Control-Allow-Headers":
-        "Content-Type, X-Recipe-Preview, X-Recipe-Draft",
+      "Access-Control-Allow-Headers": "Content-Type, X-Recipe-Preview",
     };
 
     await page.route("**/*", async (route) => {

@@ -88,7 +88,6 @@ export const RESERVED_CATEGORY_PATHS: readonly string[] = [
   "/feedback",
   "/images",
   "/javascript-required",
-  "/preview-start-page",
   "/search-results",
   "/service-unavailable",
   "/services",

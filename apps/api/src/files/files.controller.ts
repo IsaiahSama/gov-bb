@@ -36,22 +36,18 @@ export class FilesController {
   async presignUpload(
     @Body() dto: PresignUploadDto,
     // Forwarded to resolve a non-public recipe's file-field config server-side,
-    // mirroring the form-GET path (#1682). `X-Recipe-Preview` serves the
-    // published recipe; `X-Recipe-Draft` sources the in-progress DB scratch.
-    // Absent/invalid → published recipes only.
+    // mirroring the form-GET path (#1682). Absent/invalid → public recipes only.
     @Headers("x-recipe-preview") previewToken?: string,
-    @Headers("x-recipe-draft") draftToken?: string,
     // Cookie fallback (#2116): once `canDropPreviewToken` removes `?preview=`
     // from the URL, the browser no longer sends the header on this client-side
     // fetch, but it still sends the same-site `preview` cookie. Honour it as a
     // visibility bypass so a non-public form's upload resolves, mirroring the
-    // form-GET path. Visibility only — never DB/draft sourcing.
+    // form-GET path.
     @Headers("cookie") cookieHeader?: string,
   ): Promise<ApiResponseShape<PresignUploadResponseDto>> {
     const data = await this.filesService.presignUpload(
       dto,
       previewToken,
-      draftToken,
       hasPreviewCookieBypass(cookieHeader),
     );
     return ApiResponse.success(data, { message: "Upload URL generated" });
@@ -68,14 +64,12 @@ export class FilesController {
   async confirmUpload(
     @Body() dto: ConfirmUploadDto,
     @Headers("x-recipe-preview") previewToken?: string,
-    @Headers("x-recipe-draft") draftToken?: string,
     // Cookie fallback (#2116) — see presignUpload above.
     @Headers("cookie") cookieHeader?: string,
   ): Promise<ApiResponseShape<FileAttachmentDto>> {
     const data = await this.filesService.confirmUpload(
       dto,
       previewToken,
-      draftToken,
       hasPreviewCookieBypass(cookieHeader),
     );
     return ApiResponse.success(data, { message: "Upload confirmed" });

@@ -209,7 +209,7 @@ const baseSchema = z
     CHAT_CALLER_TOKEN: z.string().default(""),
 
     // Bearer token the AdminTokenGuard validates on the /admin/* endpoints
-    // (kill switch + draft archive). OPTIONAL on purpose: the guard reads it
+    // (the kill switch's fallback credential). OPTIONAL on purpose: the guard reads it
     // per-request, so an unset value only disables auth outside production (it
     // fails closed in prod). Never make this `.required()` — a boot-time
     // required var would crash-loop ECS on a missing value (ADR 0106).

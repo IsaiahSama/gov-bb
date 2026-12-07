@@ -60,18 +60,16 @@ async function postJson<T>(
   body: unknown,
   stage: UploadStage,
   previewToken?: string,
-  draftToken?: string,
   signal?: AbortSignal,
 ): Promise<T> {
-  // Forward the recipe token(s) as headers (never in the body — the API runs
+  // Forward the recipe token as a header (never in the body — the API runs
   // forbidNonWhitelisted) so presign/confirm resolve the file field's config
   // against the same recipe the form was loaded from, mirroring the form-GET
   // path (#1682): `X-Recipe-Preview` → the published recipe of a non-public
-  // form; `X-Recipe-Draft` → the in-progress DB scratch. Omitted when absent.
+  // form. Omitted when absent.
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(previewToken ? { "X-Recipe-Preview": previewToken } : {}),
-    ...(draftToken ? { "X-Recipe-Draft": draftToken } : {}),
   };
   // Ends the request on the timeout or when the caller cancels (Remove, or the
   // field leaving the page). Built by hand: AbortSignal.any is too new for
@@ -110,7 +108,6 @@ async function postJson<T>(
 export const presignUpload = (
   req: PresignUploadRequest,
   previewToken?: string,
-  draftToken?: string,
   signal?: AbortSignal,
 ): Promise<PresignUploadResponse> =>
   postJson<PresignUploadResponse>(
@@ -118,14 +115,12 @@ export const presignUpload = (
     req,
     "presign",
     previewToken,
-    draftToken,
     signal,
   );
 
 export const confirmUpload = (
   req: ConfirmUploadRequest,
   previewToken?: string,
-  draftToken?: string,
   signal?: AbortSignal,
 ): Promise<UploadedFile> =>
   postJson<UploadedFile>(
@@ -133,7 +128,6 @@ export const confirmUpload = (
     req,
     "confirm",
     previewToken,
-    draftToken,
     signal,
   );
 
@@ -206,11 +200,6 @@ export interface UploadFileParams {
    * form). Forwarded as X-Recipe-Preview on presign + confirm.
    */
   previewToken?: string;
-  /**
-   * The `?draft=` token (DB scratch). Forwarded as X-Recipe-Draft so the file
-   * field's config resolves against the in-progress draft during review (#1682).
-   */
-  draftToken?: string;
   /** Called with the fraction of the file sent to S3, 0 to 1. */
   onProgress?: (fraction: number) => void;
   /** Cancels the run: Remove on an in-progress row, or the field unmounting. */
@@ -228,7 +217,6 @@ export const sendFile = async ({
   stepId,
   fieldId,
   previewToken,
-  draftToken,
   onProgress,
   signal,
 }: UploadFileParams): Promise<string> => {
@@ -242,7 +230,6 @@ export const sendFile = async ({
       size: file.size,
     },
     previewToken,
-    draftToken,
     signal,
   );
 
@@ -288,7 +275,6 @@ export const checkFile = async ({
   stepId,
   fieldId,
   previewToken,
-  draftToken,
   signal,
 }: CheckFileParams): Promise<UploadedFile | "timeout"> => {
   const deadline = Date.now() + SCAN_RECHECK_BUDGET_MS;
@@ -296,7 +282,6 @@ export const checkFile = async ({
     const file = await confirmUpload(
       { key, formId, stepId, fieldId },
       previewToken,
-      draftToken,
       signal,
     );
     if (file.scanStatus !== "pending") return file;

@@ -142,14 +142,11 @@ const makeFetch = async <T extends ApiResponse>(
 export const fetchFormDefinition = async (
   contractId: string,
   preview?: string,
-  draft?: string,
 ): Promise<ServiceContract> => {
-  // `?preview=` → X-Recipe-Preview (visibility bypass, published recipe);
-  // `?draft=` → X-Recipe-Draft (DB scratch). Both validate server-side against
-  // RECIPE_PREVIEW_TOKEN (#1682).
+  // `?preview=` → X-Recipe-Preview (visibility bypass, published recipe),
+  // validated server-side against RECIPE_PREVIEW_TOKEN (#1682).
   const headers: Record<string, string> = {};
   if (preview) headers["X-Recipe-Preview"] = preview;
-  if (draft) headers["X-Recipe-Draft"] = draft;
 
   const { body } = await makeFetch<FormDefinitionResponse>(
     `/form-definitions/${encodeURIComponent(contractId)}`,

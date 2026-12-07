@@ -19,8 +19,8 @@ describe("loadUmamiScript", () => {
     expect(script.getAttribute("data-auto-track")).toBe("false");
   });
 
-  // #3503: forms keeps ?draft= and ?preview= tokens in the URL on every step,
-  // so Umami must record the path only.
+  // #3503: forms keeps the ?preview= token in the URL on every step, so Umami
+  // must record the path only.
   it("keeps query strings out of the URLs Umami records", () => {
     loadUmamiScript("site-id", undefined);
 

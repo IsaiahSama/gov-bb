@@ -272,7 +272,7 @@ describe("FormDefinitionsController", () => {
   });
 
   describe("get (GET /form-definitions/:formId)", () => {
-    it("calls service.findByFormId with no bypass/draft and sets Cache-Control: no-store when both headers are absent (#3903)", async () => {
+    it("calls service.findByFormId with no bypass and sets Cache-Control: no-store when the header is absent (#3903)", async () => {
       const contract = {
         formId: "passport-renewal",
         title: "Passport Renewal",
@@ -282,14 +282,12 @@ describe("FormDefinitionsController", () => {
       const result = await controller.get(
         "passport-renewal",
         undefined,
-        undefined,
         res as never,
       );
 
       expect(mockService.findByFormId).toHaveBeenCalledWith({
         formId: "passport-renewal",
         bypassVisibility: false,
-        draft: false,
       });
       // A public response must not be stored either: Chrome reuses a stored
       // copy on Back, Forward and restored tabs, however old (#3886).
@@ -308,7 +306,6 @@ describe("FormDefinitionsController", () => {
 
       const result = await controller.get(
         "passport-renewal",
-        undefined,
         undefined,
         res as never,
       );
@@ -333,7 +330,6 @@ describe("FormDefinitionsController", () => {
       const result = await controller.get(
         "passport-renewal",
         undefined,
-        undefined,
         res as never,
       );
 
@@ -344,7 +340,7 @@ describe("FormDefinitionsController", () => {
       mockService.findByFormId.mockRejectedValue(new Error("Not found"));
 
       await expect(
-        controller.get("missing-form", undefined, undefined, res as never),
+        controller.get("missing-form", undefined, res as never),
       ).rejects.toThrow("Not found");
       // Set before the lookup, so the error response is not stored either.
       expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
@@ -359,17 +355,11 @@ describe("FormDefinitionsController", () => {
         };
         mockService.findByFormId.mockResolvedValue(contract);
 
-        await controller.get(
-          "passport-renewal",
-          "s3cret",
-          undefined,
-          res as never,
-        );
+        await controller.get("passport-renewal", "s3cret", res as never);
 
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: true,
-          draft: false,
         });
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
       });
@@ -382,17 +372,11 @@ describe("FormDefinitionsController", () => {
         };
         mockService.findByFormId.mockResolvedValue(contract);
 
-        await controller.get(
-          "passport-renewal",
-          "nope",
-          undefined,
-          res as never,
-        );
+        await controller.get("passport-renewal", "nope", res as never);
 
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: false,
-          draft: false,
         });
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
       });
@@ -406,86 +390,14 @@ describe("FormDefinitionsController", () => {
         };
         mockService.findByFormId.mockResolvedValue(contract);
 
-        await controller.get("passport-renewal", "", undefined, res as never);
+        await controller.get("passport-renewal", "", res as never);
 
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: false,
-          draft: false,
         });
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
       });
-    });
-
-    describe("X-Recipe-Draft token (DB scratch sourcing)", () => {
-      it("passes draft:true and sets Cache-Control: no-store when token is valid", async () => {
-        mockConfigService.get.mockReturnValue("s3cret");
-        const contract = {
-          formId: "passport-renewal",
-          title: "Passport Renewal",
-        };
-        mockService.findByFormId.mockResolvedValue(contract);
-
-        await controller.get(
-          "passport-renewal",
-          undefined,
-          "s3cret",
-          res as never,
-        );
-
-        expect(mockService.findByFormId).toHaveBeenCalledWith({
-          formId: "passport-renewal",
-          bypassVisibility: false,
-          draft: true,
-        });
-        expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
-      });
-
-      it("passes draft:false and still sets Cache-Control: no-store when token is wrong", async () => {
-        mockConfigService.get.mockReturnValue("s3cret");
-        const contract = {
-          formId: "passport-renewal",
-          title: "Passport Renewal",
-        };
-        mockService.findByFormId.mockResolvedValue(contract);
-
-        await controller.get(
-          "passport-renewal",
-          undefined,
-          "nope",
-          res as never,
-        );
-
-        expect(mockService.findByFormId).toHaveBeenCalledWith({
-          formId: "passport-renewal",
-          bypassVisibility: false,
-          draft: false,
-        });
-        expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
-      });
-    });
-
-    it("passes both bypassVisibility and draft when both headers are valid", async () => {
-      mockConfigService.get.mockReturnValue("s3cret");
-      const contract = {
-        formId: "passport-renewal",
-        title: "Passport Renewal",
-      };
-      mockService.findByFormId.mockResolvedValue(contract);
-
-      await controller.get(
-        "passport-renewal",
-        "s3cret",
-        "s3cret",
-        res as never,
-      );
-
-      expect(mockService.findByFormId).toHaveBeenCalledWith({
-        formId: "passport-renewal",
-        bypassVisibility: true,
-        draft: true,
-      });
-      expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
     });
 
     it("throws 410 GONE for a disabled form even when a valid preview token is supplied", async () => {
@@ -498,7 +410,7 @@ describe("FormDefinitionsController", () => {
       });
 
       await expect(
-        controller.get("passport-renewal", "s3cret", undefined, res as never),
+        controller.get("passport-renewal", "s3cret", res as never),
       ).rejects.toMatchObject({
         status: 410,
         response: { disabled: true, reason: "Step 3 is broken" },
@@ -530,12 +442,7 @@ describe("FormDefinitionsController", () => {
           formId: "passport-renewal",
         });
 
-        await controller.get(
-          "passport-renewal",
-          "s3cret",
-          undefined,
-          res as never,
-        );
+        await controller.get("passport-renewal", "s3cret", res as never);
 
         expect(res.cookie).toHaveBeenCalledWith("preview", "preview", {
           domain: ".sandbox.alpha.gov.bb",
@@ -558,12 +465,7 @@ describe("FormDefinitionsController", () => {
           formId: "passport-renewal",
         });
 
-        await controller.get(
-          "passport-renewal",
-          "s3cret",
-          undefined,
-          res as never,
-        );
+        await controller.get("passport-renewal", "s3cret", res as never);
 
         expect(res.cookie).toHaveBeenCalledWith(
           "preview",
@@ -583,7 +485,6 @@ describe("FormDefinitionsController", () => {
         await controller.get(
           "passport-renewal",
           undefined,
-          undefined,
           res as never,
           "preview=preview",
         );
@@ -591,13 +492,12 @@ describe("FormDefinitionsController", () => {
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: true,
-          draft: false,
         });
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
         expect(res.cookie).not.toHaveBeenCalled();
       });
 
-      it("treats a `draft`-level cookie as a visibility bypass but NOT DB sourcing", async () => {
+      it("treats a `draft`-level cookie as a visibility bypass", async () => {
         mockConfigService.get.mockReturnValue("");
         mockService.findByFormId.mockResolvedValue({
           formId: "passport-renewal",
@@ -606,7 +506,6 @@ describe("FormDefinitionsController", () => {
         await controller.get(
           "passport-renewal",
           undefined,
-          undefined,
           res as never,
           "preview=draft",
         );
@@ -614,7 +513,6 @@ describe("FormDefinitionsController", () => {
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: true,
-          draft: false,
         });
       });
 
@@ -627,7 +525,6 @@ describe("FormDefinitionsController", () => {
         await controller.get(
           "passport-renewal",
           undefined,
-          undefined,
           res as never,
           "preview=1",
         );
@@ -635,7 +532,6 @@ describe("FormDefinitionsController", () => {
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: true,
-          draft: false,
         });
       });
 
@@ -648,7 +544,6 @@ describe("FormDefinitionsController", () => {
         await controller.get(
           "passport-renewal",
           undefined,
-          undefined,
           res as never,
           "session=abc; preview=preview; theme=dark",
         );
@@ -656,7 +551,6 @@ describe("FormDefinitionsController", () => {
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: true,
-          draft: false,
         });
       });
 
@@ -669,7 +563,6 @@ describe("FormDefinitionsController", () => {
         await controller.get(
           "passport-renewal",
           undefined,
-          undefined,
           res as never,
           "session=abc; theme=dark",
         );
@@ -677,27 +570,8 @@ describe("FormDefinitionsController", () => {
         expect(mockService.findByFormId).toHaveBeenCalledWith({
           formId: "passport-renewal",
           bypassVisibility: false,
-          draft: false,
         });
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
-        expect(res.cookie).not.toHaveBeenCalled();
-      });
-
-      it("does not mint a cookie on the X-Recipe-Draft path", async () => {
-        mockConfigService.get.mockImplementation((key: string) =>
-          key === "RECIPE_PREVIEW_TOKEN" ? "s3cret" : "",
-        );
-        mockService.findByFormId.mockResolvedValue({
-          formId: "passport-renewal",
-        });
-
-        await controller.get(
-          "passport-renewal",
-          undefined,
-          "s3cret",
-          res as never,
-        );
-
         expect(res.cookie).not.toHaveBeenCalled();
       });
     });

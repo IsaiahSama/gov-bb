@@ -1145,7 +1145,7 @@ describe("SubmissionConfirmation — the form changed (#3901)", () => {
   // sessionStorage, so the applicant lands on the step that the 422 named.
   it("reloads the form on the step the 422 named, with the search params that select it", () => {
     stubLocation(
-      "?step=submission-confirmation&preview=tok&draft=d1&source=passport-renewal&payment=failed&returnTo=check-your-answers",
+      "?step=submission-confirmation&preview=tok&source=passport-renewal&payment=failed&returnTo=check-your-answers",
     );
     renderStale();
 
@@ -1153,7 +1153,7 @@ describe("SubmissionConfirmation — the form changed (#3901)", () => {
 
     expect(assign).toHaveBeenCalledTimes(1);
     expect(assign).toHaveBeenCalledWith(
-      "/forms/passport-renewal?step=declaration&preview=tok&draft=d1&source=passport-renewal",
+      "/forms/passport-renewal?step=declaration&preview=tok&source=passport-renewal",
     );
   });
 

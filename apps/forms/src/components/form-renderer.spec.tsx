@@ -89,12 +89,8 @@ vi.mock("./error-summary", () => ({
 
 vi.mock("./review", () => ({
   __esModule: true,
-  default: (props: { previewToken?: string; draftToken?: string }) => (
-    <div
-      data-testid="review"
-      data-preview={props.previewToken}
-      data-draft={props.draftToken}
-    />
+  default: (props: { previewToken?: string }) => (
+    <div data-testid="review" data-preview={props.previewToken} />
   ),
 }));
 
@@ -611,7 +607,7 @@ describe("FormRenderer", () => {
     expect(screen.getByTestId("review")).toBeInTheDocument();
   });
 
-  it("hands the preview and draft tokens to Review for its Change links", () => {
+  it("hands the preview token to Review for its Change links", () => {
     render(
       <FormRenderer
         form={mockForm}
@@ -621,12 +617,10 @@ describe("FormRenderer", () => {
         repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
         submissionState={mockSubmissionState as any}
         previewToken="prev-1"
-        draftToken="draft-1"
       />,
     );
     const review = screen.getByTestId("review");
     expect(review).toHaveAttribute("data-preview", "prev-1");
-    expect(review).toHaveAttribute("data-draft", "draft-1");
   });
 
   it("renders ApplicantNameDisplay on declaration step", () => {
@@ -2011,60 +2005,7 @@ describe("FormRenderer", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the draft banner on a normal step when isDraft is true", () => {
-    const step = makeStep("step-1");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-        isDraft
-      />,
-    );
-    const banner = screen.getByTestId("draft-banner");
-    expect(banner).toBeInTheDocument();
-    expect(banner).toHaveTextContent(
-      /unpublished draft and cannot be submitted/i,
-    );
-  });
-
-  it("does NOT show the draft banner when isDraft is omitted (incl. preview mode)", () => {
-    const step = makeStep("step-1");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="step-1"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-      />,
-    );
-    expect(screen.queryByTestId("draft-banner")).not.toBeInTheDocument();
-  });
-
-  it("disables and relabels the submit button on the declaration step in draft, and shows the hint", () => {
-    const step = makeStep("declaration");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="declaration"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-        isDraft
-      />,
-    );
-    const submit = screen.getByRole("button", { name: /submit \(draft\)/i });
-    expect(submit).toBeDisabled();
-    expect(screen.getByTestId("draft-submit-hint")).toBeInTheDocument();
-  });
-
-  it("keeps the submit button enabled and labelled 'Submit' on the declaration step without draft (e.g. preview)", () => {
+  it("keeps the submit button enabled and labelled 'Submit' on the declaration step", () => {
     const step = makeStep("declaration");
     render(
       <FormRenderer
@@ -2079,23 +2020,6 @@ describe("FormRenderer", () => {
     const submit = screen.getByRole("button", { name: /submit/i });
     expect(submit).toBeEnabled();
     expect(submit).toHaveTextContent("Submit");
-    expect(screen.queryByTestId("draft-submit-hint")).not.toBeInTheDocument();
-  });
-
-  it("does NOT show the draft banner on the submission-confirmation step even when isDraft is true", () => {
-    const step = makeStep("submission-confirmation");
-    render(
-      <FormRenderer
-        form={mockForm}
-        formMeta={makeMeta() as any}
-        stepId="submission-confirmation"
-        visibleSteps={[step]}
-        repeatableStepSettingsRef={mockRepeatableStepSettingsRef as any}
-        submissionState={mockSubmissionState as any}
-        isDraft
-      />,
-    );
-    expect(screen.queryByTestId("draft-banner")).not.toBeInTheDocument();
   });
 
   it("repeat instance marker: a labelled instance renders the caption inside the h1 (GOV.UK pattern)", () => {
