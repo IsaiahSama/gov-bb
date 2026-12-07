@@ -8,17 +8,16 @@ import type { MdaContactAddress } from "@govtech-bb/form-types";
 export type { MdaContactAddress };
 
 /**
- * A reusable directory of MDA/department contacts an author can pick from in
- * the form builder.
+ * A reusable directory of MDA/department contacts.
  *
  * The **public** subset (`title`, `telephone`, `email`, `address`) maps to the
- * `contactDetails` shape and is what gets copied into the published recipe.
- * `mdaEmail` is the **private** notification recipient — it stays in the DB and
- * never enters the service contract sent to the client.
+ * `contactDetails` shape. `mdaEmail` is the **private** notification recipient
+ * — it stays in the DB and never enters the service contract sent to the
+ * client.
  */
 @Entity({ name: "mda_contact" })
 export class MdaContactEntity extends TimestampedEntity {
-  /** Human-friendly name shown in the directory dropdown. */
+  /** Human-friendly name. */
   @Column({ name: "label", type: "varchar", length: 255 })
   label!: string;
 
@@ -30,7 +29,7 @@ export class MdaContactEntity extends TimestampedEntity {
   @Column({ name: "telephone", type: "varchar", length: 50 })
   telephone!: string;
 
-  /** Public department email — copied into the recipe. */
+  /** Public department email. */
   @Column({ name: "email", type: "varchar", length: 255 })
   email!: string;
 

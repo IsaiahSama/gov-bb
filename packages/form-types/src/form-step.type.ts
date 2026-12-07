@@ -35,9 +35,7 @@ export const formStepSchema = z.object({
   // Retired (#2442): confirmation copy lives in `markdownContent`, which the
   // serving path renders; `nextSteps` was silently dropped. Reject the dead key
   // at the schema — not just the file-scan invariant — so DB state, AI drafts
-  // and preview payloads fail loudly instead of quietly losing the copy. The
-  // builder's load path folds any legacy `nextSteps` into `markdownContent`
-  // before this ever parses (see `deserializeRecipe`).
+  // and preview payloads fail loudly instead of quietly losing the copy.
   nextSteps: z
     .never({
       error:
@@ -65,7 +63,6 @@ export const recipeFormStepFieldSchema = z.union([
   recipeComponentFieldSchema,
   recipeBlockFieldSchema,
 ]);
-export type RecipeFormStepField = z.infer<typeof recipeFormStepFieldSchema>;
 
 export const recipeFormStepSchema = formStepSchema
   .omit({ elements: true })

@@ -49,10 +49,10 @@ export async function getCachedSecretString(arn: string): Promise<string> {
 
 /**
  * Resolve a secret whose value is JSON (e.g. an RDS-managed master secret
- * `{ username, password }`, or form_builder's token bundle). Parses on top of
- * the shared string cache, so it never issues a separate Secrets Manager call
- * for an ARN already fetched as a string. Pass `T` to type the parsed shape;
- * defaults to `Record<string, unknown>`.
+ * `{ username, password }`). Parses on top of the shared string cache, so it
+ * never issues a separate Secrets Manager call for an ARN already fetched as a
+ * string. Pass `T` to type the parsed shape; defaults to
+ * `Record<string, unknown>`.
  */
 export async function getCachedSecretJson<T = Record<string, unknown>>(
   arn: string,

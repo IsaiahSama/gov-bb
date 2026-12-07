@@ -1,10 +1,7 @@
 import { z } from "zod";
 
 /**
- * Canonical kebab-case identifier pattern, shared across the schema, the form
- * builder's id inputs (field/step/formId), and the validation pre-flight so the
- * rule never diverges between what an input accepts and what the contract
- * validator accepts.
+ * Canonical kebab-case identifier pattern, shared across the schema.
  *
  * Matches a leading lowercase letter optionally followed by lowercase/digit
  * characters and hyphen-separated segments, e.g. `field`, `step-1`,

@@ -1,4 +1,8 @@
-import { processorSchema, resolvedProcessorSchema } from "./processor.type";
+import {
+  paymentConfigAuthorSchema,
+  processorSchema,
+  resolvedProcessorSchema,
+} from "./processor.type";
 
 describe("processorSchema (author-time)", () => {
   it("accepts email with literal recipientField + subject", () => {
@@ -406,5 +410,27 @@ describe("webhook mapping: reference-code segments", () => {
     expect(mapped({ mdaCode: "MOHWX" }).success).toBe(false);
     expect(mapped({ mdaCode: "M0H" }).success).toBe(false);
     expect(mapped({ programmeShortCode: "TR-P" }).success).toBe(false);
+  });
+});
+
+describe("paymentConfigAuthorSchema", () => {
+  it("accepts a valid ezpay payment config", () => {
+    expect(
+      paymentConfigAuthorSchema.safeParse({
+        provider: "ezpay",
+        department: "civil-registry",
+        paymentCode: "BIRTH-CERT",
+        amount: 50,
+        description: "Birth certificate",
+        customerEmailPath: "personal.email",
+        customerNamePath: "personal.name",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a non-ezpay provider", () => {
+    expect(
+      paymentConfigAuthorSchema.safeParse({ provider: "stripe" }).success,
+    ).toBe(false);
   });
 });

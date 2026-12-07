@@ -1,5 +1,5 @@
 import { primitiveSchema } from "@govtech-bb/form-types";
-import { REGISTRY_COMPONENTS, REGISTRY_PRIMITIVES } from "./index";
+import { REGISTRY_COMPONENTS } from "./index";
 
 const EXPECTED_GENERIC_FIELD_IDS = [
   "generic-text",
@@ -17,23 +17,18 @@ const EXPECTED_GENERIC_FIELD_IDS = [
 ] as const;
 
 describe("generic primitives", () => {
-  it("exposes exactly 12 entries via REGISTRY_PRIMITIVES", () => {
-    expect(Object.keys(REGISTRY_PRIMITIVES)).toHaveLength(12);
-  });
-
   it.each(EXPECTED_GENERIC_FIELD_IDS)(
-    "registers components/%s in both REGISTRY_PRIMITIVES and REGISTRY_COMPONENTS",
+    "registers components/%s in REGISTRY_COMPONENTS",
     (fieldId) => {
-      const ref = `components/${fieldId}` as const;
-      expect(REGISTRY_PRIMITIVES[ref]).toBeDefined();
-      expect(REGISTRY_COMPONENTS[ref]).toBeDefined();
-      expect(REGISTRY_PRIMITIVES[ref]).toBe(REGISTRY_COMPONENTS[ref]);
+      expect(REGISTRY_COMPONENTS[`components/${fieldId}`]).toBeDefined();
     },
   );
 
   it("each generic primitive parses cleanly under the Primitive discriminated union", () => {
-    for (const primitive of Object.values(REGISTRY_PRIMITIVES)) {
-      const parsed = primitiveSchema.safeParse(primitive);
+    for (const fieldId of EXPECTED_GENERIC_FIELD_IDS) {
+      const parsed = primitiveSchema.safeParse(
+        REGISTRY_COMPONENTS[`components/${fieldId}`],
+      );
       expect(parsed.success).toBe(true);
     }
   });

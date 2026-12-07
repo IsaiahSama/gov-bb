@@ -177,6 +177,3 @@ export const REGISTRY_COMPONENTS: Record<`components/${string}`, Primitive> =
       c,
     ]),
   );
-
-export const REGISTRY_PRIMITIVES: Record<`components/${string}`, Primitive> =
-  Object.fromEntries(PRIMITIVES.map((c) => [`components/${c.fieldId}`, c]));

@@ -119,7 +119,6 @@ export const recipeMetaSchema = z.object({
   // onto the served contract. Absent → the form has no deadline.
   closingDateTime: dateTimeFormatSchema.optional(),
 });
-export type RecipeMeta = z.infer<typeof recipeMetaSchema>;
 
 const serviceContractRecipeBaseSchema = z.object({
   formId: formIdSchema,
@@ -143,8 +142,8 @@ const serviceContractRecipeBaseSchema = z.object({
  * file-upload renderer on `.map` (#2384).
  *
  * A recipe is an AUTHORED artifact, so it can fail loudly: this runs in CI
- * (`pnpm validate-recipes`), in the API recipe loader, and on the builder's
- * draft save, all before a citizen sees anything. The served-contract schema
+ * (`pnpm validate-recipes`) and in the API recipe loader, both before a
+ * citizen sees anything. The served-contract schema
  * deliberately does NOT carry this check — see `ruleValueIssues`.
  */
 const checkRecipeRuleValues = (
@@ -186,13 +185,10 @@ export const serviceContractRecipeSchema =
   serviceContractRecipeBaseSchema.superRefine(checkRecipeRuleValues);
 export type ServiceContractRecipe = z.infer<typeof serviceContractRecipeSchema>;
 
-// Lenient draft-save gate (#1499). The /builder/forms write surfaces persist a
-// raw recipe blob to form_definitions.schema; this schema lets those handlers
-// reject a structurally-invalid blob without being stricter than the publish
-// backstop. It relaxes only `createdAt`/`updatedAt` to optional — a mid-edit
-// draft may not yet carry stamped timestamps, and the normal save path stamps
-// them via serializeRecipeDraft anyway. Everything else (formId, title, steps,
-// version, meta) stays exactly as strict as the recipe schema.
+// Lenient draft-save gate (#1499). It relaxes only `createdAt`/`updatedAt` to
+// optional — a mid-edit draft may not yet carry stamped timestamps. Everything
+// else (formId, title, steps, version, meta) stays exactly as strict as the
+// recipe schema.
 export const draftRecipeSchema = serviceContractRecipeBaseSchema
   .extend({
     createdAt: dateTimeFormatSchema.optional(),

@@ -4,9 +4,8 @@ import { serviceContractRecipeSchema } from "./service-contract.type";
 /**
  * Canonical serialization for recipe files (#2487).
  *
- * A recipe is written by three parties — the form builder's Deploy, a hand or
- * AI edit, and anything that round-trips it through Zod — and each emitted its
- * own key order. Since a recipe is "edited in place and reviewed by diff"
+ * A recipe is written by a hand or AI edit and by anything that round-trips
+ * it through Zod, and each emitted its own key order. Since a recipe is "edited in place and reviewed by diff"
  * (ADR 0071's supersede note), every crossing rewrote the whole file: 47% of
  * the lines changed across the last 60 Deploy commits were pure reordering,
  * with individual commits reaching 99% noise. Diff review is the only gate on
@@ -18,8 +17,8 @@ import { serviceContractRecipeSchema } from "./service-contract.type";
  *
  * NOT `serviceContractRecipeSchema.parse(recipe)`. Zod does emit keys in schema
  * order, but it also STRIPS unknown ones — which would re-open the #2397 data
- * loss that `carryUnauthoredFields` exists to prevent. So this sorts an
- * object's *own* keys and never drops, adds or rewrites a value.
+ * loss. So this sorts an object's *own* keys and never drops, adds or rewrites
+ * a value.
  */
 
 /** A Zod node's internal definition. Narrow, structural, and version-pinned. */

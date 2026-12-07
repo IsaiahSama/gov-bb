@@ -13,7 +13,7 @@ export interface DateParts {
  * three input shapes a date value can arrive as, validated the same way (#2072):
  *
  *  - `{ day, month, year }` object — the shape a date field stores (#815).
- *  - Barbados `DD/MM/YYYY` — author-typed in the form-builder threshold editor.
+ *  - Barbados `DD/MM/YYYY` — author-typed.
  *  - ISO (`YYYY-MM-DD` or full ISO) — submitted / stored values.
  *
  * Returns validated calendar parts, or `null` when the input is absent,

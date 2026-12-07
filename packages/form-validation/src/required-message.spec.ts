@@ -1,14 +1,10 @@
 /**
  * #2227 / #2714: the single definition of "this required field would show the
- * citizen a message that names nothing". Both gates read it — the repo-side
- * `pnpm validate-recipes` guard and the Form Builder's Deploy gate — so the
- * two cannot drift on what counts as generic.
+ * citizen a message that names nothing", read by the repo-side
+ * `pnpm validate-recipes` guard.
  */
 import type { Primitive } from "@govtech-bb/form-types";
-import {
-  requiredMessageDefect,
-  isFieldlessRequiredWording,
-} from "./required-message";
+import { requiredMessageDefect } from "./required-message";
 
 function field(partial: Partial<Primitive>): Primitive {
   return {
@@ -166,12 +162,4 @@ it("treats a non-string message as missing rather than throwing", () => {
       ),
     ).toBe("missing");
   }
-});
-
-it("exposes the wording test for the authoring surfaces", () => {
-  // The editor holds a string, not a resolved field, and must warn on exactly
-  // what the Deploy gate rejects (#2715).
-  expect(isFieldlessRequiredWording("This field is required.")).toBe(true);
-  expect(isFieldlessRequiredWording("SELECT AN OPTION")).toBe(true);
-  expect(isFieldlessRequiredWording("Select your parish")).toBe(false);
 });

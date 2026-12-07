@@ -60,9 +60,8 @@ const FIELDLESS_WORDINGS = new Set(
  *
  * The forms error summary uses each message as its link text, so two such
  * fields on one step produce two identical links and the applicant cannot tell
- * which one is empty (#2227). This is the shared definition behind both gates
- * — `pnpm validate-recipes` on the trunk and the Form Builder's Deploy gate —
- * so neither can drift from the other or from the runtime default.
+ * which one is empty (#2227). This is the definition behind
+ * `pnpm validate-recipes`, so it cannot drift from the runtime default.
  *
  * An **unauthored** date is exempt: `validateDateField` never reaches the
  * required runner and composes its own label-aware `Enter ${label}`. That only
@@ -93,14 +92,4 @@ export function requiredMessageDefect(
   return FIELDLESS_WORDINGS.has(requiredMessageWording(error))
     ? "generic"
     : null;
-}
-
-/**
- * Whether an authored message is one of the field-less wordings, for the
- * authoring surfaces (the Form Builder's editor warning) that hold a string
- * rather than a resolved field. Exported so the editor and the Deploy gate
- * cannot disagree about what counts as generic (#2715).
- */
-export function isFieldlessRequiredWording(message: string): boolean {
-  return FIELDLESS_WORDINGS.has(requiredMessageWording(message));
 }

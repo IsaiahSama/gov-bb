@@ -14,7 +14,7 @@ export const formConfigBlobSchema = z.looseObject({
 
 export type FormConfigBlob = z.infer<typeof formConfigBlobSchema>;
 
-// Parse helper shared by readers of the blob (API hydration, builder API).
+// Parse helper shared by readers of the blob (API hydration).
 // `null`/`undefined` is a resolved miss — the column is nullable — and maps to
 // an empty blob. Anything else must parse or this throws: an invalid blob is
 // misconfiguration and must fail loudly (silently dropping a payment processor

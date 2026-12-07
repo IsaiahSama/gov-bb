@@ -73,9 +73,8 @@ describe("canonicalizeRecipe", () => {
   });
 
   it("keeps unenumerated top-level fields instead of stripping them", () => {
-    // The #2397 guarantee: `carryUnauthoredFields` re-attaches recipe fields the
-    // builder never authored, so canonicalization must not drop what the schema
-    // does not enumerate. This is why it cannot be `schema.parse(recipe)`.
+    // The #2397 guarantee: canonicalization must not drop what the schema does
+    // not enumerate. This is why it cannot be `schema.parse(recipe)`.
     const withUnknown = {
       ...misordered,
       catchmentRouting: { parishField: "your-details.parish" },
@@ -292,8 +291,8 @@ describe("canonicalizeRecipe", () => {
 });
 
 it("treats a dangerous key as inert data, never as a prototype write", () => {
-  // Recipes are authored JSON from the builder, an AI draft or a hand edit, so
-  // a `__proto__` key is reachable input. JSON.parse makes it an ordinary own
+  // Recipes are authored JSON from an AI draft or a hand edit, so a
+  // `__proto__` key is reachable input. JSON.parse makes it an ordinary own
   // property, and rebuilding through Object.fromEntries keeps it one — this
   // pins that, because switching orderKeys to sequential `obj[key] = …`
   // assignment would silently turn it into a real prototype write.

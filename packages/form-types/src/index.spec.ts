@@ -20,7 +20,6 @@ import {
   showHidePrimitiveSchema,
   primitiveSchema,
   fieldOverridesSchema,
-  primitiveUISchema,
   validationConfigSchema,
   validationTypeSchema,
   validationRuleSchema,
@@ -36,33 +35,24 @@ import {
   equalityOperationsSchema,
   durationTransformSchema,
   conditionalTitleSchema,
-  formStepSchema,
   recipeComponentFieldSchema,
   recipeBlockFieldSchema,
   recipeFormStepFieldSchema,
   recipeFormStepSchema,
   processorSchema,
   resolvedProcessorSchema,
-  paymentConfigAuthorSchema,
   formConfigBlobSchema,
   parseFormConfigBlob,
   dynamic,
-  shallowMergeDefined,
-  validateFormContract,
   dateTimeFormatSchema,
   serviceContractSchema,
   serviceContractRecipeSchema,
-  contactDetailsSchema,
-  KEBAB_ID_PATTERN,
-  KEBAB_ID_ERROR,
   SEMVER_PATTERN,
   SEMVER_ERROR,
   semverSchema,
   classifyRecipientField,
   CONTACT_DETAILS_PREFIX,
   CONFIG_RECIPIENT_PREFIX,
-  deployBranchName,
-  eraseBranchName,
 } from "./index";
 import { z } from "zod";
 
@@ -361,16 +351,6 @@ describe("fieldOverridesSchema", () => {
     expect(
       fieldOverridesSchema.safeParse({ label: "Updated Label" }).success,
     ).toBe(true);
-  });
-});
-
-describe("primitiveUISchema", () => {
-  it("accepts a valid width", () => {
-    expect(primitiveUISchema.safeParse({ width: "short" }).success).toBe(true);
-  });
-
-  it("rejects an invalid width value", () => {
-    expect(primitiveUISchema.safeParse({ width: "wide" }).success).toBe(false);
   });
 });
 
@@ -791,23 +771,6 @@ describe("behaviourSchema (discriminated union)", () => {
 // form-step.type exports
 // ---------------------------------------------------------------------------
 
-const validStep = {
-  stepId: "step-1",
-  title: "Personal Details",
-  elements: [{ ...validTextField, htmlType: "text" as const }],
-};
-
-describe("formStepSchema", () => {
-  it("accepts a valid form step", () => {
-    expect(formStepSchema.safeParse(validStep).success).toBe(true);
-  });
-
-  it("rejects when stepId is missing", () => {
-    const { stepId: _, ...rest } = validStep;
-    expect(formStepSchema.safeParse(rest).success).toBe(false);
-  });
-});
-
 describe("recipeComponentFieldSchema", () => {
   it("accepts a valid component ref", () => {
     expect(
@@ -918,28 +881,6 @@ describe("resolvedProcessorSchema (re-export)", () => {
   });
 });
 
-describe("paymentConfigAuthorSchema (re-export)", () => {
-  it("accepts a valid ezpay payment config", () => {
-    expect(
-      paymentConfigAuthorSchema.safeParse({
-        provider: "ezpay",
-        department: "civil-registry",
-        paymentCode: "BIRTH-CERT",
-        amount: 50,
-        description: "Birth certificate",
-        customerEmailPath: "personal.email",
-        customerNamePath: "personal.name",
-      }).success,
-    ).toBe(true);
-  });
-
-  it("rejects a non-ezpay provider", () => {
-    expect(
-      paymentConfigAuthorSchema.safeParse({ provider: "stripe" }).success,
-    ).toBe(false);
-  });
-});
-
 describe("formConfigBlobSchema (re-export)", () => {
   it("accepts an empty blob", () => {
     expect(formConfigBlobSchema.safeParse({}).success).toBe(true);
@@ -985,15 +926,6 @@ describe("dynamic", () => {
   });
 });
 
-describe("shallowMergeDefined (re-export)", () => {
-  it("merges override keys over the base", () => {
-    expect(shallowMergeDefined({ a: 1, b: 2 }, { b: 3 })).toEqual({
-      a: 1,
-      b: 3,
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // service-contract.type exports
 // ---------------------------------------------------------------------------
@@ -1007,31 +939,6 @@ describe("dateTimeFormatSchema", () => {
 
   it("rejects a plain date string without time", () => {
     expect(dateTimeFormatSchema.safeParse("2026-01-01").success).toBe(false);
-  });
-});
-
-describe("contactDetailsSchema", () => {
-  const valid = {
-    title: "Civil Registry",
-    telephoneNumber: "+12465551234",
-    email: "registry@gov.bb",
-  };
-
-  it("accepts valid contact details", () => {
-    expect(contactDetailsSchema.safeParse(valid).success).toBe(true);
-  });
-
-  it("rejects an invalid email address", () => {
-    expect(
-      contactDetailsSchema.safeParse({ ...valid, email: "not-an-email" })
-        .success,
-    ).toBe(false);
-  });
-
-  it("rejects when title is an empty string", () => {
-    expect(
-      contactDetailsSchema.safeParse({ ...valid, title: "" }).success,
-    ).toBe(false);
   });
 });
 
@@ -1096,26 +1003,6 @@ describe("serviceContractRecipeSchema", () => {
 });
 
 // ---------------------------------------------------------------------------
-// id-pattern exports
-// ---------------------------------------------------------------------------
-
-describe("KEBAB_ID_PATTERN (re-export)", () => {
-  it("accepts a well-formed kebab id", () => {
-    expect(KEBAB_ID_PATTERN.test("birth-registration")).toBe(true);
-  });
-
-  it("rejects a malformed id", () => {
-    expect(KEBAB_ID_PATTERN.test("Foo-")).toBe(false);
-  });
-});
-
-describe("KEBAB_ID_ERROR (re-export)", () => {
-  it("is a non-empty string", () => {
-    expect(KEBAB_ID_ERROR.length).toBeGreaterThan(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // version-pattern exports
 // ---------------------------------------------------------------------------
 
@@ -1134,25 +1021,6 @@ describe("SEMVER_PATTERN / semverSchema (re-export)", () => {
 describe("SEMVER_ERROR (re-export)", () => {
   it("is a non-empty string", () => {
     expect(SEMVER_ERROR.length).toBeGreaterThan(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// validateFormContract
-// ---------------------------------------------------------------------------
-
-describe("validateFormContract", () => {
-  it("returns ok: true for a valid recipe contract", () => {
-    const result = validateFormContract(validContract);
-    expect(result.ok).toBe(true);
-  });
-
-  it("returns ok: false and issues for an invalid contract", () => {
-    const result = validateFormContract({ formId: 123 });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.issues.length).toBeGreaterThan(0);
-    }
   });
 });
 
@@ -1177,16 +1045,5 @@ describe("recipient prefix constants (re-export)", () => {
   it("expose the reserved prefixes", () => {
     expect(CONTACT_DETAILS_PREFIX).toBe("contactDetails.");
     expect(CONFIG_RECIPIENT_PREFIX).toBe("config.");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// deploy-branch exports (re-export path — detailed tests in deploy-branch.spec.ts)
-// ---------------------------------------------------------------------------
-
-describe("deployBranchName / eraseBranchName (re-export)", () => {
-  it("build dot-free branch names", () => {
-    expect(deployBranchName("passport-renewal")).not.toContain(".");
-    expect(eraseBranchName("passport-renewal")).not.toContain(".");
   });
 });

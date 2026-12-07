@@ -1,5 +1,5 @@
 // The category taxonomy is owned by @govtech-bb/content (the single source of
-// truth shared with form_builder's CMS). Landing re-exports it under its
+// truth). Landing re-exports it under its
 // established local names so existing consumers ($.tsx, registry.ts, search.ts)
 // keep importing from './categories' unchanged.
 export {

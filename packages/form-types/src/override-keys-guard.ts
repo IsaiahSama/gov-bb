@@ -10,7 +10,7 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 /**
  * `fieldOverridesSchema` is not strict, so an override key it doesn't know is
  * stripped at parse and silently has no effect (#2713). It stays non-strict on
- * purpose — it also parses at API boot, builder draft load and AI output, where
+ * purpose — it also parses at API boot and AI output, where
  * strict would turn a leftover key into an outage — so `pnpm validate-recipes`
  * runs this guard instead. Takes the RAW recipe JSON: after a schema parse the
  * keys are already gone. Returns human-readable error strings (empty when clean).

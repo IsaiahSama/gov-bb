@@ -2,7 +2,7 @@ import type { Block, Primitive } from "@govtech-bb/form-types";
 import { REGISTRY_BLOCKS } from "./blocks";
 import { REGISTRY_COMPONENTS } from "./components";
 
-export { REGISTRY_COMPONENTS, REGISTRY_PRIMITIVES } from "./components";
+export { REGISTRY_COMPONENTS } from "./components";
 export { SCHOOL_EMAILS, SCHOOL_EMAIL_FALLBACK } from "./components";
 export { REGISTRY_BLOCKS } from "./blocks";
 export {
