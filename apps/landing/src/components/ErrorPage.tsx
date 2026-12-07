@@ -55,3 +55,26 @@ export function ErrorPage({
     </div>
   )
 }
+
+/** The site's error page: a loader or render failed, so the response is a 500. */
+export function ServerErrorPage() {
+  return (
+    <ErrorPage
+      title="Something went wrong on our end"
+      intro={
+        <>
+          We're experiencing a technical problem. This isn't your fault. Our
+          team has been notified and is working to fix it.
+        </>
+      }
+      suggestions={[
+        'Refresh the page and try again',
+        'Return to the homepage',
+        'Try again in a few minutes',
+        'Contact us if the problem continues',
+      ]}
+      secondary={{ label: 'Contact us', href: '/feedback' }}
+      primary={{ label: 'Return to homepage', href: '/' }}
+    />
+  )
+}

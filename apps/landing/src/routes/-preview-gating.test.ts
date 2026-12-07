@@ -642,6 +642,84 @@ describe('$ route api_v2 pages (#2944)', () => {
     },
   )
 
+  const loadMiss = (reason: string) => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+    mocks.findPage.mockReturnValue(undefined)
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    return loader({
+      params: { _splat: 'work-employment/v2-only' },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+  }
+
+  // Every reason REASONS maps to `static-fallback` (#4044).
+  const FAILURES = [
+    'timeout',
+    'network',
+    'status',
+    'malformed',
+    'no_target',
+    'circuit_open',
+    'compile',
+    'preview_token',
+    'bad_redirect',
+  ]
+
+  it.each(FAILURES)(
+    'shows the error page, not a 404, on a %s miss with no other copy (#4044)',
+    async (reason) => {
+      const err = await loadMiss(reason)
+      assert(err instanceof Error)
+      expect((err as { isNotFound?: boolean }).isNotFound).toBeUndefined()
+      expect(err.message).toBe(`api_v2 ${reason} for /work-employment/v2-only`)
+    },
+  )
+
+  it.each(['not_found', 'rejected'])(
+    'keeps a %s miss with no other copy a 404 (#4044)',
+    async (reason) => {
+      const err = await loadMiss(reason)
+      expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+    },
+  )
+
+  it.each([
+    ['timeout', 500],
+    ['not_found', 404],
+  ])(
+    'answers a %s miss with no other copy with HTTP %i (#4044)',
+    async (reason, status) => {
+      v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+      mocks.findPage.mockReturnValue(undefined)
+      const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+      const root = createRootRoute()
+      const content = createRoute({
+        getParentRoute: () => root,
+        path: '$',
+        errorComponent: Route.options.errorComponent,
+        loader: ({ params }) =>
+          loader({
+            params,
+            context: {
+              level: 'public',
+              serviceStatuses: [],
+              categoryTree: STATIC,
+            },
+          }),
+      })
+      const response = await createRequestHandler({
+        request: new Request('http://localhost/work-employment/v2-only'),
+        createRouter: () =>
+          createRouter({ routeTree: root.addChildren([content]) }),
+      })(defaultStreamHandler)
+      expect(response.status).toBe(status)
+      // The site's error page, not the router's bare default (#4044).
+      expect(
+        (await response.text()).includes('Something went wrong on our end'),
+      ).toBe(status === 500)
+    },
+  )
+
   it('sends x-content-source on every response with loader data', () => {
     const headers = Route.options.headers as (a: unknown) => unknown
     for (const source of [

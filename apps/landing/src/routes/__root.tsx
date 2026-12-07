@@ -11,7 +11,7 @@ import { SiteFooter } from '../components/SiteFooter'
 import { BreadcrumbRegion } from '../components/BreadcrumbRegion'
 import Header from '../components/Header'
 import { CATEGORY_BY_SLUG, isCategoryVisible } from '../content/registry'
-import { ErrorPage } from '../components/ErrorPage'
+import { ErrorPage, ServerErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
@@ -265,28 +265,6 @@ function NotFoundPage() {
         'Browse our services directory',
       ]}
       secondary={{ label: 'Browse our services directory', href: '/services' }}
-      primary={{ label: 'Return to homepage', href: '/' }}
-    />
-  )
-}
-
-function ServerErrorPage() {
-  return (
-    <ErrorPage
-      title="Something went wrong on our end"
-      intro={
-        <>
-          We're experiencing a technical problem. This isn't your fault. Our
-          team has been notified and is working to fix it.
-        </>
-      }
-      suggestions={[
-        'Refresh the page and try again',
-        'Return to the homepage',
-        'Try again in a few minutes',
-        'Contact us if the problem continues',
-      ]}
-      secondary={{ label: 'Contact us', href: '/feedback' }}
       primary={{ label: 'Return to homepage', href: '/' }}
     />
   )

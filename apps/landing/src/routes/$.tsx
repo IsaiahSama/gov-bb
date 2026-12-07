@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { RootContent } from 'hast'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { Heading, StatusBanner, Text } from '@govtech-bb/react'
+import { ServerErrorPage } from '../components/ErrorPage'
 import { HelpfulBox } from '../components/HelpfulBox'
 import { MarkdownContent } from '../components/markdown'
 import {
@@ -30,6 +31,7 @@ import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
+import { REASONS } from '../lib/api-v2-log'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -352,6 +354,11 @@ export const Route = createFileRoute('/$')({
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
     }
 
+    // api_v2 failed and nothing else can stand in, so the page may well exist:
+    // the error page (500), not a 404 (#4044).
+    if (v2.kind === 'miss' && REASONS[v2.reason].source === 'static-fallback')
+      throw new Error(`api_v2 ${v2.reason} for /${splat}`)
+
     throw notFound()
   },
   // On the SSR document response, unlike setResponseHeader in a server fn.
@@ -465,6 +472,9 @@ export const Route = createFileRoute('/$')({
     }
   },
   component: ContentRoute,
+  // On the server a route's error renders its own errorComponent (or the
+  // router's bare default), never the root's, so name the site's here (#4044).
+  errorComponent: ServerErrorPage,
 })
 
 function ContentRoute() {
