@@ -4,6 +4,8 @@ Status: Accepted
 
 Recorded: 2026-10-05
 
+> **Amended 2026-12-07 ([#4046](https://github.com/govtech-bb/gov-bb/issues/4046)):** the integration tests now read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json` instead of landing's Markdown, which #3220 deletes.
+
 ## Context
 
 A government service needs entry, start and supporting pages as well as an application form or calculator. Pages contain freely authored content. Combining them with questions in one canvas would make insertion controls ambiguous and expose form-specific syntax to content authors. GovBB pages use Markdown with YAML frontmatter.
@@ -32,7 +34,7 @@ Authors select a document before choosing its tools. Services can exist without 
 
 Page and form converters remain separate. Adding a page component requires an installed module rather than a form schema change. Native Lexical lists and tables provide editing behavior; a narrow list-item subclass preserves separate paragraphs that the standard list item would merge.
 
-Regression coverage retains 16 frozen page fixtures with original hashes: three visual examples and 13 source-only cases. Integration tests also read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json`, checking import, export and metadata edits. Supported pages have a preview; source-only pages remain available through Markdown. CMS integration, publishing and respondent execution require separate decisions.
+Regression coverage retains 16 frozen page fixtures with original hashes: three visual examples and 13 source-only cases. Integration tests also read current Markdown directly from `apps/landing/src/content`, checking import, export and metadata edits. Supported pages have a preview; source-only pages remain available through Markdown. CMS integration, publishing and respondent execution require separate decisions.
 
 ## Evidence
 
