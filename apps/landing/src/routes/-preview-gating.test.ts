@@ -12,6 +12,7 @@ import {
 import type { ContentPage } from '../content/registry'
 import type { ViewLevel } from '../lib/frontmatter'
 import type * as CategoryApiModule from '../lib/api-v2-categories'
+import { REASONS } from '../lib/api-v2-log'
 // Type-only, so it erases at runtime and the route still loads lazily, after
 // the mocks below are in place.
 import type * as ContentRouteModule from './$'
@@ -656,17 +657,9 @@ describe('$ route api_v2 pages (#2944)', () => {
   }
 
   // Every reason REASONS maps to `static-fallback` (#4044).
-  const FAILURES = [
-    'timeout',
-    'network',
-    'status',
-    'malformed',
-    'no_target',
-    'circuit_open',
-    'compile',
-    'preview_token',
-    'bad_redirect',
-  ]
+  const FAILURES = Object.entries(REASONS)
+    .filter(([, r]) => r.source === 'static-fallback')
+    .map(([k]) => k)
 
   it.each(FAILURES)(
     'shows the error page, not a 404, on a %s miss with no other copy (#4044)',
@@ -685,6 +678,14 @@ describe('$ route api_v2 pages (#2944)', () => {
       expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
     },
   )
+
+  it('still 301s a bare slug when api_v2 fails for it (#4044)', async () => {
+    mocks.resolveBareSlugRedirect.mockReturnValue(
+      'family-birth-relationships/get-marriage-certificate',
+    )
+    const err = await loadMiss('timeout')
+    expect(isRedirect(err)).toBe(true)
+  })
 
   /**
    * An SSR response for `path`, from a router with the app's

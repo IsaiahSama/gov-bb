@@ -14,12 +14,13 @@ import { COOKIE_NAME, levelFromCookie } from './preview'
 
 /**
  * Pages from api_v2 (#2944). When `VITE_API_V2_URL` is set, the catch-all asks
- * api_v2 for a page first and falls back to the static markdown on any miss;
- * unset, landing serves static content only. Unlike the forms API, a missing
- * URL is not an error. A 301 is followed only to a same-site path.
+ * api_v2 for a page first and falls back to the static markdown on any miss
+ * (a failure with no copy is a 500); unset, landing serves static content
+ * only. Unlike the forms API, a missing URL is not an error. A 301 is followed
+ * only to a same-site path.
  *
  * Contract for the #3140 smoke and #3364 metric filter. Every `$` response
- * that renders a page carries `x-content-source` (redirects and 404s do not):
+ * that renders a page carries `x-content-source` (redirects and errors do not):
  * `api_v2` (served by api_v2: cached within its max-age, or just refetched),
  * `api_v2-stale` (a kept api_v2 copy, because api_v2 failed or the breaker is
  * open), `static` (static markdown, api_v2 unset, skipped or answered "no
