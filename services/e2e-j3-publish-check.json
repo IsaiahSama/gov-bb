@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "serviceId": "e2e-j3-publish-check",
+  "title": "E2E publish check (services flow)",
+  "description": "Internal end-to-end test service for the nightly form builder Services-flow publish journey (#3946). Not a real government service.",
+  "category": "business-trade",
+  "subcategory": "",
+  "formId": "e2e-j3-publish-check",
+  "entryPoint": "3f1a2b4c-5d6e-4f70-8a90-1b2c3d4e5f60",
+  "pages": [
+    {
+      "id": "3f1a2b4c-5d6e-4f70-8a90-1b2c3d4e5f60",
+      "path": "apps/landing/src/content/e2e-j3-publish-check.md",
+      "title": "E2E publish check (services flow)",
+      "publicPath": "/business-trade/e2e-j3-publish-check",
+      "kind": "main"
+    }
+  ],
+  "setup": {
+    "step": "check",
+    "delivery": "configured",
+    "applicantEmail": "configured"
+  }
+}

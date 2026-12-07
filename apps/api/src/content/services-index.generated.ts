@@ -325,6 +325,13 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "draft",
   },
   {
+    slug: "e2e-j3-publish-check",
+    title: "E2E publish check (services flow)",
+    category: "business-trade",
+    formId: "e2e-j3-publish-check",
+    visibility: "draft",
+  },
+  {
     slug: "e2e-j4-case-check",
     title: "E2E case-management check (test service)",
     category: "business-trade",
