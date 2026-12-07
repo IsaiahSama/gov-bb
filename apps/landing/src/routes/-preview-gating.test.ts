@@ -15,6 +15,7 @@ import type * as CategoryApiModule from '../lib/api-v2-categories'
 // Type-only, so it erases at runtime and the route still loads lazily, after
 // the mocks below are in place.
 import type * as ContentRouteModule from './$'
+import type * as RouterModule from '../router'
 import { processMarkdown } from '../utils/markdown/processor'
 
 // Mock the registry to drive the gate's throw paths deterministically. Only the
@@ -129,8 +130,10 @@ beforeEach(() => {
 // and the cost lands on whichever test imports first — so the hook takes it,
 // with its own generous timeout, and every test then sees a warm module.
 let Route: typeof ContentRouteModule.Route
+let getRouter: typeof RouterModule.getRouter
 beforeAll(async () => {
   ;({ Route } = await import('./$'))
+  ;({ getRouter } = await import('../router'))
 }, 60_000)
 
 describe('$ route loader gating', () => {
@@ -683,6 +686,46 @@ describe('$ route api_v2 pages (#2944)', () => {
     },
   )
 
+  /**
+   * An SSR response for `path`, from a router with the app's
+   * defaultErrorComponent and a root with no error page of its own, so the
+   * page shown is the one a child route falls back to.
+   */
+  const serve = async (path: string) => {
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const root = createRootRoute()
+    const content = createRoute({
+      getParentRoute: () => root,
+      path: '$',
+      loader: ({ params }) =>
+        loader({
+          params,
+          context: {
+            level: 'public',
+            serviceStatuses: [],
+            categoryTree: STATIC,
+          },
+        }),
+    })
+    // Any other route that fails, as a tool route's gate does.
+    const tool = createRoute({
+      getParentRoute: () => root,
+      path: 'tool',
+      beforeLoad: () => {
+        throw new Error('api_v2 timeout for /tool')
+      },
+    })
+    const response = await createRequestHandler({
+      request: new Request(`http://localhost${path}`),
+      createRouter: () =>
+        createRouter({
+          routeTree: root.addChildren([content, tool]),
+          defaultErrorComponent: getRouter().options.defaultErrorComponent,
+        }),
+    })(defaultStreamHandler)
+    return { status: response.status, body: await response.text() }
+  }
+
   it.each([
     ['timeout', 500],
     ['not_found', 404],
@@ -691,34 +734,20 @@ describe('$ route api_v2 pages (#2944)', () => {
     async (reason, status) => {
       v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
       mocks.findPage.mockReturnValue(undefined)
-      const loader = Route.options.loader as (a: unknown) => Promise<unknown>
-      const root = createRootRoute()
-      const content = createRoute({
-        getParentRoute: () => root,
-        path: '$',
-        errorComponent: Route.options.errorComponent,
-        loader: ({ params }) =>
-          loader({
-            params,
-            context: {
-              level: 'public',
-              serviceStatuses: [],
-              categoryTree: STATIC,
-            },
-          }),
-      })
-      const response = await createRequestHandler({
-        request: new Request('http://localhost/work-employment/v2-only'),
-        createRouter: () =>
-          createRouter({ routeTree: root.addChildren([content]) }),
-      })(defaultStreamHandler)
+      const response = await serve('/work-employment/v2-only')
       expect(response.status).toBe(status)
       // The site's error page, not the router's bare default (#4044).
-      expect(
-        (await response.text()).includes('Something went wrong on our end'),
-      ).toBe(status === 500)
+      expect(response.body.includes('Something went wrong on our end')).toBe(
+        status === 500,
+      )
     },
   )
+
+  it("shows the site's error page for any route's server error (#4044)", async () => {
+    const response = await serve('/tool')
+    expect(response.status).toBe(500)
+    expect(response.body).toContain('Something went wrong on our end')
+  })
 
   it('sends x-content-source on every response with loader data', () => {
     const headers = Route.options.headers as (a: unknown) => unknown

@@ -2,6 +2,7 @@ import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { QueryClient } from '@tanstack/react-query'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { routeTree } from './routeTree.gen'
+import { ServerErrorPage } from './components/ErrorPage'
 import {
   configureJourney,
   installClickListener,
@@ -24,6 +25,10 @@ export function getRouter() {
     // refetched on click (#2307). Landing content is static, so a 30s window is
     // safe; a genuine revisit past it refetches.
     defaultPreloadStaleTime: 30_000,
+    // On the server a route's error renders its own errorComponent or this,
+    // never the root's, so without it a failed loader shows the router's bare
+    // "Something went wrong!" (#4044).
+    defaultErrorComponent: ServerErrorPage,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient })

@@ -11,7 +11,7 @@ import { SiteFooter } from '../components/SiteFooter'
 import { BreadcrumbRegion } from '../components/BreadcrumbRegion'
 import Header from '../components/Header'
 import { CATEGORY_BY_SLUG, isCategoryVisible } from '../content/registry'
-import { ErrorPage, ServerErrorPage } from '../components/ErrorPage'
+import { ErrorPage } from '../components/ErrorPage'
 import { trackEvent, UMAMI_SCRIPT_ATTRIBUTES } from '../lib/analytics'
 import { categoryTreeQuery } from '../lib/api-v2-categories'
 import { COOKIE_MAX_AGE_SECONDS, resolveViewLevel } from '../lib/preview'
@@ -225,7 +225,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     ],
   }),
   notFoundComponent: NotFoundPage,
-  errorComponent: ServerErrorPage,
   component: RootLayout,
   shellComponent: RootDocument,
 })

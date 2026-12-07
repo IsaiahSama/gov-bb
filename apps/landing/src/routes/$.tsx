@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import type { RootContent } from 'hast'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { Heading, StatusBanner, Text } from '@govtech-bb/react'
-import { ServerErrorPage } from '../components/ErrorPage'
 import { HelpfulBox } from '../components/HelpfulBox'
 import { MarkdownContent } from '../components/markdown'
 import {
@@ -472,9 +471,6 @@ export const Route = createFileRoute('/$')({
     }
   },
   component: ContentRoute,
-  // On the server a route's error renders its own errorComponent (or the
-  // router's bare default), never the root's, so name the site's here (#4044).
-  errorComponent: ServerErrorPage,
 })
 
 function ContentRoute() {
