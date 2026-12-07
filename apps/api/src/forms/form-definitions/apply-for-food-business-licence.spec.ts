@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // This recipe leans on four behaviours whose loss is SILENT: hydrateForm has to
 // carry each one onto the served contract, and a dropped behaviour degrades to
@@ -34,7 +34,7 @@ type HydratedStep = {
 async function hydratedSteps(): Promise<HydratedStep[]> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   return hydrated.steps as unknown as HydratedStep[];
 }
 

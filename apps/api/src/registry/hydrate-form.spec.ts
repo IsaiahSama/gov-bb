@@ -1,13 +1,11 @@
-import {
-  hydrateForm,
-  collectUnknownRefs,
-  collectGenericRequiredMessages,
-} from "./resolution";
-import { UnknownRefError } from "./errors";
-import { getCatalog, getRegistryItem } from "./catalog";
-import type { RegistryCatalog } from "./catalog";
-import type { ServiceContractRecipe, Primitive } from "@govtech-bb/form-types";
+import { hydrateForm, UnknownRefError } from "./hydrate-form";
+import type {
+  FieldOverrides,
+  Primitive,
+  ServiceContractRecipe,
+} from "@govtech-bb/form-types";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
+import { validateField } from "@govtech-bb/form-validation";
 import { REGISTRY_COMPONENTS } from "@govtech-bb/registry";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -28,141 +26,9 @@ function makeRecipe(
 
 // ─── collectUnknownRefs ────────────────────────────────────────────────────────
 
-describe("collectUnknownRefs", () => {
-  let catalog: RegistryCatalog;
-
-  beforeEach(() => {
-    catalog = getCatalog();
-  });
-
-  it("returns [] when every ref resolves", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [
-            { ref: "components/generic-text" },
-            { ref: "blocks/personal-information" },
-          ],
-        },
-      ],
-    });
-
-    expect(collectUnknownRefs(recipe, catalog)).toEqual([]);
-  });
-
-  // Regression (#515): the retired builtin catalog used to resolve refs like
-  // `components/text` / `blocks/name` that exist in no runtime registry, so a
-  // recipe authored against them passed the builder but died at the API. They
-  // must now resolve nowhere — flagged as unknown, same as the live runtime.
-  it("flags a retired builtin ref that the live registry cannot resolve", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [{ ref: "components/text" }, { ref: "blocks/name" }],
-        },
-      ],
-    });
-
-    expect(getRegistryItem("components/text", catalog)).toBeUndefined();
-    expect(getRegistryItem("blocks/name", catalog)).toBeUndefined();
-    expect(collectUnknownRefs(recipe, catalog)).toEqual([
-      { ref: "components/text", path: "steps[step-1].elements[0].ref" },
-      { ref: "blocks/name", path: "steps[step-1].elements[1].ref" },
-    ]);
-  });
-
-  it("reports an unknown ref with its recipe path", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [
-            { ref: "components/unknown-widget" },
-            { ref: "components/generic-text" },
-          ],
-        },
-      ],
-    });
-
-    expect(collectUnknownRefs(recipe, catalog)).toEqual([
-      {
-        ref: "components/unknown-widget",
-        path: "steps[step-1].elements[0].ref",
-      },
-    ]);
-  });
-
-  it("collects every unknown ref across all steps in one pass", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [
-            { ref: "components/generic-text" },
-            { ref: "components/nope-one" },
-          ],
-        },
-        {
-          stepId: "step-2",
-          title: "Step 2",
-          elements: [{ ref: "blocks/nope-two" }],
-        },
-      ],
-    });
-
-    expect(collectUnknownRefs(recipe, catalog)).toEqual([
-      { ref: "components/nope-one", path: "steps[step-1].elements[1].ref" },
-      { ref: "blocks/nope-two", path: "steps[step-2].elements[0].ref" },
-    ]);
-  });
-
-  it("resolves a custom ref present in catalog.custom (does not report it)", () => {
-    const customCatalog: RegistryCatalog = {
-      ...getCatalog(),
-      custom: [
-        {
-          ref: "components/custom-my-widget",
-          displayName: "My Widget",
-          namespace: "custom",
-          type: "my-widget",
-          definition: {
-            fieldId: "my-widget",
-            label: "My Widget",
-            htmlType: "text",
-          },
-        },
-      ],
-    };
-
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [{ ref: "components/custom-my-widget" }],
-        },
-      ],
-    });
-
-    expect(collectUnknownRefs(recipe, customCatalog)).toEqual([]);
-  });
-});
-
 // ─── hydrateForm ──────────────────────────────────────────────────────────────
 
 describe("hydrateForm", () => {
-  let catalog: RegistryCatalog;
-
-  beforeEach(() => {
-    catalog = getCatalog();
-  });
-
   // Guard the deep clone: applyFieldOverrides shallow-spreads, so hydrated
   // elements must not alias the module-level REGISTRY_* singletons — otherwise a
   // single in-place mutation of a served element corrupts every later request.
@@ -177,7 +43,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const el = hydrateForm(recipe, catalog).steps[0].elements[0] as Primitive;
+    const el = hydrateForm(recipe).steps[0].elements[0] as Primitive;
     const builtin = REGISTRY_COMPONENTS["components/account-name"] as Primitive;
 
     expect(el).toEqual(expect.objectContaining({ fieldId: builtin.fieldId }));
@@ -187,7 +53,7 @@ describe("hydrateForm", () => {
 
   it("preserves formId, title, and version", () => {
     const recipe = makeRecipe();
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.formId).toBe("form-001");
     expect(contract.title).toBe("Test Form");
@@ -196,21 +62,21 @@ describe("hydrateForm", () => {
 
   it("omits description when not present in recipe", () => {
     const recipe = makeRecipe();
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.description).toBeUndefined();
   });
 
   it("forwards description when present in recipe", () => {
     const recipe = makeRecipe({ description: "A government form" });
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.description).toBe("A government form");
   });
 
   it("produces empty steps when recipe has no steps", () => {
     const recipe = makeRecipe({ steps: [] });
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.steps).toEqual([]);
   });
@@ -226,7 +92,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements).toHaveLength(1);
     const field = contract.steps[0].elements[0];
     expect(field.fieldId).toBe("generic-text");
@@ -250,7 +116,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].label).toBe("Full Name");
     expect(contract.steps[0].elements[0].fieldId).toBe("generic-text");
   });
@@ -271,7 +137,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].hint).toBe("Use work email");
   });
 
@@ -304,7 +170,7 @@ describe("hydrateForm", () => {
       }),
     );
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].conditionalHint).toEqual(
       conditionalHint,
     );
@@ -330,7 +196,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0]).toMatchObject({
       htmlType: "content",
       variant: "details",
@@ -352,7 +218,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].isDisabled).toBe(true);
   });
 
@@ -372,7 +238,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     // The override's `required` object replaces the base rule wholesale (the
     // deep-merge stops at the rule level), so only the supplied error remains.
     expect(contract.steps[0].elements[0].validations?.required).toEqual({
@@ -399,13 +265,10 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
-    const base = getRegistryItem("components/last-name", catalog);
+    const contract = hydrateForm(recipe);
     // Sanity: the base really is required, so the override is doing the work.
     expect(
-      base && "primitive" in base
-        ? base.primitive.validations?.required?.value
-        : undefined,
+      REGISTRY_COMPONENTS["components/last-name"].validations?.required?.value,
     ).toBe(true);
     expect(contract.steps[0].elements[0].validations?.required?.value).toBe(
       false,
@@ -431,7 +294,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].ui).toEqual({
       width: "short",
       hideLabel: true,
@@ -454,7 +317,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].ui).toEqual({ width: "long" });
   });
 
@@ -474,7 +337,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].elements[0].ui).toEqual({ width: "short" });
   });
 
@@ -489,7 +352,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     // personal-information expands to its 8 registry children, in order.
     expect(contract.steps[0].elements).toHaveLength(8);
     expect(contract.steps[0].elements[0].fieldId).toBe("title");
@@ -516,7 +379,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     const elements = contract.steps[0].elements;
     const firstName = elements.find((e) => e.fieldId === "first-name");
     const lastName = elements.find((e) => e.fieldId === "last-name");
@@ -546,7 +409,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     const lastName = contract.steps[0].elements.find(
       (e) => e.fieldId === "last-name",
     );
@@ -567,10 +430,10 @@ describe("hydrateForm", () => {
       ],
     });
 
-    expect(() => hydrateForm(recipe, catalog)).toThrow(UnknownRefError);
+    expect(() => hydrateForm(recipe)).toThrow(UnknownRefError);
 
     try {
-      hydrateForm(recipe, catalog);
+      hydrateForm(recipe);
       throw new Error("expected hydrateForm to throw");
     } catch (err) {
       expect(err).toBeInstanceOf(UnknownRefError);
@@ -581,6 +444,30 @@ describe("hydrateForm", () => {
         },
       ]);
     }
+  });
+
+  // Regression (#515): the retired builtin catalog used to resolve refs like
+  // `components/text` / `blocks/name` that exist in no runtime registry. They
+  // must resolve nowhere.
+  it("rejects a retired builtin ref that the live registry cannot resolve", () => {
+    const recipe = makeRecipe({
+      steps: [
+        {
+          stepId: "step-1",
+          title: "Step 1",
+          elements: [{ ref: "components/text" }, { ref: "blocks/name" }],
+        },
+      ],
+    });
+
+    expect(() => hydrateForm(recipe)).toThrow(
+      expect.objectContaining({
+        unknownRefs: [
+          { ref: "components/text", path: "steps[step-1].elements[0].ref" },
+          { ref: "blocks/name", path: "steps[step-1].elements[1].ref" },
+        ],
+      }),
+    );
   });
 
   it("collects every unknown ref across all steps before throwing", () => {
@@ -603,7 +490,7 @@ describe("hydrateForm", () => {
     });
 
     try {
-      hydrateForm(recipe, catalog);
+      hydrateForm(recipe);
       throw new Error("expected hydrateForm to throw");
     } catch (err) {
       expect(err).toBeInstanceOf(UnknownRefError);
@@ -614,23 +501,17 @@ describe("hydrateForm", () => {
     }
   });
 
-  it("expands a custom component ref when it exists in catalog.custom", () => {
-    const customCatalog: RegistryCatalog = {
-      ...getCatalog(),
-      custom: [
-        {
-          ref: "components/custom-my-widget",
-          displayName: "My Widget",
-          namespace: "custom",
-          type: "my-widget",
-          definition: {
-            fieldId: "my-widget",
-            label: "My Widget",
-            htmlType: "text",
-          },
+  it("expands a custom component ref", () => {
+    const custom = [
+      {
+        ref: "components/custom-my-widget",
+        definition: {
+          fieldId: "my-widget",
+          label: "My Widget",
+          htmlType: "text",
         },
-      ],
-    };
+      },
+    ];
 
     const recipe = makeRecipe({
       steps: [
@@ -642,29 +523,23 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, customCatalog);
+    const contract = hydrateForm(recipe, custom);
     expect(contract.steps[0].elements).toHaveLength(1);
     expect(contract.steps[0].elements[0].fieldId).toBe("my-widget");
     expect(contract.steps[0].elements[0].label).toBe("My Widget");
   });
 
   it("applies overrides on a custom component ref", () => {
-    const customCatalog: RegistryCatalog = {
-      ...getCatalog(),
-      custom: [
-        {
-          ref: "components/custom-my-widget",
-          displayName: "My Widget",
-          namespace: "custom",
-          type: "my-widget",
-          definition: {
-            fieldId: "my-widget",
-            label: "My Widget",
-            htmlType: "text",
-          },
+    const custom = [
+      {
+        ref: "components/custom-my-widget",
+        definition: {
+          fieldId: "my-widget",
+          label: "My Widget",
+          htmlType: "text",
         },
-      ],
-    };
+      },
+    ];
 
     const recipe = makeRecipe({
       steps: [
@@ -681,7 +556,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, customCatalog);
+    const contract = hydrateForm(recipe, custom);
     expect(contract.steps[0].elements[0].label).toBe("Custom Label");
   });
 
@@ -697,7 +572,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].description).toBe("Fill in your details");
   });
 
@@ -712,7 +587,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].description).toBeUndefined();
   });
 
@@ -736,7 +611,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].behaviours).toEqual([
       {
         type: "stepConditionalOn",
@@ -762,7 +637,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     // the leading component, then the block's 8 children, all flattened.
     expect(contract.steps[0].elements).toHaveLength(9);
     expect(contract.steps[0].elements[0].fieldId).toBe("generic-email");
@@ -781,14 +656,14 @@ describe("hydrateForm", () => {
       },
     };
     const recipe = makeRecipe({ contactDetails });
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.contactDetails).toEqual(contactDetails);
   });
 
   it("omits contactDetails when not present in recipe", () => {
     const recipe = makeRecipe();
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.contactDetails).toBeUndefined();
   });
@@ -802,7 +677,7 @@ describe("hydrateForm", () => {
       createdAt: "2025-03-04T09:00:00Z",
       updatedAt: "2025-06-11T14:30:00Z",
     });
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.createdAt).toBe("2025-03-04T09:00:00Z");
     expect(contract.updatedAt).toBe("2025-06-11T14:30:00Z");
@@ -829,7 +704,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].conditionalTitle).toEqual(conditionalTitle);
   });
 
@@ -838,7 +713,7 @@ describe("hydrateForm", () => {
       steps: [{ stepId: "step-1", title: "Step 1", elements: [] }],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].conditionalTitle).toBeUndefined();
   });
 
@@ -854,7 +729,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].markdownContent).toBe(
       "## What you need to know\n\nContact us.",
     );
@@ -865,7 +740,7 @@ describe("hydrateForm", () => {
       steps: [{ stepId: "step-1", title: "Step 1", elements: [] }],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].markdownContent).toBeUndefined();
   });
 
@@ -897,7 +772,7 @@ describe("hydrateForm", () => {
       ],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].conditionalMarkdown).toEqual(conditionalMarkdown);
   });
 
@@ -906,7 +781,7 @@ describe("hydrateForm", () => {
       steps: [{ stepId: "step-1", title: "Step 1", elements: [] }],
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.steps[0].conditionalMarkdown).toBeUndefined();
   });
 
@@ -918,13 +793,13 @@ describe("hydrateForm", () => {
       },
     });
 
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
     expect(contract.closingDateTime).toBe("2026-07-09T23:59:00-04:00");
   });
 
   it("omits closingDateTime when the recipe sets none", () => {
     const recipe = makeRecipe();
-    const contract = hydrateForm(recipe, catalog);
+    const contract = hydrateForm(recipe);
 
     expect(contract.closingDateTime).toBeUndefined();
   });
@@ -965,18 +840,9 @@ describe("hydrateForm", () => {
   // custom block (a definition with `blockId`) into its fields; the shared
   // path has to as well, or it serves the block object as one broken field.
   describe("custom components", () => {
-    const customCatalog = (definition: Record<string, unknown>) => ({
-      ...getCatalog(),
-      custom: [
-        {
-          ref: "components/acme/widget",
-          displayName: "acme/widget",
-          namespace: "acme",
-          type: "widget",
-          definition,
-        },
-      ],
-    });
+    const customs = (definition: Record<string, unknown>) => [
+      { ref: "components/acme/widget", definition },
+    ];
     const recipeWith = (overrides?: Record<string, unknown>) =>
       makeRecipe({
         steps: [
@@ -991,7 +857,7 @@ describe("hydrateForm", () => {
     it("hydrates a custom field as one element with its overrides", () => {
       const steps = hydrateForm(
         recipeWith({ label: "Widget code" }),
-        customCatalog({ fieldId: "widget", label: "Widget", htmlType: "text" }),
+        customs({ fieldId: "widget", label: "Widget", htmlType: "text" }),
       ).steps;
       expect(steps[0].elements).toEqual([
         expect.objectContaining({ fieldId: "widget", label: "Widget code" }),
@@ -1001,7 +867,7 @@ describe("hydrateForm", () => {
     it("expands a custom block into its fields, with overrides keyed by fieldId", () => {
       const steps = hydrateForm(
         recipeWith({ "widget-name": { label: "Name of widget" } }),
-        customCatalog({
+        customs({
           blockId: "widget-details",
           blockDescription: "Widget details",
           blockVersion: "1.0.0",
@@ -1022,177 +888,55 @@ describe("hydrateForm", () => {
   });
 });
 
-// ─── collectGenericRequiredMessages ──────────────────────────────────────────
-// #2714: the Deploy-gate half of #2227. `pnpm validate-recipes` guards the
-// recipes committed to the trunk; this guards what the Form Builder deploys,
-// against the *full* catalog, so a custom DB component's defaults are checked
-// too. Both read `requiredMessageDefect`, so neither can drift on the rule.
-
-describe("collectGenericRequiredMessages", () => {
-  let catalog: RegistryCatalog;
-
-  beforeEach(() => {
-    catalog = getCatalog();
-  });
-
-  it("returns [] when every required field names itself", () => {
-    const recipe = makeRecipe({
+// components/money-bds (#3638) as a recipe would serve it: hydrated through
+// the shared resolver, then validated with the same rules the forms app and
+// the api run.
+function hydrateMoney(overrides?: FieldOverrides): Primitive {
+  const contract = hydrateForm(
+    makeRecipe({
       steps: [
         {
           stepId: "step-1",
           title: "Step 1",
-          elements: [
-            {
-              ref: "components/generic-text",
-              overrides: {
-                fieldId: "employer-name",
-                label: "Employer name",
-                validations: {
-                  required: { value: true, error: "Employer name is required" },
-                },
-              },
-            },
-          ],
+          elements: [{ ref: "components/money-bds", overrides }],
         },
       ],
-    });
+    }),
+  );
+  return contract.steps[0].elements[0];
+}
 
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([]);
+describe("components/money-bds", () => {
+  it("keeps the BDS $ prefix when a recipe overrides other ui keys", () => {
+    const field = hydrateMoney({
+      fieldId: "monthly-rent",
+      label: "Monthly rent",
+      ui: { width: "medium" },
+    });
+    expect(field.ui).toEqual({ prefix: "BDS $", width: "medium" });
   });
 
-  it("flags a generic primitive left on its inherited message", () => {
-    // components/generic-text ships "This field is required" as its base, so a
-    // recipe that only overrides fieldId + label inherits the defect.
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "employment",
-          title: "Employment",
-          elements: [
-            {
-              ref: "components/generic-text",
-              overrides: { fieldId: "employer-name", label: "Employer name" },
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([
-      {
-        path: "steps[employment].elements[0]",
-        fieldId: "employer-name",
-        defect: "generic",
-      },
-    ]);
+  it.each(["1250.50", "1250", "0", "0.5", " 99.99 "])("accepts %j", (value) => {
+    expect(validateField(hydrateMoney(), value, {})).toEqual([]);
   });
 
-  it("flags an override that replaced a good base message with a bare rule", () => {
-    // `validations` merge per rule key, so `required: { value: true }` over
-    // components/last-name discards "Last name is required" entirely.
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "about-you",
-          title: "About you",
-          elements: [
-            {
-              ref: "components/last-name",
-              overrides: { validations: { required: { value: true } } },
-            },
-          ],
-        },
-      ],
-    });
+  it.each(["-1", "abc", "1,250", "12.345", "$12", "1e3"])(
+    "rejects %j",
+    (value) => {
+      expect(validateField(hydrateMoney(), value, {})).not.toEqual([]);
+    },
+  );
 
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([
-      {
-        path: "steps[about-you].elements[0]",
-        fieldId: "last-name",
-        defect: "missing",
-      },
-    ]);
+  it("names the rule a wrong amount breaks", () => {
+    const first = (value: string) =>
+      validateField(hydrateMoney(), value, {})[0];
+    expect(first("-1")).toBe("The amount must be 0 or more");
+    expect(first("abc")).toBe(
+      "Enter the amount as a number, like 1250 or 1250.50",
+    );
   });
 
-  it("checks each child of a block separately", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [{ ref: "blocks/personal-information" }],
-        },
-      ],
-    });
-
-    const issues = collectGenericRequiredMessages(recipe, catalog);
-    // The block's own children ship naming messages; nothing to report. If this
-    // ever fails, the block regressed — not this collector.
-    expect(issues).toEqual([]);
-  });
-
-  it("reports a block child that an override left with no message", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [
-            {
-              ref: "blocks/personal-information",
-              overrides: {
-                "first-name": { validations: { required: { value: true } } },
-              },
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([
-      {
-        path: "steps[step-1].elements[0]",
-        fieldId: "first-name",
-        defect: "missing",
-      },
-    ]);
-  });
-
-  it("passes an optional field with no message", () => {
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [
-            {
-              ref: "components/generic-text",
-              overrides: {
-                fieldId: "nickname",
-                label: "Nickname",
-                validations: { required: { value: false } },
-              },
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([]);
-  });
-
-  it("skips a ref that does not resolve", () => {
-    // Unresolved refs are collectUnknownRefs' job — and that layer runs first.
-    const recipe = makeRecipe({
-      steps: [
-        {
-          stepId: "step-1",
-          title: "Step 1",
-          elements: [{ ref: "components/this-does-not-exist" }],
-        },
-      ],
-    });
-
-    expect(collectGenericRequiredMessages(recipe, catalog)).toEqual([]);
+  it("names the field when the amount is missing", () => {
+    expect(validateField(hydrateMoney(), "", {})).toEqual(["Enter the amount"]);
   });
 });

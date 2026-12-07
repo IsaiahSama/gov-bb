@@ -5,7 +5,7 @@ import {
   serviceContractRecipeSchema,
   type ServiceContract,
 } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // Hidden answers are never cleared from form state, only judged as empty while
 // hidden (#3948), so the routes below must hold for any answer left behind.
@@ -20,7 +20,7 @@ async function hydratedContract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
   // Every ref in this recipe is a builtin, so a miss is a bug in the recipe.
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe) as unknown as ServiceContract;
 }
 
 function isoYearsAgo(years: number): string {

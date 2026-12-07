@@ -58,8 +58,6 @@ export default defineConfig({
         "**/database/seed.ts",
         // Registry behavior/validation builders — integration tests pending
         "**/registry/builtins/behaviors/**",
-        // Form builder AI module — integration in progress
-        "**/form-builder/**",
       ],
       reporter: ["text-summary", "lcov", "html"],
       thresholds: {

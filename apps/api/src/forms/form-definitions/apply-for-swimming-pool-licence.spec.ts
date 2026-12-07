@@ -7,7 +7,7 @@ import {
   type ServiceContract,
 } from "@govtech-bb/form-types";
 import { validateField } from "@govtech-bb/form-validation";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The Environmental Health content review (#2856) rebuilt this journey around
 // one "Who are you applying for?" answer, a property step and a repeatable pool
@@ -23,7 +23,7 @@ const RECIPE_PATH = path.resolve(
 async function contract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe) as unknown as ServiceContract;
 }
 
 async function conditions(values: Record<string, unknown>) {

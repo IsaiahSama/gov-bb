@@ -1,5 +1,5 @@
 import { RegistryService } from "./registry.service";
-import { UnknownRefError } from "@govtech-bb/form-builder";
+import { UnknownRefError } from "./hydrate-form";
 import { CustomComponent } from "./entities/custom-component.entity";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 import type { Block, ServiceContractRecipe } from "@govtech-bb/form-types";
@@ -14,8 +14,7 @@ function makeService(
   return new RegistryService(mockRepo);
 }
 
-// RegistryService delegates recipe expansion to the shared `hydrateForm`
-// (@govtech-bb/form-builder) after building a catalog from builtins + its
+// RegistryService delegates recipe expansion to `hydrateForm` with its
 // DB-backed custom components. These tests exercise that public path.
 describe("RegistryService", () => {
   const base: Omit<ServiceContractRecipe, "steps"> = {
@@ -204,7 +203,7 @@ describe("RegistryService", () => {
       expect((result.steps[0].elements[0] as any).label).toBe("Next of Kin");
     });
 
-    it("reuses the cached catalog and does not hit the database twice", async () => {
+    it("reuses the cached custom components and does not hit the database twice", async () => {
       const mockRepo = {
         find: vi.fn().mockResolvedValue([]),
       } as unknown as Repository<CustomComponent>;
@@ -221,7 +220,7 @@ describe("RegistryService", () => {
         ],
       };
 
-      await service.hydrateForm(recipe); // warms the catalog cache
+      await service.hydrateForm(recipe); // warms the cache
       await service.hydrateForm(recipe); // second call must reuse the cache
 
       expect(mockRepo.find).toHaveBeenCalledTimes(1);

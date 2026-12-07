@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The `documents` step carries the statutory eligibility gate (#2475), and the
 // `application-type` step carries the new/renewal branch (#2717) that keeps it
@@ -51,7 +51,7 @@ const NEW_LICENCE_ONLY = [
 async function hydratedSteps(): Promise<HydratedStep[]> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   return hydrated.steps as unknown as HydratedStep[];
 }
 

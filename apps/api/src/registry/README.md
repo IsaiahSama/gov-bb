@@ -8,11 +8,10 @@ A **Recipe** stores form definitions as lightweight refs. The registry resolves 
 Recipe (refs)  →  registry.hydrateForm()  →  Schema (full definitions)
 ```
 
-Resolution order for each ref (`getRegistryItem`, @govtech-bb/form-builder):
-1. Catalog components/blocks (empty on the server — reserved for the builder)
-2. DB-backed custom components, 60s TTL cache (`components/<namespace>/<type>`)
-3. Built-in registry fallback (`REGISTRY_COMPONENTS` / `REGISTRY_BLOCKS`)
-4. None matched → `UnknownRefError`, listing every unresolvable ref and its recipe path
+Resolution order for each ref (`hydrate-form.ts`):
+1. DB-backed custom components, 60s TTL cache (`components/<namespace>/<type>`)
+2. Built-in registry (`REGISTRY_COMPONENTS` / `REGISTRY_BLOCKS`)
+3. None matched → `UnknownRefError`, listing every unresolvable ref and its recipe path
 
 Overrides are merged via `applyFieldOverrides` (@govtech-bb/form-types), which
 deep-merges `validations` and `ui` over the registry defaults. Each element is

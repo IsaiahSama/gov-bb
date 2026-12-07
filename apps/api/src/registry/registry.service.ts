@@ -3,18 +3,14 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import NodeCache from "node-cache";
 import { CustomComponent } from "./entities/custom-component.entity";
-import { hydrateForm } from "@govtech-bb/form-builder";
-import type {
-  RegistryCatalog,
-  CustomComponentEntry,
-} from "@govtech-bb/form-builder";
+import { hydrateForm, type CustomComponentEntry } from "./hydrate-form";
 import type {
   ServiceContract,
   ServiceContractRecipe,
 } from "@govtech-bb/form-types";
 
 const CACHE_TTL_SECONDS = 60;
-const CACHE_KEY = "__catalog__";
+const CACHE_KEY = "__custom_components__";
 
 @Injectable()
 export class RegistryService {
@@ -28,39 +24,29 @@ export class RegistryService {
   ) {}
 
   async hydrateForm(recipe: ServiceContractRecipe): Promise<ServiceContract> {
-    const catalog = await this.getCatalog();
-    return hydrateForm(recipe, catalog);
+    return hydrateForm(recipe, await this.getCustomComponents());
   }
 
   /**
-   * The registry catalog the shared `hydrateForm` resolves refs against.
-   * Builtins resolve via the package's registry fallback, so only DB-backed
-   * custom components need to be merged on top. Cached for 60s so hydration
-   * doesn't hit the database on every request.
+   * The DB-backed custom components `hydrateForm` resolves refs against before
+   * the built-in registry. Cached for 60s so hydration doesn't hit the
+   * database on every request.
    */
-  private async getCatalog(): Promise<RegistryCatalog> {
-    const cached = this.cache.get<RegistryCatalog>(CACHE_KEY);
+  private async getCustomComponents(): Promise<CustomComponentEntry[]> {
+    const cached = this.cache.get<CustomComponentEntry[]>(CACHE_KEY);
     if (cached) return cached;
 
-    this.logger.debug("Registry catalog stale — reloading custom components");
+    this.logger.debug("Custom components stale — reloading");
 
     const customs = await this.customComponentRepo.find();
     const custom: CustomComponentEntry[] = customs.map((c) => ({
       ref: `components/${c.namespace}/${c.type}`,
-      displayName: `${c.namespace}/${c.type}`,
-      namespace: c.namespace,
-      type: c.type,
       definition: c.definition,
     }));
-    // Builtins aren't listed: getRegistryItem falls back to the registry for
-    // any ref not found here, so only the DB-backed customs go in.
-    const catalog: RegistryCatalog = { components: [], blocks: [], custom };
 
-    this.cache.set(CACHE_KEY, catalog);
-    this.logger.debug(
-      `Loaded ${customs.length} custom component(s) into catalog`,
-    );
+    this.cache.set(CACHE_KEY, custom);
+    this.logger.debug(`Loaded ${customs.length} custom component(s)`);
 
-    return catalog;
+    return custom;
   }
 }

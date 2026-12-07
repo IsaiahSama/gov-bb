@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // This recipe splits into two routes (yourself / an organisation) and every
 // way it can go wrong is SILENT: validate-recipes and recipe-invariants.spec.ts
@@ -36,7 +36,7 @@ async function hydratedSteps(): Promise<HydratedStep[]> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
   // Every ref in this recipe is a builtin, so a miss is a bug in the recipe.
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   return hydrated.steps as unknown as HydratedStep[];
 }
 

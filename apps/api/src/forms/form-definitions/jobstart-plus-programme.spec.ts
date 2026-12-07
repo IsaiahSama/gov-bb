@@ -7,7 +7,7 @@ import {
   type ServiceContract,
 } from "@govtech-bb/form-types";
 import { validate, validateField } from "@govtech-bb/form-validation";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // Applicants aged 25 or over must have a disability. The gate is a `^yes$`
 // pattern on `disability-eligibility`, which only shows from 25, plus a
@@ -24,7 +24,7 @@ async function hydratedContract(): Promise<ServiceContract> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
   // Every ref in this recipe is a builtin, so a miss is a bug in the recipe.
-  return hydrateForm(recipe, getCatalog()) as unknown as ServiceContract;
+  return hydrateForm(recipe) as unknown as ServiceContract;
 }
 
 function isoYearsAgo(years: number): string {

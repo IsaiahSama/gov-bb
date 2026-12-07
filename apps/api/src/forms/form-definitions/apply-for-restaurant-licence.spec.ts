@@ -5,7 +5,7 @@ import {
   type Primitive,
 } from "@govtech-bb/form-types";
 import { validateField } from "@govtech-bb/form-validation";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // This recipe leans on FIELD-level behaviours: opening hours are one weekly
 // `opening-hours` field whose format rule reaches the contract through
@@ -36,7 +36,7 @@ type HydratedStep = {
 async function hydratedStep(stepId: string): Promise<HydratedStep> {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   const step = hydrated.steps.find((s) => s.stepId === stepId);
   expect(step, `step "${stepId}" is missing from the recipe`).toBeDefined();
   return step! as unknown as HydratedStep;

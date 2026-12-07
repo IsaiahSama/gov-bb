@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // A condition that names a field on ANOTHER step must say so with
 // `targetStepId`. The client defaults an absent `targetStepId` to the field's
@@ -118,7 +118,7 @@ async function hydratedRecipes(): Promise<
         await fs.readFile(path.join(RECIPES_DIR, file), "utf8"),
       );
       const recipe = serviceContractRecipeSchema.parse(raw);
-      const hydrated = hydrateForm(recipe, getCatalog());
+      const hydrated = hydrateForm(recipe);
       return {
         formId: file.replace(/\.json$/, ""),
         steps: hydrated.steps as unknown as HydratedStep[],

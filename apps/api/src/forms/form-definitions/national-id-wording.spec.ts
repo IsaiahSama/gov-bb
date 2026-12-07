@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
 import { NATIONAL_ID_FORMAT, NATIONAL_ID_LABEL } from "@govtech-bb/registry";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // One name for one document (#2732). A Barbados ID field was labelled nine
 // ways across the forms, its required error worded seventeen ways, and its
@@ -154,7 +154,7 @@ async function hydratedRecipes(): Promise<
         await fs.readFile(path.join(RECIPES_DIR, file), "utf8"),
       );
       const recipe = serviceContractRecipeSchema.parse(raw);
-      const hydrated = hydrateForm(recipe, getCatalog());
+      const hydrated = hydrateForm(recipe);
       return {
         formId: file.replace(/\.json$/, ""),
         steps: hydrated.steps as unknown as HydratedStep[],

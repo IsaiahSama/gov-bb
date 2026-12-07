@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The food steps are the only conditional STEPS in the recipe set, and a
 // step-level property that hydrateForm does not carry through is dropped
@@ -19,7 +19,7 @@ const GATED_STEP_IDS = ["food-details", "food-safety"];
 async function hydratedSteps() {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   return hydrated.steps as unknown as {
     stepId: string;
     behaviours?: {

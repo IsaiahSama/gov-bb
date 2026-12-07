@@ -8,7 +8,7 @@ import {
   PARISH_ROUTING_POINTS,
   fillParishRoutingCoordinate,
 } from "@/catchment/parish-routing-point";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { buildMappedCasePayload } from "./processors/webhook-mapping";
 import type { SubmissionValues } from "./submissions.types";
 
@@ -127,7 +127,7 @@ async function routedRecipes(): Promise<RoutedRecipe[]> {
     // vacuously if that ever changed.
     if (!mapping) throw new Error(`${recipe.formId}: routed with no mapping`);
 
-    const hydrated = hydrateForm(recipe, getCatalog());
+    const hydrated = hydrateForm(recipe);
     const coordinateStepId = routing.coordinatesField.split(".")[0];
 
     // The address lookup whose `geocodeTargets` writes the routing coordinate —

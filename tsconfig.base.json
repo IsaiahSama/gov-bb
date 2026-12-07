@@ -39,7 +39,6 @@
       "@govtech-bb/content/categories": [
         "./packages/content/src/categories.ts"
       ],
-      "@govtech-bb/form-builder": ["./packages/form-builder/src/index.ts"],
       "@govtech-bb/form-types": ["./packages/form-types/src/index.ts"],
       "@govtech-bb/expressions": ["./packages/expressions/src/index.ts"],
       "@govtech-bb/form-conditions": [

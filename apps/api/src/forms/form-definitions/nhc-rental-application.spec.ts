@@ -13,7 +13,7 @@ import {
   type SubmissionValues,
 } from "@govtech-bb/form-types";
 import { validateField } from "@govtech-bb/form-validation";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The NHC rental home or house lot form (#2913) routes almost entirely on
 // stepConditionalOn / fieldConditionalOn gates, and it stops applicants with a
@@ -48,7 +48,6 @@ function contract(): Promise<ServiceContract> {
     (raw) =>
       hydrateForm(
         serviceContractRecipeSchema.parse(JSON.parse(raw)),
-        getCatalog(),
       ) as unknown as ServiceContract,
   );
   return hydrated;

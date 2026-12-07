@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // `webhook-recipe-guards.ts` checks that a mapping's applicant paths are
 // well-formed and name a real *step*, but says so explicitly: field-level
@@ -46,7 +46,7 @@ async function mappedRecipes(): Promise<MappedRecipe[]> {
 
     const { name, email, phone } = mapping.applicant;
     const routing = recipe.catchmentRouting;
-    const hydrated = hydrateForm(recipe, getCatalog());
+    const hydrated = hydrateForm(recipe);
     mapped.push({
       formId: recipe.formId,
       applicantPaths: [...(Array.isArray(name) ? name : [name]), email, phone],

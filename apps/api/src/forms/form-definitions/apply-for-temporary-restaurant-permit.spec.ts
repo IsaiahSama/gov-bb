@@ -5,7 +5,7 @@ import {
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
 } from "@govtech-bb/form-conditions";
-import { getCatalog, hydrateForm } from "@govtech-bb/form-builder";
+import { hydrateForm } from "@/registry/hydrate-form";
 
 // The confirmation copy follows two answers (#2068): whether an inspection is
 // certain, and whether submitting this form raised an officer request. Both are
@@ -22,7 +22,7 @@ const RECIPE_PATH = path.resolve(
 async function confirmationStep() {
   const raw = JSON.parse(await fs.readFile(RECIPE_PATH, "utf8"));
   const recipe = serviceContractRecipeSchema.parse(raw);
-  const hydrated = hydrateForm(recipe, getCatalog());
+  const hydrated = hydrateForm(recipe);
   const step = hydrated.steps.find(
     (s) => s.stepId === "submission-confirmation",
   );
