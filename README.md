@@ -1,7 +1,7 @@
 # Simple Service Builder (SSB)
 
 Platform for building and delivering Barbados government digital services —
-online forms, a no-code form builder, and a services landing site. The assistant
+online forms, a content editor, and a services landing site. The assistant
 chatbot lives in [govtech-bb/govbb-chatbot](https://github.com/govtech-bb/govbb-chatbot).
 
 > The monorepo's root package is `@govtech-bb/platform`; the product is **SSB**.
@@ -28,10 +28,6 @@ apps/
                      Runs as a container on ECS/Fargate.
   forms/             Citizen-facing form renderer (Vite + React, static site).
                      Deployed on Amplify.
-  form_builder/      No-code form-authoring app (SSR, GitHub-OAuth gated).
-                     Deployed on Amplify (compute).
-  form_builder_api/  Backend for the builder — publishes recipes via git and
-                     issues presigned S3 upload URLs. Container on ECS.
   landing/           gov.bb services landing site (TanStack Start SSR).
                      Deployed on Amplify (compute).
 
@@ -41,9 +37,7 @@ packages/
   form-conditions/   Conditional show/hide evaluation.
   form-validation/   Field-level validation rules.
   expressions/       Expression evaluation engine.
-  form-builder/      Shared form-builder logic and components.
   database/          TypeORM entities, DB access, and recipe file loaders.
-  git-publish/       Publishes recipes to the repo via git commits.
   analytics/         Analytics event tracking.
   aws-secrets/       AWS Secrets Manager helpers.
   content/           Shared content / markdown loaders.
@@ -75,26 +69,24 @@ flowchart TB
   subgraph frontends_group [Frontends]
     direction LR
     analytics_app["analytics-app"]
+    editor_v2["editor-v2"]
     feature_flagging_app["feature-flagging-app"]
-    form_builder_app["form-builder-app"]
     forms["forms"]
     landing["landing"]
   end
   subgraph backends_group [Backends]
     direction LR
     api["api"]
-    form_builder_api["form-builder-api"]
+    api_v2["api-v2"]
   end
   subgraph externals_group [External services]
     direction LR
     subgraph aws_group [AWS]
       direction TB
-      aws_bedrock["Bedrock"]
       aws_s3["S3"]
       aws_secrets_mgr["Secrets Manager"]
       aws_ses["SES"]
       aws_sqs["SQS"]
-      aws_textract["Textract"]
     end
     subgraph data_group [Data stores]
       direction TB
@@ -108,26 +100,21 @@ flowchart TB
   end
 
   feature_flagging_app --> api
-  form_builder_api --> api
-  form_builder_app --> api
-  form_builder_app --> form_builder_api
-  form_builder_app --> forms
+  feature_flagging_app --> landing
   forms --> api
   forms --> landing
   landing --> api
   landing --> forms
 
+  analytics_app -.-> aws_secrets_mgr
   api -.-> aws_s3
   api -.-> aws_ses
   api -.-> aws_sqs
   api -.-> ezpay
   api -.-> postgres
+  api_v2 -.-> aws_ses
+  api_v2 -.-> postgres
   feature_flagging_app -.-> aws_secrets_mgr
-  form_builder_api -.-> aws_bedrock
-  form_builder_api -.-> aws_s3
-  form_builder_api -.-> aws_textract
-  form_builder_api -.-> postgres
-  form_builder_app -.-> aws_secrets_mgr
   forms -.-> umami
   landing -.-> umami
 
@@ -136,9 +123,9 @@ flowchart TB
   classDef aws fill:#fff4e5,stroke:#c07a00,color:#5c3800;
   classDef data fill:#e6f4ea,stroke:#137333,color:#0d5223;
   classDef tp fill:#fce8f4,stroke:#b8156b,color:#6b0e42;
-  class analytics_app,feature_flagging_app,form_builder_app,forms,landing frontend;
-  class api,form_builder_api backend;
-  class aws_bedrock,aws_s3,aws_secrets_mgr,aws_ses,aws_sqs,aws_textract aws;
+  class analytics_app,editor_v2,feature_flagging_app,forms,landing frontend;
+  class api,api_v2 backend;
+  class aws_s3,aws_secrets_mgr,aws_ses,aws_sqs aws;
   class postgres data;
   class ezpay,umami tp;
   style frontends_group fill:#f0f5ff,stroke:#0b5cff,color:#0b3fb5;
@@ -166,12 +153,10 @@ flowchart TB
 | `pnpm dev:landing` | Start the landing app in dev mode |
 | `pnpm format` / `pnpm test:format` | Format (or check) with oxfmt |
 | `pnpm validate-recipes` | Validate all recipe files |
-| `pnpm dump-recipes` | Dump recipes from the DB to files |
 | `pnpm migration:generate -- <path>` | Generate a migration from entity changes |
 | `pnpm migration:run` / `:revert` / `:show` | Apply / revert / show migrations |
 
-Other apps run directly via nx, e.g. `pnpm exec nx dev form-builder-app`
-and `pnpm exec nx serve form-builder-api`.
+Other apps run directly via nx, e.g. `pnpm exec nx dev editor_v2`.
 
 > **Local build caveat:** `landing`'s prebuild fetches from a live external
 > forms API, so a fully offline build fails on it; `cms` is deprecated. When
@@ -221,9 +206,9 @@ pnpm migration:show
 
 ## Deployment & branching
 
-- **Frontends** (`forms`, `landing`, `form_builder`) deploy on **AWS
+- **Frontends** (`forms`, `landing`, `editor_v2`) deploy on **AWS
   Amplify** — `forms` as a static site, the others as SSR compute apps.
-- **Backends** (`api`, `form_builder_api`) run as containers on **ECS/Fargate**.
+- **Backends** (`api`, `api_v2`) run as containers on **ECS/Fargate**.
 - Environments: **`sandbox` → `staging` → `prod`**, each tied to its AWS
   environment.
 

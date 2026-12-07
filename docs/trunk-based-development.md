@@ -81,7 +81,7 @@ URLs). Required (block the merge):
 | **Security Scan** | CodeQL |
 | **Validate Recipes** | recipe-file validation |
 | **Run zizmor** | GitHub Actions workflow-security lint |
-| **Docker Build** ×3 | builds the CD images (`api`, `form-builder-api`, `chat-ingest`), no push |
+| **Docker Build** | builds the CD image (`api`), no push |
 
 It's fast (`nx affected`-scoped + parallel) and aims to stay under ~10 minutes.
 
@@ -161,16 +161,12 @@ never a fix hand-applied to the environment.
 - README, this playbook, and the diagram reflect the model.
 
 **Remaining (the deploy-pipeline work — sequence matters):**
-1. **Fix `form-builder` deploys** (prerequisite — sequential `staging` is gated
-   on `sandbox` going green, and `sandbox` is chronically red). Known causes:
-   missing `GITHUB_ORG` on the task def (env-contract), a `@govtech-bb/git-publish`
-   packaging gap, and an Express `trust proxy` setting.
-2. **Wire the sequential fan-out** — `main` → `sandbox` (auto) → `staging`
+1. **Wire the sequential fan-out** — `main` → `sandbox` (auto) → `staging`
    (on sandbox-green) → `prod` (manual/windowed).
-3. **Consolidate the deploy workflows** onto the trunk (today `deploy-staging.yml`
+2. **Consolidate the deploy workflows** onto the trunk (today `deploy-staging.yml`
    lives only on the `staging`/`prod` branches — env-branch drift) and remove the
    always-red `payload-cms` stub.
-4. **Flip the default branch to `main`** + update [CLAUDE.md](../CLAUDE.md)
+3. **Flip the default branch to `main`** + update [CLAUDE.md](../CLAUDE.md)
    ("open PRs against `sandbox`" → `main`) — **last**, once deploys flow from
    `main`.
 

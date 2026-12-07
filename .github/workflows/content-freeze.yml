@@ -9,8 +9,7 @@ name: Content Freeze
 # CONTENT_FREEZE is "true". Unset (or anything else) the job is skipped, which
 # counts as a pass for a required check. Flip it with
 # `gh variable set CONTENT_FREEZE --body true`; the runbook is "The markdown
-# freeze" in apps/api_v2/README.md (#3238). It also stops the v1 form
-# builder, which only opens PRs here.
+# freeze" in apps/api_v2/README.md (#3238).
 #
 # Its own workflow: ci.yml also runs on push to main, where there is no PR to
 # diff. No `paths:` filter on purpose: a path-filtered required check never

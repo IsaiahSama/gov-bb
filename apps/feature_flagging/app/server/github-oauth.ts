@@ -19,7 +19,7 @@ const USER_AGENT = "gov-bb-feature-flagging";
  * - **Local dev** (`isDev`): any authenticated GitHub user is allowed — login is
  *   still required, but no org/team membership is checked.
  * - **Deployed** (Amplify, `!isDev`): the user must be an active member of the
- *   configured team OR have write access to the repo (same gate as form_builder).
+ *   configured team OR have write access to the repo.
  */
 export function isAuthorized(args: {
   isDev: boolean;

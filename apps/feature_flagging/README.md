@@ -28,9 +28,8 @@ time, so setting it is a **rebuild**.
 
 ## Stack
 
-TanStack Start + Nitro SSR + React + Vite, deployed to AWS Amplify — the same
-shape as `apps/form_builder`, whose GitHub-OAuth session layer this reuses. The
-admin bearer token is held server-side only (never bundled into the client).
+TanStack Start + Nitro SSR + React + Vite, deployed to AWS Amplify, behind a
+GitHub-OAuth session layer. The admin bearer token is held server-side only (never bundled into the client).
 
 ## Auth
 
@@ -41,7 +40,7 @@ Authorization differs by environment:
   required, but no org/team check).
 - **Deployed** (Amplify, any production build): the user must be an active member
   of `${GITHUB_ORG}/${GITHUB_TEAM_SLUG}` **or** have write access to the repo —
-  otherwise they land on `/auth/denied`. Same gate as `form_builder`.
+  otherwise they land on `/auth/denied`.
 
 The environment is distinguished by `import.meta.env.DEV` (true under `vite dev`,
 false in any built output including Amplify).

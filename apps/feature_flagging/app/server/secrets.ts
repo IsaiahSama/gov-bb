@@ -1,6 +1,6 @@
 // Runtime Secrets Manager helpers for the feature-flagging SSR Lambda.
 //
-// Mirrors form_builder's secrets.ts (alpha-infra#202/#203): only the secrets'
+// Per alpha-infra#202/#203, only the secrets'
 // ARNs are baked into the bundle (non-sensitive identifiers); each getter below
 // fetches the actual value via the compute role's secretsmanager:GetSecretValue
 // grant, cached per warm Lambda container.

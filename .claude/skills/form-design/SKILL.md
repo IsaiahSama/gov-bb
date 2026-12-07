@@ -5,19 +5,19 @@ description: Use when creating a new form, editing an existing form, adding/remo
 
 # Form Design
 
-Create and edit Government of Barbados form recipes (service contract JSON) the same way the Form Builder AI does — guardrails first, then the repo's file conventions.
+Create and edit Government of Barbados form recipes (service contract JSON) — guardrails first, then the repo's file conventions.
 
 ## Step 1 — Read the guardrails BEFORE designing anything
 
-**REQUIRED:** Read `apps/form_builder_api/src/ai/system-prompt.ts` before proposing or writing any field. It is the single live source of truth for component selection, validation defaults, blocks, layout, and the critical rules (kebab-case ids, unique fieldIds, email processor, etc.). ALL of it applies here.
+**REQUIRED:** Read [guardrails.md](guardrails.md) before proposing or writing any field. It is the single source of truth for component selection, validation defaults, blocks, layout, and the critical rules (kebab-case ids, unique fieldIds, email processor, etc.). ALL of it applies here. It began as the retired Form Builder AI's system prompt, so it still speaks of PDFs, tools and SQL; the table below says how those parts apply here.
 
 If that file is missing or moved, STOP and tell the user — never proceed from memory.
 
 Do not skip the read because the change "is just one field." The most common unaided mistake is a guardrail violation on a small edit — e.g. a radio with 3 options (Rule 8: radio is for exactly 2 options; 3+ means select).
 
-Three adaptations to the system prompt's rules in this context:
+Three adaptations to the guardrails' rules in this context:
 
-| System prompt says                                  | In this skill                                                                                                                       |
+| guardrails.md says                                  | In this skill                                                                                                                       |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Output recipe in a ```json chat block / SQL wrapper | Write a `.json` recipe file in the repo; the SQL section does not apply                                                             |
 | Single-shot, never ask questions                    | Conversational — ask the designer when genuinely ambiguous; still apply guardrails deterministically where they answer the question |
@@ -28,7 +28,7 @@ Three adaptations to the system prompt's rules in this context:
 Recipes are flat files, one per form: `apps/api/src/forms/form-definitions/recipes/<formId>.json`.
 
 - **New form:** create `recipes/<form-id>.json`.
-- **Edit:** change the file in place and update `updatedAt`; preserve `createdAt`.
+- **Edit:** change the file in place.
 
 There is no `version` field and no version bumping. Versioned recipe directories were retired — if you find guidance elsewhere describing `recipes/<formId>/<version>.json` or minor-version bumps, it predates that change and does not apply.
 
@@ -115,5 +115,5 @@ The Form Builder writes `Publish form:` PRs without this skill, so those PRs can
 | Radio with 3+ options                                                      | Select for 3+; radio only for exactly 2 (Rule 8)                                                      |
 | Repurposing a semantic component (e.g. `date-of-birth` for an expiry date) | Use the generic primitive with fieldId + label override (CATEGORY 0)                                  |
 | `fieldConditionalOn`/`optionalIf` value set to a display label             | Values are always lowercased + kebab-cased option values (`"christ-church"`, never `"Christ Church"`) |
-| Rediscovering conventions from loader source code                          | Everything you need is in the system prompt + this skill                                              |
+| Rediscovering conventions from loader source code                          | Everything you need is in guardrails.md + this skill                                                  |
 | You change a recipe and leave its smoke spec stale or absent               | Create or update `apps/forms/e2e/smoke/<formId>.smoke.spec.ts` to agree with the new form (Step 4)    |

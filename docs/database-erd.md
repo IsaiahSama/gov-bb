@@ -1,12 +1,10 @@
 # Database ERD
 
 The database is defined **once** in `@govtech-bb/database`
-(`packages/database/src/entities`) and shared by both backends:
+(`packages/database/src/entities`) and used by:
 
 - **`apps/api`** (NestJS, TypeORM) — `AppDataSource = createDataSourceFromEnv()`;
   its `src/database/entities/*` are re-export shims over the shared package.
-- **`apps/form_builder_api`** (Express, TypeORM) — `getDataSource()` calls the
-  same `createDataSourceFromEnv()`.
 
 There is one physical PostgreSQL schema. Migrations live in
 `packages/database/src/migrations`.

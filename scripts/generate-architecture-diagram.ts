@@ -66,15 +66,14 @@ const ENV_VAR_TO_SERVICE: Record<string, ExternalService> = {
 // Env-var-name → target app (by short package name, minus the `@govtech-bb/`
 // prefix). When an app declares one of these vars in its `.env.example` we
 // record an edge from that app to the target. Reverse-direction vars (e.g.
-// origin allowlists like VITE_START_PAGE_EDITOR_ORIGIN, where the target
-// embeds the caller) are deliberately omitted — they misrepresent traffic.
+// origin allowlists, where the target embeds the caller) are deliberately
+// omitted — they misrepresent traffic.
 const URL_VAR_TO_APP: Record<string, string> = {
   VITE_API_URL: "api",
   VITE_FORMS_API_URL: "api",
   API_BASE_URL: "api",
   FEATURE_FLAGGING_API_URL: "api",
   RAG_URL: "api",
-  BUILDER_API_URL: "form-builder-api",
   VITE_FORMS_URL: "forms",
   VITE_LANDING_URL: "landing",
   LANDING_URL: "landing",
@@ -94,7 +93,7 @@ type Workspace = {
 
 // A workspace app is a "frontend" if it depends on `react` in its own
 // dependencies (all six SPA/SSR apps do); otherwise it's a "backend"
-// (NestJS `api`, Express `form-builder-api`). react's absence is the
+// (NestJS `api`). react's absence is the
 // cleanest deterministic signal — every frontend needs it, no backend does.
 const classifyApp = (deps: string[]): AppTier =>
   deps.includes("react") ? "frontend" : "backend";

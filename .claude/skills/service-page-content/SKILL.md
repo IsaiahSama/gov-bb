@@ -1,17 +1,17 @@
 ---
 name: service-page-content
-description: Use when writing, rewriting, reviewing or restructuring a Government of Barbados service page on alpha.gov.bb — entry pages, start pages, combined service/start pages, and the copy the Form Builder's "Generate with AI" action produces. Use this whenever the user mentions a service page, start page, entry page, landing content, page copy or headings for a service, a licence or certificate page, a Start button, or asks to turn an MDA document, paper form, screenshot or rough draft into web content — even if they never say "start page".
+description: Use when writing, rewriting, reviewing or restructuring a Government of Barbados service page on alpha.gov.bb — entry pages, start pages and combined service/start pages. Use this whenever the user mentions a service page, start page, entry page, landing content, page copy or headings for a service, a licence or certificate page, a Start button, or asks to turn an MDA document, paper form, screenshot or rough draft into web content — even if they never say "start page".
 ---
 
 # Service Page Content
 
-Write and edit the markdown service pages in `apps/landing` the same way the content CMS's "Generate with AI" action does — guardrails first, then this repo's file, frontmatter and renderer conventions.
+Write and edit the markdown service pages in `apps/landing` — guardrails first, then this repo's file, frontmatter and renderer conventions.
 
 This skill covers the words on the page. It does not cover the form itself: for recipes, fields, steps and validation, use `form-design`.
 
 ## Step 1 — Read the guardrails BEFORE writing anything
 
-**REQUIRED:** Read `apps/form_builder_api/src/ai/content-prompt.ts` before proposing or writing any page copy. Its `PROMPT_BODY` is the single live source of truth for page patterns, heading sequences, intro rules, GOV.UK list style, route lists, contact layout, reading age and the hard rules. All of it applies here.
+**REQUIRED:** Read [content-rules.md](content-rules.md) before proposing or writing any page copy. It is the single source of truth for page patterns, heading sequences, intro rules, GOV.UK list style, route lists, contact layout, reading age and the hard rules. All of it applies here.
 
 If that file is missing or moved, STOP and tell the user — never write from memory. The rules change as content designers learn things, and a page written from a stale recollection is exactly the kind of drift the file exists to prevent.
 
@@ -111,7 +111,7 @@ Do not run `landing:build` to check your work — its prebuild fetches from a li
 
 | Mistake                                                              | Fix                                                                                    |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Writing the copy from memory of the house style                      | Read `content-prompt.ts` first — it is the live ruleset and it changes                  |
+| Writing the copy from memory of the house style                      | Read `content-rules.md` first — it is the live ruleset and it changes                   |
 | `There are two (2) ways to…`                                         | `There are 2 ways to…` — the count rewrite cannot match the parenthesised form          |
 | Start link sitting below the route list                              | Nest it inside the online route's list item so the whole route is removed together      |
 | More than one `<a data-start-link>` on a page                        | One per page; the pattern decides where it goes                                         |

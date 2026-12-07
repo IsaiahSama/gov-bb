@@ -67,9 +67,7 @@ async function main(): Promise<void> {
   // versioned subdirectories are frozen and never served, so they are skipped
   // the way validate-recipes.ts skips them. Recipes render the contact list
   // through the `{polyclinicContact}` token rather than restating it, so only
-  // the name rule applies — it guards the form-builder republish path, which
-  // regenerates a recipe from builder state and could carry a hardcoded name
-  // back in.
+  // the name rule applies.
   const recipes = await listFiles(RECIPES_ROOT, ".json", false);
   for (const filePath of recipes) {
     const relative = path.relative(process.cwd(), filePath);

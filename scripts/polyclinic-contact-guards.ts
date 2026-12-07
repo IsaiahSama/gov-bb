@@ -26,9 +26,7 @@
  *    spellings, so a wrong name in a heading, a sentence or a recipe string is
  *    caught too, not only one inside a contact block. Recipes render the list
  *    through the token rather than restating it, so this is the only rule that
- *    applies to them; it guards the form-builder republish path, which
- *    regenerates a recipe from builder state and could carry a hardcoded name
- *    back in.
+ *    applies to them.
  *
  * Both are pure: they take text and return human-readable violation strings
  * (empty when clean). `scripts/validate-content-names.ts` walks the files and

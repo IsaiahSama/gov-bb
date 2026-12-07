@@ -33,7 +33,7 @@ The workspace is declared in `pnpm-workspace.yaml` with the globs `apps/*` and `
 - **Primary language:** TypeScript (v5.7.x) across every app and package.
 - **Runtime:** Node.js **24** (`engines` `24.x`, `.nvmrc`; CI and the Docker images use Node 24).
 - **Module style:** Strict TypeScript with ES2022 target and TypeScript project references.
-- **Path aliases** (`tsconfig.base.json`): `@govtech-bb/form-builder`, `@govtech-bb/form-types`, `@govtech-bb/form-conditions`, `@govtech-bb/form-validation`, `@govtech-bb/registry`, `@govtech-bb/database`, plus app-local aliases like `@forms/*`.
+- **Path aliases** (`tsconfig.base.json`): `@govtech-bb/form-types`, `@govtech-bb/form-conditions`, `@govtech-bb/form-validation`, `@govtech-bb/registry`, `@govtech-bb/database`, plus app-local aliases like `@forms/*`.
 
 ---
 
@@ -82,8 +82,6 @@ Current apps (see each app's own README/SPEC for detail):
 | `api` | Form definitions, submissions, processor dispatch (email/payment/spreadsheet) | NestJS + TypeORM | 3001 |
 | `forms` | Public multi-step forms SPA | Vite + TanStack Router/Form | 3000 (Docker host 4200) |
 | `landing` | Public service-discovery site | TanStack Start + Nitro (SSR) | 3000 |
-| `form_builder` | Form recipe authoring tool | Vite + TanStack Start (Nitro) | — |
-| `form_builder_api` | Backend for the form builder (recipe CRUD, validation, AI conversion) | Express 5 | 3003 |
 
 Shared app conventions:
 - TypeScript everywhere, with each app pinning its own `tsconfig.json` that extends `tsconfig.base.json`.
@@ -100,7 +98,6 @@ All packages are **workspace-internal** (`"private": true`), namespaced under `@
 | Package | Role |
 |---|---|
 | `@govtech-bb/form-types` | Foundational TypeScript + Zod definitions for the form domain |
-| `@govtech-bb/form-builder` | Core form schema authoring and manipulation utilities |
 | `@govtech-bb/form-conditions` | Conditional rendering & logic primitives for forms |
 | `@govtech-bb/form-validation` | Field validation rules and runtime checks |
 | `@govtech-bb/registry` | Component/form registry with runtime type information |
@@ -109,7 +106,6 @@ All packages are **workspace-internal** (`"private": true`), namespaced under `@
 | `@govtech-bb/content` | Browser-safe Markdown/YAML content loading with Zod schema validation |
 | `@govtech-bb/analytics` | Shared Umami analytics helper (forms, landing) |
 | `@govtech-bb/aws-secrets` | Shared AWS Secrets Manager helper |
-| `@govtech-bb/git-publish` | Shared GitHub publish client for recipe deploys |
 
 > `packages/preview-comments` is an empty stub (no `package.json` or source)
 > and is a candidate for removal.
@@ -130,9 +126,8 @@ Services:
 - **api** — NestJS backend on port `3001`, health-gated on Postgres.
 - **forms** — Forms frontend on host port `4200` (container `3000`).
 - **landing** — Public landing site on port `3000`.
-- **form_builder** — Form recipe authoring tool.
 
-Environment variables are templated in `.env.docker.example` and cover database credentials, CORS origins, Anthropic/AWS keys, the EzPay payment integration, and a `SEED_ON_BOOT` flag that pre-populates example form definitions.
+Environment variables are templated in `.env.docker.example` and cover database credentials, CORS origins and the EzPay payment integration.
 
 ---
 
@@ -146,8 +141,6 @@ Environment variables are templated in `.env.docker.example` and cover database 
 ---
 
 ## 8. AI Integration
-
-**AI-assisted form authoring** is surfaced through the form builder; the `docs/form-builder-ai-guardrails.md` document captures the guardrails for LLM-driven schema generation.
 
 The **RAG chat assistant** lives in [govtech-bb/govbb-chatbot](https://github.com/govtech-bb/govbb-chatbot) and deploys independently. It still consumes this repo's landing content and forms API.
 
@@ -163,7 +156,7 @@ The **RAG chat assistant** lives in [govtech-bb/govbb-chatbot](https://github.co
 - `deploy-sandbox.yml` — Sandbox deployment; runs the live forms smoke jobs post-deploy.
 - `deploy-prod.yml` — Production deployment.
 - `zizmor.yml` — GitHub Actions security analysis.
-- `assign-author-to-issues.yml`, `archive-merged-drafts.yml`, `project-automation.yml` — repo/project automation.
+- `assign-author-to-issues.yml`, `project-automation.yml` — repo/project automation.
 
 ### Deployment targets
 
@@ -184,14 +177,13 @@ The **RAG chat assistant** lives in [govtech-bb/govbb-chatbot](https://github.co
 - `summaries/` — Coverage analyses and snapshots.
 - `testing/` — Test strategy and coverage policy.
 - `superpowers/` — Auxiliary tooling notes.
-- `form-builder-ai-guardrails.md` — Guardrails for LLM-assisted form authoring.
 
 ---
 
 ## 11. Notable Conventions
 
 - **Type safety end to end** — Zod schemas + TypeScript types are shared across apps via the `@govtech-bb/*` packages so form structures, validation, and persistence stay aligned.
-- **Single source of truth for form schemas** — `form-types` underpins `form-builder`, `registry`, `database`, and downstream consumers.
+- **Single source of truth for form schemas** — `form-types` underpins `registry`, `database`, and downstream consumers.
 - **Nx-cached pipelines** — `build`, `lint`, and `test` are cached locally and on Amplify; respect `^build` ordering to avoid stale outputs.
 - **Workspace protocol everywhere** — inter-package references always use `workspace:*` rather than version pins.
 - **Forced lockfile installs** in CI/Amplify (`pnpm install --frozen-lockfile`).

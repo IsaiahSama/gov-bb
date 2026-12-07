@@ -163,8 +163,6 @@ PostgreSQL via TypeORM. Migrations live under `src/database/migrations/` and run
 
 | Table | Purpose |
 |---|---|
-| `form_definitions` | Published form schemas keyed by `(form_id, version)`; `schema` is `jsonb`. |
-| `form_components` | Generic versioned component records (`key`, `version`, `schema`). |
 | `custom_components` | DB-backed registry entries surfaced by `RegistryService` (cached in-process for 60 s). |
 | `form_drafts` | Client-managed `draft_id`, pinned `form_version`, merged values, last active page, status, `last_active_at`. |
 | `form_submissions` | Final submissions. Unique on `idempotency_key`; carries `values`, `meta` audit trail, status, `submitted_at`. |
@@ -219,9 +217,8 @@ The counters are per-process and in-memory — multi-task deployments rely on AW
 2. Create the Nest app with `rawBody: true` (needed for EzPay HMAC verification on the webhook).
 3. Apply Helmet, CORS, global filter / interceptors / pipes.
 4. **Run pending TypeORM migrations** before binding the port — idempotent because TypeORM tracks applied migrations.
-5. Optionally run `runSeed(dataSource)` when `SEED_ON_BOOT=true` (used by `docker-compose`).
-6. Build the Swagger document and mount it at `/api-docs`.
-7. `app.listen(API_PORT)`.
+5. Build the Swagger document and mount it at `/api-docs`.
+6. `app.listen(API_PORT)`.
 
 ### 6.6 Scheduled work
 | Job | Cadence | Owner |
@@ -255,7 +252,6 @@ Optional / conditionally required:
 - `EZPAY_WEBHOOK_VERIFY_SIGNATURE`, `EZPAY_WEBHOOK_SECRET`
 - `TRACKER_LOOKUP_API_URL` (the application tracker's lookup API, its `lookup_api_endpoint`. Calls are SigV4-signed with the task role, except to `localhost`. Unset ⇒ CaMS status lookups answer `503`; everything else works)
 - `CHAT_CALLER_TOKEN` (the chat's caller token, #3623: the same value as the chat's `chat-caller-token` secret. Status lookups carrying it are throttled as one caller, §6.2. Unset ⇒ every lookup is throttled per IP. Never logged)
-- `SEED_ON_BOOT` (dev convenience — applies the seed form definitions in `database/seed.ts`)
 
 ---
 
@@ -277,13 +273,11 @@ The following items showed up during exploration but I could not confidently cla
 1. **Authentication / authorisation.** Swagger is set up with `addBearerAuth` and controllers carry `@ApiBearerAuth`, but I could not find a `JwtAuthGuard` or any guard that actually verifies a bearer token — only the global `ThrottlerGuard` is registered. **Is the API meant to be authenticated, and if so by what mechanism (JWT? IAM SigV4? an upstream API gateway?)** Or is auth deliberately handled at the WAF/ALB layer and the bearer tag is just decorative for now?
 2. **Submission statuses `draft`, `processing`, `complete`, `error`.** The `FormSubmissionStatus` enum defines these but the code only writes `submitted`, `pending_payment` (and reads `processing` defensively). Are these reserved for upcoming features (async pipeline state machine?) or stale leftovers?
 3. **Pre-v2 audit-trail support (`SubmissionAuditTrailV1`).** The email body builder has a compatibility branch for V1 trails. Is V1 still produced anywhere, or can it be retired?
-4. **Form Builder dependency in the Dockerfile.** The runner stage copies `apps/api/src/form-builder/prompts/` ("Form Builder AI system prompt"), but no `form-builder/` directory exists under `apps/api/src/` in the current tree. Has form-builder logic been moved out (to `apps/form_builder`?) and is the Dockerfile line now dead? Confirming whether this should be removed.
-5. **Public form definition listing.** `GET /form-definitions` returns every published form with no filtering, no pagination, and no auth. Intended behaviour, or a stub awaiting publish-state filtering / catalogue-style discovery?
-6. **Per-form `processors` strip on `GET /form-definitions/:formId`.** Processors are removed from the response unless `includeProcessors=true` is passed by an internal caller. The HTTP controller never sets the flag, so external clients can never request processors. Is that the permanent contract (processors are private), or is there a future read path that exposes them to authenticated callers?
-7. **EzPay reconciliation lock key.** Hardcoded to `91337` (`RECONCILIATION_LOCK_KEY`). Probably fine, but worth confirming the value doesn't collide with any other advisory-lock convention in the org.
-8. **SES configuration set + multi-region.** `email.region` defaults to `us-east-1`. Is there a deliberate region choice for Barbados-bound traffic, or is this just the SDK default that nobody has revisited?
-9. **Spreadsheet processor file location.** It writes to a local directory inside the container (`<cwd>/exports`). On Fargate that is ephemeral. Is the spreadsheet processor production-active (in which case it needs durable storage / S3) or development-only?
-10. **`form_components` table.** Defined as an entity with `(key, version)` uniqueness, but I did not find any service that reads or writes it. Is it reserved for a future feature, populated by a sibling app (form builder?), or removable?
+4. **Public form definition listing.** `GET /form-definitions` returns every published form with no filtering, no pagination, and no auth. Intended behaviour, or a stub awaiting publish-state filtering / catalogue-style discovery?
+5. **Per-form `processors` strip on `GET /form-definitions/:formId`.** Processors are removed from the response unless `includeProcessors=true` is passed by an internal caller. The HTTP controller never sets the flag, so external clients can never request processors. Is that the permanent contract (processors are private), or is there a future read path that exposes them to authenticated callers?
+6. **EzPay reconciliation lock key.** Hardcoded to `91337` (`RECONCILIATION_LOCK_KEY`). Probably fine, but worth confirming the value doesn't collide with any other advisory-lock convention in the org.
+7. **SES configuration set + multi-region.** `email.region` defaults to `us-east-1`. Is there a deliberate region choice for Barbados-bound traffic, or is this just the SDK default that nobody has revisited?
+8. **Spreadsheet processor file location.** It writes to a local directory inside the container (`<cwd>/exports`). On Fargate that is ephemeral. Is the spreadsheet processor production-active (in which case it needs durable storage / S3) or development-only?
 
 ---
 

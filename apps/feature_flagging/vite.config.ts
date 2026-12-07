@@ -14,7 +14,7 @@ const preset = process.env.NITRO_PRESET || "aws_amplify";
 // apply. Sensitive values (SERVICE_STATUS_ADMIN_TOKEN, SESSION_SECRET,
 // GITHUB_OAUTH_CLIENT_ID/SECRET) are intentionally NOT baked — only their
 // Secrets Manager ARNs are, and app/server/secrets.ts fetches the real values
-// at request time (mirrors form_builder, alpha-infra#202/#203).
+// at request time (alpha-infra#202/#203).
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const pick = (key: string, fallback = ""): string =>

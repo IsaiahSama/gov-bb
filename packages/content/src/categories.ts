@@ -3,13 +3,8 @@
  * source of truth for category slugs, titles, descriptions and the
  * subcategory tree.
  *
- * - Landing renders it (re-exported verbatim from
- *   `apps/landing/src/content/categories.ts`).
- * - form_builder's CMS reads it to offer categories, and appends a
- *   newly-created category back into THIS file via the GitHub API (see
- *   `insertCategoryEntry` in `apps/form_builder/app/routes/content/-lib.ts`,
- *   anchored on the `CATEGORY_BY_SLUG` line below) — so the write target and
- *   the source of truth stay one and the same.
+ * Landing renders it (re-exported verbatim from
+ * `apps/landing/src/content/categories.ts`).
  *
  * Pure data (no IO) so it is safe to import into browser bundles.
  */

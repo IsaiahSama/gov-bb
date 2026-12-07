@@ -106,13 +106,7 @@ Amplify builds it from the branch with every `/` turned into `-`. A longer
 branch gets a hostname that never resolves (`ERR_NAME_NOT_RESOLVED`), so the
 A11y scan and forms smoke gate fail on infrastructure rather than on the
 change and read as "flaky, merge anyway" (#2488). The same two guards enforce
-this. The form builder's auto-generated branches (`form-builder/<id>-<ts>`,
-`start-page-<slug>-<ts>`) fit themselves via `fitBranchSegment` in
-`@govtech-bb/form-types`, which truncates the id or slug and appends a short
-hash when the name would overshoot. So a branch carries a *label* derived from
-the id, not necessarily the id: join an open Deploy PR to a form with
-`formIdFromDeployBranch(headRef) === deployBranchLabel(formId)` (see ADR 0118
-for why the parser takes no candidate), never by comparing to `formId`.
+this.
 
 ### When creating a GitHub issue, assign it to the author
 
@@ -231,9 +225,8 @@ Shared cache, inputs, outputs and `dependsOn` live in `nx.json`
 `targetDefaults`. Don't wrap a script in an `nx:run-commands` target.
 
 Vite apps bundle workspace packages from source (tsconfig `paths`), so their
-`build` has `dependsOn: []` and never waits on library builds. The api and
-form-builder-api keep `^build`, because their Docker images run the
-libraries' compiled `dist`. A library's `main` (`./src/index.js`) is written
+`build` has `dependsOn: []` and never waits on library builds. The api keeps
+`^build`, because its Docker image runs the libraries' compiled `dist`. A library's `main` (`./src/index.js`) is written
 for that `dist` layout, since `@nx/js:tsc` copies it into `dist/package.json`
 as-is. Don't point it at `.ts`. `pnpm build` is affected-only; `pnpm
 build:all` builds everything.
@@ -290,5 +283,5 @@ every import where it is used rather than relying on a sibling to pull it in.
 
 A package that is only consumed by a Vite/bundler app (which bundles source
 directly) can get away without a build target — but the moment a strict `tsc`
-library imports it, both requirements above apply. This is what broke the build
-when `@govtech-bb/form-builder` started importing `@govtech-bb/registry`.
+library imports it, both requirements above apply. This is what once broke the
+build when a library started importing `@govtech-bb/registry`.
