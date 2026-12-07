@@ -53,7 +53,6 @@
         "./packages/submission-summary/src/index.ts"
       ],
       "@govtech-bb/database": ["./packages/database/src/index.ts"],
-      "@govtech-bb/git-publish": ["./packages/git-publish/src/index.ts"],
       "@forms/types": ["./apps/forms/src/types/index.ts"],
       "@forms/lib": ["./apps/forms/src/lib/form-builder/index.ts"],
       "@forms/form-api": ["./apps/forms/src/lib/api/forms.ts"],

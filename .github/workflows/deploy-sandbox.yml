@@ -100,10 +100,8 @@ jobs:
       actions: read # list this workflow's past runs to find the affected base
     outputs:
       api: ${{ steps.affected.outputs.api }}
-      fb-api: ${{ steps.affected.outputs.fb-api }}
       forms: ${{ steps.affected.outputs.forms }}
       landing: ${{ steps.affected.outputs.landing }}
-      fb-app: ${{ steps.affected.outputs.fb-app }}
       ff-app: ${{ steps.affected.outputs.ff-app }}
       analytics: ${{ steps.affected.outputs.analytics }}
       api-v2: ${{ steps.affected.outputs.api-v2 }}
@@ -174,10 +172,8 @@ jobs:
           has() { echo "$AFFECTED" | jq -e --arg p "$1" 'index($p)' >/dev/null && echo true || echo false; }
 
           echo "api=$(has api)" >> "$GITHUB_OUTPUT"
-          echo "fb-api=$(has form-builder-api)" >> "$GITHUB_OUTPUT"
           echo "forms=$(has forms)" >> "$GITHUB_OUTPUT"
           echo "landing=$(has landing)" >> "$GITHUB_OUTPUT"
-          echo "fb-app=$(has form-builder-app)" >> "$GITHUB_OUTPUT"
           echo "ff-app=$(has feature-flagging-app)" >> "$GITHUB_OUTPUT"
           echo "analytics=$(has analytics-app)" >> "$GITHUB_OUTPUT"
           echo "api-v2=$(has api_v2)" >> "$GITHUB_OUTPUT"
@@ -377,118 +373,6 @@ jobs:
       # resources and deregistering them causes OpenTofu state drift (the revision
       # tofu tracks gets deregistered, making tofu think the resource is gone).
       # AWS allows thousands of revisions per family, so this is safe to skip.
-
-  deploy-form-builder:
-    name: Build, Push & Deploy form-builder
-    needs: setup
-    if: needs.setup.outputs.fb-api == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-        with:
-          persist-credentials: false
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to ECR
-        id: ecr-login
-        uses: aws-actions/amazon-ecr-login@d539f0932e70871a027e9d5a9d8fc38589180a64 # v2.1.6
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      # Same cache reuse as the api job above (scope written by CI's
-      # docker-build job on push to main).
-      - name: Build and push form-builder image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          file: apps/form_builder_api/Dockerfile
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ${{ steps.ecr-login.outputs.registry }}/gov-bb-form-builder:${{ github.sha }}
-            ${{ steps.ecr-login.outputs.registry }}/gov-bb-form-builder:latest
-          cache-from: type=gha,scope=ci-form-builder-api
-
-      - name: Image reference
-        id: build-form-builder
-        env:
-          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          echo "image=$REGISTRY/gov-bb-form-builder:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
-          echo "✅ Pushed form-builder $REGISTRY/gov-bb-form-builder:$IMAGE_TAG"
-
-      - name: Deploy form-builder to ECS
-        run: |
-          aws ecs describe-task-definition \
-            --task-definition form-builder-sandbox \
-            --region $AWS_REGION \
-            --query taskDefinition \
-            --output json > fb-task-def.json
-
-          # Update image in task def
-          NEW_IMAGE="${{ steps.build-form-builder.outputs.image }}"
-          jq --arg img "$NEW_IMAGE" '.containerDefinitions[0].image = $img | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)' fb-task-def.json > fb-task-def-new.json
-
-          TASK_DEF_ARN=$(aws ecs register-task-definition \
-            --cli-input-json file://fb-task-def-new.json \
-            --region $AWS_REGION \
-            --query taskDefinition.taskDefinitionArn \
-            --output text)
-          echo "Registered form-builder task def: $TASK_DEF_ARN"
-
-          aws ecs update-service \
-            --cluster $ECS_CLUSTER \
-            --service form-builder-sandbox \
-            --task-definition "$TASK_DEF_ARN" \
-            --region $AWS_REGION \
-            --query "service.deployments[0].rolloutState" \
-            --output text
-          echo "✅ Form-builder ECS deploy started"
-
-      # Wait for the rollout to stabilize, then verify the running image
-      # matches what we built. Same pattern as deploy-api — catches silent
-      # circuit-breaker rollbacks (the bug class from #412).
-      - name: Wait + verify form-builder image
-        env:
-          EXPECTED_IMAGE: ${{ steps.build-form-builder.outputs.image }}
-        run: |
-          echo "Waiting for form-builder-sandbox service to stabilize..."
-          aws ecs wait services-stable \
-            --cluster "$ECS_CLUSTER" \
-            --services form-builder-sandbox \
-            --region "$AWS_REGION"
-
-          RUNNING_TASK_DEF=$(aws ecs describe-services \
-            --cluster "$ECS_CLUSTER" \
-            --services form-builder-sandbox \
-            --region "$AWS_REGION" \
-            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
-            --output text)
-
-          RUNNING_IMAGE=$(aws ecs describe-task-definition \
-            --task-definition "$RUNNING_TASK_DEF" \
-            --region "$AWS_REGION" \
-            --query 'taskDefinition.containerDefinitions[0].image' \
-            --output text)
-
-          echo "Expected image: $EXPECTED_IMAGE"
-          echo "Running image:  $RUNNING_IMAGE"
-
-          if [ "$RUNNING_IMAGE" != "$EXPECTED_IMAGE" ]; then
-            echo "❌ Image mismatch — ECS circuit breaker rolled back to a prior revision."
-            echo "Check CloudWatch: aws logs tail /ecs/form-builder-sandbox --filter-pattern ERROR --since 10m"
-            exit 1
-          fi
-          echo "✅ Running image matches the build output"
 
   amplify-forms:
     name: Amplify build (forms)
@@ -1019,78 +903,6 @@ jobs:
           echo "❌ Amplify $APP_LABEL build did not finish within 15 minutes"
           exit 1
 
-  amplify-form-builder:
-    name: Amplify build (form-builder)
-    needs: setup
-    if: needs.setup.outputs.fb-app == 'true' || needs.setup.outputs.amplify-config == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Trigger and monitor Amplify build
-        env:
-          AMPLIFY_APP_ID: d16oo4n0w76zwn
-          AMPLIFY_BRANCH: sandbox
-          # Needed for the CANCELLED→superseded check below to call gh api.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APP_LABEL: form-builder
-        run: |
-          JOB_ID=$(aws amplify start-job \
-            --app-id "$AMPLIFY_APP_ID" \
-            --branch-name "$AMPLIFY_BRANCH" \
-            --job-type RELEASE \
-            --region "$AWS_REGION" \
-            --query jobSummary.jobId \
-            --output text)
-          echo "Amplify $APP_LABEL job started: $JOB_ID"
-
-          for i in $(seq 1 30); do
-            STATUS=$(aws amplify get-job \
-              --app-id "$AMPLIFY_APP_ID" \
-              --branch-name "$AMPLIFY_BRANCH" \
-              --job-id "$JOB_ID" \
-              --region "$AWS_REGION" \
-              --query job.summary.status \
-              --output text)
-            echo "[$i/30] Amplify $APP_LABEL status: $STATUS"
-            if [ "$STATUS" = "SUCCEED" ]; then
-              echo "✅ Amplify $APP_LABEL build succeeded"
-              exit 0
-            elif [ "$STATUS" = "FAILED" ]; then
-              echo "❌ Amplify $APP_LABEL build FAILED"
-              exit 1
-            elif [ "$STATUS" = "CANCELLED" ]; then
-              # Amplify cancels in-flight builds when a newer commit lands on
-              # the same branch (configured in #441). If sandbox HEAD has
-              # advanced past us, the cancellation is correct — exit clean so
-              # rapid-fire merges don't spam this workflow with red runs that
-              # mean nothing.
-              CURRENT_HEAD=$(gh api "repos/${{ github.repository }}/commits/sandbox" --jq '.sha' 2>/dev/null || echo "")
-              if [ -n "$CURRENT_HEAD" ] && [ "$CURRENT_HEAD" != "${{ github.sha }}" ]; then
-                echo "✅ Amplify $APP_LABEL build CANCELLED — superseded by ${CURRENT_HEAD:0:7}; not failing"
-                exit 0
-              fi
-              echo "❌ Amplify $APP_LABEL build CANCELLED (no newer commit on sandbox — likely manual cancel or Amplify infra issue)"
-              exit 1
-            fi
-            sleep 30
-          done
-          echo "❌ Amplify $APP_LABEL build did not finish within 15 minutes"
-          exit 1
-
-  # api_v2 and editor_v2 (#3119). Their steps live in the reusable
-  # deploy-api-v2-sandbox.yml and deploy-editor-v2-sandbox.yml. They deploy
-  # with their own role (api-v2-github-actions-sandbox), whose OIDC trust
-  # matches this workflow's `ref:refs/heads/main` subject, so neither job may
-  # set `environment:`.
-  #
-  # In promote-to-staging's needs since staging runs both (#3130): a v2
-  # failure here holds back the whole staging deploy, as any other target's
-  # does. A red run is not the next affected base, so everything changed since
-  # the last green run (v2 included) deploys again on the next merge.
   deploy-api-v2:
     name: Deploy api_v2
     needs: setup
@@ -1109,10 +921,8 @@ jobs:
       [
         setup,
         deploy-api,
-        deploy-form-builder,
         amplify-forms,
         amplify-landing,
-        amplify-form-builder,
         amplify-feature-flagging,
         amplify-analytics,
         smoke-test-forms,
@@ -1127,10 +937,8 @@ jobs:
       - name: Summary
         env:
           API_RESULT: ${{ needs.deploy-api.result }}
-          FB_API_RESULT: ${{ needs.deploy-form-builder.result }}
           FORMS_RESULT: ${{ needs.amplify-forms.result }}
           LANDING_RESULT: ${{ needs.amplify-landing.result }}
-          FB_APP_RESULT: ${{ needs.amplify-form-builder.result }}
           FF_APP_RESULT: ${{ needs.amplify-feature-flagging.result }}
           ANALYTICS_RESULT: ${{ needs.amplify-analytics.result }}
           SMOKE_RESULT: ${{ needs.smoke-test-forms.result }}
@@ -1172,10 +980,8 @@ jobs:
             echo "|--------|--------|"
             echo "| API | $(outcome "$API_RESULT") |"
             echo "| API migrations | $(migrations_outcome) |"
-            echo "| form-builder API | $(outcome "$FB_API_RESULT") |"
             echo "| Amplify forms | $(outcome "$FORMS_RESULT") |"
             echo "| Amplify landing | $(outcome "$LANDING_RESULT") |"
-            echo "| Amplify form-builder | $(outcome "$FB_APP_RESULT") |"
             echo "| Amplify feature-flagging | $(outcome "$FF_APP_RESULT") |"
             echo "| Amplify analytics | $(outcome "$ANALYTICS_RESULT") |"
             echo "| Forms live smoke | $(outcome "$SMOKE_RESULT" | sed 's/deployed/passed/') |"
@@ -1186,7 +992,6 @@ jobs:
             echo "**API URL:** https://forms.api.sandbox.alpha.gov.bb"
             echo "**Landing URL:** https://sandbox.alpha.gov.bb"
             echo "**Forms URL:** https://forms.sandbox.alpha.gov.bb"
-            echo "**Form Builder URL:** https://builder.sandbox.alpha.gov.bb"
             echo "**Feature Flagging URL:** https://feature-flagging.sandbox.alpha.gov.bb"
             echo "**api_v2 URL:** https://api.sandbox.alpha.gov.bb/v2"
             echo "**editor_v2 URL:** https://editor.sandbox.alpha.gov.bb"
@@ -1197,10 +1002,8 @@ jobs:
     needs:
       [
         deploy-api,
-        deploy-form-builder,
         amplify-forms,
         amplify-landing,
-        amplify-form-builder,
         amplify-feature-flagging,
         amplify-analytics,
         smoke-test-forms,
@@ -1244,10 +1047,8 @@ jobs:
       [
         setup,
         deploy-api,
-        deploy-form-builder,
         amplify-forms,
         amplify-landing,
-        amplify-form-builder,
         amplify-feature-flagging,
         amplify-analytics,
         deploy-api-v2,

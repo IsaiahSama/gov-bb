@@ -1,10 +1,10 @@
 name: PR Preview
 
-# Per-PR Amplify previews for the 4 frontend apps. On a non-draft PR
+# Per-PR Amplify previews for the 3 frontend apps. On a non-draft PR
 # (or draft → ready_for_review), nx-affected determines which apps
 # changed; each affected app gets a build on its sandbox Amplify app
 # under a per-PR branch, and a sticky comment with URLs is posted on
-# the PR. On PR close, the per-PR branches are deleted from all 4 apps.
+# the PR. On PR close, the per-PR branches are deleted from all 3 apps.
 #
 # Design notes in docs/plans/amplify-pr-previews.md.
 
@@ -35,7 +35,7 @@ env:
   AWS_REGION: ca-central-1
 
 jobs:
-  # Determine which of the 4 frontend apps the PR actually touches, so
+  # Determine which of the 3 frontend apps the PR actually touches, so
   # unchanged apps are skipped. Mirrors the `setup` job in
   # .github/workflows/deploy-sandbox.yml, but uses
   # `--base=origin/<target>` instead of nx-set-shas — for pull_request
@@ -51,7 +51,6 @@ jobs:
     outputs:
       forms: ${{ steps.affected.outputs.forms }}
       landing: ${{ steps.affected.outputs.landing }}
-      fb-app: ${{ steps.affected.outputs.fb-app }}
       analytics: ${{ steps.affected.outputs.analytics }}
       amplify-config: ${{ steps.affected.outputs.amplify-config }}
       preview-smoke-contract-changed: ${{ steps.affected.outputs.preview-smoke-contract-changed }}
@@ -126,11 +125,10 @@ jobs:
 
           echo "forms=$(has forms)" >> "$GITHUB_OUTPUT"
           echo "landing=$(has landing)" >> "$GITHUB_OUTPUT"
-          echo "fb-app=$(has form-builder-app)" >> "$GITHUB_OUTPUT"
           echo "analytics=$(has analytics-app)" >> "$GITHUB_OUTPUT"
 
           # amplify.yml is a workspace-root file nx can't attribute to
-          # any app. Force all 4 frontend gates when it or this
+          # any app. Force all 3 frontend gates when it or this
           # workflow itself changes (same escape hatch as
           # deploy-sandbox.yml).
           if git diff --name-only "$NX_BASE" "$NX_HEAD" \
@@ -424,110 +422,6 @@ jobs:
           echo "status=TIMED_OUT" >> "$GITHUB_OUTPUT"
           exit 1
 
-  preview-form-builder:
-    name: Preview (form-builder)
-    needs: setup
-    if: needs.setup.outputs.fb-app == 'true' || needs.setup.outputs.amplify-config == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write # OIDC for the AWS role (configure-aws-credentials)
-      contents: read
-    outputs:
-      status: ${{ steps.build.outputs.status }}
-      url: ${{ steps.build.outputs.url }}
-    steps:
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@254c19bd240aabef8777f48595e9d2d7b972184b # v6.2.1
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Create branch and trigger preview build
-        id: build
-        env:
-          AMPLIFY_APP_ID: d16oo4n0w76zwn
-          APP_LABEL: form-builder
-          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
-        run: |
-          if ! aws amplify get-branch \
-                --app-id "$AMPLIFY_APP_ID" \
-                --branch-name "$BRANCH_NAME" \
-                --region "$AWS_REGION" >/dev/null 2>&1; then
-            echo "Creating Amplify branch $BRANCH_NAME on $AMPLIFY_APP_ID"
-            aws amplify create-branch \
-              --app-id "$AMPLIFY_APP_ID" \
-              --branch-name "$BRANCH_NAME" \
-              --region "$AWS_REGION" >/dev/null
-          else
-            echo "Amplify branch $BRANCH_NAME already exists on $AMPLIFY_APP_ID"
-          fi
-
-          SUBDOMAIN="${BRANCH_NAME//\//-}"
-          URL="https://${SUBDOMAIN}.${AMPLIFY_APP_ID}.amplifyapp.com"
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "Preview URL: $URL"
-
-          # Cancel any in-flight Amplify jobs on this branch before
-          # queueing a new one. start-job fails with
-          # LimitExceededException if a non-terminal job already exists
-          # for the branch — our latest-commit-wins concurrency model
-          # means we want the older build dropped. Scoped per branch:
-          # list-jobs and stop-job both require --branch-name, so this
-          # cannot touch sandbox/staging/prod or other PR branches.
-          IN_FLIGHT=$(aws amplify list-jobs \
-            --app-id "$AMPLIFY_APP_ID" \
-            --branch-name "$BRANCH_NAME" \
-            --region "$AWS_REGION" \
-            --query "jobSummaries[?status=='CREATED' || status=='PENDING' || status=='PROVISIONING' || status=='RUNNING'].jobId" \
-            --output text)
-          for J in $IN_FLIGHT; do
-            echo "Cancelling in-flight Amplify $APP_LABEL job $J"
-            aws amplify stop-job \
-              --app-id "$AMPLIFY_APP_ID" \
-              --branch-name "$BRANCH_NAME" \
-              --job-id "$J" \
-              --region "$AWS_REGION" >/dev/null \
-              || echo "stop-job failed for $J (continuing)"
-          done
-          # Brief wait so the cancellation registers before start-job.
-          [ -n "$IN_FLIGHT" ] && sleep 5
-
-          JOB_ID=$(aws amplify start-job \
-            --app-id "$AMPLIFY_APP_ID" \
-            --branch-name "$BRANCH_NAME" \
-            --job-type RELEASE \
-            --region "$AWS_REGION" \
-            --query jobSummary.jobId \
-            --output text 2>&1) || {
-            echo "❌ Amplify $APP_LABEL start-job failed: $JOB_ID"
-            echo "status=START_FAILED" >> "$GITHUB_OUTPUT"
-            exit 1
-          }
-          echo "Amplify $APP_LABEL job started: $JOB_ID"
-
-          for i in $(seq 1 30); do
-            STATUS=$(aws amplify get-job \
-              --app-id "$AMPLIFY_APP_ID" \
-              --branch-name "$BRANCH_NAME" \
-              --job-id "$JOB_ID" \
-              --region "$AWS_REGION" \
-              --query job.summary.status \
-              --output text)
-            echo "[$i/30] Amplify $APP_LABEL status: $STATUS"
-            if [ "$STATUS" = "SUCCEED" ]; then
-              echo "✅ Amplify $APP_LABEL build succeeded"
-              echo "status=SUCCEED" >> "$GITHUB_OUTPUT"
-              exit 0
-            elif [ "$STATUS" = "FAILED" ] || [ "$STATUS" = "CANCELLED" ]; then
-              echo "❌ Amplify $APP_LABEL build $STATUS"
-              echo "status=$STATUS" >> "$GITHUB_OUTPUT"
-              exit 1
-            fi
-            sleep 30
-          done
-          echo "❌ Amplify $APP_LABEL build did not finish within 15 minutes"
-          echo "status=TIMED_OUT" >> "$GITHUB_OUTPUT"
-          exit 1
-
   preview-analytics:
     name: Preview (analytics)
     needs: setup
@@ -655,18 +549,11 @@ jobs:
           exit 1
 
   # Post or edit a single sticky comment on the PR listing the preview
-  # URLs and their statuses. Runs after the 5 preview jobs reach any
+  # URLs and their statuses. Runs after the 3 preview jobs reach any
   # terminal state (success, failure, or skip).
   comment:
     name: Post preview comment
-    needs:
-      [
-        setup,
-        preview-forms,
-        preview-landing,
-        preview-form-builder,
-        preview-analytics,
-      ]
+    needs: [setup, preview-forms, preview-landing, preview-analytics]
     if: |
       always()
       && github.event.action != 'closed'
@@ -684,9 +571,6 @@ jobs:
           LANDING_RESULT: ${{ needs.preview-landing.result }}
           LANDING_STATUS: ${{ needs.preview-landing.outputs.status }}
           LANDING_URL: ${{ needs.preview-landing.outputs.url }}
-          FB_RESULT: ${{ needs.preview-form-builder.result }}
-          FB_STATUS: ${{ needs.preview-form-builder.outputs.status }}
-          FB_URL: ${{ needs.preview-form-builder.outputs.url }}
           ANALYTICS_RESULT: ${{ needs.preview-analytics.result }}
           ANALYTICS_STATUS: ${{ needs.preview-analytics.outputs.status }}
           ANALYTICS_URL: ${{ needs.preview-analytics.outputs.url }}
@@ -731,7 +615,6 @@ jobs:
             echo "|---|---|---|"
             row "forms"           "$FORMS_RESULT"     "$FORMS_STATUS"     "$FORMS_URL"
             row "landing"         "$LANDING_RESULT"   "$LANDING_STATUS"   "$LANDING_URL"
-            row "form-builder"    "$FB_RESULT"        "$FB_STATUS"        "$FB_URL"
             row "analytics"       "$ANALYTICS_RESULT" "$ANALYTICS_STATUS" "$ANALYTICS_URL"
             echo ""
             echo "_Commit: \`${COMMIT_SHA:0:7}\`_  ·  _Branches auto-delete when this PR closes._"
@@ -748,7 +631,7 @@ jobs:
           header: amplify-pr-preview
           path: comment.md
 
-  # On PR close, delete the per-PR Amplify branch from the 4 per-PR apps
+  # On PR close, delete the per-PR Amplify branch from the 3 per-PR apps
   # (feature-flagging is excluded — it uses a shared, permanent slot).
   # The branch only exists on apps that were affected at some point in
   # this PR's life, so "not found" errors are swallowed.
@@ -765,13 +648,13 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - name: Delete branches on the 4 per-PR sandbox Amplify apps
+      - name: Delete branches on the 3 per-PR sandbox Amplify apps
         env:
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
         run: |
           # A PR whose head branch is named after a long-lived branch
           # (e.g. someone runs `git checkout -b sandbox`) would otherwise
-          # delete-branch the LIVE sandbox Amplify branch on all 4 apps,
+          # delete-branch the LIVE sandbox Amplify branch on all 3 apps,
           # severing the real environment. Refuse outright.
           case "$BRANCH_NAME" in
             sandbox|main|staging|prod|production|dev)
@@ -784,7 +667,6 @@ jobs:
           for entry in \
               "forms:d1j7z1k0h7u5nb" \
               "landing:d3kbl8o0ovutw4" \
-              "form-builder:d16oo4n0w76zwn" \
               "analytics:d363pae4e63dc6"; do
             label="${entry%%:*}"
             app_id="${entry##*:}"

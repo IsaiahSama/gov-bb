@@ -14,7 +14,7 @@
 //
 // Boot-time env (SESSION_SECRET, GITHUB_OAUTH_*, etc.) is inherited from the
 // caller's environment — the workflow sets dummy values for apps that need
-// them to start (e.g. form-builder's session cipher).
+// them to start.
 //
 // Pass  = homepage responds with status < 500 within REQUEST_TIMEOUT_MS.
 //         (200/301/302/307/404 all mean "the SSR runtime is alive" — an auth

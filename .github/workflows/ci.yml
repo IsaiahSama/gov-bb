@@ -893,10 +893,7 @@ jobs:
     #     content back — #3136)
     # Nothing in the build forces a regen, so a content PR that skips it leaves
     # them stale (#2070). Regenerate them here; if they drifted, commit the
-    # regen back onto the PR branch rather than only failing (#2303) — the
-    # form_builder Content flow writes pages through the GitHub contents API
-    # with no checkout and no pnpm, so it can never run the generators itself
-    # and every page it adds would otherwise land red.
+    # regen back onto the PR branch rather than only failing (#2303).
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1042,13 +1039,12 @@ jobs:
     # Which deployable apps this change touches, so the Docker jobs below only
     # build an image whose inputs changed. Workspace-level Docker inputs that Nx
     # cannot attribute to a project (.dockerignore, pnpm-workspace.yaml,
-    # patches/, this workflow) force both.
+    # patches/, this workflow) force a build.
     name: Detect affected apps
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       api: ${{ steps.affected.outputs.api }}
-      fbapi: ${{ steps.affected.outputs.fbapi }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -1073,19 +1069,16 @@ jobs:
           if git diff --name-only "$NX_BASE" "$NX_HEAD" \
               | grep -qE '^(\.dockerignore|pnpm-workspace\.yaml|patches/.*|\.github/workflows/ci\.yml)$'; then
             echo "Workspace-level Docker input changed: building all images"
-            printf 'api=true\nfbapi=true\n' >> "$GITHUB_OUTPUT"
+            echo "api=true" >> "$GITHUB_OUTPUT"
           else
             echo "api=$(has api)" >> "$GITHUB_OUTPUT"
-            echo "fbapi=$(has form-builder-api)" >> "$GITHUB_OUTPUT"
           fi
 
   docker-build:
     # Build each deployed Dockerfile when the change can reach it (see
     # affected-apps above), then load the image and
     # require its whole compiled module graph. Catches refactors that orphan a
-    # `COPY` path (a8d25528 deleted apps/form_builder/app/server/ai-builder/prompts
-    # while the form_builder_api Dockerfile still referenced it) AND the
-    # runtime-resolution class that has crash-looped ECS four times (#412,
+    # `COPY` path AND the runtime-resolution class that has crash-looped ECS four times (#412,
     # #1385, #1400, #1525) — the circuit breaker rolls back and reports a
     # "successful" deploy, so nothing downstream notices.
     #
@@ -1110,11 +1103,6 @@ jobs:
               -e NODE_ENV=development -e DB_HOST=x -e DB_USERNAME=x -e DB_PASSWORD=x
               -e DB_NAME=x -e EZPAY_BASE_URL=https://example.invalid -e EZPAY_DEPARTMENT_API_KEYS={}
             smoke: require('/app/dist/src/app.module.js')
-          - label: form-builder-api
-            dockerfile: apps/form_builder_api/Dockerfile
-            affected_key: fbapi
-            smoke_args: -e NODE_ENV=development
-            smoke: require('reflect-metadata'); require('/app/dist/app.js')
     steps:
       # Step-level gating (not job-level) so a skipped image still reports the
       # required check as success instead of leaving it pending.

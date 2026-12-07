@@ -1,5 +1,5 @@
 # Local-dev stack for the gov-bb monorepo. One command brings up postgres,
-# api, landing, forms, and form_builder; the api waits for postgres to be healthy
+# api, landing, and forms; the api waits for postgres to be healthy
 # before starting, runs migrations on boot, and optionally seeds an example
 # FormDefinition (controlled by SEED_ON_BOOT in .env).
 #
@@ -14,7 +14,7 @@
 # ./packages tree from the host, so a host edit triggers a rebuild inside
 # the container. The api uses the `dev` target in apps/api/Dockerfile
 # (nx dev api → tsc --watch + node restart, the same watcher `pnpm dev:api`
-# runs on the host); landing/forms/form_builder run vite dev directly.
+# runs on the host); landing/forms run vite dev directly.
 # Each service uses an anonymous volume at its node_modules path so the
 # host's (possibly absent or mismatched-arch) node_modules can't shadow
 # the image's. Those volumes are snapshots of the image at container
@@ -170,65 +170,6 @@ services:
       - ./apps/forms/contracts:/app/apps/forms/contracts
       - ./packages:/app/packages
       - /app/apps/forms/node_modules
-
-  form_builder:
-    build:
-      context: .
-      dockerfile: apps/form_builder/Dockerfile
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      # form_builder talks directly to Postgres via @govtech-bb/database
-      # (the same modular_forms DB the api owns). Schema is created/migrated
-      # by the api on its boot — form_builder is a reader/writer, not a
-      # migrator.
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-postgres}
-      DB_NAME: ${DB_NAME:-modular_forms}
-      # Session signing secret. Deliberately has NO default: a literal key in
-      # tracked source is a known-public signing key, and anything that booted
-      # without a .env would sign real sessions with it.
-      #
-      # Leaving it empty is the supported path, not a broken one. Unset,
-      # getSessionSecret() throws, and require-session.ts catches that to
-      # synthesise a {login: "dev"} session — the sanctioned dev bypass from
-      # ADR 0106 ("no secret + non-prod → passthrough"). So `docker compose up`
-      # with no .env still boots and /builder still works.
-      #
-      # Set it in .env (`openssl rand -base64 32`) to exercise the real
-      # GitHub-OAuth cookie session. Deployed environments never use this file —
-      # they inject SESSION_SECRET from Secrets Manager, where the same ADR's
-      # "no secret + production → fail closed" applies.
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      # GitHub OAuth wraps the /builder routes. Empty defaults let the app boot
-      # and serve the redirect-to-login flow without crashing; the actual login
-      # round-trip needs real creds.
-      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
-      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
-      OAUTH_REDIRECT_BASE: ${OAUTH_REDIRECT_BASE:-http://localhost:3003}
-      # Org owning the repo + hosting the access team, and the team slug (URL form)
-      # whose members may log in. Like the OAuth creds above, the empty TEAM_SLUG
-      # default lets the app boot; the login round-trip throws until it's set.
-      GITHUB_ORG: ${GITHUB_ORG:-govtech-bb}
-      GITHUB_TEAM_SLUG: ${GITHUB_TEAM_SLUG:-}
-      # AI-assisted authoring.
-      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
-      AI_MODEL: ${AI_MODEL:-claude-sonnet-4-20250514}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
-      AWS_REGION: ${AWS_REGION:-ca-central-1}
-    ports:
-      - "127.0.0.1:${FORM_BUILDER_PORT:-3003}:3000"
-    volumes:
-      - ./apps/form_builder/app:/app/apps/form_builder/app
-      - ./packages:/app/packages
-      - /app/apps/form_builder/node_modules
 
 volumes:
   postgres-data:

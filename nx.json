@@ -44,11 +44,7 @@
       "cache": true
     },
     "test:oxlint": {
-      "inputs": [
-        "default",
-        "{workspaceRoot}/.oxlintrc.json",
-        "{workspaceRoot}/scripts/oxlint/**/*"
-      ],
+      "inputs": ["default", "{workspaceRoot}/.oxlintrc.json"],
       "cache": true
     }
   },

@@ -16,8 +16,6 @@ name: Deploy Production
 #     rollback magic.
 #
 # Prod deltas vs staging:
-#   - form-builder is NOT wired up in production (decision 2026-06-04): no
-#     deploy-form-builder (API) or amplify-form-builder job, no fb-* targets.
 #   - Public DNS is not cut over yet (Phase 1). Smoke tests hit the ALB DNS
 #     (HTTP) and the *.amplifyapp.com default domains instead of the friendly
 #     *.alpha.gov.bb hostnames — same as staging's own pre-DNS phase. Switch to
