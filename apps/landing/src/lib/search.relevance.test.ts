@@ -6,6 +6,7 @@ import {
   SEARCH_RELEVANCE_CASES,
 } from './search-relevance'
 import { search } from './search'
+import { sitePath } from './breadcrumb-trail'
 import { listedCategories } from './listed-categories'
 import type { ApiV2SearchDocument } from './api-v2-site'
 
@@ -67,16 +68,26 @@ const DOCUMENTS = {
 // Search as the results page does when api_v2 is set: with the documents
 // api_v2 serves the viewer, and the categories the site lists at the
 // viewer's level (#3965), so every case also proves categories don't intrude.
+// Hits on a page api_v2 doesn't serve come from the static index, which
+// #3220 deletes; the suite must not count them.
+const notServed: string[] = []
 const report = evaluateSearchRelevance(
   SEARCH_RELEVANCE_CASES,
-  (query, viewer = 'public') =>
-    search(
+  (query, viewer = 'public') => {
+    const documents = viewer === 'public' ? DOCUMENTS.public : DOCUMENTS.preview
+    const served = new Set(documents.map((document) => sitePath(document.url)))
+    const hits = search(
       query,
       viewer,
       undefined,
-      viewer === 'public' ? DOCUMENTS.public : DOCUMENTS.preview,
+      documents,
       listedCategories({ kind: 'disabled' }, viewer) ?? [],
-    ),
+    )
+    for (const hit of hits)
+      if (hit.kind === 'service' && !served.has(hit.href))
+        notServed.push(`${query}: ${hit.href}`)
+    return hits
+  },
 )
 
 describe('search relevance dataset', () => {
@@ -93,6 +104,10 @@ describe('search relevance dataset', () => {
       ).toBeLessThanOrEqual(outcome.testCase.expectedWithin)
     })
   }
+
+  it('finds only pages api_v2 serves', () => {
+    expect(notServed).toEqual([])
+  })
 
   it('meets the search quality gates', () => {
     console.table(report.metrics)

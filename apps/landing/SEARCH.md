@@ -175,8 +175,8 @@ to meet its own expected rank. The relevance suite searches the search
 documents api_v2 serves each case's viewer, built from its seed snapshot
 (`apps/api_v2/src/seed-data/estate.json`), with the categories the site lists
 at that viewer level, so every negative case also proves that no category
-intrudes. The current 57-case baseline is 91.9% for rank 1
-and 100% for top 3, top 5, and negative success; 35.1% zero results (the 20
+intrudes. The current 58-case baseline is 92.1% for rank 1
+and 100% for top 3, top 5, and negative success; 34.5% zero results (the 20
 intended negatives); and 0% incorrect. The `birth` category case is
 deliberately behind its two services, at rank 3.
 
