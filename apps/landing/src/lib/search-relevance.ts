@@ -89,6 +89,15 @@ export const SEARCH_RELEVANCE_CASES: ReadonlyArray<SearchRelevanceCase> = [
     expectedWithin: 1,
   },
   {
+    // The page calls it a permit throughout (#4019), but people still search
+    // for a licence.
+    kind: 'positive',
+    name: 'licence for a permit',
+    query: 'loud music licence',
+    expectedHref: '/business-trade/loud-music-permit',
+    expectedWithin: 1,
+  },
+  {
     kind: 'positive',
     name: 'certificate typo',
     query: 'birth certficate',
