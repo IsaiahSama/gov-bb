@@ -11,6 +11,10 @@ import { readdirSync } from 'node:fs'
 // entry grows by ~100 KB gzip while the total barely moves.
 //
 // If a budget fails, check what grew before raising it.
+//
+// Vite 8.4 (rolldown 1.3) inlines the chunks the entry imports statically, so
+// the entry now is the whole first-load bundle, within 0.3% of the 19 files
+// vite 8.0 loaded (439 kB). Raised to that plus 10%; the markdown jump still trips it.
 
 // Rollup names a chunk after its first module, so a lazy or vendor chunk could
 // also come out as `index-<hash>.js` and silently join the entry budget. Pin the
@@ -28,7 +32,7 @@ export default [
     name: 'Client entry',
     path: `${ASSETS}/${entries[0]}`,
     gzip: true,
-    limit: '403 kB',
+    limit: '483 kB',
   },
   {
     name: 'All client JS',
