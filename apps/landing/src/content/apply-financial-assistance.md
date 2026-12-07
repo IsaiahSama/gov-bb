@@ -2,7 +2,7 @@
 title: "Apply for financial assistance"
 description: "Apply for financial assistance from the Government of Barbados if you need help with food, clothing, utility bills, housing, assistive devices, or other essential needs."
 stage: "alpha"
-publish_date: 2025-11-12
+publish_date: 2026-12-07
 category: money-financial-support
 ---
 
@@ -20,7 +20,7 @@ You can apply for assistance for a range of reasons, including if you:
 
 - are elderly
 
-- have a disability but are not receiving National Insurance and Social Security Service (NISS) benefits
+- have a disability but are not receiving National Insurance and Social Security Service (NISSS) benefits
 
 - have children or dependents who you are struggling to support
 
@@ -30,7 +30,7 @@ You can apply for assistance for a range of reasons, including if you:
 
 - are the victim of a disaster or an accident
 
-## How to apply for financial assitance
+## How to apply for financial assistance
 
 ### Apply online or in person
 
@@ -38,22 +38,13 @@ You can apply for financial assistance either by:
 
 1. Going to the welfare office in the parish where you live and completing a paper form (the National Assistance application form). At the moment, the form does not ask for your contact number but you must include one so an officer can reach you and arrange an interview.
 
-Welfare offices  
-Weymouth Corporate Center  
-Roebuck St. Bridgetown  
-St. Michael
+   Welfare offices:
 
-Republic Bank Building,  
-Chapel St,  
-Speightstown,  
-St. Peter
+   - Weymouth Corporate Centre, Roebuck Street, Bridgetown, St. Michael
+   - Republic Bank Building, Chapel Street, Speightstown, St. Peter
+   - Country Road, Bridgetown, St. Michael
 
-Country Road  
-Bridgetown  
-St. Michael
-
-2. Completing the online form: [Application for National Assistance](https://forms.office.com/Pages/ResponsePage.aspx?id=web15Rec90GA3HzH5NzlKVed1WgQV8FEk5jHDILeRuRUNTIzQ0QyODA2OEpTOUkyVzNVVEFWS1RJMi4u)  
-   It will automatically be submitted to the department.
+2. Completing the online form: [Application for National Assistance](https://forms.office.com/Pages/ResponsePage.aspx?id=web15Rec90GA3HzH5NzlKVed1WgQV8FEk5jHDILeRuRUNTIzQ0QyODA2OEpTOUkyVzNVVEFWS1RJMi4u). It is sent to the Welfare Department automatically.
 
 ### What to bring
 
@@ -100,6 +91,6 @@ Roebuck Street
 Bridgetown  
 St. Michael
 
-+1 246-535-1000/16/23
+Telephone: 246-535-1000, 246-535-1016 or 246-535-1023
 
 welfare.department@barbados.gov.bb
