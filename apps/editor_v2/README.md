@@ -37,7 +37,7 @@ The static app is built into `apps/editor_v2/dist/client`. Serve existing assets
 
 `/auth` is a public SPA route for explicit sign-in, OAuth completion, errors and signed-out recovery. Session-check recovery retries the session check without automatically starting OAuth. Loading messages name the waiting task; ordinary content reads keep the workspace mounted, and transient refresh failures retain usable cached data with a local notice. The Google provider callback is served by the API at `/api/auth/callback/google`; the editor never handles provider tokens.
 
-Tests run with Vitest and cover in-memory editing, explicit API saves, forms and page conversion, including the current content in `apps/landing/src/content`.
+Tests run with Vitest and cover in-memory editing, explicit API saves, forms and page conversion, including every api_v2 seed page in `apps/api_v2/src/seed-data/estate.json`.
 
 ## Working on the editor
 

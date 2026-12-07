@@ -43,10 +43,10 @@ PLAYWRIGHT_MODULE_PATH=/path/to/playwright-core \
 
 It loads the real UI with fixture authentication/API responses, types an unsaved title, opens preview, checks content and branding, then closes without losing the edit. All mutations, old renderer requests and unexpected remote requests are blocked. The sandbox deployment runs this check in a read-only job after Amplify succeeds.
 
-For independent public-page parity, start landing as a reference only:
+For independent public-page parity, start api_v2 with `SEED=true` (see [DEVELOPMENT.md](DEVELOPMENT.md)), then landing reading it as a reference only. Both scripts take the page from the same seed, `apps/api_v2/src/seed-data/estate.json`:
 
 ```sh
-VITE_API_V2_URL= pnpm --dir apps/landing exec vite dev --port 3040 --host 127.0.0.1
+VITE_API_V2_URL=http://127.0.0.1:43107 pnpm --dir apps/landing exec vite dev --port 3040 --host 127.0.0.1
 
 PLAYWRIGHT_MODULE_PATH=/path/to/playwright-core \
   pnpm --dir apps/editor_v2 exec node scripts/browser/site-preview-parity.mjs http://127.0.0.1:3040 http://127.0.0.1:3060

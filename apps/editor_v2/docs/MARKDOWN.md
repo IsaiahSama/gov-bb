@@ -46,7 +46,7 @@ A Start marker can have an explicit `href`; without one it retains the page's fo
 
 The original file is preserved exactly until a visual edit. Changes to page details preserve the original body Markdown, including whitespace, through Save and Publish. Export after a body edit may normalize Markdown formatting while retaining text, grouping, metadata and URLs. Unsupported raw HTML, comments, specialist components, images, code blocks and other unsupported syntax make the whole page source-only, as does invalid YAML. The CMS opens such a page read-only, saying it can't be edited there, and leaves its saved content unchanged; pages have no Markdown source editing. Source-only pages have no rendered preview.
 
-The checked-in [GovBB page fixtures](../tests/fixtures/pages/README.md) retain 16 frozen regression examples: three visual and 13 source-only pages, with their original hashes. Integration tests also read current GovBB Markdown directly from `apps/landing/src/content`. Visual support remains limited to the syntax described above.
+The checked-in [GovBB page fixtures](../tests/fixtures/pages/README.md) retain 16 frozen regression examples: three visual and 13 source-only pages, with their original hashes. Integration tests also read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json`. Visual support remains limited to the syntax described above.
 
 ### Contact details and the StormReady import (#3185, #3261)
 

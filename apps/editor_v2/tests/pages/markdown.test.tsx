@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parse } from "yaml";
 import {
@@ -29,6 +29,7 @@ import { PageComponentNode } from "../../src/pages/blocks/node";
 import { createEmptyPage } from "../../src/pages/converters";
 import { parsePageMarkdown } from "../../src/pages/markdown";
 import manifest from "../fixtures/pages/manifest.json";
+import { estatePages } from "../helpers/estate-pages";
 
 const frozenSourceOnly = new Set([
   "apply-to-use-state-land.md",
@@ -47,17 +48,23 @@ const frozenSourceOnly = new Set([
 ]);
 
 const currentSourceOnly = new Set([
-  "health-and-emergency-services/stormready/index.md",
-  "coat-of-arms/index.md",
-  "national-anthem/index.md",
-  "national-flag/index.md",
-  "national-flower/index.md",
-  "national-pledge/index.md",
+  "/about-barbados/national-symbols/coat-of-arms",
+  "/about-barbados/national-symbols/national-anthem",
+  "/about-barbados/national-symbols/national-flag",
+  "/about-barbados/national-symbols/national-flower",
+  "/about-barbados/national-symbols/national-pledge",
+]);
+
+// Route-backed pages with no Markdown body, so there is no body for checkPagePreservation to keep
+const emptyBodies = new Set([
+  "/bank-holiday-calendar",
+  "/health-and-emergency-services/find-an-emergency-shelter",
+  "/health-and-emergency-services/water-outages",
 ]);
 
 const convertedHtmlPages = [
-  "calculate-your-pension/about-government-pensions.md",
-  "crop-over-permits/index.md",
+  "/pensions-and-gratuities/calculate-your-pension/about-government-pensions",
+  "/business-trade/crop-over-permits",
 ];
 
 function fixture(path: string) {
@@ -121,30 +128,22 @@ describe("frozen GovBB Markdown regressions", () => {
     });
 });
 
-describe("current GovBB landing content", () => {
-  const directory = new URL("../../../landing/src/content/", import.meta.url);
-
-  const paths = readdirSync(directory, { recursive: true, encoding: "utf8" })
-    .filter((path) => path.endsWith(".md"))
-    .sort();
-
-  test("finds Markdown pages in the landing app", () => {
-    expect(paths.length).toBeGreaterThan(0);
+describe("api_v2 seed pages", () => {
+  test("finds the seed's pages", () => {
+    expect(estatePages.length).toBeGreaterThan(0);
   });
 
-  for (const path of paths)
-    test(path, () => {
-      checkPagePreservation(
-        path,
-        readFileSync(new URL(path, directory), "utf8"),
-        currentSourceOnly.has(path),
-      );
+  for (const { url, source } of estatePages.filter(({ url }) => !emptyBodies.has(url)))
+    test(url, () => {
+      checkPagePreservation(url, source, currentSourceOnly.has(url));
     });
 
   test.each(convertedHtmlPages)(
     "%s retains its content through a body edit and reopening",
-    (path) => {
-      const source = readFileSync(new URL(path, directory), "utf8");
+    (url) => {
+      const source = estatePages.find((page) => page.url === url)?.source;
+
+      if (!source) throw new Error(`Missing seed page: ${url}`);
       const original = visual(source);
       const editor = createHeadlessEditor(govbbPageEditor, original);
 
@@ -165,49 +164,6 @@ describe("current GovBB landing content", () => {
       }
     },
   );
-
-  test("StormReady notice is editable independently of its remaining legacy components", () => {
-    const source = readFileSync(
-      new URL("health-and-emergency-services/stormready/index.md", directory),
-      "utf8",
-    );
-
-    const notice = source.match(/^:::notice\n[\s\S]*?\n:::/m)?.[0];
-
-    if (!notice) throw new Error("StormReady must use a notice directive");
-
-    checkPagePreservation("StormReady notice", notice, false);
-    expect(govbbPageCodec.prepare(source).mode).toBe("source");
-  });
-
-  test("StormReady actions round-trip independently of its remaining legacy components", () => {
-    const source = readFileSync(
-      new URL("health-and-emergency-services/stormready/index.md", directory),
-      "utf8",
-    );
-
-    const actions = source.match(/^::::actions\n[\s\S]*?\n::::/m)?.[0];
-
-    if (!actions) throw new Error("StormReady must use an actions directive");
-
-    checkPagePreservation("StormReady actions", actions, false);
-  });
-
-  test("StormReady's highlights and muted text round-trip, leaving only its contacts source-only", () => {
-    const source = readFileSync(
-      new URL("health-and-emergency-services/stormready/index.md", directory),
-      "utf8",
-    );
-
-    const contacts = source.match(/^<contacts>\n[\s\S]*?\n<\/contacts>\n/m)?.[0];
-
-    if (!contacts) throw new Error("StormReady's contacts are #3185's to convert");
-
-    expect(govbbPageCodec.prepare(source).diagnostics[0]?.line).toBe(
-      source.slice(0, source.indexOf(contacts)).split("\n").length,
-    );
-    checkPagePreservation("StormReady without its contacts", source.replace(contacts, ""), false);
-  });
 });
 
 test.each([

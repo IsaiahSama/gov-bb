@@ -47,4 +47,4 @@ pnpm exec vitest run docs/examples
 
 The [form fixtures](../tests/fixtures/forms/README.md) contain native JSON examples and frozen legacy migration samples. `demo.canonical.md` is a migration fixture; the [native demo definition](../src/presets/form-registry/demo.ts) supplies the registry's complete demo form.
 
-The [page fixtures](../tests/fixtures/pages/README.md) retain 16 originals with recorded hashes: three visual regressions and 13 source-only cases. Integration tests also read current pages directly from `apps/landing/src/content`. Preserve fixture bytes and semantics when changing converters.
+The [page fixtures](../tests/fixtures/pages/README.md) retain 16 originals with recorded hashes: three visual regressions and 13 source-only cases. Integration tests also read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json`. Preserve fixture bytes and semantics when changing converters.

@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { parse } from "yaml";
 import { authenticatedContext, permissionsOf, servicesFixture } from "./auth-fixture.mjs";
 import { fixtureCategory } from "./page-api-fixture.mjs";
 import { chromium } from "./playwright.mjs";
 
-const markdown = await readFile(
-  new URL(
-    "../../../landing/src/content/apply-to-be-a-project-protege-mentor/index.md",
-    import.meta.url,
-  ),
-  "utf8",
+const estate = JSON.parse(
+  await readFile(new URL("../../../api_v2/src/seed-data/estate.json", import.meta.url), "utf8"),
 );
 
-const [, yaml, bodyMarkdown] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(markdown);
+const imported = estate.pages.find(
+  (page) => page.url === "/work-employment/apply-to-be-a-project-protege-mentor",
+);
 
-const metadata = parse(yaml);
+const metadata = { ...imported, ...imported.frontmatter };
+
+const bodyMarkdown = imported.body_markdown;
 
 const service = {
   ...servicesFixture[0],

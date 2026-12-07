@@ -32,7 +32,7 @@ Authors select a document before choosing its tools. Services can exist without 
 
 Page and form converters remain separate. Adding a page component requires an installed module rather than a form schema change. Native Lexical lists and tables provide editing behavior; a narrow list-item subclass preserves separate paragraphs that the standard list item would merge.
 
-Regression coverage retains 16 frozen page fixtures with original hashes: three visual examples and 13 source-only cases. Integration tests also read current Markdown directly from `apps/landing/src/content`, checking import, export and metadata edits. Supported pages have a preview; source-only pages remain available through Markdown. CMS integration, publishing and respondent execution require separate decisions.
+Regression coverage retains 16 frozen page fixtures with original hashes: three visual examples and 13 source-only cases. Integration tests also read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json`, checking import, export and metadata edits. Supported pages have a preview; source-only pages remain available through Markdown. CMS integration, publishing and respondent execution require separate decisions.
 
 ## Evidence
 
