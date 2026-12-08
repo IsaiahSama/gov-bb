@@ -5,24 +5,21 @@
  * /health-and-emergency-services/find-an-emergency-shelter/guidance. Long-form
  * reference content: Go Bag, shelter rules, entry protocol, accessible
  * shelters, District Emergency Organisation contacts, hurricane terms and the
- * phone directory.
+ * phone directory. The shelters and the lists come from the route's loader
+ * (-lib/shelter-data.ts).
  */
 
 import { Heading, Link, ShowHide, Text } from '@govtech-bb/react'
 import { format, parseISO } from 'date-fns'
 import {
-  EMERGENCY_SHELTERS,
   SHELTERS_LAST_UPDATED,
   SHELTERS_NEXT_REVIEW,
 } from '../-data/emergency-shelters'
-import {
-  DISTRICT_CHAIRS,
-  HURRICANE_TERMS,
-  PHONE_DIRECTORY,
-} from '../-data/guidance-data'
 import type { PhoneEntry } from '../-data/guidance-data'
 import { EMERGENCY_SHELTER_FIND_HREF } from '../-lib/routes'
+import type { ShelterGuidance } from '../-lib/shelter-data'
 import { trackCall } from '../-lib/track-call'
+import { accessibleLabel } from './shelter-finder'
 
 const DEM_TEL = 'tel:+12464387575'
 
@@ -51,13 +48,16 @@ function districtTarget(district: string): string {
   return `deo-${district.replace('St. ', 'Saint ').toLowerCase().replaceAll(' ', '-')}`
 }
 
-const accessibleShelters = EMERGENCY_SHELTERS.filter(
-  (shelter) => shelter.access,
-)
-const accessibleCategory1 = accessibleShelters.filter((s) => s.category === 1)
-const accessibleCategory2 = accessibleShelters.filter((s) => s.category === 2)
+export function EmergencyShelterGuidancePage({
+  shelters,
+  districtChairs,
+  hurricaneTerms,
+  phoneDirectory,
+}: ShelterGuidance) {
+  const accessibleShelters = shelters.filter((shelter) => shelter.access)
+  const accessibleCategory1 = accessibleShelters.filter((s) => s.category === 1)
+  const accessibleCategory2 = accessibleShelters.filter((s) => s.category === 2)
 
-export function EmergencyShelterGuidancePage() {
   return (
     <div className="mb-l flex max-w-[44rem] flex-col gap-m">
       <div className="flex flex-col gap-xs">
@@ -203,7 +203,7 @@ export function EmergencyShelterGuidancePage() {
         id="accessible-shelters"
       >
         <Text as="p">
-          {accessibleShelters.length} shelters have a bathroom suitable for
+          {accessibleLabel(accessibleShelters.length)} a bathroom suitable for
           people who use a wheelchair. The rest of the building may not be
           step-free — call ahead if you need to check.
         </Text>
@@ -233,7 +233,7 @@ export function EmergencyShelterGuidancePage() {
         </Text>
         <ShowHide summary="Find your district chairperson">
           <ul className="m-0 flex list-none flex-col p-0">
-            {DISTRICT_CHAIRS.map((chair) => (
+            {districtChairs.map((chair) => (
               <li
                 className="grid gap-0.5 border-grey-20 border-b py-s sm:grid-cols-[1fr_1fr] sm:items-baseline sm:gap-6"
                 key={chair.district}
@@ -270,7 +270,7 @@ export function EmergencyShelterGuidancePage() {
           Words you may hear on local radio or TV during a storm.
         </Text>
         <dl className="m-0 flex flex-col">
-          {HURRICANE_TERMS.map((entry) => (
+          {hurricaneTerms.map((entry) => (
             <div
               className="flex flex-col gap-0.5 border-grey-20 border-b py-s"
               key={entry.term}
@@ -287,7 +287,7 @@ export function EmergencyShelterGuidancePage() {
           Save these numbers ahead of the hurricane season. All numbers below
           are published in the 2026 Emergency Shelter Booklet.
         </Text>
-        {PHONE_DIRECTORY.map((group) => (
+        {phoneDirectory.map((group) => (
           <div className="flex flex-col gap-s" key={group.heading}>
             <Heading as="h3" size="h3">
               {group.heading}

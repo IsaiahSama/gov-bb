@@ -1,7 +1,7 @@
 /**
  * Emergency shelter finder (interactive)
  * --------------------------------------------------------------
- * Search 70 shelters by name; filter by parish, category and amenities using
+ * Search the shelters by name; filter by parish, category and amenities using
  * the GOV.BB Filter pattern (collapsible panel of accordion checkbox groups
  * with removable filter tags); sort by parish, name, capacity or distance.
  * "Use my location" enables nearest-first ordering. Filter state is mirrored
@@ -22,7 +22,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { trackEvent } from '@/lib/analytics'
-import { EMERGENCY_SHELTERS, PARISHES } from '../-data/emergency-shelters'
+import { PARISHES } from '../-data/emergency-shelters'
 import type { LatLon, Shelter } from '../-data/emergency-shelters'
 import { shelterDistance, userIsOnIsland } from '../-lib/shelter-distance'
 import { trackCall } from '../-lib/track-call'
@@ -141,10 +141,15 @@ function parishCode(parish: string): string {
   return parish.replace('St. ', 'Saint ').toLowerCase().replaceAll(' ', '-')
 }
 
+/** "14 shelters have", or "1 shelter has". */
+export function accessibleLabel(count: number): string {
+  return count === 1 ? '1 shelter has' : `${count} shelters have`
+}
+
 /** Shelters shown before the "Show more" button appears. */
 const PAGE_SIZE = 12
 
-export function ShelterFinder() {
+export function ShelterFinder({ shelters }: { shelters: Shelter[] }) {
   const [parishes, setParishes] = useState<string[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [accessible, setAccessible] = useState(false)
@@ -208,10 +213,10 @@ export function ShelterFinder() {
 
   const results = useMemo(() => {
     const active: Filters = { parishes, categories, accessible, search }
-    return EMERGENCY_SHELTERS.filter((shelter) =>
-      matchesFilters(shelter, active),
-    ).sort((a, b) => compareForSort(a, b, sort, userLocation))
-  }, [parishes, categories, accessible, search, sort, userLocation])
+    return shelters
+      .filter((shelter) => matchesFilters(shelter, active))
+      .sort((a, b) => compareForSort(a, b, sort, userLocation))
+  }, [shelters, parishes, categories, accessible, search, sort, userLocation])
 
   // Send tool-result once search, filters and sort settle (#3509). The view on
   // arrival is not a search, so it is not sent, and nothing is sent while a
@@ -472,7 +477,7 @@ export function ShelterFinder() {
                 </FilterGroup>
 
                 <FilterGroup
-                  hint="Only 14 shelters have a bathroom suitable for people who use a wheelchair. The rest of the building may not be step-free — call ahead if you need to check."
+                  hint={`Only ${accessibleLabel(shelters.filter((s) => s.access).length)} a bathroom suitable for people who use a wheelchair. The rest of the building may not be step-free — call ahead if you need to check.`}
                   title="Accessibility"
                 >
                   <Checkbox

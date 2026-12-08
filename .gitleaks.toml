@@ -11,4 +11,8 @@ paths = ['''packages/form-validation/src/index\.spec\.ts''']
 regexes = [
   '''api-v2-test-secret-at-least-thirty-two-characters''',
   '''do-not-log-me''',
+  # The record keys of the two deputy chief shelter wardens in api_v2's phone
+  # directory seed (apps/api_v2/src/seed-data/emergency-phone-directory.ts):
+  # `key: "…-1"` reads to generic-api-key as a key.
+  '''deputy-chief-shelter-warden-[12]''',
 ]
