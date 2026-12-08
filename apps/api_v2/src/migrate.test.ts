@@ -274,6 +274,36 @@ describe("migrate", () => {
     expect(migration, instruction).toEqual([]);
   });
 
+  it("adds auth_user.tour_completed_at, and runs again over a column a revert left behind (#4076)", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      const column = async () =>
+        (
+          await exec(`select data_type, is_nullable from information_schema.columns
+            where table_name = 'auth_user' and column_name = 'tour_completed_at'`)
+        ).rows;
+      await migrate(pool);
+      expect(await column()).toEqual([
+        { data_type: "timestamp with time zone", is_nullable: "YES" },
+      ]);
+
+      // A revert removes the migration, never the column, so a re-land
+      // runs it over the column.
+      await exec(
+        readFileSync(
+          join(MIGRATIONS_FOLDER, "0008_tour_completed_at.sql"),
+          "utf8",
+        ),
+      );
+
+      expect(await column()).toEqual([
+        { data_type: "timestamp with time zone", is_nullable: "YES" },
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
   it("dates every migration after the one before it", () => {
     const times = JOURNAL.map((entry) => entry.when);
     expect(times).toEqual([...new Set(times)].sort((a, b) => a - b));

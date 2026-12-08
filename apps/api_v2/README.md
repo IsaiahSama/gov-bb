@@ -84,7 +84,7 @@ Making a page public approves its content, so the self-approval rule (ADR 0134) 
 
 Unpublishing a page and deleting a `public` page stay direct approver actions: they take content away from citizens rather than show them unreviewed content. Deleting a Preview or Draft page needs only the editor role (#3187), unless it is a `start` sub-page of a `public` page: that is an approver's, because removing it can show the page's Start link.
 
-Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. `GET /editor/roles` describes every role in words.
+Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. It also returns `tourCompletedAt`, when they finished the editor's guided tour or null, from api_v2's own `auth_user.tour_completed_at` column, which BetterAuth isn't told of, so its user-update endpoint can't set it. `POST /editor/me/tour` sets it to now for the caller, whatever their roles; a second call keeps the first time (#4076). `GET /editor/roles` describes every role in words.
 
 ### Write preconditions and cutover
 
@@ -190,6 +190,7 @@ erDiagram
     text image "nullable"
     timestamptz createdAt
     timestamptz updatedAt
+    timestamptz(3) tour_completed_at "nullable"
   }
   auth_verification {
     text id PK
@@ -375,6 +376,7 @@ erDiagram
 | POST     | `/pages/:id/revision/reject`           | Approver, not its author or submitter; reject with a `comment`         |
 | POST     | `/pages/:id/revision/publish`          | Approver, not its author or submitter; publish it to the live page     |
 | GET      | `/editor/me`                           | Employee; who is signed in, with their roles                           |
+| POST     | `/editor/me/tour`                      | Employee; record that they finished the editor tour (204, once)        |
 | GET      | `/editor/employees`                    | Admin; everyone who has signed in, with their roles                    |
 | PUT      | `/editor/employees/:id/roles/:role`    | Admin; grant a role                                                    |
 | DELETE   | `/editor/employees/:id/roles/:role`    | Admin; revoke a role                                                   |

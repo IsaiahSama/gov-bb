@@ -835,9 +835,28 @@ export const SCHEMAS = {
               "The editor decides what to offer from this list; api_v2 " +
               "checks each change itself.",
           ),
+        tourCompletedAt: z.iso
+          .datetime()
+          .nullable()
+          .describe(
+            "When the employee finished the editor's guided tour, or null " +
+              "when they haven't, so the editor starts it on their first " +
+              "visit. `POST /editor/me/tour` sets it.",
+          ),
       }),
+      500: error,
       ...authErrors,
     },
+  },
+  finishTour: {
+    summary: "Record that the signed-in employee finished the editor's tour",
+    description:
+      "Any signed-in employee, whatever their roles, and only for " +
+      "themselves. Sets `tourCompletedAt` on `GET /editor/me` to now; a " +
+      "second call keeps the first time.",
+    tags: ["auth"],
+    security: editorSecurity,
+    response: { 204: z.undefined(), 500: error, ...authErrors },
   },
 
   roles: {

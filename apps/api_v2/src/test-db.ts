@@ -24,6 +24,7 @@ import { inject } from "vitest";
 import { PostgresCollections } from "./adapters/postgres-collections";
 import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresRoles } from "./adapters/postgres-roles";
+import { PostgresTour } from "./adapters/postgres-tour";
 import { buildApp, type AppOptions } from "./app";
 import { ping, type Database } from "./db";
 import { storedFormRecipes } from "./form-recipes";
@@ -242,6 +243,7 @@ export async function createTestApp(
       | "landingSecret"
       | "formRecipesSecret"
       | "ready"
+      | "tour"
     >
   > & {
     sessions?: SessionReader;
@@ -264,6 +266,7 @@ export async function createTestApp(
       roles,
     ),
     people: new People(roles, ["govtech.bb"]),
+    tour: options.tour ?? new PostgresTour(db),
     auth: options.auth ?? {
       handle: async () =>
         Response.json({ error: "test_auth_not_configured" }, { status: 404 }),
