@@ -10,7 +10,8 @@ export const Route = createFileRoute(
 )({
   // Mirror the service page's rollout gate: hidden unless the viewer's level
   // meets the service's, reachable with the matching token. The runtime
-  // service_status overlay can gate it too (a `disabled` service 404s here).
+  // service_status overlay can gate it too (a `disabled` service 404s here),
+  // but only when `VITE_API_V2_URL` is unset.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
   head: ({ match }) =>
     pageHead(

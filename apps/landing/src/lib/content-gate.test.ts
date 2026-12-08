@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { REASONS } from './api-v2-log'
 import { gateOnContentUrl } from './content-gate'
 
 // #4045: with api_v2 configured, a tool route's gate is the api_v2 page at
@@ -46,9 +47,15 @@ describe('gateOnContentUrl with VITE_API_V2_URL set', () => {
     ).resolves.toEqual({ serviceLevel: 'public' })
   })
 
+  // The catch-all's classification (#4044): a `static-fallback` miss is a
+  // failure, any other miss is "no page".
+  const reasons = (fallback: boolean) =>
+    Object.entries(REASONS)
+      .filter(([, r]) => (r.source === 'static-fallback') === fallback)
+      .map(([reason]) => reason)
+
   it.each([
-    { kind: 'miss', reason: 'not_found' },
-    { kind: 'miss', reason: 'rejected' },
+    ...reasons(false).map((reason) => ({ kind: 'miss', reason })),
     { kind: 'redirect', to: '/elsewhere', cacheControl: null },
   ])('404s on $kind $reason', async (result) => {
     v2Mocks.getApiV2Page.mockResolvedValue(result)
@@ -57,7 +64,7 @@ describe('gateOnContentUrl with VITE_API_V2_URL set', () => {
     })
   })
 
-  it.each(['timeout', 'network', 'status', 'circuit_open', 'compile'])(
+  it.each(reasons(true))(
     'throws an Error on a %s miss, so the visitor gets the error page',
     async (reason) => {
       v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
