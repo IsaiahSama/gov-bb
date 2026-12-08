@@ -1,7 +1,7 @@
 {
   "short_name": "Barbados Gov",
   "name": "The Government Of Barbados",
-  "description": "Access official Barbados government services online — apply for passports, birth certificates, driver's licences, and more at alpha.gov.bb.",
+  "description": "Find and use Barbados government services on alpha.gov.bb.",
   "icons": [
     { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
