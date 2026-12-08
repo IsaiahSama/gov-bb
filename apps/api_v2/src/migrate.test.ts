@@ -304,6 +304,111 @@ describe("migrate", () => {
     }
   });
 
+  it("lists the four #4016 tools as alpha digital services, keeps what a page already says, and runs again as a no-op", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      await migrate(pool);
+      const holidays = "/bank-holiday-calendar";
+      const shelter =
+        "/health-and-emergency-services/find-an-emergency-shelter";
+      const stormready = "/health-and-emergency-services/stormready";
+      const water = "/health-and-emergency-services/water-outages";
+      // Another tool without the keys is not one of the four, and gains none.
+      const other = "/money-financial-support/a-calculator";
+      await exec(`
+        insert into content_pages (url, slug, title, body_markdown, frontmatter)
+          select url, url, url, '', frontmatter::jsonb from (values
+            ('${holidays}', '{"keywords":["k"]}'),
+            ('${shelter}', '{}'),
+            -- An editor chose this page's stage: it keeps it.
+            ('${stormready}', '{"lede":"L","stage":"beta"}'),
+            ('${water}', '{"keywords":["k"]}'),
+            ('${other}', '{"keywords":["k"]}')
+          ) as v(url, frontmatter);
+        insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
+          select p.id, v.status, v.fields::jsonb, p.updated_at, 'a', '{a}'
+            from (values
+              ('${holidays}', 'draft', '{"frontmatter":{"keywords":["k"]}}'),
+              ('${holidays}', 'published', '{"frontmatter":{}}'),
+              ('${shelter}', 'published', '{"frontmatter":{}}'),
+              ('${stormready}', 'submitted', '{"frontmatter":{"stage":"beta"}}'),
+              -- A save with no frontmatter at all.
+              ('${water}', 'submitted', '{}'),
+              ('${other}', 'submitted', '{"frontmatter":{"keywords":["k"]}}')
+            ) as v(url, status, fields)
+            join content_pages p on p.url = v.url;
+      `);
+      const rows = async () =>
+        (
+          await exec(`
+            select p.url, p.frontmatter as live, r.status, r.fields -> 'frontmatter' as revision
+              from content_pages p join page_revisions r on r.page_id = p.id
+             order by p.url, r.status`)
+        ).rows;
+      const migration = readFileSync(
+        join(MIGRATIONS_FOLDER, "0009_feature_tools_alpha_digital.sql"),
+        "utf8",
+      );
+
+      await exec(migration);
+      const after = await rows();
+
+      const listed = { stage: "alpha", service_type: "digital" };
+      expect(after).toEqual([
+        {
+          url: holidays,
+          live: { keywords: ["k"], ...listed },
+          status: "draft",
+          revision: { keywords: ["k"], ...listed },
+        },
+        // A published revision is history: it keeps what was published.
+        {
+          url: holidays,
+          live: { keywords: ["k"], ...listed },
+          status: "published",
+          revision: {},
+        },
+        { url: shelter, live: listed, status: "published", revision: {} },
+        {
+          url: stormready,
+          live: { lede: "L", stage: "beta", service_type: "digital" },
+          status: "submitted",
+          revision: { stage: "beta", service_type: "digital" },
+        },
+        {
+          url: water,
+          live: { keywords: ["k"], ...listed },
+          status: "submitted",
+          revision: listed,
+        },
+        {
+          url: other,
+          live: { keywords: ["k"] },
+          status: "submitted",
+          revision: { keywords: ["k"] },
+        },
+      ]);
+      const version = async () =>
+        (await exec("select url, version from content_pages order by url"))
+          .rows;
+      const versions = await version();
+      // A row's xmin is the transaction that last wrote it: a re-run that
+      // rewrote a row with the same values would still change it.
+      const written = async () =>
+        (
+          await exec(`select xmin::text from content_pages
+                      union all select xmin::text from page_revisions`)
+        ).rows;
+      const writes = await written();
+      await exec(migration);
+      expect(await rows()).toEqual(after);
+      expect(await version()).toEqual(versions);
+      expect(await written()).toEqual(writes);
+    } finally {
+      await close();
+    }
+  });
+
   it("dates every migration after the one before it", () => {
     const times = JOURNAL.map((entry) => entry.when);
     expect(times).toEqual([...new Set(times)].sort((a, b) => a - b));

@@ -57,6 +57,13 @@
       "when": 1796704376521,
       "tag": "0008_tour_completed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796736535288,
+      "tag": "0009_feature_tools_alpha_digital",
+      "breakpoints": true
     }
   ]
 }
