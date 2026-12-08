@@ -1,6 +1,6 @@
 {
-  "id": "54f02916-e0b9-494f-8410-011d8793e4ca",
-  "prevId": "a74bebb8-9fed-4c82-9f45-be8166818a80",
+  "id": "bb60a9dd-ea9a-4df3-b7f4-52fcc9d55d0a",
+  "prevId": "75d68a52-314a-46c1-bd58-f1741b861b47",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -263,6 +263,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "CURRENT_TIMESTAMP"
+        },
+        "tour_completed_at": {
+          "name": "tour_completed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

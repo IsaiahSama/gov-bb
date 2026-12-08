@@ -1,1 +1,0 @@
-ALTER TABLE "forms" ADD COLUMN "under_maintenance" boolean DEFAULT false NOT NULL;
