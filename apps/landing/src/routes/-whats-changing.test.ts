@@ -10,6 +10,9 @@ import {
 } from '@tanstack/react-router/ssr/server'
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
+import { findPage } from '../content/registry'
+import { search } from '../lib/search'
+import { collectSitemapEntries } from '../lib/sitemap'
 import { routeTree } from '../routeTree.gen'
 import { Route } from './whats-changing'
 
@@ -67,5 +70,17 @@ describe('/whats-changing (#4017)', () => {
 
     expect(deepest('/whats-changing')).toBe('/whats-changing')
     expect(deepest('/terms-conditions')).toBe('/$')
+  })
+
+  // The static site (prod, until its api_v2 cutover) builds its sitemap and
+  // search from the markdown, so neither may offer the removed page.
+  it('is no longer a page, in the sitemap or in search', () => {
+    expect(findPage('whats-changing')).toBeUndefined()
+    expect(collectSitemapEntries().map(({ path }) => path)).not.toContain(
+      '/whats-changing',
+    )
+    expect(search("what's changing").map(({ href }) => href)).not.toContain(
+      '/whats-changing',
+    )
   })
 })

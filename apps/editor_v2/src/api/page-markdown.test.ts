@@ -121,7 +121,7 @@ describe("page markdown", () => {
     expect(govbbPageCodec.encode(prepared.state)).toBe(source);
   });
 
-  it.each(["/terms-conditions", "/what-we-mean-by-alpha", "/whats-changing"])(
+  it.each(["/terms-conditions", "/what-we-mean-by-alpha"])(
     "opens %s visually and preserves its exact body through page details edits",
     (url) => {
       const page = pages.find((page) => page.url === url);
