@@ -53,7 +53,7 @@
   },
   {
     "path": "/services",
-    "reason": "Lists the 5 Environmental Health licence pages that sandbox service_status publishes and prod does not (see the /business-trade/apply-for-* entries). The main text also differs on pages prod lags main on, so its similarity is not recorded.",
+    "reason": "Lists the 5 Environmental Health licence pages that sandbox service_status publishes and prod does not (see the /business-trade/apply-for-* entries). The main text also differs on pages whose environment data differs (#4060), so its similarity is not recorded.",
     "diffs": [
       "link not in static: \"/business-trade/apply-for-hotel-licence\"",
       "link not in static: \"/business-trade/apply-for-swimming-pool-licence\"",
