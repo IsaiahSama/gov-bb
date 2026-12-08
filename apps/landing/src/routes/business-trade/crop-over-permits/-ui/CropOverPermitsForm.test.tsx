@@ -40,10 +40,10 @@ afterEach(() => {
 const sent = (name: string) =>
   trackEventMock.mock.calls.filter(([e]) => e === name).map(([, d]) => d)
 
-function renderForm() {
+function renderForm(permits?: typeof PERMITS) {
   render(
     <StrictMode>
-      <CropOverPermitsForm />
+      <CropOverPermitsForm permits={permits} />
     </StrictMode>,
   )
 }
@@ -57,8 +57,8 @@ function press(name: string) {
 }
 
 // A fete at a beach, over 1,000 people, with music and alcohol.
-function reachResult() {
-  renderForm()
+function reachResult(permits?: typeof PERMITS) {
+  renderForm(permits)
   choose(/A fete or party/)
   press('Continue')
   choose(/A beach or park/)
@@ -174,6 +174,21 @@ describe('Crop Over permits tool events', () => {
         else expect(value).toMatch(/^[a-z][a-z-]*$/)
       }
     }
+  })
+})
+
+describe('permit details', () => {
+  // #3209: the route passes in the permits with api_v2's details.
+  it('shows the details of the permits it is given', () => {
+    reachResult(
+      PERMITS.map((p) =>
+        p.id === 'venue' ? { ...p, name: 'Beach and park permit' } : p,
+      ),
+    )
+    expect(
+      screen.getByRole('link', { name: 'Beach and park permit' }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Venue permit' })).toBeNull()
   })
 })
 
