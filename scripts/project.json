@@ -5,7 +5,11 @@
   "targets": {
     "test": {
       "executor": "nx:run-commands",
-      "inputs": ["default", "{workspaceRoot}/.oxlintrc.json"],
+      "inputs": [
+        "default",
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/services/*.json"
+      ],
       "options": {
         "command": "vitest run",
         "cwd": "scripts"
