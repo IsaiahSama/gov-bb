@@ -3,6 +3,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { money } from '@/lib/money'
+import { NIS } from '../-lib/compute'
+import type { NisRates } from '../-lib/compute'
 import { CoverageCalculator } from './CoverageCalculator'
 
 const { trackEventMock } = vi.hoisted(() => ({ trackEventMock: vi.fn() }))
@@ -29,10 +32,10 @@ afterEach(() => {
 const sent = (name: string) =>
   trackEventMock.mock.calls.filter(([e]) => e === name).map(([, d]) => d)
 
-function renderCalculator() {
+function renderCalculator(rates: NisRates = NIS) {
   render(
     <StrictMode>
-      <CoverageCalculator />
+      <CoverageCalculator rates={rates} />
     </StrictMode>,
   )
 }
@@ -46,8 +49,8 @@ function enter(label: RegExp, value: string) {
 }
 
 // Steady earnings of 2,500 a month, comparing the minimum contribution.
-function reachResult() {
-  renderCalculator()
+function reachResult(rates: NisRates = NIS) {
+  renderCalculator(rates)
   press('Estimate my contributions')
   fireEvent.click(screen.getByRole('radio', { name: 'No' }))
   enter(/usually earn each month/, '2500')
@@ -142,5 +145,20 @@ describe('NIS self-employed calculator tool events', () => {
         expect(value).toMatch(/^[a-z][a-z-]*$/)
       }
     }
+  })
+})
+
+describe('NIS self-employed calculator rates (#4072)', () => {
+  it('works from the rates it is given, not the in-code ones', () => {
+    reachResult({
+      ...NIS,
+      MIN_ANNUAL_CONTRIBUTION: 2400,
+      FUNERAL_GRANT: 3000,
+      PENSIONABLE_AGE: 70,
+    })
+    // The minimum is the minimum annual contribution over 12 months.
+    expect(screen.getByText(`BDS ${money(200)}`)).toBeTruthy()
+    expect(screen.getByText(`BDS ${money(3000)}`)).toBeTruthy()
+    expect(screen.getByText(/from age 70\./)).toBeTruthy()
   })
 })

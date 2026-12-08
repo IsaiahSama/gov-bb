@@ -7,11 +7,10 @@ import { money as formatBbd } from '@/lib/money'
 import {
   estimateBenefits,
   monthlyAverage,
-  NIS,
   suggestedContributions,
   Tier,
 } from '../-lib/compute'
-import type { EarningsInputs } from '../-lib/compute'
+import type { EarningsInputs, NisRates } from '../-lib/compute'
 
 type Screen = 'hero' | 'benefits' | 'income' | 'plan' | 'result' | 'next-steps'
 
@@ -202,7 +201,8 @@ function IconCircle({
   )
 }
 
-export function CoverageCalculator() {
+/** The calculator, working from `rates`: api_v2's `nis-rates`, or `NIS` (#4072). */
+export function CoverageCalculator({ rates }: { rates: NisRates }) {
   const [screen, setScreen] = useState<Screen>('hero')
 
   const [earningsVary, setEarningsVary] = useState<'yes' | 'no' | ''>('')
@@ -374,6 +374,7 @@ export function CoverageCalculator() {
             onBack={() => go('hero')}
             onContinue={submitIncome}
             onEarningsVaryChange={chooseEarningsVary}
+            rates={rates}
             setGoodMonth={setGoodMonth}
             setGoodMonths={setGoodMonths}
             setSlowMonth={setSlowMonth}
@@ -409,6 +410,7 @@ export function CoverageCalculator() {
               })
               go('result')
             }}
+            rates={rates}
             setTier={(t) => {
               setTier(t)
               setTierError('')
@@ -422,6 +424,7 @@ export function CoverageCalculator() {
             earnings={earnings}
             onBack={() => go('plan')}
             onNext={() => go('next-steps')}
+            rates={rates}
             tier={tier}
           />
         )}
@@ -708,6 +711,7 @@ function IncomeStep({
   onBack,
   onContinue,
   onEarningsVaryChange,
+  rates,
   setGoodMonth,
   setGoodMonths,
   setSlowMonth,
@@ -729,6 +733,7 @@ function IncomeStep({
   onBack: () => void
   onContinue: () => void
   onEarningsVaryChange: (value: 'yes' | 'no') => void
+  rates: NisRates
   setGoodMonth: (v: string) => void
   setGoodMonths: (v: string) => void
   setSlowMonth: (v: string) => void
@@ -835,7 +840,7 @@ function IncomeStep({
             hint="What you typically bring in each month. A rough number is fine."
             id="usual-month"
             label="How much do you usually earn each month?"
-            max={NIS.MAX_MONTHLY_INSURABLE}
+            max={rates.MAX_MONTHLY_INSURABLE}
             onChange={setUsualMonth}
             prefix="BDS $"
             value={usualMonth}
@@ -907,6 +912,7 @@ function PlanStep({
   errorRef,
   onBack,
   onContinue,
+  rates,
   setTier,
   tier,
 }: {
@@ -915,14 +921,16 @@ function PlanStep({
   errorRef: RefObject<HTMLDivElement | null>
   onBack: () => void
   onContinue: () => void
+  rates: NisRates
   setTier: (t: Tier) => void
   tier: Tier | ''
 }) {
-  const suggested = suggestedContributions(earnings)
+  const suggested = suggestedContributions(earnings, rates)
   const monthlyAvg = monthlyAverage(earnings)
-  // When 17.25% of the entered earnings comes out below the flat minimum, the
-  // Minimum card explains why it shows $100 rather than the calculated amount.
-  const rateFromEarnings = monthlyAvg * NIS.SE_RATE
+  // When the self-employed rate of the entered earnings comes out below the
+  // minimum, the Minimum card explains why it shows the minimum rather than
+  // the calculated amount.
+  const rateFromEarnings = monthlyAvg * rates.SE_RATE
   const minimumApplies = rateFromEarnings < suggested[Tier.Minimum]
   const chosen = tier ? suggested[tier] : null
   const selTier = TIERS.find((t) => t.id === tier)
@@ -1026,7 +1034,7 @@ function PlanStep({
                       <p className="mt-3 text-body-sm text-black-00">
                         <strong>Why have we shown this minimum</strong>
                         <br />
-                        {(NIS.SE_RATE * 100).toFixed(2)}% of the{' '}
+                        {(rates.SE_RATE * 100).toFixed(2)}% of the{' '}
                         <span className="tabular-nums">
                           {money(monthlyAvg)}
                         </span>{' '}
@@ -1109,7 +1117,7 @@ function PlanStep({
         </p>
         <p>
           <strong>Benefits start</strong> after one full year of contributions
-          (at least {money(NIS.MIN_ANNUAL_CONTRIBUTION)}).
+          (at least {money(rates.MIN_ANNUAL_CONTRIBUTION)}).
         </p>
       </div>
 
@@ -1182,14 +1190,16 @@ function ResultStep({
   earnings,
   onBack,
   onNext,
+  rates,
   tier,
 }: {
   earnings: EarningsInputs
   onBack: () => void
   onNext: () => void
+  rates: NisRates
   tier: Tier
 }) {
-  const b = estimateBenefits(earnings, tier)
+  const b = estimateBenefits(earnings, tier, rates)
 
   const items: Array<{
     icon: string
@@ -1209,8 +1219,8 @@ function ResultStep({
         <>
           Based on the contribution you selected, your estimated Sickness
           Benefit is about <PerWeek weekly={b.sicknessWeekly} />. If you
-          qualify, NIS may pay it for up to {NIS.SICKNESS_MAX_WEEKS} weeks and,
-          in some cases, for up to {NIS.SICKNESS_MAX_WEEKS} more weeks.
+          qualify, NIS may pay it for up to {rates.SICKNESS_MAX_WEEKS} weeks
+          and, in some cases, for up to {rates.SICKNESS_MAX_WEEKS} more weeks.
         </>
       ),
     },
@@ -1236,7 +1246,7 @@ function ResultStep({
       without: 'Time off after your baby arrives would be unpaid.',
       estimate: (
         <>
-          If you qualify, you may get a {NIS.PATERNITY_WEEKS}-week paid
+          If you qualify, you may get a {rates.PATERNITY_WEEKS}-week paid
           Paternity Benefit break of about{' '}
           <PerWeek weekly={b.paternityWeekly} />.
         </>
@@ -1254,7 +1264,7 @@ function ResultStep({
         <>
           If you qualify, you may get ongoing Invalidity Pension income of about{' '}
           <PerWeek weekly={b.invalidityWeekly} /> (at least{' '}
-          {money(NIS.INVALIDITY_MIN_WEEKLY)} a week).
+          {money(rates.INVALIDITY_MIN_WEEKLY)} a week).
         </>
       ),
     },
@@ -1276,12 +1286,14 @@ function ResultStep({
       icon: 'pension',
       title: 'Old-Age Contributory Pension',
       tone: 'green',
-      explain: <>May provide regular support from age {NIS.PENSIONABLE_AGE}.</>,
+      explain: (
+        <>May provide regular support from age {rates.PENSIONABLE_AGE}.</>
+      ),
       without: 'You would need to fund your retirement another way.',
       estimate: (
         <>
           If you qualify, you may get an Old-Age Pension for life from age{' '}
-          {NIS.PENSIONABLE_AGE}, starting around{' '}
+          {rates.PENSIONABLE_AGE}, starting around{' '}
           <PerWeek weekly={b.pensionWeekly} /> and growing the longer you
           contribute.
         </>
