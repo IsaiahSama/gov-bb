@@ -47,11 +47,7 @@ describe('/ loader chat suggestions and popular searches', () => {
       servedServices: ['get-birth-certificate'],
     })
     expect(chatMocks.getServedServices).toHaveBeenCalledWith({
-      data: [
-        'get-birth-certificate',
-        'post-office-redirection-individual',
-        'apply-financial-assistance',
-      ],
+      data: ['get-birth-certificate', 'apply-financial-assistance'],
     })
   })
 

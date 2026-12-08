@@ -398,14 +398,14 @@ describe('HomeHero', () => {
     renderHero()
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
 
-    fireEvent.click(screen.getByRole('link', { name: 'Redirect my mail' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Financial assistance' }))
 
     expect(trackEventMock.mock.calls).toEqual([
       [
         'search-popular-select',
-        { query: 'Redirect my mail', position: 2, source: 'home' },
+        { query: 'Financial assistance', position: 2, source: 'home' },
       ],
-      ['search-submit', { query: 'Redirect my mail', source: 'home' }],
+      ['search-submit', { query: 'Financial assistance', source: 'home' }],
     ])
   })
 
@@ -413,10 +413,10 @@ describe('HomeHero', () => {
     renderHero([QUESTION], new Map([['get-birth-certificate', 'preview']]))
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
 
-    fireEvent.click(screen.getByRole('link', { name: 'Redirect my mail' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Financial assistance' }))
 
     expect(trackEventMock).toHaveBeenCalledWith('search-popular-select', {
-      query: 'Redirect my mail',
+      query: 'Financial assistance',
       position: 1,
       source: 'home',
     })
@@ -429,10 +429,23 @@ describe('HomeHero', () => {
     expect(
       screen.queryByRole('link', { name: 'Birth certificates' }),
     ).toBeNull()
-    expect(screen.getByRole('link', { name: 'Redirect my mail' })).toBeTruthy()
     expect(
       screen.getByRole('link', { name: 'Financial assistance' }),
     ).toBeTruthy()
+  })
+
+  // Mail redirection no longer has an online form (#4011), so it is not
+  // offered as a popular search (#4015).
+  it('offers only the popular searches that lead to a service', () => {
+    renderHero()
+    fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
+
+    const popularRow = screen.getByText('Popular searches:').parentElement!
+    expect(
+      within(popularRow)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Birth certificates', 'Financial assistance'])
   })
 
   it('shows only the popular searches api_v2 serves, when it says', () => {
@@ -450,7 +463,6 @@ describe('HomeHero', () => {
     expect(
       screen.queryByRole('link', { name: 'Birth certificates' }),
     ).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Redirect my mail' })).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Financial assistance' }),
     ).toBeTruthy()
@@ -536,18 +548,18 @@ describe('HomeHero suggestion separators', () => {
     expect(after.disconnect).toHaveBeenCalled()
   })
 
-  it('marks the line end when a replacement popular search wraps', () => {
-    const hero = (secondService: string) => (
+  it('marks the line end when an added popular search wraps', () => {
+    const hero = (servedServices: Array<string>) => (
       <HomeHero
         questions={[]}
         viewer="public"
         overlay={new Map()}
-        servedServices={['get-birth-certificate', secondService]}
+        servedServices={servedServices}
       />
     )
-    const { rerender } = render(hero('post-office-redirection-individual'))
+    const { rerender } = render(hero(['get-birth-certificate']))
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
-    rerender(hero('apply-financial-assistance'))
+    rerender(hero(['get-birth-certificate', 'apply-financial-assistance']))
 
     const popularLabel = screen.getByText('Popular searches:')
     const popularRow = popularLabel.parentElement!

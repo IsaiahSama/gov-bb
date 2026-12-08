@@ -25,7 +25,7 @@ describe('publicChatSuggestions', () => {
     expect(publicChatSuggestions(new Map())).toEqual([
       'How do I get a birth certificate?',
       'What financial assistance is available?',
-      'How do I redirect my personal mail?',
+      'How do I get a primary school textbook grant?',
     ])
   })
 
@@ -34,8 +34,8 @@ describe('publicChatSuggestions', () => {
       publicChatSuggestions(new Map([['get-birth-certificate', 'preview']])),
     ).toEqual([
       'What financial assistance is available?',
-      'How do I redirect my personal mail?',
       'How do I get a primary school textbook grant?',
+      'How do I get a document notarised?',
     ])
   })
 })
@@ -43,24 +43,32 @@ describe('publicChatSuggestions', () => {
 describe('servedChatSuggestions', () => {
   it('drops a target api_v2 does not serve and fills in the next', () => {
     expect(
-      servedChatSuggestions(new Set([FINANCIAL, TEXTBOOK, MAIL, NOTARISED])),
+      servedChatSuggestions(new Set([FINANCIAL, TEXTBOOK, NOTARISED])),
     ).toEqual([
       'What financial assistance is available?',
-      'How do I redirect my personal mail?',
       'How do I get a primary school textbook grant?',
+      'How do I get a document notarised?',
     ])
   })
 
   it('returns the first three when api_v2 serves every target', () => {
     expect(
-      servedChatSuggestions(
-        new Set([BIRTH, FINANCIAL, TEXTBOOK, MAIL, NOTARISED]),
-      ),
+      servedChatSuggestions(new Set([BIRTH, FINANCIAL, TEXTBOOK, NOTARISED])),
     ).toEqual([
       'How do I get a birth certificate?',
       'What financial assistance is available?',
-      'How do I redirect my personal mail?',
+      'How do I get a primary school textbook grant?',
     ])
+  })
+
+  // Mail redirection no longer has an online form (#4011), so the homepage
+  // does not suggest asking about it (#4015), even when api_v2 serves it.
+  it('never suggests asking about mail redirection', () => {
+    expect(
+      servedChatSuggestions(
+        new Set([MAIL, BIRTH, FINANCIAL, TEXTBOOK, NOTARISED]),
+      ),
+    ).not.toContain('How do I redirect my personal mail?')
   })
 
   it('returns none when api_v2 serves nothing', () => {
@@ -69,28 +77,34 @@ describe('servedChatSuggestions', () => {
 })
 
 describe('readServedChatSuggestions', () => {
-  it('counts a page, redirect or compile miss as served, other misses not', async () => {
-    const results: Record<string, unknown> = {
-      [BIRTH]: { kind: 'page', page: {}, cacheControl: null },
-      [FINANCIAL]: { kind: 'redirect', to: '/x', cacheControl: null },
-      [TEXTBOOK]: { kind: 'miss', reason: 'compile', cacheControl: null },
-      [MAIL]: { kind: 'miss', reason: 'not_found', cacheControl: null },
-      [NOTARISED]: { kind: 'miss', reason: 'status' },
-    }
-    v2Mocks.getApiV2Page.mockImplementation(
-      async ({ data }: { data: string }) => results[data],
-    )
+  it.each([
+    { kind: 'miss', reason: 'not_found', cacheControl: null },
+    { kind: 'miss', reason: 'status' },
+  ])(
+    'counts a page, redirect or compile miss as served, not a $reason miss',
+    async (miss) => {
+      v2Mocks.getApiV2Page.mockClear()
+      const results: Record<string, unknown> = {
+        [BIRTH]: miss,
+        [FINANCIAL]: { kind: 'page', page: {}, cacheControl: null },
+        [TEXTBOOK]: { kind: 'redirect', to: '/x', cacheControl: null },
+        [NOTARISED]: { kind: 'miss', reason: 'compile', cacheControl: null },
+      }
+      v2Mocks.getApiV2Page.mockImplementation(
+        async ({ data }: { data: string }) => results[data],
+      )
 
-    expect(await readServedChatSuggestions()).toEqual([
-      'How do I get a birth certificate?',
-      'What financial assistance is available?',
-      'How do I get a primary school textbook grant?',
-    ])
-    expect(v2Mocks.getApiV2Page).toHaveBeenCalledTimes(5)
-    for (const url of Object.keys(results)) {
-      expect(v2Mocks.getApiV2Page).toHaveBeenCalledWith({ data: url })
-    }
-  })
+      expect(await readServedChatSuggestions()).toEqual([
+        'What financial assistance is available?',
+        'How do I get a primary school textbook grant?',
+        'How do I get a document notarised?',
+      ])
+      expect(v2Mocks.getApiV2Page).toHaveBeenCalledTimes(4)
+      for (const url of Object.keys(results)) {
+        expect(v2Mocks.getApiV2Page).toHaveBeenCalledWith({ data: url })
+      }
+    },
+  )
 })
 
 describe('readServedServices', () => {
