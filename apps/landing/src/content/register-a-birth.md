@@ -1,6 +1,6 @@
 ---
 title: "Register a birth"
-description: "Register a birth in Barbados online. All births must be legally registered within 28 days. A birth registration is required before a birth certificate can be issued."
+description: "Register a birth in person at the registry office in the district where the child was born. All births must be registered within 28 days, and a birth must be registered before a birth certificate can be issued."
 category: "family-birth-relationships"
 stage: "alpha"
 publish_date: 2025-11-14
