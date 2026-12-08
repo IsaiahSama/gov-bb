@@ -398,14 +398,14 @@ describe('HomeHero', () => {
     renderHero()
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
 
-    fireEvent.click(screen.getByRole('link', { name: 'Redirect my mail' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Financial assistance' }))
 
     expect(trackEventMock.mock.calls).toEqual([
       [
         'search-popular-select',
-        { query: 'Redirect my mail', position: 2, source: 'home' },
+        { query: 'Financial assistance', position: 2, source: 'home' },
       ],
-      ['search-submit', { query: 'Redirect my mail', source: 'home' }],
+      ['search-submit', { query: 'Financial assistance', source: 'home' }],
     ])
   })
 
@@ -413,10 +413,10 @@ describe('HomeHero', () => {
     renderHero([QUESTION], new Map([['get-birth-certificate', 'preview']]))
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
 
-    fireEvent.click(screen.getByRole('link', { name: 'Redirect my mail' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Financial assistance' }))
 
     expect(trackEventMock).toHaveBeenCalledWith('search-popular-select', {
-      query: 'Redirect my mail',
+      query: 'Financial assistance',
       position: 1,
       source: 'home',
     })
@@ -429,10 +429,23 @@ describe('HomeHero', () => {
     expect(
       screen.queryByRole('link', { name: 'Birth certificates' }),
     ).toBeNull()
-    expect(screen.getByRole('link', { name: 'Redirect my mail' })).toBeTruthy()
     expect(
       screen.getByRole('link', { name: 'Financial assistance' }),
     ).toBeTruthy()
+  })
+
+  // Mail redirection's online form is being retired (#4011), so it is not
+  // offered as a popular search (#4015).
+  it('offers only the popular searches that lead to a service', () => {
+    renderHero()
+    fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
+
+    const popularRow = screen.getByText('Popular searches:').parentElement!
+    expect(
+      within(popularRow)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Birth certificates', 'Financial assistance'])
   })
 
   it('shows only the popular searches api_v2 serves, when it says', () => {
@@ -450,10 +463,42 @@ describe('HomeHero', () => {
     expect(
       screen.queryByRole('link', { name: 'Birth certificates' }),
     ).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Redirect my mail' })).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Financial assistance' }),
     ).toBeTruthy()
+  })
+
+  // Two popular searches, so hiding two services leaves none (#4015): the
+  // row goes, not a label over nothing. [] is also what the loader gives
+  // when it can't reach api_v2.
+  it.each([
+    [
+      'api_v2 serves none of them',
+      <HomeHero
+        questions={[QUESTION]}
+        viewer="public"
+        overlay={new Map()}
+        servedServices={[]}
+      />,
+    ],
+    [
+      'both are hidden',
+      <HomeHero
+        questions={[QUESTION]}
+        viewer="public"
+        overlay={
+          new Map([
+            ['get-birth-certificate', 'preview'],
+            ['apply-financial-assistance', 'preview'],
+          ])
+        }
+      />,
+    ],
+  ])('shows no popular searches row when %s', (_, hero) => {
+    render(hero)
+    fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
+
+    expect(screen.queryByText('Popular searches:')).toBeNull()
   })
 })
 
@@ -537,28 +582,28 @@ describe('HomeHero suggestion separators', () => {
   })
 
   it('marks the line end when a replacement popular search wraps', () => {
-    const hero = (secondService: string) => (
+    const hero = (servedServices: Array<string>) => (
       <HomeHero
         questions={[]}
         viewer="public"
         overlay={new Map()}
-        servedServices={['get-birth-certificate', secondService]}
+        servedServices={servedServices}
       />
     )
-    const { rerender } = render(hero('post-office-redirection-individual'))
+    // Same length before and after, so only a change of item is seen.
+    const { rerender } = render(hero(['get-birth-certificate']))
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
-    rerender(hero('apply-financial-assistance'))
+    rerender(hero(['apply-financial-assistance']))
 
     const popularLabel = screen.getByText('Popular searches:')
     const popularRow = popularLabel.parentElement!
-    const [first, added] = within(popularRow).getAllByRole('listitem')
-    expect(added.textContent).toBe('Financial assistance')
+    const [replacement] = within(popularRow).getAllByRole('listitem')
+    expect(replacement.textContent).toBe('Financial assistance')
 
     placeOnLine(popularLabel, 0)
-    placeOnLine(first, 0)
-    placeOnLine(added, 1)
+    placeOnLine(replacement, 1)
     observerOf(popularRow).callback()
-    expect(first.hasAttribute('data-line-end')).toBe(true)
+    expect(popularLabel.hasAttribute('data-line-end')).toBe(true)
   })
 })
 

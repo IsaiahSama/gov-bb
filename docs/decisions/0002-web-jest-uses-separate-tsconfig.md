@@ -1,7 +1,7 @@
 # 0002 — Web Jest compilation uses a separate tsconfig
 
 **Date:** 2026-05-19  
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Deprecated (2026-11-30): `apps/web` and Jest are gone; tests run on Vitest. Kept as a historical record. Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that Accepted
 
 ## Context
 

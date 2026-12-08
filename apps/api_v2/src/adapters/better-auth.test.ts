@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { makeSignature } from "better-auth/crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -225,6 +226,60 @@ describe("first sign-in", () => {
         sql`select 1 from auth_user where email = 'new@govtech.bb'`,
       );
       expect(rows).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("the user-update endpoint", () => {
+  it("can't set when the editor tour was finished, which BetterAuth isn't told of (#4076)", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const context = await authWith(authConfig, db).$context;
+      const { user } = await context.internalAdapter.createOAuthUser(
+        { email: "new@govtech.bb", name: "New", emailVerified: true },
+        { accountId: "12345", providerId: "google" },
+      );
+      const { token } = await context.internalAdapter.createSession(user.id);
+      const signed = `${token}.${await makeSignature(token, authConfig.secret.reveal())}`;
+      const update = (body: object) =>
+        authWith(authConfig, db).handler(
+          new Request(
+            `${authConfig.apiOrigin}${authConfig.apiBasePath}/api/auth/update-user`,
+            {
+              method: "POST",
+              headers: {
+                cookie: `better-auth.session_token=${encodeURIComponent(signed)}`,
+                origin: authConfig.editorOrigin,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      const stored = async () =>
+        (
+          await db.execute(
+            sql`select name, tour_completed_at from auth_user where id = ${user.id}`,
+          )
+        ).rows;
+      const finished = "2026-01-01T00:00:00.000Z";
+
+      // Alone, it is no field BetterAuth updates.
+      expect((await update({ tourCompletedAt: finished })).status).toBe(400);
+      expect((await update({ tour_completed_at: finished })).status).toBe(400);
+      // Beside a field it does update, the session works and it is dropped.
+      const renamed = await update({
+        name: "Renamed",
+        tourCompletedAt: finished,
+        tour_completed_at: finished,
+      });
+      expect(renamed.status).toBe(200);
+
+      expect(await stored()).toEqual([
+        { name: "Renamed", tour_completed_at: null },
+      ]);
     } finally {
       await close();
     }

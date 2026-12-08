@@ -21,9 +21,11 @@ export const EMPTY_FEATURES: Features = {
   copyright: false,
 }
 
+/** The permits an event needs, from `permits` (the in-code ones by default). */
 export function getActivePermits(
   venue: VenueFlag | null,
   features: Features,
+  permits: Array<Permit> = PERMITS,
 ): Array<Permit> {
   const flags: Record<string, boolean> = {
     private: venue === 'private',
@@ -32,7 +34,7 @@ export function getActivePermits(
     water: venue === 'water',
     ...features,
   }
-  return PERMITS.filter(
+  return permits.filter(
     (p) => p.conditions.length === 0 || p.conditions.every((c) => flags[c]),
   )
 }

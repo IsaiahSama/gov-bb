@@ -57,6 +57,11 @@ const PUBLIC_WRITES = new Set([
   "POST /api/auth/*", // signing in is how a caller gets a session
 ]);
 const READS = new Set(["GET", "HEAD"]);
+/** Writes any signed-in employee may make about themselves, whatever their roles, and why. */
+const OWN_WRITES: Readonly<Record<string, string>> = {
+  "POST /editor/me/tour":
+    "records that the caller finished the editor tour, which a newcomer with no role takes too (#4076)",
+};
 
 const writes = () =>
   registered.filter(
@@ -142,6 +147,9 @@ it("refuses every write without a session and leaves the database unchanged", as
 });
 
 it("refuses a valid request to every write route to an employee who holds only Reader, and leaves the database unchanged", async () => {
+  const routes = writes().map(({ method, url }) => `${method} ${url}`);
+  for (const route of Object.keys(OWN_WRITES))
+    expect(routes, route).toContain(route);
   await db.execute(
     sql`insert into auth_user (id, name, email, "emailVerified")
         values (${NO_ROLES.id}, ${NO_ROLES.name}, ${NO_ROLES.email}, true)`,
@@ -150,7 +158,8 @@ it("refuses a valid request to every write route to an employee who holds only R
   // only the service's permission check can refuse it.
   const requests: [string, InjectOptions][] = [];
   for (const [n, { method, url }] of writes().entries())
-    requests.push([`${method} ${url}`, await requestFor(method, url, n)]);
+    if (!(`${method} ${url}` in OWN_WRITES))
+      requests.push([`${method} ${url}`, await requestFor(method, url, n)]);
   const snapshot = async () =>
     (
       await db.execute(sql`
@@ -406,6 +415,7 @@ const NOT_CONTENT: Readonly<Record<string, string>> = {
   "POST /editor/waiting-roles": "gives a role by email, in waiting_roles",
   "DELETE /editor/waiting-roles/:id":
     "takes a waiting role away, in waiting_roles",
+  "POST /editor/me/tour": "records the caller's tour, in auth_user",
 };
 
 it("records every signed-in write against the employee", async () => {

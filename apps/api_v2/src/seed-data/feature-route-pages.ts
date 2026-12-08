@@ -25,5 +25,11 @@ export const featureRoutePage = (meta: FeatureMeta): SeedPage => ({
   // Landing renders these pages from their routes, never this body, and
   // chat ingests every body it is served, so none (#3256).
   body_markdown: "",
-  frontmatter: meta.keywords ? { keywords: meta.keywords } : {},
+  // A feature is an interactive tool, which landing lists in /services as an
+  // alpha digital service (#4016); the catalog reads both from frontmatter.
+  frontmatter: {
+    stage: "alpha",
+    service_type: "digital",
+    ...(meta.keywords && { keywords: meta.keywords }),
+  },
 });

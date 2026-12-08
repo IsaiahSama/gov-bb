@@ -24,6 +24,7 @@ import { editorRoutes } from "./routes/editor";
 import { formRecipeRoutes } from "./routes/form-recipes";
 import { siteRoutes } from "./routes/site";
 import type { EmployeeGate } from "./services/editor-access";
+import type { EditorTour } from "./services/editor-tour";
 import type { IPeople } from "./services/people";
 import type { ICategoryEditing } from "./services/category-editing";
 import type { CollectionEditing } from "./services/collection-editing";
@@ -69,6 +70,8 @@ export interface AppOptions {
   readonly access: EmployeeGate;
   /** Who has signed in and which roles they hold, for the admin routes. */
   readonly people: IPeople;
+  /** When each person finished the editor's guided tour. */
+  readonly tour: EditorTour;
   readonly auth: AuthHandler;
   readonly config: {
     readonly apiOrigin: string;
@@ -202,6 +205,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         collections: options.collections,
         access: options.access,
         people: options.people,
+        tour: options.tour,
         editorOrigin: config.editorOrigin,
       });
       await api.register(authRoutes, {

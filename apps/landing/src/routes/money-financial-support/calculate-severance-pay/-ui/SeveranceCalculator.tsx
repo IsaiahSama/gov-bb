@@ -27,6 +27,7 @@ import {
   ReasonLabel,
   tieredWeeks,
 } from '../-lib/compute'
+import type { SeveranceRates } from '../-lib/compute'
 
 type Step = 'q-employment' | 'q-reason' | 'q-years' | 'q-pay' | 'result'
 
@@ -143,7 +144,7 @@ function IneligibleResult({ variant }: { variant: IneligibleVariant }) {
   )
 }
 
-export function SeveranceCalculator() {
+export function SeveranceCalculator({ rates }: { rates: SeveranceRates }) {
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>('q-employment')
   const [employment, setEmployment] = useState<Employment | ''>('')
@@ -189,8 +190,9 @@ export function SeveranceCalculator() {
     simpleAvgNum,
     period,
     endYear,
+    rates,
   )
-  const entitledWeeks = tieredWeeks(years)
+  const entitledWeeks = tieredWeeks(years, rates)
   const severance = entitledWeeks * avgWeekly
 
   let ineligibleKey: IneligibleKey | null = null
@@ -472,7 +474,8 @@ export function SeveranceCalculator() {
               to qualify for severance payment.
             </li>
             <li>
-              The law counts a maximum of <strong>33 years</strong>.
+              The law counts a maximum of{' '}
+              <strong>{rates.maxYearsCounted} years</strong>.
             </li>
           </ul>
 
@@ -586,6 +589,7 @@ export function SeveranceCalculator() {
               endYear={endYear}
               entitledWeeks={entitledWeeks}
               period={period}
+              rates={rates}
               severance={severance}
               simpleAvgNum={simpleAvgNum}
               years={years}
@@ -638,6 +642,7 @@ function EligibleResult({
   endYear,
   entitledWeeks,
   period,
+  rates,
   severance,
   simpleAvgNum,
   years,
@@ -646,18 +651,32 @@ function EligibleResult({
   endYear: number | null
   entitledWeeks: number
   period: PayPeriod
+  rates: SeveranceRates
   severance: number
   simpleAvgNum: number
   years: number
 }) {
-  const countedYears = Math.min(years, 33)
-  const tier1Years = Math.min(countedYears, 10)
-  const tier2Years = Math.max(Math.min(countedYears - 10, 10), 0)
-  const tier3Years = Math.max(Math.min(countedYears - 20, 13), 0)
-  const tier1Pay = tier1Years * 2.5 * avgWeekly
-  const tier2Pay = tier2Years * 3 * avgWeekly
-  const tier3Pay = tier3Years * 3.5 * avgWeekly
-  const ceiling = endYear ? ceilingFor(endYear) : null
+  const { maxYearsCounted, tierBoundaries, weeksPerYear } = rates
+  const countedYears = Math.min(years, maxYearsCounted)
+  const tier1Years = Math.min(countedYears, tierBoundaries.tier1)
+  const tier2Years = Math.max(
+    Math.min(
+      countedYears - tierBoundaries.tier1,
+      tierBoundaries.tier2 - tierBoundaries.tier1,
+    ),
+    0,
+  )
+  const tier3Years = Math.max(
+    Math.min(
+      countedYears - tierBoundaries.tier2,
+      maxYearsCounted - tierBoundaries.tier2,
+    ),
+    0,
+  )
+  const tier1Pay = tier1Years * weeksPerYear.tier1 * avgWeekly
+  const tier2Pay = tier2Years * weeksPerYear.tier2 * avgWeekly
+  const tier3Pay = tier3Years * weeksPerYear.tier3 * avgWeekly
+  const ceiling = endYear ? ceilingFor(endYear, rates) : null
   const rawWeekly =
     period === PayPeriod.Monthly ? (simpleAvgNum * 12) / 52 : simpleAvgNum
   const ceilingApplied = Boolean(ceiling) && rawWeekly > (ceiling?.weekly ?? 0)
@@ -701,21 +720,23 @@ function EligibleResult({
           </Text>
           <ul className="list-disc space-y-2 pl-7">
             <li>
-              <strong>2.5 weeks</strong> of gross pay for each year up to 10
+              <strong>{weeksPerYear.tier1} weeks</strong> of gross pay for each
+              year up to {tierBoundaries.tier1} years
+            </li>
+            <li>
+              <strong>{weeksPerYear.tier2} weeks</strong> of gross pay for each
+              year between {tierBoundaries.tier1 + 1} and {tierBoundaries.tier2}{' '}
               years
             </li>
             <li>
-              <strong>3 weeks</strong> of gross pay for each year between 11 and
-              20 years
-            </li>
-            <li>
-              <strong>3.5 weeks</strong> of gross pay for each year between 21
-              and 33 years
+              <strong>{weeksPerYear.tier3} weeks</strong> of gross pay for each
+              year between {tierBoundaries.tier2 + 1} and {maxYearsCounted}{' '}
+              years
             </li>
           </ul>
           <Text as="p" size="body">
-            Only the most recent <strong>33 years</strong> of your employment
-            count. Anything earlier is not included.
+            Only the most recent <strong>{maxYearsCounted} years</strong> of
+            your employment count. Anything earlier is not included.
           </Text>
 
           <Heading as="h3">Your average weekly pay</Heading>
@@ -760,10 +781,11 @@ function EligibleResult({
           <Heading as="h3">Your calculation</Heading>
           <Text as="p" size="body">
             You worked for <strong>{countedYears} complete years</strong>
-            {years > 33 && (
+            {years > maxYearsCounted && (
               <>
                 {' '}
-                (we counted the most recent 33 of the {years} years you told us)
+                (we counted the most recent {maxYearsCounted} of the {years}{' '}
+                years you told us)
               </>
             )}
             . Here is how that adds up:
@@ -772,7 +794,7 @@ function EligibleResult({
             <div className="inline-grid grid-cols-[auto_auto_auto_auto_auto_auto_auto_auto_auto] items-center gap-x-2 gap-y-2 text-left">
               {tier1Years > 0 && (
                 <TierRow
-                  multiplier={2.5}
+                  multiplier={weeksPerYear.tier1}
                   pay={tier1Pay}
                   weekly={avgWeekly}
                   years={tier1Years}
@@ -780,7 +802,7 @@ function EligibleResult({
               )}
               {tier2Years > 0 && (
                 <TierRow
-                  multiplier={3}
+                  multiplier={weeksPerYear.tier2}
                   pay={tier2Pay}
                   weekly={avgWeekly}
                   years={tier2Years}
@@ -788,7 +810,7 @@ function EligibleResult({
               )}
               {tier3Years > 0 && (
                 <TierRow
-                  multiplier={3.5}
+                  multiplier={weeksPerYear.tier3}
                   pay={tier3Pay}
                   weekly={avgWeekly}
                   years={tier3Years}
@@ -803,10 +825,10 @@ function EligibleResult({
         </div>
       </ShowHide>
 
-      {years > 33 && (
+      {years > maxYearsCounted && (
         <Text as="p" className="text-grey-70" size="body-sm">
-          Under the Severance Payments Act, only the most recent 33 years of
-          service are counted.
+          Under the Severance Payments Act, only the most recent{' '}
+          {maxYearsCounted} years of service are counted.
         </Text>
       )}
 

@@ -46,39 +46,57 @@ type SeveranceResult =
       avgWeekly: number
       entitledWeeks: number
       severance: number
-      ceilingApplied: { weekly: number; monthly: number } | null
+      ceilingApplied: InsurableCeiling | null
     }
 
-const INSURABLE_CEILINGS = {
-  2026: { weekly: 1238, monthly: 5360 },
-  2025: { weekly: 1219, monthly: 5280 },
-  2024: { weekly: 1201, monthly: 5200 },
-  2023: { weekly: 1182, monthly: 5120 },
-  2022: { weekly: 1126, monthly: 4880 },
-  2021: { weekly: 1128, monthly: 4880 },
-  2020: { weekly: 1128, monthly: 4880 },
-  2019: { weekly: 1112, monthly: 4820 },
-  2018: { weekly: 1073, monthly: 4650 },
-  2017: { weekly: 1073, monthly: 4650 },
-  2016: { weekly: 1060, monthly: 4360 },
-  2015: { weekly: 1060, monthly: 4360 },
-} as const satisfies Record<number, { weekly: number; monthly: number }>
+/** A year's insurable earnings ceiling, the most weekly pay the calculation uses. */
+export interface InsurableCeiling {
+  weekly: number
+  monthly: number
+}
 
-type CeilingYear = keyof typeof INSURABLE_CEILINGS
+/**
+ * The rates the calculation uses. They are read from api_v2's
+ * `severance-rates` collection (rates.ts, #4070); these are the in-code
+ * defaults, used for any rate the collection can't give.
+ */
+export interface SeveranceRates {
+  /** By the year employment ended. */
+  insurableCeilings: Record<number, InsurableCeiling>
+  maxYearsCounted: number
+  /** The last year of service in tiers 1 and 2. Tier 3 runs to `maxYearsCounted`. */
+  tierBoundaries: { tier1: number; tier2: number }
+  /** Weeks of pay for each year of service in each tier. */
+  weeksPerYear: { tier1: number; tier2: number; tier3: number }
+}
 
-const MAX_YEARS_COUNTED = 33
-const TIER_BOUNDARIES = { tier1: 10, tier2: 20, tier3: 33 } as const
-const WEEKS_PER_YEAR = { tier1: 2.5, tier2: 3.0, tier3: 3.5 } as const
-
-function isCeilingYear(year: number): year is CeilingYear {
-  return year in INSURABLE_CEILINGS
+export const DEFAULT_SEVERANCE_RATES: SeveranceRates = {
+  insurableCeilings: {
+    2026: { weekly: 1238, monthly: 5360 },
+    2025: { weekly: 1219, monthly: 5280 },
+    2024: { weekly: 1201, monthly: 5200 },
+    2023: { weekly: 1182, monthly: 5120 },
+    2022: { weekly: 1126, monthly: 4880 },
+    2021: { weekly: 1128, monthly: 4880 },
+    2020: { weekly: 1128, monthly: 4880 },
+    2019: { weekly: 1112, monthly: 4820 },
+    2018: { weekly: 1073, monthly: 4650 },
+    2017: { weekly: 1073, monthly: 4650 },
+    2016: { weekly: 1060, monthly: 4360 },
+    2015: { weekly: 1060, monthly: 4360 },
+  },
+  maxYearsCounted: 33,
+  tierBoundaries: { tier1: 10, tier2: 20 },
+  weeksPerYear: { tier1: 2.5, tier2: 3.0, tier3: 3.5 },
 }
 
 export function ceilingFor(
   year: number,
-): { weekly: number; monthly: number } | null {
-  if (!isCeilingYear(year)) return null
-  return INSURABLE_CEILINGS[year]
+  rates: SeveranceRates = DEFAULT_SEVERANCE_RATES,
+): InsurableCeiling | null {
+  return Object.hasOwn(rates.insurableCeilings, year)
+    ? rates.insurableCeilings[year]
+    : null
 }
 
 export function completeYears(startIso: string, endIso: string): number {
@@ -97,33 +115,41 @@ export function avgWeeklyFromSimple(
   amount: number,
   period: PayPeriod,
   endYear: number | null,
+  rates: SeveranceRates = DEFAULT_SEVERANCE_RATES,
 ): { weekly: number; ceilingApplied: boolean } {
   if (!Number.isFinite(amount) || amount <= 0) {
     return { weekly: 0, ceilingApplied: false }
   }
   const weekly = period === PayPeriod.Monthly ? (amount * 12) / 52 : amount
-  const ceiling = endYear !== null ? ceilingFor(endYear) : null
+  const ceiling = endYear !== null ? ceilingFor(endYear, rates) : null
   if (ceiling && weekly > ceiling.weekly) {
     return { weekly: ceiling.weekly, ceilingApplied: true }
   }
   return { weekly, ceilingApplied: false }
 }
 
-export function tieredWeeks(yearsOfService: number): number {
-  const counted = Math.min(Math.max(yearsOfService, 0), MAX_YEARS_COUNTED)
+export function tieredWeeks(
+  yearsOfService: number,
+  rates: SeveranceRates = DEFAULT_SEVERANCE_RATES,
+): number {
+  const { maxYearsCounted, tierBoundaries, weeksPerYear } = rates
+  const counted = Math.min(Math.max(yearsOfService, 0), maxYearsCounted)
   let weeks = 0
   for (let i = 1; i <= counted; i++) {
     weeks +=
-      i <= TIER_BOUNDARIES.tier1
-        ? WEEKS_PER_YEAR.tier1
-        : i <= TIER_BOUNDARIES.tier2
-          ? WEEKS_PER_YEAR.tier2
-          : WEEKS_PER_YEAR.tier3
+      i <= tierBoundaries.tier1
+        ? weeksPerYear.tier1
+        : i <= tierBoundaries.tier2
+          ? weeksPerYear.tier2
+          : weeksPerYear.tier3
   }
   return weeks
 }
 
-export function calculateSeverance(input: SeveranceInputs): SeveranceResult {
+export function calculateSeverance(
+  input: SeveranceInputs,
+  rates: SeveranceRates = DEFAULT_SEVERANCE_RATES,
+): SeveranceResult {
   if (input.employment === Employment.Yes) {
     return { kind: 'ineligible', reason: 'self-employed' }
   }
@@ -141,10 +167,11 @@ export function calculateSeverance(input: SeveranceInputs): SeveranceResult {
     input.simpleAvg,
     input.period,
     Number.isFinite(endYear) ? endYear : null,
+    rates,
   )
-  const entitledWeeks = tieredWeeks(years)
+  const entitledWeeks = tieredWeeks(years, rates)
   const severance = avgWeekly * entitledWeeks
-  const ceiling = ceilingApplied ? ceilingFor(endYear) : null
+  const ceiling = ceilingApplied ? ceilingFor(endYear, rates) : null
 
   return {
     kind: 'eligible',

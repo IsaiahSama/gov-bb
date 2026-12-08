@@ -215,6 +215,12 @@ export const authUser = pgTable("auth_user", {
   updatedAt: timestamp("updatedAt", { withTimezone: true })
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
+  // api_v2's own column, not BetterAuth's: BetterAuth isn't told of it, so
+  // its user-update endpoint can't set it. Null until the editor tour ends.
+  tourCompletedAt: timestamp("tour_completed_at", {
+    withTimezone: true,
+    precision: 3,
+  }),
 });
 
 export const authSession = pgTable(

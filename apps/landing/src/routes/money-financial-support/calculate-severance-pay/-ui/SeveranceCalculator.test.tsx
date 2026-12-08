@@ -9,6 +9,8 @@ import {
 } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_SEVERANCE_RATES } from '../-lib/compute'
+import type { SeveranceRates } from '../-lib/compute'
 import { SeveranceCalculator } from './SeveranceCalculator'
 
 const { trackEventMock } = vi.hoisted(() => ({ trackEventMock: vi.fn() }))
@@ -35,10 +37,10 @@ afterEach(() => {
 const sent = (name: string) =>
   trackEventMock.mock.calls.filter(([e]) => e === name).map(([, d]) => d)
 
-function renderCalculator() {
+function renderCalculator(rates: SeveranceRates = DEFAULT_SEVERANCE_RATES) {
   render(
     <StrictMode>
-      <SeveranceCalculator />
+      <SeveranceCalculator rates={rates} />
     </StrictMode>,
   )
 }
@@ -66,8 +68,8 @@ function enterPay(pay: string) {
 }
 
 // An employee made redundant after 10 years, on a weekly pay of 987.
-function reachEstimate() {
-  renderCalculator()
+function reachEstimate(rates?: SeveranceRates) {
+  renderCalculator(rates)
   choose('No')
   press('Continue')
   choose('My job was cut or made redundant')
@@ -188,5 +190,21 @@ describe('severance calculator tool events', () => {
         expect(value).toMatch(/^[a-z][a-z-]*$/)
       }
     }
+  })
+})
+
+describe('severance calculator rates', () => {
+  it('estimates with the rates it is given, in the total and the breakdown', () => {
+    reachEstimate({
+      ...DEFAULT_SEVERANCE_RATES,
+      weeksPerYear: { ...DEFAULT_SEVERANCE_RATES.weeksPerYear, tier1: 3 },
+    })
+    // 987 × 3 weeks × 10 years, not 987 × 2.5 × 10 (24,675): the estimate,
+    // its tier 1 row and the total.
+    expect(screen.getAllByText('$29,610.00')).toHaveLength(3)
+    expect(screen.queryByText('$24,675.00')).toBeNull()
+    expect(document.body.textContent).toContain(
+      '3 weeks of gross pay for each year up to 10 years',
+    )
   })
 })

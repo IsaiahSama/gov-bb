@@ -38,7 +38,10 @@ COPY --chown=app:app packages/govbbmarkd/ packages/govbbmarkd/
 # import-forms (#3212).
 COPY --chown=app:app apps/api/src/forms/form-definitions/recipes/ apps/api/src/forms/form-definitions/recipes/
 
-RUN pnpm exec nx build api_v2
+# nx directly, not `pnpm exec`: pnpm's verify-deps check sees the COPY above
+# as manifests newer than a cached install layer and reruns an unfiltered
+# `pnpm install`, which fails on workspace packages this image leaves out.
+RUN node_modules/.bin/nx build api_v2
 
 # ---- prod-deps ----------------------------------------------------------
 # Production dependencies in pnpm's default isolated layout: the packages

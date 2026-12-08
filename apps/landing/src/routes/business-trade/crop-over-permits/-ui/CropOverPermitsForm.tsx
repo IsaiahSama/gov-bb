@@ -15,7 +15,12 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { trackEvent } from '@/lib/analytics'
 import { HelpfulBox } from '../../../../components/HelpfulBox'
-import { EVENT_TYPE_LABELS, SIZE_LABELS, VENUE_LABELS } from '../-lib/permits'
+import {
+  EVENT_TYPE_LABELS,
+  PERMITS,
+  SIZE_LABELS,
+  VENUE_LABELS,
+} from '../-lib/permits'
 import type { FeatureFlag, Permit, VenueFlag } from '../-lib/permits'
 import {
   EMPTY_FEATURES,
@@ -191,7 +196,12 @@ function savePdf() {
   window.print()
 }
 
-export function CropOverPermitsForm() {
+/** `permits`: the permits with their details from api_v2 (#3209); the in-code ones by default. */
+export function CropOverPermitsForm({
+  permits = PERMITS,
+}: {
+  permits?: Array<Permit>
+}) {
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>('q-event')
   const [eventType, setEventType] = useState<EventType | ''>('')
@@ -272,13 +282,13 @@ export function CropOverPermitsForm() {
       outcome: 'checklist',
       event: eventType,
       venue,
-      permits: getActivePermits(venue || null, features).length,
+      permits: getActivePermits(venue || null, features, permits).length,
     })
     go('result')
   }
 
   const activePermits =
-    step === 'result' && venue ? getActivePermits(venue, features) : []
+    step === 'result' && venue ? getActivePermits(venue, features, permits) : []
   const renumbered = renumberSteps(activePermits)
   const subtitle = [
     eventType ? EVENT_TYPE_LABELS[eventType] : null,

@@ -1,10 +1,10 @@
 # 0014 — Submission processors iterate over their own matching configs
 
 **Date:** 2026-05-22
-**Status:** Deprecated (2026-11-10, #3120): about `apps/api`, a v1 app; kept as a historical record. Previously: Accepted — the **dispatch** decision (one message per type, handlers
-iterate internally) is **superseded** by
-[ADR 0055](0055-submission-processors-dispatch-per-entry.md), which dispatches
-one message per entry addressed by a positional `processorIndex`. The gating
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for api v1 (`apps/api`), until submissions move to api_v2 (#3233). It is not guidance for api_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/api`; before that Accepted — amended by
+[ADR 0055](0055-submission-processors-dispatch-per-entry.md): the **dispatch**
+decision (one message per type, handlers iterate internally) is superseded by
+one message per entry, addressed by a positional `processorIndex`. The gating
 exceptions below (payment first-wins) still stand.
 
 ## Context

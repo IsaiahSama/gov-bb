@@ -1,5 +1,7 @@
 # 0086 — A red deploy-gate smoke is triage, not an automatic spec update
 
+**Status:** Accepted
+
 ## Context
 
 The `deploy-sandbox` post-deploy smoke matrix (`.github/workflows/deploy-sandbox.yml`

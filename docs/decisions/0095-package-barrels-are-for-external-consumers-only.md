@@ -1,6 +1,6 @@
 # 0095 — A package's barrel is for external consumers only
 
-**Status:** Deprecated (2026-11-10, #3120): about `apps/forms`, a v1 app; kept as a historical record. Previously: no status recorded.
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). It applies to v2 work too, because it governs `apps/forms`, which v2 does not replace (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/forms`; before that no status recorded.
 
 ## Context
 

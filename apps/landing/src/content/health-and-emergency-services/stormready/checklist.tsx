@@ -1,3 +1,5 @@
+import type { ChecklistSection } from './-data/stormready-checklist'
+import { getStormReadyChecklist } from './-lib/checklist-collection'
 import {
   DESCRIPTION,
   StormReadyChecklistPage,
@@ -17,4 +19,18 @@ export const meta = {
   visibility: 'public',
 } as const
 
-export default StormReadyChecklistPage
+/**
+ * The checklist's sections, read from api_v2 at request time (#4081); the
+ * catch-all runs this and passes the result as `data`. With api_v2 unset,
+ * nothing, so the page shows the in-code checklist with no server fn call.
+ */
+export const loader = async (): Promise<ChecklistSection[] | undefined> =>
+  import.meta.env.VITE_API_V2_URL ? getStormReadyChecklist() : undefined
+
+export default function StormReadyChecklist({
+  data,
+}: {
+  data?: Awaited<ReturnType<typeof loader>>
+}) {
+  return <StormReadyChecklistPage sections={data} />
+}

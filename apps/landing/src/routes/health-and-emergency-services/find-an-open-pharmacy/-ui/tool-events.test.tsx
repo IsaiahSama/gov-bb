@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PHARMACIES } from '../-data/pharmacies'
+import { PHARMACIES, PHARMACIES_LAST_UPDATED } from '../-data/pharmacies'
 import { DRUG_SERVICE_PHONE } from '../-lib/routes'
 import { PharmacyDetailPage } from './detail-page'
 import { FindOpenPharmacyPage } from './find-page'
@@ -86,7 +86,7 @@ function expectNoPrivateData(...forbidden: string[]) {
 
 describe('pharmacy finder tool-result', () => {
   it('sends one result once the default list settles', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     settle(999)
     expect(sent('tool-result')).toEqual([])
     settle(1)
@@ -114,7 +114,7 @@ describe('pharmacy finder tool-result', () => {
       '',
       '/?q=Oistins&parish=St.+Michael,Christ+Church&type=private-sbs&slip=yellow&all=1&open=1',
     )
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     settle()
     expect(sent('tool-result')).toEqual([
       {
@@ -134,7 +134,7 @@ describe('pharmacy finder tool-result', () => {
   })
 
   it('sends one result per settled search, not per keystroke', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     settle()
     trackEvent.mockClear()
 
@@ -165,7 +165,7 @@ describe('pharmacy finder tool-result', () => {
   })
 
   it('flags a used location without sending coordinates or distances', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     settle()
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     act(() => success(position))
@@ -192,7 +192,7 @@ describe('pharmacy finder tool-result', () => {
 
 describe('pharmacy finder tool-error', () => {
   it('sends location-denied when permission is refused', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     act(() => failure?.({ code: 1 } as GeolocationPositionError))
     expect(sent('tool-error')).toEqual([
@@ -203,7 +203,7 @@ describe('pharmacy finder tool-error', () => {
   it.each([2, 3])(
     'sends location-unavailable when the position fails (code %i)',
     (code) => {
-      render(<PharmacyFinder />)
+      render(<PharmacyFinder pharmacies={PHARMACIES} />)
       fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
       act(() => failure?.({ code } as GeolocationPositionError))
       expect(sent('tool-error')).toEqual([
@@ -217,7 +217,7 @@ describe('pharmacy finder tool-error', () => {
       'navigator',
       Object.create(navigator, { geolocation: { value: undefined } }),
     )
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     expect(sent('tool-error')).toEqual([
       { tool: 'pharmacy-finder', error: 'location-unavailable' },
@@ -225,7 +225,7 @@ describe('pharmacy finder tool-error', () => {
   })
 
   it('sends nothing for a location request that was reset or unmounted', () => {
-    const view = render(<PharmacyFinder />)
+    const view = render(<PharmacyFinder pharmacies={PHARMACIES} />)
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
     act(() => failure?.({ code: 1 } as GeolocationPositionError))
@@ -239,7 +239,12 @@ describe('pharmacy finder tool-error', () => {
 describe('pharmacy finder tool-action', () => {
   it('sends card links, phone and directions with the pharmacy slug', () => {
     const felimar = pharmacy('felimar-plus-pharmacy')
-    render(<FindOpenPharmacyPage />)
+    render(
+      <FindOpenPharmacyPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+      />,
+    )
     search(felimar.name)
     fireEvent.click(screen.getByRole('link', { name: felimar.name }))
     fireEvent.click(screen.getByRole('link', { name: 'Full details' }))
@@ -256,7 +261,12 @@ describe('pharmacy finder tool-action', () => {
 
   it('sends the Drug Service phone and slip colours links on the find page', () => {
     const stationHill = pharmacy('station-hill-medical-complex-pharmacy')
-    render(<FindOpenPharmacyPage />)
+    render(
+      <FindOpenPharmacyPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+      />,
+    )
     fireEvent.click(
       screen.getByRole('checkbox', {
         name: 'Free and subsidised medication only',
@@ -290,7 +300,13 @@ describe('pharmacy finder tool-action', () => {
 
   it('sends every phone, directions and slip colours link on the detail page', () => {
     const felimar = pharmacy('felimar-plus-pharmacy')
-    render(<PharmacyDetailPage pharmacy={felimar} />)
+    render(
+      <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+        pharmacy={felimar}
+      />,
+    )
     fireEvent.click(screen.getByRole('link', { name: /^Get directions/ }))
     fireEvent.click(screen.getByRole('link', { name: `Call ${felimar.phone}` }))
     fireEvent.click(screen.getByRole('link', { name: felimar.phone }))
@@ -320,6 +336,8 @@ describe('pharmacy finder tool-action', () => {
   it('sends both Drug Service phone links when a pharmacy lists no number', () => {
     render(
       <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
         pharmacy={pharmacy('station-hill-medical-complex-pharmacy')}
       />,
     )

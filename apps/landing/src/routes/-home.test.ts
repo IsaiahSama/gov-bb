@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChatModule from '../lib/chat-suggestions'
 // Type-only, so the route loads after the mock below is in place.
@@ -45,11 +47,7 @@ describe('/ loader chat suggestions and popular searches', () => {
       servedServices: ['get-birth-certificate'],
     })
     expect(chatMocks.getServedServices).toHaveBeenCalledWith({
-      data: [
-        'get-birth-certificate',
-        'post-office-redirection-individual',
-        'apply-financial-assistance',
-      ],
+      data: ['get-birth-certificate', 'apply-financial-assistance'],
     })
   })
 
@@ -76,5 +74,30 @@ describe('/ loader chat suggestions and popular searches', () => {
         deriveVisibilityOverlay(serviceStatuses),
       ),
     })
+  })
+})
+
+describe('/ description (#4015)', () => {
+  const description = () => {
+    const head = Route.options.head as () => {
+      meta: Array<{ name?: string; property?: string; content?: string }>
+    }
+    return head().meta.find(({ name }) => name === 'description')?.content
+  }
+  const manifest = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('../../public/manifest.json', import.meta.url)),
+      'utf8',
+    ),
+  ) as { description: string }
+
+  // Search engines and link previews show it, so it names only what the site
+  // offers today: there is no passport or driving licence service.
+  it('promises no service the site does not offer', () => {
+    expect(description()).not.toMatch(/passport|driver|licen[cs]e/i)
+  })
+
+  it('is the same sentence the web app manifest gives', () => {
+    expect(manifest.description).toBe(description())
   })
 })

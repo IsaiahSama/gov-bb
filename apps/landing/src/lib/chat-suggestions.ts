@@ -15,10 +15,6 @@ const CURATED = [
     question: 'What financial assistance is available?',
   },
   {
-    serviceId: 'post-office-redirection-individual',
-    question: 'How do I redirect my personal mail?',
-  },
-  {
     serviceId: 'get-a-primary-school-textbook-grant',
     question: 'How do I get a primary school textbook grant?',
   },

@@ -17,7 +17,7 @@ export const Route = createFileRoute('/')({
   head: () =>
     pageHead(
       'Government Services',
-      "Access official Barbados government services online — apply for passports, birth certificates, driver's licences, and more at alpha.gov.bb.",
+      'Find and use Barbados government services on alpha.gov.bb.',
       { path: '/' },
     ),
   // api_v2 decides which chips and popular searches show when it is

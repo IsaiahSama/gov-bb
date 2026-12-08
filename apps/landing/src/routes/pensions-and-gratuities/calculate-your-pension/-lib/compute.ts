@@ -26,6 +26,22 @@ export interface PensionEstimate {
   serviceWarning: boolean
 }
 
+/**
+ * The rates and thresholds the calculation uses. The calculator reads them
+ * from api_v2's `pension-rates` collection (#4071, ./rates.ts);
+ * `DEFAULT_PENSION_RATES` are the values it falls back to.
+ */
+export interface PensionRates {
+  /** Pensionable service is capped here; the full pension is months ÷ this × salary. */
+  maxPensionableMonths: number
+  /** Less service than this shows the "may not be entitled" warning. */
+  serviceWarningMonths: number
+  /** Share of the full pension paid as the reduced pension; the rest goes to the gratuity. */
+  reducedPensionFraction: number
+  /** The gratuity is the share of the annual pension given up, times this. */
+  gratuityMultiplier: number
+}
+
 export const SERVICE_WARNING_MONTHS = 120
 
 /**
@@ -34,6 +50,13 @@ export const SERVICE_WARNING_MONTHS = 120
  * produce an impossible pension above 100% of salary.
  */
 export const MAX_PENSIONABLE_MONTHS = 600
+
+export const DEFAULT_PENSION_RATES: PensionRates = {
+  maxPensionableMonths: MAX_PENSIONABLE_MONTHS,
+  serviceWarningMonths: SERVICE_WARNING_MONTHS,
+  reducedPensionFraction: 0.75,
+  gratuityMultiplier: 12.5,
+}
 
 /** A year+month expressed as a single month index, so spans can be subtracted. */
 function absoluteMonths(year: number, month: number): number {
@@ -54,18 +77,24 @@ export function grossMonths(input: PensionInputs): number {
   )
 }
 
-export function calculatePension(input: PensionInputs): PensionEstimate {
+export function calculatePension(
+  input: PensionInputs,
+  rates: PensionRates = DEFAULT_PENSION_RATES,
+): PensionEstimate {
   const { startMonth, startYear, endMonth, endYear, nopayMonths, salary } =
     input
-  // Clamp to [0, 600]: the upper cap stops a wide range yielding a pension
+  const {
+    maxPensionableMonths,
+    serviceWarningMonths,
+    reducedPensionFraction,
+    gratuityMultiplier,
+  } = rates
+  // Clamp to [0, max]: the upper cap stops a wide range yielding a pension
   // above 100% of salary; the lower bound of 0 keeps the function safe if a
   // caller passes no-pay leave that exceeds gross service.
-  const months = Math.max(
-    0,
-    Math.min(grossMonths(input), MAX_PENSIONABLE_MONTHS),
-  )
-  const fullAnnual = (months / MAX_PENSIONABLE_MONTHS) * salary
-  const reducedAnnual = fullAnnual * 0.75
+  const months = Math.max(0, Math.min(grossMonths(input), maxPensionableMonths))
+  const fullAnnual = (months / maxPensionableMonths) * salary
+  const reducedAnnual = fullAnnual * reducedPensionFraction
   return {
     months,
     startMonth,
@@ -78,7 +107,7 @@ export function calculatePension(input: PensionInputs): PensionEstimate {
     fullMonthly: fullAnnual / 12,
     reducedAnnual,
     reducedMonthly: reducedAnnual / 12,
-    gratuity: (fullAnnual / 4) * 12.5,
-    serviceWarning: months < SERVICE_WARNING_MONTHS,
+    gratuity: fullAnnual * (1 - reducedPensionFraction) * gratuityMultiplier,
+    serviceWarning: months < serviceWarningMonths,
   }
 }

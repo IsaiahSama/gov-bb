@@ -84,7 +84,7 @@ Making a page public approves its content, so the self-approval rule (ADR 0134) 
 
 Unpublishing a page and deleting a `public` page stay direct approver actions: they take content away from citizens rather than show them unreviewed content. Deleting a Preview or Draft page needs only the editor role (#3187), unless it is a `start` sub-page of a `public` page: that is an approver's, because removing it can show the page's Start link.
 
-Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. `GET /editor/roles` describes every role in words.
+Under `AUTH_BYPASS` the local developer holds every role. `GET /editor/me` returns the signed-in employee, their roles and their permissions; the editor decides what to offer from the permissions. It also returns `tourCompletedAt`, when they finished the editor's guided tour or null, from api_v2's own `auth_user.tour_completed_at` column, which BetterAuth isn't told of, so its user-update endpoint can't set it. `POST /editor/me/tour` sets it to now for the caller, whatever their roles; a second call keeps the first time (#4076). `GET /editor/roles` describes every role in words.
 
 ### Write preconditions and cutover
 
@@ -190,6 +190,7 @@ erDiagram
     text image "nullable"
     timestamptz createdAt
     timestamptz updatedAt
+    timestamptz(3) tour_completed_at "nullable"
   }
   auth_verification {
     text id PK
@@ -375,6 +376,7 @@ erDiagram
 | POST     | `/pages/:id/revision/reject`           | Approver, not its author or submitter; reject with a `comment`         |
 | POST     | `/pages/:id/revision/publish`          | Approver, not its author or submitter; publish it to the live page     |
 | GET      | `/editor/me`                           | Employee; who is signed in, with their roles                           |
+| POST     | `/editor/me/tour`                      | Employee; record that they finished the editor tour (204, once)        |
 | GET      | `/editor/employees`                    | Admin; everyone who has signed in, with their roles                    |
 | PUT      | `/editor/employees/:id/roles/:role`    | Admin; grant a role                                                    |
 | DELETE   | `/editor/employees/:id/roles/:role`    | Admin; revoke a role                                                   |
@@ -766,8 +768,9 @@ Locally, from this directory, run `pnpm import-collections --dry-run` (or withou
 
 What it does, in one transaction:
 
-- It creates each seed collection the database does not have, with its records, and adds each seed record an existing collection does not have. A record an editor deleted comes back while it is still in the seed, so take it out of the seed too.
+- It creates each seed collection the database does not have, with all its records, and adds each seed record an existing collection does not have, except one that was deleted (below).
 - It skips each stored record whose data differs from the seed, which is an editor's change, and names it. `--force "<reason>"` replaces those records with the seed's.
+- It skips a seed record that an existing collection does not have when `change_events` shows that key deleted from that collection (#4073), and names it in `skipped` too. Any logged delete counts: an editor's, or an operator's SQL delete, which the trigger logs by `system`. `--force` does not add it back: it only replaces stored records. To bring one back, add it in the editor. A record deleted and then added again is stored, so the rule above applies to it. A delete whose history event was redacted no longer names its key, so that record comes back.
 - It refuses, with exit code 1, when a stored collection's field list or record key differs from the seed's, names each one with both field lists, and writes nothing. It never changes a field list: change the seed to match the stored one.
 - It never deletes, and never touches pages, categories, redirects or revisions.
 - Every write is checked as the editor's would be (`parseNewCollection`, `parseRecord`), and the `record_change` trigger records it in `change_events` by `system`. A second run with no seed change writes nothing.
@@ -788,14 +791,14 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
    aws ecs execute-command --cluster "$CLUSTER" --task "$TASK" --container api-v2 --interactive --command /bin/sh
    ```
 
-3. Inside that shell, dry run first. Read the `database:` line and the counts. Check `added` for a record an editor deleted on purpose: the run brings it back, so take it out of the seed first. For each record in `skipped`, check its current details in the editor and decide whether the editor's change stays.
+3. Inside that shell, dry run first. Read the `database:` line and the counts. For each record in `skipped`, check it in the editor. If it is there, its details differ from the seed: decide whether the editor's change stays. If it is not there, it was deleted (the record's history shows by whom), and it stays deleted.
 
    ```sh
    node dist/src/import-collections.js --dry-run
    node dist/src/import-collections.js
    ```
 
-   Only to replace the skipped records, after deciding the editor's changes must go:
+   Only to replace the skipped records that are there, after deciding the editor's changes must go:
 
    ```sh
    node dist/src/import-collections.js --dry-run --force "<env>: <why> (<deployed sha>)"
@@ -808,7 +811,7 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
    pnpm --filter @govtech-bb/api-v2 check-collections --base-url https://<api origin>
    ```
 
-   It prints one line per difference (`<collection>: collection missing`, `<collection>: field list differs. …`, `<collection>/<record>: record missing` or `record differs from the seed`), then `N differences in M seed collections`, and exits 1 on any. After a run it reports 0, except for the records the run skipped. Records the seed does not have are editors' and are not differences.
+   It prints one line per difference (`<collection>: collection missing`, `<collection>: field list differs. …`, `<collection>/<record>: record missing` or `record differs from the seed`), then `N differences in M seed collections`, and exits 1 on any. After a run it reports 0, except for the records the run skipped: a deleted one shows as `record missing`. Records the seed does not have are editors' and are not differences.
 
 5. Paste the dry run's and the real run's JSON lines and the check's output on the issue that added the seed change.
 

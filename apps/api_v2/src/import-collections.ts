@@ -5,7 +5,7 @@
  * Runs inside the deployed image with the API's own configuration, as
  * `import-estate` does, and hands over to `importCollections()`: it adds the
  * seed's missing collections and records to a database that already has its
- * estate, and never touches pages.
+ * estate, except records an editor deleted (#4073), and never touches pages.
  */
 import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";

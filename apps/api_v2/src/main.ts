@@ -10,6 +10,7 @@ import { PostgresPages } from "./adapters/postgres-pages";
 import { PostgresReviewRecipients } from "./adapters/postgres-review-recipients";
 import { moveEmails } from "./adapters/postgres-email-moves";
 import { PostgresRoles } from "./adapters/postgres-roles";
+import { PostgresTour } from "./adapters/postgres-tour";
 import { parseConfig } from "./config";
 import {
   connect,
@@ -175,6 +176,7 @@ async function main(): Promise<void> {
       formRecipes: () => storedFormRecipes(db),
       access,
       people: new People(roles, config.auth.allowedDomains),
+      tour: new PostgresTour(db),
       auth,
       config: {
         apiOrigin: config.auth.apiOrigin,
