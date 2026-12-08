@@ -20,6 +20,7 @@ import { Route as ServiceUnavailableRouteImport } from './routes/service-unavail
 import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TellUsRouteImport } from './routes/tell-us'
+import { Route as WhatsChangingRouteImport } from './routes/whats-changing'
 import { Route as BankHolidayCalendarIndexRouteImport } from './routes/bank-holiday-calendar/index'
 import { Route as HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteImport } from './routes/health-and-emergency-services/find-an-emergency-shelter/route'
 import { Route as HealthAndEmergencyServicesWaterOutagesRouteRouteImport } from './routes/health-and-emergency-services/water-outages/route'
@@ -89,6 +90,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const TellUsRoute = TellUsRouteImport.update({
   id: '/tell-us',
   path: '/tell-us',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WhatsChangingRoute = WhatsChangingRouteImport.update({
+  id: '/whats-changing',
+  path: '/whats-changing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BankHolidayCalendarIndexRoute =
@@ -199,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/services': typeof ServicesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tell-us': typeof TellUsRoute
+  '/whats-changing': typeof WhatsChangingRoute
   '/health-and-emergency-services/find-an-emergency-shelter': typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   '/health-and-emergency-services/water-outages': typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   '/bank-holiday-calendar/': typeof BankHolidayCalendarIndexRoute
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/services': typeof ServicesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tell-us': typeof TellUsRoute
+  '/whats-changing': typeof WhatsChangingRoute
   '/bank-holiday-calendar': typeof BankHolidayCalendarIndexRoute
   '/business-trade/crop-over-permits/form': typeof BusinessTradeCropOverPermitsFormRoute
   '/health-and-emergency-services/find-an-emergency-shelter/find': typeof HealthAndEmergencyServicesFindAnEmergencyShelterFindRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/services': typeof ServicesRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tell-us': typeof TellUsRoute
+  '/whats-changing': typeof WhatsChangingRoute
   '/health-and-emergency-services/find-an-emergency-shelter': typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   '/health-and-emergency-services/water-outages': typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   '/bank-holiday-calendar/': typeof BankHolidayCalendarIndexRoute
@@ -284,6 +293,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/sitemap.xml'
     | '/tell-us'
+    | '/whats-changing'
     | '/health-and-emergency-services/find-an-emergency-shelter'
     | '/health-and-emergency-services/water-outages'
     | '/bank-holiday-calendar/'
@@ -312,6 +322,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/sitemap.xml'
     | '/tell-us'
+    | '/whats-changing'
     | '/bank-holiday-calendar'
     | '/business-trade/crop-over-permits/form'
     | '/health-and-emergency-services/find-an-emergency-shelter/find'
@@ -338,6 +349,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/sitemap.xml'
     | '/tell-us'
+    | '/whats-changing'
     | '/health-and-emergency-services/find-an-emergency-shelter'
     | '/health-and-emergency-services/water-outages'
     | '/bank-holiday-calendar/'
@@ -367,6 +379,7 @@ export interface RootRouteChildren {
   ServicesRoute: typeof ServicesRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TellUsRoute: typeof TellUsRoute
+  WhatsChangingRoute: typeof WhatsChangingRoute
   HealthAndEmergencyServicesFindAnEmergencyShelterRouteRoute: typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   HealthAndEmergencyServicesWaterOutagesRouteRoute: typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   BankHolidayCalendarIndexRoute: typeof BankHolidayCalendarIndexRoute
@@ -455,6 +468,13 @@ declare module '@tanstack/react-router' {
       path: '/tell-us'
       fullPath: '/tell-us'
       preLoaderRoute: typeof TellUsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/whats-changing': {
+      id: '/whats-changing'
+      path: '/whats-changing'
+      fullPath: '/whats-changing'
+      preLoaderRoute: typeof WhatsChangingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bank-holiday-calendar/': {
@@ -619,6 +639,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServicesRoute: ServicesRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TellUsRoute: TellUsRoute,
+  WhatsChangingRoute: WhatsChangingRoute,
   HealthAndEmergencyServicesFindAnEmergencyShelterRouteRoute:
     HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren,
   HealthAndEmergencyServicesWaterOutagesRouteRoute:
