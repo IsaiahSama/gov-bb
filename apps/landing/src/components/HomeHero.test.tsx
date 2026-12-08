@@ -467,6 +467,39 @@ describe('HomeHero', () => {
       screen.getByRole('link', { name: 'Financial assistance' }),
     ).toBeTruthy()
   })
+
+  // Two popular searches, so hiding two services leaves none (#4015): the
+  // row goes, not a label over nothing. [] is also what the loader gives
+  // when it can't reach api_v2.
+  it.each([
+    [
+      'api_v2 serves none of them',
+      <HomeHero
+        questions={[QUESTION]}
+        viewer="public"
+        overlay={new Map()}
+        servedServices={[]}
+      />,
+    ],
+    [
+      'both are hidden',
+      <HomeHero
+        questions={[QUESTION]}
+        viewer="public"
+        overlay={
+          new Map([
+            ['get-birth-certificate', 'preview'],
+            ['apply-financial-assistance', 'preview'],
+          ])
+        }
+      />,
+    ],
+  ])('shows no popular searches row when %s', (_, hero) => {
+    render(hero)
+    fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
+
+    expect(screen.queryByText('Popular searches:')).toBeNull()
+  })
 })
 
 describe('HomeHero suggestion separators', () => {

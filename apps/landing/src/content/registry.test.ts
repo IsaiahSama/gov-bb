@@ -259,6 +259,16 @@ describe('isDigitalService', () => {
     expect(info).toBeDefined()
     expect(isDigitalService(info!)).toBe(false)
   })
+
+  // Search results show the description: a birth is registered in person,
+  // so it must not promise an online service the page says doesn't exist
+  // (#4015).
+  it('does not describe registering a birth, done in person, as online', () => {
+    const page = findPage('family-birth-relationships/register-a-birth')
+    expect(page).toBeDefined()
+    expect(isDigitalService(page!)).toBe(false)
+    expect(page!.frontmatter.description).not.toMatch(/\bonline\b/i)
+  })
 })
 
 describe('resolvePageLevel (ancestor inheritance)', () => {
