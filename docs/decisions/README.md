@@ -12,6 +12,12 @@ After you add an ADR or change a status, run `pnpm adr-index` to update this
 file. CI (`pnpm validate-adrs`) fails if a status is missing or this file is out of date.
 If this file conflicts in a merge, don't resolve it by hand: run `pnpm adr-index` again.
 
+## Proposed
+
+| ADR | Decision |
+| --- | --- |
+| [0142](0142-form-recipes-live-in-the-api-v2-database.md) | Form recipes live in the api_v2 database |
+
 ## Accepted
 
 | ADR | Decision |
