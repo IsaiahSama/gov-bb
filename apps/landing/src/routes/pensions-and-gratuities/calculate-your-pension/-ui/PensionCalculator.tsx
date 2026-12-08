@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { trackEvent } from '@/lib/analytics'
 import { money } from '@/lib/money'
 import { calculatePension } from '../-lib/compute'
-import type { PensionEstimate } from '../-lib/compute'
+import type { PensionEstimate, PensionRates } from '../-lib/compute'
 
 const SERVICE_PATH_SPLAT = 'pensions-and-gratuities/calculate-your-pension'
 const ABOUT_URL =
@@ -68,7 +68,13 @@ interface FieldErrors {
   salary?: string
 }
 
-export function PensionCalculator() {
+/** A share as a percentage, without float noise: 0.75 → 75. */
+const percent = (share: number) => Number((share * 100).toFixed(2))
+
+/** Months as years, to one decimal place: 120 → 10, 126 → 10.5. */
+const years = (months: number) => Number((months / 12).toFixed(1))
+
+export function PensionCalculator({ rates }: { rates: PensionRates }) {
   const navigate = useNavigate()
   const [startMonth, setStartMonth] = useState('')
   const [startYear, setStartYear] = useState('')
@@ -220,14 +226,17 @@ export function PensionCalculator() {
     })
     const nopayVal = nopayMonths.trim()
     setEstimate(
-      calculatePension({
-        startMonth: Number.parseInt(startMonth, 10),
-        startYear: Number.parseInt(startYear, 10),
-        endMonth: Number.parseInt(endMonth, 10),
-        endYear: Number.parseInt(endYear, 10),
-        nopayMonths: nopayVal ? Number.parseInt(nopayVal, 10) : 0,
-        salary: Number.parseFloat(salary.trim().replace(/,/g, '')),
-      }),
+      calculatePension(
+        {
+          startMonth: Number.parseInt(startMonth, 10),
+          startYear: Number.parseInt(startYear, 10),
+          endMonth: Number.parseInt(endMonth, 10),
+          endYear: Number.parseInt(endYear, 10),
+          nopayMonths: nopayVal ? Number.parseInt(nopayVal, 10) : 0,
+          salary: Number.parseFloat(salary.trim().replace(/,/g, '')),
+        },
+        rates,
+      ),
     )
 
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 })
@@ -276,7 +285,7 @@ export function PensionCalculator() {
     } = estimate
     const monthWord = (n: number) => `${n} month${n === 1 ? '' : 's'}`
     const span = `${monthYear(sm, sy)} to ${monthYear(em, ey)}`
-    // months is capped at 600 in compute(); when the entered span is larger,
+    // months is capped in compute(); when the entered span is larger,
     // say so instead of showing a month count that contradicts the dates.
     const gross = ey * 12 + em - (sy * 12 + sm) - np
     const isCapped = gross > months
@@ -308,7 +317,8 @@ export function PensionCalculator() {
             <div className="border-yellow-80 border-l-4 bg-yellow-10 p-4">
               <Text as="p" size="body">
                 <strong>You may not be entitled to a pension.</strong> Workers
-                with fewer than 10 years (120 months) of pensionable service who
+                with fewer than {years(rates.serviceWarningMonths)} years (
+                {rates.serviceWarningMonths} months) of pensionable service who
                 leave during that period do not receive a pension. The figures
                 below are shown for information only. Contact the PRC to confirm
                 your entitlement before making any plans.
@@ -337,11 +347,13 @@ export function PensionCalculator() {
 
           <Heading as="h2">Reduced pension</Heading>
           <Text as="p" size="body">
-            You receive 75% of your full pension paid monthly. The remaining 25%
-            is converted into a larger gratuity lump sum paid upfront. This may
-            suit you if you want more money at the start of retirement — for
-            example, to pay off a mortgage or cover immediate costs — and can
-            manage on a lower monthly income.
+            You receive {percent(rates.reducedPensionFraction)}% of your full
+            pension paid monthly. The remaining{' '}
+            {percent(1 - rates.reducedPensionFraction)}% is converted into a
+            larger gratuity lump sum paid upfront. This may suit you if you want
+            more money at the start of retirement — for example, to pay off a
+            mortgage or cover immediate costs — and can manage on a lower
+            monthly income.
           </Text>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ResultCard
@@ -368,8 +380,8 @@ export function PensionCalculator() {
               Your full annual pension:
             </Text>
             <p className="mt-2 border-blue-20 border-l-4 bg-blue-10 px-4 py-3">
-              {monthWord(months)} ÷ 600 × {money(sal)} ={' '}
-              {money(estimate.fullAnnual)}
+              {monthWord(months)} ÷ {rates.maxPensionableMonths} × {money(sal)}{' '}
+              = {money(estimate.fullAnnual)}
             </p>
             <Text as="p" size="body" className="mt-2">
               <Link
