@@ -3,6 +3,8 @@ title: StormReady Barbados
 description: Get ready for hurricane season with a household preparation checklist and key contacts, and stay up to date with Department of Emergency Management (DEM) alerts.
 lede: Get ready for hurricane season and stay up to date with Department of Emergency Management (DEM) alerts.
 category: health-and-emergency-services
+stage: alpha
+service_type: digital
 publish_date: 2026-06-04
 visibility: public
 ---

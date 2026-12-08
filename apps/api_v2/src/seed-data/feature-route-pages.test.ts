@@ -23,7 +23,25 @@ describe("featureRoutePage", () => {
       content_slug: "some-category/some-tool",
       published_at: null,
       body_markdown: "",
-      frontmatter: {},
+      frontmatter: { stage: "alpha", service_type: "digital" },
+    });
+  });
+
+  // Landing lists a feature in /services as an alpha digital service
+  // (#4016), so its snapshot page says the same, keywords alongside.
+  it("marks a feature an alpha digital service and keeps its keywords", () => {
+    expect(
+      featureRoutePage({
+        url: "tool",
+        title: "Tool",
+        description: "Does something.",
+        category: "some-category",
+        keywords: ["one", "two"],
+      }).frontmatter,
+    ).toStrictEqual({
+      stage: "alpha",
+      service_type: "digital",
+      keywords: ["one", "two"],
     });
   });
 });

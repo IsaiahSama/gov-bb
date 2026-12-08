@@ -236,6 +236,11 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
       subcategory: meta.subcategory,
       visibility: meta.visibility,
       keywords: meta.keywords,
+      // A feature is an interactive tool, so it is an alpha digital service:
+      // set here rather than in each META, which is how one went missing from
+      // /services before (#4016).
+      stage: 'alpha',
+      service_type: 'digital',
     }
     // Match the canonical key emitted by loadFeatureRouteServices for flags.
     const slug = meta.url

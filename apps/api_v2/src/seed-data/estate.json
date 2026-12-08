@@ -265,6 +265,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "bank holiday",
           "public holiday",
@@ -1055,6 +1057,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "shelter",
           "emergency shelter",
@@ -1140,7 +1144,9 @@
       "published_at": "2026-06-04T00:00:00.000Z",
       "body_markdown": ":::notice\n**Hurricane season** runs from **1 June to 30 November 2026**. Prepare before the season starts — do not wait for a storm warning.\n:::\n\n## Household checklist\n\nUse this checklist to make sure your household is ready for a hurricane. It covers water, food, documents, first aid, communication, and the steps to take before a storm.\n\n::::actions\n:::action{href=\"/health-and-emergency-services/stormready/checklist\"}\nOpen household checklist\n:::\n\n:::action{href=\"/health-and-emergency-services/stormready/checklist?print=1\" variant=\"secondary\"}\nSave checklist as PDF\n:::\n::::\n\n<muted caption>The checklist lets you tick items off and saves your progress on this device. &ldquo;Save checklist as PDF&rdquo; opens the checklist and prompts your browser to save or print a copy.</muted>\n\n### Highlights from the checklist\n\n<highlights>\n<highlight title=\"Water\">Store at least 3 gallons of drinking water per person for 3 days. Fill baths, buckets and other containers before a storm.</highlight>\n<highlight title=\"Documents\">Keep your national ID, insurance documents and birth certificates in a waterproof bag. Have cash in small bills available.</highlight>\n<highlight title=\"Communication\">Charge all devices and power banks. Keep a battery-powered radio to receive DEM updates. Write down important phone numbers and emergency contacts.</highlight>\n<highlight title=\"Before a storm\">Board up windows if needed, bring in outdoor items, fill your vehicle with gas, and make sure family members know your emergency plan and shelter arrangements.</highlight>\n</highlights>\n\n## Key contacts during a storm\n\n<muted>Tap a number to call. Lines can be busy during a storm — keep trying.</muted>\n\n### DEM Emergency Line\n\n::contact{collection=\"contacts\" record=\"dem-emergency-line\" fields=\"phone\"}\n\n### Barbados Met Office\n\n::contact{collection=\"contacts\" record=\"barbados-met-office\" fields=\"phone\"}\n\n### Police\n\n::contact{collection=\"contacts\" record=\"police-emergency\" fields=\"phone\"}\n\n### BWA (water outages)\n\n::contact{collection=\"contacts\" record=\"bwa-water-outages\" fields=\"phone\"}",
       "frontmatter": {
-        "lede": "Get ready for hurricane season and stay up to date with Department of Emergency Management (DEM) alerts."
+        "lede": "Get ready for hurricane season and stay up to date with Department of Emergency Management (DEM) alerts.",
+        "stage": "alpha",
+        "service_type": "digital"
       }
     },
     {
@@ -1155,6 +1161,8 @@
       "published_at": null,
       "body_markdown": "",
       "frontmatter": {
+        "stage": "alpha",
+        "service_type": "digital",
         "keywords": [
           "water outage",
           "water",
