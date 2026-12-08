@@ -29,7 +29,7 @@ beforeAll(async () => {
   ;({ Route: route } = await import('./route'))
 }, 60_000)
 
-// The registry gate; the api_v2 gate is lib/content-gate.ts's to test (#4045).
+// The registry gate. #4045 adds an api_v2 one, which lib/content-gate.ts tests.
 beforeEach(() => {
   vi.stubEnv('VITE_API_V2_URL', '')
 })
@@ -88,6 +88,14 @@ describe('StormReady checklist route', () => {
     const head = await headFor('preview', serviceStatuses)
     expect(head.meta).toContainEqual(NOINDEX)
     expect(head.links).toBeUndefined()
+  })
+
+  it('404s for the public when service_status puts StormReady in Preview', async () => {
+    await expect(
+      gate('public', [
+        ['health-and-emergency-services/stormready', 'disabled'],
+      ]),
+    ).rejects.toMatchObject({ isNotFound: true })
   })
 
   it('renders the checklist, and leaves "Was this helpful?" out of the print', async () => {

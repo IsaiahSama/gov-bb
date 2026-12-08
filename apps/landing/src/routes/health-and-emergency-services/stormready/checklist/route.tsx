@@ -6,8 +6,8 @@ import { pageHead } from '@/lib/page-head'
 import { META } from './-meta'
 
 // The StormReady household checklist, a tool (#3239). It gates on its own
-// page, not on StormReady's: the page is a sub-page of StormReady, so api_v2
-// already hides it with its parent, and an editor can hide it on its own.
+// page, not on StormReady's, so an editor can hide it on its own. It is a
+// sub-page of StormReady, so hiding StormReady hides it too.
 export const Route = createFileRoute(
   '/health-and-emergency-services/stormready/checklist',
 )({

@@ -157,3 +157,16 @@ missing collection or a failed read.
   Warning editors about this needs its own issue (option 3 in #3256).
 - The in-code data and the fallback can be removed from a tool only after
   every environment has had its cutover and records import.
+
+## Amendment (2026-12-08): the StormReady checklist is a tool ([#4080](https://github.com/govtech-bb/gov-bb/issues/4080))
+
+[#3239](https://github.com/govtech-bb/gov-bb/issues/3239) decided that the
+StormReady checklist is a tool, so its "Undecided" row and the paragraph
+that keeps it out of api_v2 page records no longer hold. The checklist is
+no longer a self-rendered content page. It has its own landing route,
+`apps/landing/src/routes/health-and-emergency-services/stormready/checklist/`,
+with a `-meta.ts` like the other tools. Its api_v2 page record is a
+sub-page of StormReady with an empty body, and the route gates on that
+record. A route takes precedence over the catch-all, so the record no
+longer replaces the checklist. Its sections and items move to a data
+collection in [#4081](https://github.com/govtech-bb/gov-bb/issues/4081).

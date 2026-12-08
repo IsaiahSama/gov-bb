@@ -31,8 +31,8 @@ const EMPTY_HAST: Root = { type: 'root', children: [] }
 function slugFromPath(path: string): string {
   return path
     .replace(/^\.\//, '')
-    .replace(/\/index\.(mdx?|tsx)$/, '')
-    .replace(/\.(mdx?|tsx)$/, '')
+    .replace(/\/index\.mdx?$/, '')
+    .replace(/\.mdx?$/, '')
 }
 
 /** The slug one level up (`a/b/c` → `a/b`), or undefined at the top level. */
@@ -203,7 +203,7 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
 // Two content files resolving to the same slug would silently shadow one
 // another, so fail fast — like every other content-config mistake.
 const contentSlugs = new Set<string>()
-for (const page of markdownPages) {
+for (const page of [...markdownPages, ...featurePages]) {
   if (contentSlugs.has(page.slug)) {
     throw new Error(
       `Duplicate content slug "${page.slug}" — two content files resolve to the same page.`,
