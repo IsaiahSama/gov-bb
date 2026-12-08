@@ -93,6 +93,7 @@ export const RESERVED_CATEGORY_PATHS: readonly string[] = [
   "/service-unavailable",
   "/services",
   "/tell-us",
+  "/whats-changing",
   "/business-trade/crop-over-permits",
   "/health-and-emergency-services/find-an-emergency-shelter",
   "/health-and-emergency-services/find-an-open-pharmacy",
