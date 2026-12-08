@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TipProvider } from "./ui/tooltip";
 import { ServiceWorkspace } from "./workspace/workspace";
+import { TourProvider } from "./workspace/tour";
 import type { EditorApi } from "./api/client";
 import { authBypassed } from "./auth/bypass";
 import { localReturnPath, type EditorAuth, type EmployeeSession } from "./auth/session";
@@ -88,13 +89,15 @@ export function App({
   return (
     <IconContext.Provider value={icons}>
       <TipProvider delay={300}>
-        <ServiceWorkspace
-          api={api}
-          email={employee.email}
-          selfApproval={authBypassed}
-          onSignOut={signOut}
-          notice={notice}
-        />
+        <TourProvider>
+          <ServiceWorkspace
+            api={api}
+            email={employee.email}
+            selfApproval={authBypassed}
+            onSignOut={signOut}
+            notice={notice}
+          />
+        </TourProvider>
       </TipProvider>
     </IconContext.Provider>
   );
