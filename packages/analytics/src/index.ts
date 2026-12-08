@@ -73,7 +73,18 @@ export function isSubmitErrorCode(value: string): value is SubmitErrorCode {
 // Landing tool events (tool-step-view, tool-result, tool-action, tool-error)
 // are in tool-events.ts (ADR 0138).
 export interface TrackingData extends ToolTrackingData {
-  "form-start": { form: string; category: string };
+  /**
+   * `device`, `os` and `browser` are coarse labels from the user agent
+   * (#4108), never the user agent itself, so a session that stops at a step
+   * can be told apart: a phone or a computer, and an in-app browser or not.
+   */
+  "form-start": {
+    form: string;
+    category: string;
+    device: string;
+    os: string;
+    browser: string;
+  };
   "form-step-back": { form: string; category: string; step: string };
   "form-step-edit": { form: string; category: string; step: string };
   "form-step-view": { form: string; category: string; step: string };
@@ -136,6 +147,21 @@ export interface TrackingData extends ToolTrackingData {
     reason: string;
   };
   "form-file-remove": {
+    form: string;
+    category: string;
+    step: string;
+    field: string;
+  };
+  // The file picker opened, and was closed with no file chosen (#4108). An
+  // open with no select, cancel or later event in that page load means the
+  // page was lost while the picker was open, or the person left.
+  "form-file-picker-open": {
+    form: string;
+    category: string;
+    step: string;
+    field: string;
+  };
+  "form-file-picker-cancel": {
     form: string;
     category: string;
     step: string;
@@ -297,6 +323,9 @@ export const SHORT_EVENT: Readonly<Record<string, string>> = {
   "form-file-error": "fferr",
   "form-file-remove": "ffrem",
   "form-print": "fprnt",
+  // File picker opened / closed with nothing chosen (#4108).
+  "form-file-picker-open": "ffpko",
+  "form-file-picker-cancel": "ffpkc",
 };
 
 const CANONICAL_BY_SHORT: Readonly<Record<string, string>> = Object.fromEntries(

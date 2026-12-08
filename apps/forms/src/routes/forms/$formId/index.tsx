@@ -51,6 +51,7 @@ import {
 } from "../../../lib/server-field-errors";
 import { resolveConditionalMarkdown } from "@govtech-bb/form-conditions";
 import { formCategory, rememberFormCategory } from "../../../lib/form-category";
+import { browserInfo } from "../../../lib/browser-info";
 import {
   resolveSubmissionOutcome,
   applyPaymentReturn,
@@ -195,6 +196,7 @@ function FormView() {
     trackEvent("form-start", {
       form: formMeta.formId,
       category: formCategory(formMeta.formId),
+      ...browserInfo(),
     });
     persistFormStartTime(formMeta.formId);
   }, [formMeta.formId, step]);

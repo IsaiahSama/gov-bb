@@ -27,12 +27,16 @@ import {
   UNSCANNABLE_FILE_MESSAGE,
 } from "@govtech-bb/form-validation";
 
-vi.mock("../lib/analytics", () => ({ trackEvent: vi.fn() }));
-import { trackEvent } from "../lib/analytics";
+vi.mock("../lib/analytics", () => ({
+  trackEvent: vi.fn(),
+  flushJourney: vi.fn(),
+}));
+import { flushJourney, trackEvent } from "../lib/analytics";
 
 const mockSendFile = sendFile as Mock;
 const mockCheckFile = checkFile as Mock;
 const mockTrackEvent = trackEvent as Mock;
+const mockFlushJourney = flushJourney as Mock;
 
 function makeFile(name: string, type: string, sizeBytes: number): File {
   return new File(["x".repeat(sizeBytes)], name, { type });
@@ -375,6 +379,110 @@ describe("FileUpload", () => {
     ).toBeInTheDocument();
     expect(mockSendFile).not.toHaveBeenCalled();
     expect(onFileChange).not.toHaveBeenCalled();
+  });
+
+  // A per-file cap (`itemMaxSize`) with no total `maxSize` used to reach
+  // presign, whose refusal showed only the generic upload error (#4108).
+  it("refuses a file over itemMaxSize before upload, with the recipe's message", async () => {
+    const user = userEvent.setup();
+    const { onFileChange, fileInput } = renderComponent({
+      formId: "some-form",
+      field: {
+        ...baseField,
+        validations: {
+          ...baseField.validations,
+          itemMaxSize: {
+            value: 1024,
+            error: "Each file must be 1 KB or smaller",
+          },
+        },
+      },
+    });
+
+    await user.upload(fileInput, makeFile("photo.jpg", "image/jpeg", 5000));
+
+    expect(
+      await screen.findByText("Each file must be 1 KB or smaller", {
+        selector: ".govbb-file-upload__status--error",
+      }),
+    ).toBeInTheDocument();
+    expect(mockSendFile).not.toHaveBeenCalled();
+    expect(onFileChange).not.toHaveBeenCalled();
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      "form-file-error",
+      expect.objectContaining({ field: "doc-field", reason: "rejected" }),
+    );
+  });
+
+  it("names the itemMaxSize limit when the recipe gives no message", async () => {
+    const user = userEvent.setup();
+    const { fileInput } = renderComponent({
+      field: {
+        ...baseField,
+        validations: {
+          ...baseField.validations,
+          itemMaxSize: { value: 1024 * 1024 },
+        },
+      },
+    });
+
+    await user.upload(
+      fileInput,
+      makeFile("photo.jpg", "image/jpeg", 2 * 1024 * 1024),
+    );
+
+    expect(
+      await screen.findByText("This file is larger than the 1.0 MB limit.", {
+        selector: ".govbb-file-upload__status--error",
+      }),
+    ).toBeInTheDocument();
+    expect(mockSendFile).not.toHaveBeenCalled();
+  });
+
+  it("uploads a file at or under itemMaxSize", async () => {
+    const user = userEvent.setup();
+    const { fileInput } = renderComponent({
+      field: {
+        ...baseField,
+        validations: { ...baseField.validations, itemMaxSize: { value: 1024 } },
+      },
+    });
+
+    await user.upload(fileInput, makeFile("ok.pdf", "application/pdf", 1024));
+
+    await waitFor(() => expect(mockSendFile).toHaveBeenCalled());
+  });
+
+  // Opening the picker and closing it with nothing chosen (#4108). The open is
+  // sent at once, so it survives the phone closing the page behind the picker.
+  it("tracks the file picker opening, and sends that event at once", async () => {
+    const user = userEvent.setup();
+    const { fileInput } = renderComponent({ formId: "some-form" });
+
+    await user.click(fileInput);
+
+    expect(mockTrackEvent).toHaveBeenCalledWith("form-file-picker-open", {
+      form: "some-form",
+      category: "uncategorised",
+      step: "step-1",
+      field: "doc-field",
+    });
+    expect(mockFlushJourney).toHaveBeenCalledTimes(1);
+  });
+
+  it("tracks the file picker closing with nothing chosen", () => {
+    const { fileInput } = renderComponent({ formId: "some-form" });
+
+    act(() => {
+      fileInput.dispatchEvent(new Event("cancel"));
+    });
+
+    expect(mockTrackEvent).toHaveBeenCalledWith("form-file-picker-cancel", {
+      form: "some-form",
+      category: "uncategorised",
+      step: "step-1",
+      field: "doc-field",
+    });
   });
 
   // MIME-type and size validation is external; component only renders the errorMessage prop.
