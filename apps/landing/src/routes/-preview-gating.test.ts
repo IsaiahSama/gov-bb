@@ -1185,8 +1185,35 @@ describe('$ route: the old /start address of a retired form (#4011)', () => {
     )
   })
 
+  it.each([
+    ['the homepage', '/', '/'],
+    [
+      'an address with a query',
+      '/business-trade?topic=psv',
+      '/business-trade?topic=psv',
+    ],
+    [
+      'an address with a fragment',
+      '/business-trade#psv',
+      '/business-trade#psv',
+    ],
+  ])('sends it to %s when api_v2 moved the page there', async (_, to, href) => {
+    registryHas(undefined)
+    v2Answers({ kind: 'redirect', to })
+    expectRedirect(await load(), href)
+  })
+
   it('stays not found while the page still has a form', async () => {
     registryHas(page('apply-for-conductor-licence'))
+    expectNotFound(await load())
+  })
+
+  it('stays not found while the api_v2 page still has a form', async () => {
+    registryHas(undefined)
+    v2Answers({
+      kind: 'page',
+      page: { ...page('apply-for-conductor-licence'), hideStartLinks: false },
+    })
     expectNotFound(await load())
   })
 

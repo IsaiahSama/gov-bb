@@ -165,7 +165,7 @@ describe('Umami events on api_v2 pages (#3258)', () => {
       },
       crumb('/'),
       crumb('/family-birth-relationships'),
-      // "Apply online" links to the /start page by href, so it sends no
+      // "Complete the online form" links to the /start page by href, so it sends no
       // `start-click` event from either source.
       { name: 'helpful-feedback', data: { path: url } },
     ]

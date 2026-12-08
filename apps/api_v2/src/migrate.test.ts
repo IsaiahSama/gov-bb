@@ -432,7 +432,9 @@ describe("migrate", () => {
         insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
           select id, status, '{"frontmatter":{"service_type":"digital"}}', updated_at, 'a', '{a}'
             from content_pages,
-                 unnest(array['submitted', 'published']) as status;
+                 -- One page's open revision is a draft, the rest submitted.
+                 unnest(array[case when url = '${retired[0]}' then 'draft'
+                                   else 'submitted' end, 'published']) as status;
       `);
       const labels = async () =>
         (
@@ -455,11 +457,12 @@ describe("migrate", () => {
         [...pages].sort().flatMap((url) => {
           const label = retired.includes(url) ? "information" : "digital";
           const live = url === retired[3] ? null : label;
+          const open = url === retired[0] ? "draft" : "submitted";
           // A published revision is history: it keeps what was published.
           return [
             { url, live, title: "T", status: "published", revision: "digital" },
-            { url, live, title: "T", status: "submitted", revision: label },
-          ];
+            { url, live, title: "T", status: open, revision: label },
+          ].sort((a, b) => a.status.localeCompare(b.status));
         }),
       );
       const version = async () =>

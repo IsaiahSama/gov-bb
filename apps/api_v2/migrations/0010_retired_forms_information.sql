@@ -1,7 +1,9 @@
 -- The five online forms retired for good in #4011 leave their pages as
 -- information. Landing labels a page "Digital service" when it has a form or
--- its frontmatter says `service_type: digital`; editors clear the form in the
--- editor, which has no control for `service_type`, so this changes it. A save
+-- its frontmatter says `service_type: digital`. Editors make the rest of the
+-- change in the editor: they clear the form, replace the body and delete the
+-- `/start` steps, so this leaves those alone. The editor has no control for
+-- `service_type`, so this changes it. A save
 -- sends the page's frontmatter, so an open revision keeps 'digital' and would
 -- write it back when published: open revisions of these pages change too.
 -- Only a value that still says 'digital' changes, so it runs again as a
