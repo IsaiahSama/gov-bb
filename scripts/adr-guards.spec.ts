@@ -1,4 +1,11 @@
-import { checkAdrs, findStatus, parseAdr, renderIndex } from "./adr-guards";
+import {
+  checkAdrs,
+  checkRestoredScope,
+  findStatus,
+  parseAdr,
+  renderIndex,
+} from "./adr-guards";
+import type { Adr } from "./adr-guards";
 
 describe("findStatus", () => {
   it("reads a bold status line", () => {
@@ -163,5 +170,81 @@ describe("checkAdrs", () => {
     expect(
       checkAdrs([{ name: "0002-b.md", text: "# 0002 — B\n" }], "").errors,
     ).toEqual([expect.stringMatching(/0002-b.md: no status line/)]);
+  });
+
+  it("reports a restored ADR left unscoped", () => {
+    const text =
+      "# 0003 — C\n\n**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07). Previously: Deprecated (2026-11-10, #3120)\n";
+    expect(checkAdrs([{ name: "0003-c.md", text }], "").errors).toContainEqual(
+      expect.stringMatching(
+        /0003-c.md: a restored ADR must carry exactly one scope.*found none/,
+      ),
+    );
+  });
+});
+
+describe("checkRestoredScope", () => {
+  const restored = (status: string): Adr => ({
+    file: "0001-x.md",
+    number: "0001",
+    title: "X",
+    status,
+    kind: "Accepted",
+  });
+
+  const RESTORED = "Accepted (restored 2026-11-30, scoped 2026-12-07)";
+
+  it("passes an ADR scoped to exactly one v1 target", () => {
+    expect(
+      checkRestoredScope(
+        restored(
+          `${RESTORED} for \`apps/form_builder\`, until it is retired (#3222). It is not guidance for editor_v2 (ADR 0136).`,
+        ),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("passes an ADR that applies to v2", () => {
+    expect(
+      checkRestoredScope(
+        restored(
+          `${RESTORED}. It applies to v2 work too, because it governs the recipe contract, which api_v2 stores and editor_v2 writes (ADR 0136).`,
+        ),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("distinguishes form_builder_api from form_builder (one scope, not two)", () => {
+    // `apps/form_builder` is a prefix of `apps/form_builder_api`; the trailing
+    // backtick in the marker keeps the _api line from also matching form_builder.
+    expect(
+      checkRestoredScope(
+        restored(
+          `${RESTORED} for \`apps/form_builder_api\`, until it is retired (#3222).`,
+        ),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("fails a restored ADR with no scope", () => {
+    expect(checkRestoredScope(restored(`${RESTORED}.`))).toMatch(
+      /exactly one scope.*found none/,
+    );
+  });
+
+  it("fails a restored ADR carrying two scopes", () => {
+    expect(
+      checkRestoredScope(
+        restored(
+          `${RESTORED} for \`apps/form_builder\`, until it is retired (#3222); for landing's static markdown, until it is removed (#3220).`,
+        ),
+      ),
+    ).toMatch(/found 2 \(form_builder, landing static markdown\)/);
+  });
+
+  it("ignores a non-restored ADR (the scope convention does not apply)", () => {
+    expect(
+      checkRestoredScope(restored("Accepted (2026-05-20)")),
+    ).toBeUndefined();
   });
 });

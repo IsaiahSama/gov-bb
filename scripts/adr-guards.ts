@@ -62,6 +62,47 @@ export function parseAdr(file: string, text: string): Adr | string {
   return { file, number: name[1], title, status, kind };
 }
 
+// #3953 restored the ADRs that #3120 blanket-deprecated, giving each exactly one
+// scope (or "applies to v2") so a v1 rule is never read as v2 guidance (ADR
+// 0136). Each scope is recognised by a distinctive phrase from its status line.
+// The markers are deliberately specific so they can't overlap: the trailing
+// backtick separates `apps/form_builder` from `apps/form_builder_api`, and "until
+// submissions move" (api v1) is distinct from "must meet the same rule" (api v1
+// security). Add a new scope here as the convention grows.
+const RESTORED_SCOPES: { key: string; marker: string }[] = [
+  { key: "form_builder_api", marker: "for `apps/form_builder_api`" },
+  { key: "form_builder", marker: "for `apps/form_builder`" },
+  { key: "api v1", marker: "until submissions move to api_v2" },
+  { key: "api v1 security", marker: "api_v2 must meet the same rule" },
+  { key: "landing static markdown", marker: "for landing's static markdown" },
+  { key: "v1 recipe files", marker: "for v1's recipe files" },
+  { key: "applies to v2", marker: "It applies to v2 work too" },
+];
+
+/**
+ * A restored ADR (status `Accepted (restored …)`) must carry exactly one scope
+ * (#4058). Returns an error when it carries none (unscoped) or more than one,
+ * so a later edit can't silently break the partition #3953 established. Returns
+ * undefined for a non-restored ADR (the scope convention doesn't apply) or a
+ * well-scoped one.
+ */
+export function checkRestoredScope(adr: Adr): string | undefined {
+  if (!/^Accepted \(restored/i.test(adr.status.replace(/\*/g, "").trim())) {
+    return undefined;
+  }
+  const matched = RESTORED_SCOPES.filter((s) => adr.status.includes(s.marker));
+  const scopeList = RESTORED_SCOPES.map((s) => s.key).join(", ");
+  if (matched.length === 0) {
+    return `${adr.file}: a restored ADR must carry exactly one scope (one of: ${scopeList}); found none`;
+  }
+  if (matched.length > 1) {
+    return `${adr.file}: a restored ADR must carry exactly one scope; found ${matched.length} (${matched
+      .map((m) => m.key)
+      .join(", ")})`;
+  }
+  return undefined;
+}
+
 /**
  * Parses every ADR and renders the index. `readme` is the committed README
  * ("" if it is missing): when given, a README that differs from the index is
@@ -77,6 +118,11 @@ export function checkAdrs(
     const result = parseAdr(name, text);
     if (typeof result === "string") errors.push(result);
     else adrs.push(result);
+  }
+  // Every restored ADR (#3953) must carry exactly one scope (#4058).
+  for (const adr of adrs) {
+    const scopeErr = checkRestoredScope(adr);
+    if (scopeErr) errors.push(scopeErr);
   }
   // A guard that inspects nothing passes (#504), so finding no ADRs is an error.
   if (files.length === 0) {
