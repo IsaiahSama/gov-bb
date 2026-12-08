@@ -434,7 +434,7 @@ describe('HomeHero', () => {
     ).toBeTruthy()
   })
 
-  // Mail redirection no longer has an online form (#4011), so it is not
+  // Mail redirection's online form is being retired (#4011), so it is not
   // offered as a popular search (#4015).
   it('offers only the popular searches that lead to a service', () => {
     renderHero()
@@ -548,7 +548,7 @@ describe('HomeHero suggestion separators', () => {
     expect(after.disconnect).toHaveBeenCalled()
   })
 
-  it('marks the line end when an added popular search wraps', () => {
+  it('marks the line end when a replacement popular search wraps', () => {
     const hero = (servedServices: Array<string>) => (
       <HomeHero
         questions={[]}
@@ -557,20 +557,20 @@ describe('HomeHero suggestion separators', () => {
         servedServices={servedServices}
       />
     )
+    // Same length before and after, so only a change of item is seen.
     const { rerender } = render(hero(['get-birth-certificate']))
     fireEvent.click(screen.getByRole('radio', { name: 'Search' }))
-    rerender(hero(['get-birth-certificate', 'apply-financial-assistance']))
+    rerender(hero(['apply-financial-assistance']))
 
     const popularLabel = screen.getByText('Popular searches:')
     const popularRow = popularLabel.parentElement!
-    const [first, added] = within(popularRow).getAllByRole('listitem')
-    expect(added.textContent).toBe('Financial assistance')
+    const [replacement] = within(popularRow).getAllByRole('listitem')
+    expect(replacement.textContent).toBe('Financial assistance')
 
     placeOnLine(popularLabel, 0)
-    placeOnLine(first, 0)
-    placeOnLine(added, 1)
+    placeOnLine(replacement, 1)
     observerOf(popularRow).callback()
-    expect(first.hasAttribute('data-line-end')).toBe(true)
+    expect(popularLabel.hasAttribute('data-line-end')).toBe(true)
   })
 })
 

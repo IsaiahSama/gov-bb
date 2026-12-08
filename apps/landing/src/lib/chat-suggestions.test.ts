@@ -61,14 +61,21 @@ describe('servedChatSuggestions', () => {
     ])
   })
 
-  // Mail redirection no longer has an online form (#4011), so the homepage
-  // does not suggest asking about it (#4015), even when api_v2 serves it.
+  // Mail redirection's online form is being retired (#4011), so the homepage
+  // does not suggest asking about it (#4015). Each check leaves the mail page
+  // as the only other one shown, so a mail question anywhere in the list, in
+  // any wording, would appear.
   it('never suggests asking about mail redirection', () => {
+    expect(servedChatSuggestions(new Set([MAIL]))).toEqual([])
     expect(
-      servedChatSuggestions(
-        new Set([MAIL, BIRTH, FINANCIAL, TEXTBOOK, NOTARISED]),
+      publicChatSuggestions(
+        new Map([
+          ['get-birth-certificate', 'preview'],
+          ['apply-financial-assistance', 'preview'],
+          ['get-a-primary-school-textbook-grant', 'preview'],
+        ]),
       ),
-    ).not.toContain('How do I redirect my personal mail?')
+    ).toEqual(['How do I get a document notarised?'])
   })
 
   it('returns none when api_v2 serves nothing', () => {
