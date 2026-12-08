@@ -628,11 +628,6 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "public",
   },
   {
-    slug: "whats-changing",
-    title: "What's changing?",
-    visibility: "public",
-  },
-  {
     slug: "youth-and-community/arts-culture/community-canvas",
     title: "Community Canvas",
     category: "youth-and-community",

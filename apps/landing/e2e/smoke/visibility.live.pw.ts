@@ -46,6 +46,21 @@ test('a made-up address is not found', async ({ request }) => {
   expect(title).toBe('Page not found | Government of Barbados')
 })
 
+// #4017: the removed What's changing page sends its address to the homepage,
+// permanently and uncached, in whichever mode the site reads its pages.
+test("the old What's changing address goes to the homepage", async ({
+  request,
+}) => {
+  const env = readSmokeEnv(process.env)
+  const response = await request.get(`${env.landing}/whats-changing`, {
+    maxRedirects: 0,
+  })
+  expect(response.status()).toBe(301)
+  const location = response.headers().location ?? ''
+  expect(new URL(location, env.landing).pathname).toBe('/')
+  expect(response.headers()['cache-control']).toBe('no-store')
+})
+
 test('preview pages are hidden from the public', async ({ request }) => {
   const env = readSmokeEnv(process.env)
   const token = process.env.SMOKE_API_V2_PREVIEW_TOKEN

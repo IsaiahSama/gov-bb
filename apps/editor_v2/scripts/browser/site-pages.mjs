@@ -32,7 +32,6 @@ const originals = estate.pages
 assert.deepEqual(originals.map((page) => page.url).sort(), [
   "/terms-conditions",
   "/what-we-mean-by-alpha",
-  "/whats-changing",
 ]);
 
 const working = new Map(originals.map((page) => [page.id, page]));
@@ -210,7 +209,7 @@ try {
   assert.deepEqual(serviceReads, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS site pages: all three seeded bodies, details-only preservation, save/reload, review notices, leave guard, keyboard and mobile navigation",
+    "PASS site pages: both seeded bodies, details-only preservation, save/reload, review notices, leave guard, keyboard and mobile navigation",
   );
 } finally {
   await browser.close();

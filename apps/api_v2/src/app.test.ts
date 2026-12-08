@@ -588,11 +588,7 @@ describe("GET /editor/site-pages", () => {
   it("lists the seeded site pages by title, and Services lists none of them", async () => {
     await seed(db);
     const indexed = expectOk(await new PostgresPages(db).indexedPages());
-    const sitePages = [
-      "/terms-conditions",
-      "/what-we-mean-by-alpha",
-      "/whats-changing",
-    ].map(
+    const sitePages = ["/terms-conditions", "/what-we-mean-by-alpha"].map(
       (url) =>
         indexed.find((page) => page.url === url) ?? expect.unreachable(url),
     );

@@ -45,7 +45,6 @@ const sitePages: ApiPage[] = (
   [
     ["terms-conditions", "Terms & Conditions"],
     ["what-we-mean-by-alpha", "What we mean by alpha"],
-    ["whats-changing", "What's changing?"],
   ] as const
 ).map(([slug, title]) => ({
   id: slug,
