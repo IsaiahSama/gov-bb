@@ -17,7 +17,10 @@ import type { InsurableCeiling, SeveranceRates } from './compute'
  *   rate, and a warning naming it.
  * - Year rates that aren't whole numbers with tier 1 < tier 2 <= the most
  *   years counted: the in-code year rates, all three, and a warning.
- * - Any other failure: an error, so the visitor gets the error page.
+ * - Any other failed read (a 5xx, timeout, network error, malformed body,
+ *   rejected request or open breaker): the in-code rates, with no error page
+ *   (ADR 0140). `readPublic` logs the reason (an open breaker logs once, when
+ *   it trips).
  *
  * A year's insurable earnings ceiling an editor adds (both its `weekly` and
  * `monthly` records) is used for that year with no code change.
@@ -108,11 +111,7 @@ export async function resolveSeveranceRates(
     token,
   )
   if (result.kind === 'miss') {
-    if (result.reason !== 'not_found')
-      throw new Error(
-        `api_v2 ${result.reason} for collection ${SEVERANCE_RATES_COLLECTION}`,
-      )
-    warn({ reason: 'not_found' })
+    if (result.reason === 'not_found') warn({ reason: 'not_found' })
     return DEFAULT_SEVERANCE_RATES
   }
 

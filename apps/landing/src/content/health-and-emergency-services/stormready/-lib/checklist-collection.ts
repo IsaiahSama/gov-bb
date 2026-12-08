@@ -11,7 +11,10 @@
  * - Both there but no item to show (a collection created in editor_v2 before
  *   its records, or no item naming a section): the in-code checklist, and a
  *   warning line, rather than an empty page.
- * - Any other failure: an error, so the visitor gets the error page.
+ * - Either read failing (a 5xx, timeout, network error, malformed body,
+ *   rejected request or open breaker): the in-code checklist, with no error
+ *   page (ADR 0140). `readPublic` logs the reason (an open breaker logs once,
+ *   when it trips).
  *
  * An item's record key is its `id`, the `localStorage` key of a visitor's
  * saved tick, so it must not change. The in-code checklist stays until the
@@ -91,7 +94,7 @@ export function checklistFromRecords(
   )
 }
 
-/** One collection's records, or `null` when api_v2 doesn't have it; any other miss throws. */
+/** One collection's records, or `null` when api_v2 doesn't have it or the read fails. */
 async function readRecords(
   base: string,
   key: string,
@@ -115,12 +118,11 @@ async function readRecords(
         url: path,
       }),
     )
-    return null
   }
-  throw new Error(`api_v2 ${result.reason} for ${path}`)
+  return null
 }
 
-/** The checklist: the in-code one when api_v2 isn't configured, lacks either collection or gives no items. */
+/** The checklist: the in-code one when api_v2 isn't configured, lacks or fails either collection, or gives no items. */
 export async function resolveStormReadyChecklist(
   base: string | null,
   fetchImpl: typeof fetch = fetch,

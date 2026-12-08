@@ -1,6 +1,6 @@
 import { SEVERANCE_RATES } from '@api-v2-seed/severance-rates'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiV2Breaker } from '@/lib/api-v2-reader'
+import { API_V2_TIMEOUT_MS, apiV2Breaker } from '@/lib/api-v2-reader'
 import {
   calculateSeverance,
   DEFAULT_SEVERANCE_RATES,
@@ -49,16 +49,26 @@ function stubFetch(...responses: Array<Response | Error>) {
 }
 
 let warn: ReturnType<typeof vi.spyOn>
+let error: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   apiV2Breaker.reset()
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
+  error = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 /** The warning lines, parsed. */
 const warnings = () =>
   warn.mock.calls.map(
+    ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
+  )
+
+/** Every line logged, at either level, parsed. */
+const logged = () =>
+  [...warn.mock.calls, ...error.mock.calls].map(
     ([line]: unknown[]) => JSON.parse(String(line)) as unknown,
   )
 
@@ -248,34 +258,60 @@ describe('resolveSeveranceRates', () => {
     ])
   })
 
-  it('throws while the api_v2 breaker is open', async () => {
+  it('uses the in-code rates, with no request, while the api_v2 breaker is open', async () => {
     for (let i = 0; i < 3; i++)
       await resolveSeveranceRates(
         BASE,
         stubFetch(new Response('down', { status: 500 })),
-      ).catch(() => {})
+      )
+    warn.mockClear()
+    error.mockClear()
     const fetchImpl = stubFetch()
-    await expect(resolveSeveranceRates(BASE, fetchImpl)).rejects.toThrow(
-      'api_v2 circuit_open for collection severance-rates',
+    await expect(resolveSeveranceRates(BASE, fetchImpl)).resolves.toBe(
+      DEFAULT_SEVERANCE_RATES,
     )
     expect(fetchImpl).not.toHaveBeenCalled()
+    // The breaker logged once, when it opened; a refused read logs nothing.
+    expect(logged()).toEqual([])
   })
 
   it.each([
-    ['a 500', new Response('down', { status: 500 }), 'status'],
-    ['a 401', new Response(null, { status: 401 }), 'rejected'],
+    ['a 500', () => new Response('down', { status: 500 }), 'status'],
+    ['a 401', () => new Response(null, { status: 401 }), 'rejected'],
     [
       'a malformed body',
-      new Response('{"nope":1}', { status: 200 }),
+      () => new Response('{"nope":1}', { status: 200 }),
       'malformed',
     ],
-    ['a network error', new TypeError('fetch failed'), 'network'],
+    ['a network error', () => new TypeError('fetch failed'), 'network'],
   ])(
-    'throws on %s, so the visitor gets the error page',
+    'uses the in-code rates on %s, with no error page',
     async (_, response, reason) => {
       await expect(
-        resolveSeveranceRates(BASE, stubFetch(response)),
-      ).rejects.toThrow(`api_v2 ${reason} for collection severance-rates`)
+        resolveSeveranceRates(BASE, stubFetch(response())),
+      ).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+      // readPublic's line, and no second one from this reader.
+      expect(logged()).toEqual([
+        expect.objectContaining({ event: 'api_v2_fallback', reason }),
+      ])
     },
   )
+
+  it(`uses the in-code rates when api_v2 doesn't answer in ${API_V2_TIMEOUT_MS} ms`, async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          ),
+        ),
+    )
+    const rates = resolveSeveranceRates(BASE, fetchImpl)
+    await vi.advanceTimersByTimeAsync(API_V2_TIMEOUT_MS)
+    await expect(rates).resolves.toBe(DEFAULT_SEVERANCE_RATES)
+    expect(logged()).toEqual([
+      expect.objectContaining({ event: 'api_v2_fallback', reason: 'timeout' }),
+    ])
+  })
 })

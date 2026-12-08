@@ -14,8 +14,9 @@ import type { NisRates } from './compute'
  * - The collection is not there (404, not imported yet): `NIS`, with a warning.
  * - A record missing, or whose value isn't valid (see `isValid`): that
  *   rate's `NIS` value, with a warning. The other records still apply.
- * - Any other failed read: an error, so the visitor gets the error page
- *   rather than an estimate from rates an editor may have changed.
+ * - Any other failed read (a 5xx, timeout, network error, malformed body,
+ *   rejected request or open breaker): `NIS`, with no error page (ADR 0140).
+ *   `readPublic` logs the reason (an open breaker logs once, when it trips).
  */
 
 export const NIS_RATES_COLLECTION = 'nis-rates'
@@ -86,13 +87,8 @@ export async function resolveNisRates(
     token,
   )
   if (result.kind === 'ok') return ratesFromRecords(result.value.records)
-  if (result.reason === 'not_found') {
-    warn({ reason: 'not_found' })
-    return NIS
-  }
-  throw new Error(
-    `api_v2 ${result.reason} for /collections/${NIS_RATES_COLLECTION}`,
-  )
+  if (result.reason === 'not_found') warn({ reason: 'not_found' })
+  return NIS
 }
 
 /** Server function: `resolveNisRates` against the configured api_v2. */
