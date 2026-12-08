@@ -19,7 +19,12 @@ export interface ContentPage {
   /** Build-time compiled body (see `vite-plugin-markdown.ts`). Empty root for feature pages. */
   hast: Root
   /** For a co-located `.tsx` page: its component, rendered instead of `hast`. */
-  Component?: ComponentType
+  Component?: ComponentType<{ data?: unknown }>
+  /**
+   * For a co-located `.tsx` page that exports one: its `loader`, which the
+   * catch-all's loader runs; the result is the component's `data` prop.
+   */
+  loader?: () => Promise<unknown>
   /**
    * A co-located page `.tsx` renders its own title/layout, so the catch-all
    * renders it bare inside the shell rather than through the markdown chrome.
@@ -152,7 +157,8 @@ const markdownPages: Array<ContentPage> = Object.entries(modules).map(
  * A service folder can also hold a co-located page `.tsx` — an interactive page
  * (e.g. a checklist) sitting beside its `index.md` and its `-ui`/`-data`. It
  * exports `default` (the page component) and `meta` (validated like
- * frontmatter). The page renders its own layout, so `selfRendered` tells the
+ * frontmatter), and may export `loader`, for data read at request time
+ * (#4081). The page renders its own layout, so `selfRendered` tells the
  * catch-all to render it bare inside the shell. `.tsx` inside dash-prefixed
  * dirs (`-ui`/`-data`/…) are the service's private modules, NOT pages.
  */
@@ -167,6 +173,12 @@ const tsxPageMetas = import.meta.glob(['./**/*.tsx', '!./**/-*/**'], {
   eager: true,
   import: 'meta',
 })
+// The whole module: `loader` is optional, and a named import of an export a
+// page lacks is a MISSING_EXPORT.
+const tsxPageModules = import.meta.glob<Pick<ContentPage, 'loader'>>(
+  ['./**/*.tsx', '!./**/-*/**'],
+  { eager: true },
+)
 
 const tsxPages: Array<ContentPage> = Object.keys(tsxPageDefaults).map(
   (path) => {
@@ -184,6 +196,7 @@ const tsxPages: Array<ContentPage> = Object.keys(tsxPageDefaults).map(
       body: '',
       hast: EMPTY_HAST,
       Component: tsxPageDefaults[path] as ContentPage['Component'],
+      loader: tsxPageModules[path].loader,
       selfRendered: true,
     }
   },
