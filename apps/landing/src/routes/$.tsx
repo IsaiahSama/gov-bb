@@ -574,9 +574,6 @@ function PageView({
     formId: page.frontmatter.form_id,
     availableForms,
   })
-  // A co-located `.tsx` page renders its own title/layout; everything else is
-  // a `.md` page rendered through the markdown article chrome.
-  const Body = page.selfRendered ? page.Component : undefined
   return (
     <Shell>
       {level !== 'public' ? <ReviewBanner level={level} /> : null}
@@ -593,17 +590,13 @@ function PageView({
           <p>Applications for this service have closed.</p>
         </StatusBanner>
       ) : null}
-      {Body ? (
-        <Body />
-      ) : (
-        <MarkdownContent
-          hast={page.hast}
-          frontmatter={page.frontmatter}
-          availableForms={new Set(availableForms)}
-          hideStartLink={hideStartLink}
-          contactRecords={contactRecords}
-        />
-      )}
+      <MarkdownContent
+        hast={page.hast}
+        frontmatter={page.frontmatter}
+        availableForms={new Set(availableForms)}
+        hideStartLink={hideStartLink}
+        contactRecords={contactRecords}
+      />
     </Shell>
   )
 }

@@ -99,6 +99,27 @@ describe("seed", () => {
     expect(page?.frontmatter.keywords?.length).toBeGreaterThan(0);
   });
 
+  /** A feature route nested under a page is its sub-page, as in landing (#4080). */
+  it("files the StormReady checklist beneath the StormReady page", () => {
+    expect(
+      ESTATE.pages.find(
+        (p) => p.url === "/health-and-emergency-services/stormready/checklist",
+      ),
+    ).toStrictEqual({
+      url: "/health-and-emergency-services/stormready/checklist",
+      category: "health-and-emergency-services",
+      parent: "/health-and-emergency-services/stormready",
+      title: "Household preparation checklist",
+      description: expect.stringMatching(/^Tick off water, food/),
+      visibility: "public",
+      form_id: null,
+      content_slug: "health-and-emergency-services/stormready/checklist",
+      published_at: null,
+      body_markdown: "",
+      frontmatter: { keywords: expect.arrayContaining(["hurricane"]) },
+    });
+  });
+
   it("loads every page and category, and a second run adds nothing", async () => {
     const { db, close } = await createTestDb();
 

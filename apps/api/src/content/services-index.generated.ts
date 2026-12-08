@@ -428,6 +428,12 @@ export const SERVICES_INDEX: ServiceIndexEntry[] = [
     visibility: "public",
   },
   {
+    slug: "health-and-emergency-services/stormready/checklist",
+    title: "Household preparation checklist",
+    category: "health-and-emergency-services",
+    visibility: "public",
+  },
+  {
     slug: "health-and-emergency-services/water-outages",
     title: "Check for water outages in your area",
     category: "health-and-emergency-services",

@@ -2,7 +2,6 @@ import { PARENT_PATHS } from '../lib/breadcrumb-hierarchy'
 import { FrontmatterSchema, titleFromSlug } from '../lib/frontmatter'
 import type { Frontmatter, ViewLevel } from '../lib/frontmatter'
 import type { Root } from 'hast'
-import type { ComponentType } from 'react'
 import { bakeStartLinkFormId } from '../utils/markdown/plugins'
 import { CATEGORIES, CATEGORY_BY_SLUG, getSubcategory } from './categories'
 import type { Category } from './categories'
@@ -18,13 +17,6 @@ export interface ContentPage {
   body: string
   /** Build-time compiled body (see `vite-plugin-markdown.ts`). Empty root for feature pages. */
   hast: Root
-  /** For a co-located `.tsx` page: its component, rendered instead of `hast`. */
-  Component?: ComponentType
-  /**
-   * A co-located page `.tsx` renders its own title/layout, so the catch-all
-   * renders it bare inside the shell rather than through the markdown chrome.
-   */
-  selfRendered?: boolean
 }
 
 /** Shape each `*.md` file is compiled to by `vite-plugin-markdown.ts`. */
@@ -149,47 +141,6 @@ const markdownPages: Array<ContentPage> = Object.entries(modules).map(
 )
 
 /**
- * A service folder can also hold a co-located page `.tsx` — an interactive page
- * (e.g. a checklist) sitting beside its `index.md` and its `-ui`/`-data`. It
- * exports `default` (the page component) and `meta` (validated like
- * frontmatter). The page renders its own layout, so `selfRendered` tells the
- * catch-all to render it bare inside the shell. `.tsx` inside dash-prefixed
- * dirs (`-ui`/`-data`/…) are the service's private modules, NOT pages.
- */
-// Exclude dash-prefixed dirs in the PATTERN (not a post-filter): the glob emits
-// a static `import { default }`/`import { meta }` for every match, so a `-ui`
-// component lacking those exports would be a build-time MISSING_EXPORT.
-const tsxPageDefaults = import.meta.glob(['./**/*.tsx', '!./**/-*/**'], {
-  eager: true,
-  import: 'default',
-})
-const tsxPageMetas = import.meta.glob(['./**/*.tsx', '!./**/-*/**'], {
-  eager: true,
-  import: 'meta',
-})
-
-const tsxPages: Array<ContentPage> = Object.keys(tsxPageDefaults).map(
-  (path) => {
-    const meta = tsxPageMetas[path]
-    if (!meta) {
-      throw new Error(
-        `Content page ${path.replace(/^\.\//, 'src/content/')} must "export const meta = { … }".`,
-      )
-    }
-    const { slug, url, frontmatter } = buildBasePage(path, meta)
-    return {
-      slug,
-      url,
-      frontmatter,
-      body: '',
-      hast: EMPTY_HAST,
-      Component: tsxPageDefaults[path] as ContentPage['Component'],
-      selfRendered: true,
-    }
-  },
-)
-
-/**
  * Co-located feature modules self-register here. An interactive feature lives in
  * its own folder under src/routes/<url>/ with a `-meta.ts` (the leading dash
  * makes TanStack's router generator ignore it, and its sibling `-ui`/`-data`/
@@ -249,10 +200,10 @@ const featurePages: Array<ContentPage> = Object.entries(featureMetaModules).map(
   },
 )
 
-// A `.md` and a co-located `.tsx` resolving to the same slug would silently
-// shadow one another, so fail fast — like every other content-config mistake.
+// Two content files resolving to the same slug would silently shadow one
+// another, so fail fast — like every other content-config mistake.
 const contentSlugs = new Set<string>()
-for (const page of [...markdownPages, ...tsxPages]) {
+for (const page of markdownPages) {
   if (contentSlugs.has(page.slug)) {
     throw new Error(
       `Duplicate content slug "${page.slug}" — two content files resolve to the same page.`,
@@ -261,11 +212,7 @@ for (const page of [...markdownPages, ...tsxPages]) {
   contentSlugs.add(page.slug)
 }
 
-const ownUrlPages: Array<ContentPage> = [
-  ...markdownPages,
-  ...tsxPages,
-  ...featurePages,
-]
+const ownUrlPages: Array<ContentPage> = [...markdownPages, ...featurePages]
 const pageBySlug = new Map(ownUrlPages.map((p) => [p.slug, p]))
 
 /**

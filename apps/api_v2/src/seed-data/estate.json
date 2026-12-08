@@ -1144,6 +1144,28 @@
       }
     },
     {
+      "url": "/health-and-emergency-services/stormready/checklist",
+      "category": "health-and-emergency-services",
+      "parent": "/health-and-emergency-services/stormready",
+      "title": "Household preparation checklist",
+      "description": "Tick off water, food, documents, first aid, communication and pre-storm tasks to make sure your household is ready for a hurricane. Save your progress or print a copy.",
+      "visibility": "public",
+      "form_id": null,
+      "content_slug": "health-and-emergency-services/stormready/checklist",
+      "published_at": null,
+      "body_markdown": "",
+      "frontmatter": {
+        "keywords": [
+          "hurricane",
+          "storm",
+          "StormReady",
+          "checklist",
+          "emergency supplies",
+          "preparedness"
+        ]
+      }
+    },
+    {
       "url": "/health-and-emergency-services/water-outages",
       "category": "health-and-emergency-services",
       "parent": null,

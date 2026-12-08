@@ -29,6 +29,7 @@ import { Route as HealthAndEmergencyServicesFindAnEmergencyShelterFindRouteImpor
 import { Route as HealthAndEmergencyServicesFindAnEmergencyShelterGuidanceRouteImport } from './routes/health-and-emergency-services/find-an-emergency-shelter/guidance'
 import { Route as HealthAndEmergencyServicesFindAnOpenPharmacySlugRouteImport } from './routes/health-and-emergency-services/find-an-open-pharmacy/$slug'
 import { Route as HealthAndEmergencyServicesFindAnOpenPharmacyFindRouteImport } from './routes/health-and-emergency-services/find-an-open-pharmacy/find'
+import { Route as HealthAndEmergencyServicesStormreadyChecklistRouteRouteImport } from './routes/health-and-emergency-services/stormready/checklist/route'
 import { Route as HealthAndEmergencyServicesWaterOutagesIndexRouteImport } from './routes/health-and-emergency-services/water-outages/index'
 import { Route as HealthAndEmergencyServicesWaterOutagesConfirmRouteImport } from './routes/health-and-emergency-services/water-outages/confirm'
 import { Route as HealthAndEmergencyServicesWaterOutagesUnsubscribeRouteImport } from './routes/health-and-emergency-services/water-outages/unsubscribe'
@@ -148,6 +149,12 @@ const HealthAndEmergencyServicesFindAnOpenPharmacyFindRoute =
     path: '/health-and-emergency-services/find-an-open-pharmacy/find',
     getParentRoute: () => rootRouteImport,
   } as any)
+const HealthAndEmergencyServicesStormreadyChecklistRouteRoute =
+  HealthAndEmergencyServicesStormreadyChecklistRouteRouteImport.update({
+    id: '/health-and-emergency-services/stormready/checklist',
+    path: '/health-and-emergency-services/stormready/checklist',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const HealthAndEmergencyServicesWaterOutagesIndexRoute =
   HealthAndEmergencyServicesWaterOutagesIndexRouteImport.update({
     id: '/',
@@ -202,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/health-and-emergency-services/find-an-emergency-shelter': typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   '/health-and-emergency-services/water-outages': typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   '/bank-holiday-calendar/': typeof BankHolidayCalendarIndexRoute
+  '/health-and-emergency-services/stormready/checklist': typeof HealthAndEmergencyServicesStormreadyChecklistRouteRoute
   '/business-trade/crop-over-permits/form': typeof BusinessTradeCropOverPermitsFormRoute
   '/health-and-emergency-services/find-an-emergency-shelter/find': typeof HealthAndEmergencyServicesFindAnEmergencyShelterFindRoute
   '/health-and-emergency-services/find-an-emergency-shelter/guidance': typeof HealthAndEmergencyServicesFindAnEmergencyShelterGuidanceRoute
@@ -228,6 +236,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/tell-us': typeof TellUsRoute
   '/bank-holiday-calendar': typeof BankHolidayCalendarIndexRoute
+  '/health-and-emergency-services/stormready/checklist': typeof HealthAndEmergencyServicesStormreadyChecklistRouteRoute
   '/business-trade/crop-over-permits/form': typeof BusinessTradeCropOverPermitsFormRoute
   '/health-and-emergency-services/find-an-emergency-shelter/find': typeof HealthAndEmergencyServicesFindAnEmergencyShelterFindRoute
   '/health-and-emergency-services/find-an-emergency-shelter/guidance': typeof HealthAndEmergencyServicesFindAnEmergencyShelterGuidanceRoute
@@ -257,6 +266,7 @@ export interface FileRoutesById {
   '/health-and-emergency-services/find-an-emergency-shelter': typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   '/health-and-emergency-services/water-outages': typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   '/bank-holiday-calendar/': typeof BankHolidayCalendarIndexRoute
+  '/health-and-emergency-services/stormready/checklist': typeof HealthAndEmergencyServicesStormreadyChecklistRouteRoute
   '/business-trade/crop-over-permits/form': typeof BusinessTradeCropOverPermitsFormRoute
   '/health-and-emergency-services/find-an-emergency-shelter/find': typeof HealthAndEmergencyServicesFindAnEmergencyShelterFindRoute
   '/health-and-emergency-services/find-an-emergency-shelter/guidance': typeof HealthAndEmergencyServicesFindAnEmergencyShelterGuidanceRoute
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/health-and-emergency-services/find-an-emergency-shelter'
     | '/health-and-emergency-services/water-outages'
     | '/bank-holiday-calendar/'
+    | '/health-and-emergency-services/stormready/checklist'
     | '/business-trade/crop-over-permits/form'
     | '/health-and-emergency-services/find-an-emergency-shelter/find'
     | '/health-and-emergency-services/find-an-emergency-shelter/guidance'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/tell-us'
     | '/bank-holiday-calendar'
+    | '/health-and-emergency-services/stormready/checklist'
     | '/business-trade/crop-over-permits/form'
     | '/health-and-emergency-services/find-an-emergency-shelter/find'
     | '/health-and-emergency-services/find-an-emergency-shelter/guidance'
@@ -341,6 +353,7 @@ export interface FileRouteTypes {
     | '/health-and-emergency-services/find-an-emergency-shelter'
     | '/health-and-emergency-services/water-outages'
     | '/bank-holiday-calendar/'
+    | '/health-and-emergency-services/stormready/checklist'
     | '/business-trade/crop-over-permits/form'
     | '/health-and-emergency-services/find-an-emergency-shelter/find'
     | '/health-and-emergency-services/find-an-emergency-shelter/guidance'
@@ -370,6 +383,7 @@ export interface RootRouteChildren {
   HealthAndEmergencyServicesFindAnEmergencyShelterRouteRoute: typeof HealthAndEmergencyServicesFindAnEmergencyShelterRouteRouteWithChildren
   HealthAndEmergencyServicesWaterOutagesRouteRoute: typeof HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren
   BankHolidayCalendarIndexRoute: typeof BankHolidayCalendarIndexRoute
+  HealthAndEmergencyServicesStormreadyChecklistRouteRoute: typeof HealthAndEmergencyServicesStormreadyChecklistRouteRoute
   BusinessTradeCropOverPermitsFormRoute: typeof BusinessTradeCropOverPermitsFormRoute
   HealthAndEmergencyServicesFindAnOpenPharmacySlugRoute: typeof HealthAndEmergencyServicesFindAnOpenPharmacySlugRoute
   HealthAndEmergencyServicesFindAnOpenPharmacyFindRoute: typeof HealthAndEmergencyServicesFindAnOpenPharmacyFindRoute
@@ -520,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HealthAndEmergencyServicesFindAnOpenPharmacyFindRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health-and-emergency-services/stormready/checklist': {
+      id: '/health-and-emergency-services/stormready/checklist'
+      path: '/health-and-emergency-services/stormready/checklist'
+      fullPath: '/health-and-emergency-services/stormready/checklist'
+      preLoaderRoute: typeof HealthAndEmergencyServicesStormreadyChecklistRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/health-and-emergency-services/water-outages/': {
       id: '/health-and-emergency-services/water-outages/'
       path: '/'
@@ -624,6 +645,8 @@ const rootRouteChildren: RootRouteChildren = {
   HealthAndEmergencyServicesWaterOutagesRouteRoute:
     HealthAndEmergencyServicesWaterOutagesRouteRouteWithChildren,
   BankHolidayCalendarIndexRoute: BankHolidayCalendarIndexRoute,
+  HealthAndEmergencyServicesStormreadyChecklistRouteRoute:
+    HealthAndEmergencyServicesStormreadyChecklistRouteRoute,
   BusinessTradeCropOverPermitsFormRoute: BusinessTradeCropOverPermitsFormRoute,
   HealthAndEmergencyServicesFindAnOpenPharmacySlugRoute:
     HealthAndEmergencyServicesFindAnOpenPharmacySlugRoute,
