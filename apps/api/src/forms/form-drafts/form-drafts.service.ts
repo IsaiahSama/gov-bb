@@ -9,8 +9,7 @@ import {
 import { FormDraftRepository } from "./form-draft.repository";
 import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
 import { AppError } from "@/common/errors";
-
-const DRAFT_EXPIRY_DAYS = 7;
+import { DRAFT_EXPIRY_DAYS } from "./form-drafts.constants";
 
 @Injectable()
 export class FormDraftsService {
