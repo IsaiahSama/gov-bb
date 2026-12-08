@@ -3,16 +3,17 @@
  * --------------------------------------------------------------
  * Page body for /health-and-emergency-services/find-an-emergency-shelter/find.
  * Renders the static heading, freshness, activation notice and source, and
- * hands the interactive list off to <ShelterFinder>.
+ * hands the interactive list off to <ShelterFinder>. The shelters come from
+ * the route's loader (-lib/shelter-data.ts).
  */
 
 import { Heading, Link, Text } from '@govtech-bb/react'
 import { format, parseISO } from 'date-fns'
 import {
-  SHELTER_COUNT,
   SHELTERS_LAST_UPDATED,
   SHELTERS_NEXT_REVIEW,
 } from '../-data/emergency-shelters'
+import type { Shelter } from '../-data/emergency-shelters'
 import { EMERGENCY_SHELTER_GUIDANCE_HREF } from '../-lib/routes'
 import { trackCall } from '../-lib/track-call'
 import { ShelterFinder } from './shelter-finder'
@@ -21,9 +22,14 @@ const DEM_TEL = 'tel:+12464387575'
 const DEM_NUMBER = '438-7575'
 
 export const TITLE = 'Search shelters'
-export const DESCRIPTION = `Search and filter all ${SHELTER_COUNT} emergency shelters in Barbados by parish, accessibility and category.`
+export const description = (count: number) =>
+  `Search and filter all ${count} emergency shelters in Barbados by parish, accessibility and category.`
 
-export function FindEmergencyShelterPage() {
+export function FindEmergencyShelterPage({
+  shelters,
+}: {
+  shelters: Shelter[]
+}) {
   return (
     <div className="mb-l flex flex-col gap-m">
       <div className="flex flex-col gap-xs">
@@ -51,11 +57,11 @@ export function FindEmergencyShelterPage() {
       </div>
 
       <Text as="p" className="text-grey-70">
-        Search all {SHELTER_COUNT} emergency shelters in Barbados. Filter by
+        Search all {shelters.length} emergency shelters in Barbados. Filter by
         parish, category and accessibility.
       </Text>
 
-      <ShelterFinder />
+      <ShelterFinder shelters={shelters} />
 
       <aside
         aria-labelledby="going-to-shelter-heading"

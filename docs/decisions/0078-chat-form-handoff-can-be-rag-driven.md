@@ -1,7 +1,7 @@
 # 0078 — Chat form handoff can be RAG-driven, but RAG never collects inline
 
 **Date:** 2026-06-09
-**Status:** Accepted
+**Status:** Deprecated (2026-11-30): about `apps/chat`, which moved to the govbb-chatbot repo (#3739); kept as a historical record. Previously: Accepted
 
 ## Context
 

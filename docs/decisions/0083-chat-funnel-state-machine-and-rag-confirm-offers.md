@@ -1,4 +1,4 @@
-# 83. Chat funnel is an explicit state machine; RAG matches become confirmable offers
+# 0083 — Chat funnel is an explicit state machine; RAG matches become confirmable offers
 
 Date: 2026-06-11
 
@@ -6,7 +6,7 @@ Supersedes, in part: [78. Chat form handoff can be RAG-driven](0078-chat-form-ha
 
 ## Status
 
-Accepted
+Deprecated (2026-11-30): about `apps/chat`, which moved to the govbb-chatbot repo (#3739); kept as a historical record. Previously: Accepted
 
 ## Context
 

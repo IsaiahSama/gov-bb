@@ -405,6 +405,7 @@ describe("GET /editor/me", () => {
       name: TEST_EDITOR.name,
       roles: ["reader", "editor"],
       permissions: ["content:read", "pages:edit", "collections:edit"],
+      tourCompletedAt: null,
     });
   });
 });

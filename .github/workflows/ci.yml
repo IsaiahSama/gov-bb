@@ -877,6 +877,12 @@ jobs:
       - name: Validate canonical service names
         run: pnpm validate-content-names
 
+      # ADRs are markdown too, so nx's cached targets never see them. Every
+      # ADR needs a status line, and docs/decisions/README.md must match what
+      # `pnpm adr-index` generates (ADR 0136).
+      - name: ADRs have a status and the index is current
+        run: pnpm validate-adrs
+
   generated-drift:
     name: Generated Files Up To Date
     # Two artifacts are pre-baked from landing content so their consumers

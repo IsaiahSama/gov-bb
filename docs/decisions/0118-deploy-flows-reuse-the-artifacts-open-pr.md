@@ -1,7 +1,7 @@
 # 0118 — A PR-based authoring flow reuses the artifact's open PR
 
 **Date:** 2026-08-23
-**Status:** Deprecated (2026-11-10, #3120): about `apps/form_builder`, a v1 app; kept as a historical record. Previously: Accepted
+**Status:** Accepted (restored 2026-11-30, scoped 2026-12-07) for `apps/form_builder`, until it is retired (#3222). It is not guidance for editor_v2 (ADR 0136). Previously: Deprecated (2026-11-10, #3120), as about `apps/form_builder`; before that Accepted
 
 ## Context
 

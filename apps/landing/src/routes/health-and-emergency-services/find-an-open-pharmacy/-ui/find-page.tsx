@@ -8,7 +8,7 @@
 
 import { Heading, Link, Text } from '@govtech-bb/react'
 import { format, parseISO } from 'date-fns'
-import { PHARMACIES_LAST_UPDATED } from '../-data/pharmacies'
+import type { Pharmacy } from '../-data/pharmacies'
 import { DRUG_SERVICE_PHONE, telHref } from '../-lib/routes'
 import { trackPharmacyAction } from '../-lib/tool-events'
 import { PharmacyFinder } from './pharmacy-finder'
@@ -17,14 +17,21 @@ export const TITLE = 'Search for pharmacies'
 export const DESCRIPTION =
   'See which pharmacies are open now anywhere in Barbados, find free or subsidised medication through the Barbados Drug Service, and filter by parish.'
 
-export function FindOpenPharmacyPage() {
+export function FindOpenPharmacyPage({
+  pharmacies,
+  lastUpdated,
+}: {
+  pharmacies: ReadonlyArray<Pharmacy>
+  /** `YYYY-MM-DD`. */
+  lastUpdated: string
+}) {
   return (
     <div className="mb-l flex flex-col gap-m">
       <div className="flex flex-col gap-xs">
         <Heading as="h1">{TITLE}</Heading>
         <div className="border-blue-10 border-b-4 pb-4">
           <Text as="p" size="body-sm">
-            Last updated on {format(parseISO(PHARMACIES_LAST_UPDATED), 'PPP')}.
+            Last updated on {format(parseISO(lastUpdated), 'PPP')}.
           </Text>
         </div>
       </div>
@@ -40,7 +47,7 @@ export function FindOpenPharmacyPage() {
         .
       </Text>
 
-      <PharmacyFinder />
+      <PharmacyFinder pharmacies={pharmacies} />
 
       <aside
         aria-labelledby="sources-heading"

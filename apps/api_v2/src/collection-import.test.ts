@@ -168,6 +168,35 @@ async function editorChanges(collection: string, record: string, data: object) {
   );
 }
 
+/** An editor deletes a record through the service, as the editor's delete does. */
+async function editorDeletes(collection: string, record: string) {
+  apps.push(await createTestApp(db)); // registers TEST_EMPLOYEE
+  const { collections } = createTestServices(db);
+  const current = expectOk(await collections.detail(collection, record));
+  expectOk(
+    await collections.delete(
+      collection,
+      record,
+      current!.record.version,
+      TEST_EMPLOYEE,
+    ),
+  );
+}
+
+/** An editor adds a record through the service, as the editor's create does. */
+async function editorCreates(collection: string, record: string, data: object) {
+  apps.push(await createTestApp(db)); // registers TEST_EMPLOYEE
+  const { collections } = createTestServices(db);
+  expectOk(
+    await collections.create(
+      collection,
+      record,
+      data as Record<string, unknown>,
+      TEST_EMPLOYEE,
+    ),
+  );
+}
+
 /** The collections as the public read serves them, compared with the fixture. */
 async function check(): Promise<string[]> {
   const app = await createTestApp(db);
@@ -310,6 +339,104 @@ describe("import-collections", () => {
     expect(
       expectOk(await collections.detail("offices", "north"))!.record.data,
     ).toEqual(OFFICES.records[0]);
+  });
+
+  it("skips and names a seed record an editor deleted, in a dry run, a run and a --force run, and still adds one never there (#4073)", async () => {
+    await importCollections(db, { dryRun: false, collections: FIXTURE });
+    await editorDeletes("offices", "south");
+    const before = await written();
+    const withEast: SeedCollection = {
+      ...OFFICES,
+      records: [...OFFICES.records, { key: "east", name: "East office" }],
+    };
+
+    const dry = await importCollections(db, {
+      dryRun: true,
+      collections: [withEast, PARISHES],
+    });
+    expect(dry).toEqual({
+      reason: null,
+      collections_created: 0,
+      created: [],
+      records_added: 1,
+      added: ["offices/east"],
+      records_skipped: 1,
+      skipped: ["offices/south"],
+      records_replaced: 0,
+      replaced: [],
+    });
+    expect(await written()).toEqual(before);
+
+    const since = await lastEvent();
+    expect(
+      await importCollections(db, {
+        dryRun: false,
+        collections: [withEast, PARISHES],
+      }),
+    ).toEqual(dry);
+    expect(await eventsAfter(since)).toEqual([
+      {
+        entity_kind: "collection_record",
+        action: "created",
+        actor: "system",
+        name: "offices/east",
+      },
+    ]);
+
+    const afterImport = await written();
+    const forced = await importCollections(db, {
+      dryRun: false,
+      force: "restore the seed",
+      collections: [withEast, PARISHES],
+    });
+    expect(forced).toMatchObject({
+      records_added: 0,
+      records_skipped: 1,
+      skipped: ["offices/south"],
+      records_replaced: 0,
+    });
+    expect(await written()).toEqual(afterImport);
+  });
+
+  it("treats a record an editor deleted and created again as stored: kept when equal, skipped or replaced when changed", async () => {
+    await importCollections(db, { dryRun: false, collections: FIXTURE });
+    await editorDeletes("offices", "south");
+    await editorCreates("offices", "south", { name: "South office" });
+    const before = await written();
+
+    expect(
+      await importCollections(db, { dryRun: false, collections: FIXTURE }),
+    ).toMatchObject({ records_added: 0, records_skipped: 0, skipped: [] });
+    expect(await written()).toEqual(before);
+
+    await editorDeletes("offices", "south");
+    await editorCreates("offices", "south", { name: "South office (new)" });
+    expect(
+      await importCollections(db, { dryRun: false, collections: FIXTURE }),
+    ).toMatchObject({ records_skipped: 1, skipped: ["offices/south"] });
+    expect(
+      await importCollections(db, {
+        dryRun: false,
+        force: "restore the seed's South office",
+        collections: FIXTURE,
+      }),
+    ).toMatchObject({ records_skipped: 0, replaced: ["offices/south"] });
+  });
+
+  it("counts only deletes from the same collection", async () => {
+    await importCollections(db, { dryRun: false, collections: FIXTURE });
+    await editorDeletes("parishes", "st-lucy");
+    const report = await importCollections(db, {
+      dryRun: false,
+      collections: [
+        { ...OFFICES, records: [...OFFICES.records, { key: "st-lucy" }] },
+        PARISHES,
+      ],
+    });
+    expect(report).toMatchObject({
+      added: ["offices/st-lucy"],
+      skipped: ["parishes/st-lucy"],
+    });
   });
 
   it("refuses a seed field list that differs from the stored one, naming it, and writes nothing", async () => {
@@ -487,6 +614,8 @@ describe("the real seed", () => {
   });
 
   it("creates every seed collection in a database imported before them", async () => {
+    // These deletes are logged, but a collection the run creates gets every
+    // seed record: the deletes belonged to a collection no longer there.
     await db.execute(sql`delete from collection_records`);
     await db.execute(sql`delete from data_collections where key <> 'offices'`);
     const report = await importCollections(db, { dryRun: false });

@@ -1,9 +1,11 @@
 /**
  * StormReady Barbados — household preparation checklist data
  * --------------------------------------------------------------
- * Single source of truth for the checklist rendered at
- * /health-and-emergency-services/stormready/checklist and for the
- * "Highlights from the checklist" cards on the landing page.
+ * The checklist rendered at /health-and-emergency-services/stormready/checklist
+ * reads api_v2's `stormready-checklist-sections` and `-items` collections
+ * (#4081). This is its in-code copy, shown when api_v2 isn't configured or
+ * lacks them, until the prod cutover (#4079); a test keeps the api_v2 seed
+ * records equal to it.
  *
  * Content is drawn from the Department of Emergency Management (DEM)
  * 2026 guidance and the Barbados Water Authority's storm advice.
@@ -143,8 +145,3 @@ export const STORMREADY_CHECKLIST: ChecklistSection[] = [
     ],
   },
 ]
-
-export const STORMREADY_CHECKLIST_TOTAL = STORMREADY_CHECKLIST.reduce(
-  (sum, section) => sum + section.items.length,
-  0,
-)

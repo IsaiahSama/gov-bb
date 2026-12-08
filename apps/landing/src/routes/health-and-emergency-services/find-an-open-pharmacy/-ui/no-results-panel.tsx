@@ -5,7 +5,7 @@
  */
 
 import { Heading, Text } from '@govtech-bb/react'
-import { PHARMACIES, PHARMACY_COUNT } from '../-data/pharmacies'
+import type { Pharmacy } from '../-data/pharmacies'
 import type { FilterAction, FilterState } from '../-lib/finder-filters'
 import { matchesFilters } from '../-lib/finder-filters'
 import {
@@ -15,17 +15,19 @@ import {
 } from '../-lib/opening-hours'
 
 export function NoResultsPanel({
+  pharmacies,
   filters,
   now,
   dispatch,
 }: {
+  pharmacies: ReadonlyArray<Pharmacy>
   filters: FilterState
   now: Date | null
   dispatch: (action: FilterAction) => void
 }) {
   const relaxed = (overrides: Partial<FilterState>) => {
     const relaxedFilters = { ...filters, ...overrides }
-    return PHARMACIES.filter((pharmacy) =>
+    return pharmacies.filter((pharmacy) =>
       matchesFilters(pharmacy, relaxedFilters, now),
     )
   }
@@ -49,7 +51,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'closed',
         label: 'Include pharmacies with other opening times',
-        caption: `${closedMatches.length} of the ${PHARMACY_COUNT} pharmacies would match.${opensAt}`,
+        caption: `${closedMatches.length} of the ${pharmacies.length} pharmacies would match.${opensAt}`,
         action: { type: 'set-open-now', value: false },
       })
     }
@@ -61,7 +63,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'parishes',
         label: 'Search all parishes',
-        caption: `${anyParish.length} of the ${PHARMACY_COUNT} pharmacies would match.`,
+        caption: `${anyParish.length} of the ${pharmacies.length} pharmacies would match.`,
         action: { type: 'clear-parishes' },
       })
     }
@@ -73,7 +75,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'type',
         label: 'Include government and private pharmacies',
-        caption: `${anyType.length} of the ${PHARMACY_COUNT} pharmacies would match.`,
+        caption: `${anyType.length} of the ${pharmacies.length} pharmacies would match.`,
         action: { type: 'set-type', value: 'all' },
       })
     }
@@ -85,7 +87,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'slip',
         label: 'Show pharmacies for any prescription colour',
-        caption: `${anySlip.length} of the ${PHARMACY_COUNT} pharmacies would match. Check your prescription is accepted before you travel.`,
+        caption: `${anySlip.length} of the ${pharmacies.length} pharmacies would match. Check your prescription is accepted before you travel.`,
         action: { type: 'set-slip', value: 'any' },
       })
     }
@@ -96,7 +98,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'subsidised',
         label: 'Include all listed pharmacies',
-        caption: `${allMatches.length} of the ${PHARMACY_COUNT} pharmacies would match. Check participation and medication costs before travelling.`,
+        caption: `${allMatches.length} of the ${pharmacies.length} pharmacies would match. Check participation and medication costs before travelling.`,
         action: { type: 'set-subsidised-only', value: false },
       })
     }
@@ -108,7 +110,7 @@ export function NoResultsPanel({
       hatches.push({
         key: 'search',
         label: `Clear your search “${filters.search.trim()}”`,
-        caption: `${withoutSearch.length} of the ${PHARMACY_COUNT} pharmacies would match.`,
+        caption: `${withoutSearch.length} of the ${pharmacies.length} pharmacies would match.`,
         action: { type: 'set-search', value: '' },
       })
     }

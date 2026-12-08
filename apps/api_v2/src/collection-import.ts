@@ -8,9 +8,12 @@
  * imported before them lacks. It creates a missing collection with its
  * records and adds a missing record to an existing collection. A stored
  * record that differs from the seed is an editor's change, so it is skipped
- * and named, unless `force` gives a reason to replace it. A stored field list
- * that differs from the seed's is refused, and nothing is written. It never
- * deletes, and never touches pages, categories, redirects or revisions.
+ * and named, unless `force` gives a reason to replace it. A missing record
+ * whose key `change_events` shows deleted from that collection (by an editor,
+ * or an operator's SQL) is skipped and named too (#4073), with or without
+ * `force`. A stored field list that differs from the seed's is refused, and
+ * nothing is written. It never deletes, and never touches pages, categories,
+ * redirects or revisions.
  *
  * Writes go through `PostgresCollections`, checked by `parseNewCollection`
  * and `parseRecord`, in one transaction that names no user, so the
@@ -152,10 +155,10 @@ export interface CollectionImportReport {
   /** Key of each collection created. */
   created: string[];
   records_added: number;
-  /** `collection/record` of each record added, including one an editor deleted that is still in the seed. */
+  /** `collection/record` of each record added. */
   added: string[];
   records_skipped: number;
-  /** `collection/record` of each record kept because it differs from the seed. */
+  /** `collection/record` of each record kept because it differs from the seed, or because it was deleted. */
   skipped: string[];
   records_replaced: number;
   /** `collection/record` of each record `force` replaced. */
@@ -169,6 +172,25 @@ export class FieldListRefused extends Error {
       `${differences.map(describeDifference).join("\n")}\nrefusing: a collection's field list is never changed by the import, and nothing was written.`,
     );
   }
+}
+
+/**
+ * The record keys `change_events` shows deleted from a collection. The
+ * `record_change` trigger logs a record's delete as a `collection_record`
+ * event, `deleted`, whose snapshot is the row it removed. A key deleted and
+ * created again is stored, so it never reaches this check.
+ */
+async function deletedRecords(
+  tx: Database,
+  collection: string,
+): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ record_key: string }>(
+    sql`select distinct snapshot->>'record_key' as record_key
+        from change_events
+        where entity_kind = 'collection_record' and action = 'deleted'
+          and snapshot->>'collection_key' = ${collection}`,
+  );
+  return new Set(rows.map((row) => row.record_key));
 }
 
 /** A store result's value; a storage failure throws, rolling the run back. */
@@ -222,7 +244,14 @@ export async function importCollections(
           collection,
           records: must(await store.records(key)),
         };
-        plans.push({ seed, differences: compareCollection(seed, stored) });
+        plans.push({
+          seed,
+          differences: compareCollection(seed, stored),
+          // A collection this run creates has no editor's deletes to keep.
+          deleted: collection
+            ? await deletedRecords(tx, key)
+            : new Set<string>(),
+        });
       }
       const refused = plans
         .flatMap((plan) => plan.differences)
@@ -240,13 +269,21 @@ export async function importCollections(
         records_replaced: 0,
         replaced: [],
       };
-      for (const { seed, differences } of plans) {
+      for (const { seed, differences, deleted } of plans) {
         for (const difference of differences) {
           if (difference.kind === "missing-collection") {
             if (!must(await store.insertCollection(seed.definition)))
               throw new Error(`collection ${difference.collection} appeared`);
             report.created.push(difference.collection);
             report.collections_created++;
+          } else if (
+            difference.kind === "missing-record" &&
+            deleted.has(difference.record)
+          ) {
+            report.skipped.push(
+              `${difference.collection}/${difference.record}`,
+            );
+            report.records_skipped++;
           } else if (difference.kind === "missing-record") {
             const data = seed.records.get(difference.record)!;
             const key = difference.collection;

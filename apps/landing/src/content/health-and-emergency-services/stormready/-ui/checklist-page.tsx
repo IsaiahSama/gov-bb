@@ -8,10 +8,8 @@
 
 import { Button, Checkbox, Heading, Text } from '@govtech-bb/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  STORMREADY_CHECKLIST,
-  STORMREADY_CHECKLIST_TOTAL,
-} from '../-data/stormready-checklist'
+import { STORMREADY_CHECKLIST } from '../-data/stormready-checklist'
+import type { ChecklistSection } from '../-data/stormready-checklist'
 
 export const TITLE = 'Household preparation checklist'
 export const DESCRIPTION =
@@ -38,7 +36,20 @@ function saveState(state: ChecklistState) {
   }
 }
 
-export function StormReadyChecklistPage() {
+/**
+ * `sections` are the checklist read from api_v2 (#4081); without them, the
+ * in-code checklist.
+ */
+export function StormReadyChecklistPage({
+  sections = STORMREADY_CHECKLIST,
+}: {
+  sections?: ChecklistSection[]
+} = {}) {
+  const itemIds = useMemo(
+    () => sections.flatMap((section) => section.items.map((item) => item.id)),
+    [sections],
+  )
+  const total = itemIds.length
   const [state, setState] = useState<ChecklistState>({})
   const [hydrated, setHydrated] = useState(false)
   const [autoPrint, setAutoPrint] = useState(false)
@@ -65,14 +76,14 @@ export function StormReadyChecklistPage() {
     saveState({})
   }, [])
 
+  // Only the items on the list count: a saved tick for an item an editor
+  // has since removed stays saved but isn't counted.
   const doneCount = useMemo(
-    () => Object.values(state).filter(Boolean).length,
-    [state],
+    () => itemIds.filter((id) => state[id]).length,
+    [itemIds, state],
   )
 
-  const percent = STORMREADY_CHECKLIST_TOTAL
-    ? Math.round((doneCount / STORMREADY_CHECKLIST_TOTAL) * 100)
-    : 0
+  const percent = total ? Math.round((doneCount / total) * 100) : 0
 
   // Auto-open the print dialog when arriving from the "Save checklist as PDF"
   // link. Wait for paint, then print.
@@ -120,12 +131,12 @@ export function StormReadyChecklistPage() {
         <div className="flex justify-between gap-s font-bold text-teal-80">
           <span>Your progress</span>
           <span>
-            {doneCount} of {STORMREADY_CHECKLIST_TOTAL} items
+            {doneCount} of {total} items
           </span>
         </div>
         <div
           aria-label="Checklist progress"
-          aria-valuemax={STORMREADY_CHECKLIST_TOTAL}
+          aria-valuemax={total}
           aria-valuemin={0}
           aria-valuenow={doneCount}
           className="h-2 overflow-hidden rounded-full bg-grey-20"
@@ -142,7 +153,7 @@ export function StormReadyChecklistPage() {
           Chrome ignores break-inside on flex items, so the wrapper is a plain
           block, not the flex fieldset. */}
       <div className="flex flex-col gap-m print:block">
-        {STORMREADY_CHECKLIST.map((section) => (
+        {sections.map((section) => (
           <div className="print:mb-m print:break-inside-avoid" key={section.id}>
             <fieldset className="flex flex-col gap-s border-0 p-0">
               <legend className="w-full border-grey-20 border-b pb-xs">

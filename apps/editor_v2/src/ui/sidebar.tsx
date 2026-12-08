@@ -31,10 +31,13 @@ const Place = createContext<{ label: string; rail?: boolean; closeDrawer?: () =>
 });
 
 /** The rows' look, kept in one place: the current row is tinted and semibold. Held down, a row is pressed in. */
-const item = `flex items-start gap-2 rounded-sm px-3 py-1.5 text-14 text-ink hover:bg-hover active:bg-hover active:shadow-press pointer-coarse:items-center aria-[current=page]:bg-blue-10 aria-[current=page]:font-semibold ${touchTarget}`;
+const item = `flex w-full items-start gap-2 rounded-sm px-3 py-1.5 text-14 text-ink hover:bg-hover active:bg-hover active:shadow-press pointer-coarse:items-center aria-[current=page]:bg-blue-10 aria-[current=page]:font-semibold ${touchTarget}`;
 
 /** A rail's rows: a square around the icon alone, tinted like a row while it's current. */
 const railItem = `mx-auto flex size-10 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink active:bg-hover active:text-ink active:shadow-press aria-[current=page]:bg-blue-10 aria-[current=page]:text-ink [&_svg]:size-5 ${touchTarget}`;
+
+/** The footer's strip, ruled off from the groups above it. */
+const foot = "sticky bottom-0 mt-auto shrink-0 border-t border-line bg-white py-2";
 
 /** Whether the column is open beside the page, remembered in this browser under `memory` when there is one. */
 function useRememberedOpen(memory: string | undefined) {
@@ -76,6 +79,11 @@ type RootProps = {
   label: string;
   /** Beside the page, only its items' icons, leaving the room to a column beside it. A drawer always shows it all. */
   rail?: boolean;
+  /**
+   * Groups held at the bottom of the column, the rail or the drawer, such as Help. Beside the page it stays in view
+   * at the screen's foot as the page scrolls.
+   */
+  footer?: ReactNode;
   children: ReactNode;
 };
 
@@ -84,7 +92,7 @@ type RootProps = {
  * eases away, leaving the page its width. On a narrow screen it's a drawer from the start edge, which closes as a row
  * or an action is chosen.
  */
-function SidebarRoot({ sidebar, label, rail = false, children }: RootProps) {
+function SidebarRoot({ sidebar, label, rail = false, footer, children }: RootProps) {
   const motion = useColumnMotion();
   const column = useRef<HTMLElement>(null);
 
@@ -110,7 +118,10 @@ function SidebarRoot({ sidebar, label, rail = false, children }: RootProps) {
           id={sidebar.id}
           label={label}
         >
-          <nav aria-label={label}>{children}</nav>
+          <nav aria-label={label} className="flex min-h-full flex-col">
+            {children}
+            {footer && <div className={cn(foot, "px-4")}>{footer}</div>}
+          </nav>
         </Drawer>
       </Place>
     );
@@ -123,7 +134,7 @@ function SidebarRoot({ sidebar, label, rail = false, children }: RootProps) {
         aria-label={label}
         hidden={!sidebar.open}
         className={cn(
-          "flex shrink-0 items-start justify-end border-e border-line bg-white",
+          "flex shrink-0 flex-col items-end border-e border-line bg-white",
           rail ? "w-14" : "w-60",
           motion,
         )}
@@ -133,10 +144,14 @@ function SidebarRoot({ sidebar, label, rail = false, children }: RootProps) {
           className={cn(
             "sticky top-0 max-h-dvh shrink-0 overflow-y-auto overscroll-contain",
             rail ? "w-14" : "w-60",
+            // On a short screen the footer covers its end, so the last rows can scroll clear of it
+            footer ? "pb-16" : undefined,
           )}
         >
           {children}
         </div>
+        {/* Held to the foot of the screen while the column runs past it, or of the column where it ends sooner */}
+        {footer && <div className={cn(foot, rail ? "w-14" : "w-60 px-4")}>{footer}</div>}
       </nav>
     </Place>
   );
@@ -364,7 +379,7 @@ function SidebarActions({ children }: { children: ReactNode }) {
 /**
  * A navigation column. `useSidebar` holds whether it shows and Toggle goes in the page's bar; Root names it, or folds
  * it to a rail of icons, Header titles it, and Content holds Groups of Items, Separators, an Empty or Loading note and
- * Actions.
+ * Actions. Root's `footer` holds Groups at its bottom.
  */
 export const Sidebar = {
   Root: SidebarRoot,

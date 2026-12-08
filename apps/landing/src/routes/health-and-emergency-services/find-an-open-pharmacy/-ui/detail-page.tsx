@@ -12,7 +12,6 @@ import { Heading, Link, LinkButton, Text } from '@govtech-bb/react'
 import { format, parseISO } from 'date-fns'
 import { useEffect, useState } from 'react'
 import type { Pharmacy } from '../-data/pharmacies'
-import { PHARMACIES_LAST_UPDATED } from '../-data/pharmacies'
 import { barbadosWallClock, isBankHoliday } from '../-lib/opening-hours'
 import {
   DRUG_SERVICE_PHONE,
@@ -27,7 +26,17 @@ import { SlipsAccepted } from './slips-accepted'
 import { CostChip, StatusLine, StatusSkeleton } from './status-pill'
 import { WeeklyHoursRows } from './weekly-hours'
 
-export function PharmacyDetailPage({ pharmacy }: { pharmacy: Pharmacy }) {
+export function PharmacyDetailPage({
+  pharmacy,
+  pharmacies,
+  lastUpdated,
+}: {
+  pharmacy: Pharmacy
+  /** Every pharmacy, for the nearest one that takes a slip. */
+  pharmacies: ReadonlyArray<Pharmacy>
+  /** `YYYY-MM-DD`. */
+  lastUpdated: string
+}) {
   // Post-mount only, so server and hydration markup match (same approach as
   // the finder). Ticks each minute so the status stays honest.
   const [now, setNow] = useState<Date | null>(null)
@@ -47,7 +56,7 @@ export function PharmacyDetailPage({ pharmacy }: { pharmacy: Pharmacy }) {
         <Heading as="h1">{pharmacy.name}</Heading>
         <div className="border-blue-10 border-b-4 pb-4 text-grey-70">
           <Text as="p" size="body-sm">
-            Last updated on {format(parseISO(PHARMACIES_LAST_UPDATED), 'PPP')}.
+            Last updated on {format(parseISO(lastUpdated), 'PPP')}.
           </Text>
         </div>
         <div className="min-h-5">
@@ -135,7 +144,7 @@ export function PharmacyDetailPage({ pharmacy }: { pharmacy: Pharmacy }) {
         </div>
       </section>
 
-      <SlipsAccepted pharmacy={pharmacy} />
+      <SlipsAccepted pharmacies={pharmacies} pharmacy={pharmacy} />
 
       <Caveat>
         <strong>If your prescription is refused:</strong> contact the Drug

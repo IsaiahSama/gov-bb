@@ -1,10 +1,13 @@
 /**
  * Pharmacies - Barbados
  * --------------------------------------------------------------
- * Single source of truth for the pharmacy finder at
+ * The pharmacy finder's types, and its in-code list at
  * /health-and-emergency-services/find-an-open-pharmacy.
  *
- * Edit pharmacy facts and their verification references in pharmacies.json.
+ * Where api_v2 is configured, the finder reads its pharmacies from api_v2's
+ * `pharmacies` data collection instead (-lib/pharmacy-records.ts, #3206).
+ * The list here stays until the prod cutover; a test checks api_v2's seed
+ * records match it, so edit both together.
  * Keep the service in preview until its data and release checks are complete.
  */
 
@@ -112,4 +115,3 @@ export interface Pharmacy {
 export const PHARMACIES_LAST_UPDATED = pharmacyData.lastUpdated
 
 export const PHARMACIES = pharmacyData.pharmacies as ReadonlyArray<Pharmacy>
-export const PHARMACY_COUNT = PHARMACIES.length

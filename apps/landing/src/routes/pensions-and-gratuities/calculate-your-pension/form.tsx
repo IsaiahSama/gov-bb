@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { getPensionRates } from './-lib/rates'
 import { PensionCalculator } from './-ui/PensionCalculator'
 import { gateOnContentUrl } from '@/lib/content-gate'
 import { pageHead } from '../../../lib/page-head'
@@ -18,5 +19,11 @@ export const Route = createFileRoute(
       'Estimate your government pension, reduced pension, and gratuity lump sum from the years you were in pensionable service and your last annual salary.',
       { noindex: match.context.serviceLevel !== 'public' },
     ),
-  component: PensionCalculator,
+  // The rates, from api_v2 at request time (#4071).
+  loader: () => getPensionRates(),
+  component: PensionCalculatorRoute,
 })
+
+function PensionCalculatorRoute() {
+  return <PensionCalculator rates={Route.useLoaderData()} />
+}

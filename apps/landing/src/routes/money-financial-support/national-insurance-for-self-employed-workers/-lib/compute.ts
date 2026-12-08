@@ -12,6 +12,10 @@
  * placeholders. Every rate, ceiling, minimum and fixed grant must be confirmed
  * by the NIS Self-Employed Unit before this tool leaves `preview`. They are
  * isolated in this one block so a single edit swaps them once NIS signs off.
+ * With api_v2 configured, the calculator reads them from its `nis-rates` data
+ * collection instead (#4072, `./rates.ts`), so an editor can change one in
+ * editor_v2 with no deploy; these are then the fallback for a record that is
+ * missing or isn't a valid number.
  * Sources cited by the prototype: nis.gov.bb benefit pages + NISSS meeting
  * 2026-06-02 (self-employed rate 17.25% incl. RNR; benefits are a share of
  * insurable earnings, not of the contribution; max insurable $5,360/month).
@@ -39,7 +43,17 @@ export const NIS = {
   SICKNESS_MAX_WEEKS: 26,
   PATERNITY_WEEKS: 3,
   PENSIONABLE_AGE: 67,
+  // The two suggested amounts to compare: a share of monthly earnings, rounded
+  // to $10, with a floor. The third, the minimum, is the minimum annual
+  // contribution spread over 12 months.
+  MODERATE_FLOOR: 150,
+  MODERATE_SHARE: 0.1,
+  STRONGER_FLOOR: 225,
+  STRONGER_SHARE: 0.15,
 } as const
+
+/** The rates the calculator works from: `NIS`, or api_v2's `nis-rates`. */
+export type NisRates = { readonly [K in keyof typeof NIS]: number }
 
 export const Tier = {
   Minimum: 'minimum',
@@ -102,47 +116,61 @@ export function monthlyAverage(e: EarningsInputs): number {
  * benefit — are pinned at the ceiling), so the Stronger suggestion never
  * exceeds it.
  */
-export const MAX_USEFUL_MONTHLY_CONTRIBUTION =
-  NIS.MAX_MONTHLY_INSURABLE * NIS.SE_RATE
+export function maxUsefulMonthlyContribution(rates: NisRates = NIS): number {
+  return rates.MAX_MONTHLY_INSURABLE * rates.SE_RATE
+}
 
 /**
  * Suggested monthly contribution for each tier, derived from average earnings.
- * Minimum is a flat floor; moderate/stronger are a share of the monthly
- * average, rounded to the nearest $10, with their own floors.
+ * Minimum is the minimum annual contribution over 12 months; moderate/stronger
+ * are a share of the monthly average, rounded to the nearest $10, with their
+ * own floors.
  *
  * Earnings above the insurable ceiling don't raise benefits, so above it:
  * Moderate is computed from earnings capped at the ceiling (a sensible medium
  * amount, not the ceiling-equivalent itself), while Stronger is capped at
- * {@link MAX_USEFUL_MONTHLY_CONTRIBUTION} — the most that reaches full insurable
+ * {@link maxUsefulMonthlyContribution} — the most that reaches full insurable
  * earnings. So a high earner still sees a spread of options rather than two
  * tiers pinned at the same figure.
  */
 export function suggestedContributions(
   e: EarningsInputs,
+  rates: NisRates = NIS,
 ): Record<Tier, number> {
   const monthlyAvg = monthlyAverage(e)
-  const moderateBasis = Math.min(monthlyAvg, NIS.MAX_MONTHLY_INSURABLE)
+  const moderateBasis = Math.min(monthlyAvg, rates.MAX_MONTHLY_INSURABLE)
   return {
-    [Tier.Minimum]: 100,
-    [Tier.Moderate]: Math.max(150, Math.round((moderateBasis * 0.1) / 10) * 10),
+    [Tier.Minimum]: rates.MIN_ANNUAL_CONTRIBUTION / 12,
+    [Tier.Moderate]: Math.max(
+      rates.MODERATE_FLOOR,
+      Math.round((moderateBasis * rates.MODERATE_SHARE) / 10) * 10,
+    ),
     [Tier.Stronger]: Math.min(
-      MAX_USEFUL_MONTHLY_CONTRIBUTION,
-      Math.max(225, Math.round((monthlyAvg * 0.15) / 10) * 10),
+      maxUsefulMonthlyContribution(rates),
+      Math.max(
+        rates.STRONGER_FLOOR,
+        Math.round((monthlyAvg * rates.STRONGER_SHARE) / 10) * 10,
+      ),
     ),
   }
 }
 
 /** The chosen tier's monthly contribution. */
-export function monthlyContributionFor(e: EarningsInputs, tier: Tier): number {
-  return suggestedContributions(e)[tier]
+export function monthlyContributionFor(
+  e: EarningsInputs,
+  tier: Tier,
+  rates: NisRates = NIS,
+): number {
+  return suggestedContributions(e, rates)[tier]
 }
 
 /** Annual contribution → monthly insurable earnings (capped at the ceiling). */
 export function monthlyInsurableFromContribution(
   annualContribution: number,
+  rates: NisRates = NIS,
 ): number {
-  const raw = annualContribution / NIS.SE_RATE / 12
-  return Math.min(NIS.MAX_MONTHLY_INSURABLE, raw)
+  const raw = annualContribution / rates.SE_RATE / 12
+  return Math.min(rates.MAX_MONTHLY_INSURABLE, raw)
 }
 
 /** Monthly insurable earnings → weekly insurable earnings. */
@@ -158,10 +186,14 @@ export function weeklyInsurableFromMonthly(monthly: number): number {
 export function estimateBenefits(
   e: EarningsInputs,
   tier: Tier,
+  rates: NisRates = NIS,
 ): BenefitEstimate {
-  const monthlyContribution = monthlyContributionFor(e, tier)
+  const monthlyContribution = monthlyContributionFor(e, tier, rates)
   const annualContribution = monthlyContribution * 12
-  const monthlyInsurable = monthlyInsurableFromContribution(annualContribution)
+  const monthlyInsurable = monthlyInsurableFromContribution(
+    annualContribution,
+    rates,
+  )
   const weeklyInsurable = weeklyInsurableFromMonthly(monthlyInsurable)
 
   return {
@@ -169,17 +201,17 @@ export function estimateBenefits(
     annualContribution,
     monthlyInsurable,
     weeklyInsurable,
-    sicknessWeekly: weeklyInsurable * NIS.SICKNESS_RATE,
-    maternityWeekly: weeklyInsurable * NIS.MATERNITY_RATE,
-    paternityWeekly: weeklyInsurable * NIS.PATERNITY_RATE,
+    sicknessWeekly: weeklyInsurable * rates.SICKNESS_RATE,
+    maternityWeekly: weeklyInsurable * rates.MATERNITY_RATE,
+    paternityWeekly: weeklyInsurable * rates.PATERNITY_RATE,
     invalidityWeekly: Math.max(
-      NIS.INVALIDITY_MIN_WEEKLY,
-      weeklyInsurable * NIS.INVALIDITY_RATE,
+      rates.INVALIDITY_MIN_WEEKLY,
+      weeklyInsurable * rates.INVALIDITY_RATE,
     ),
-    pensionWeekly: weeklyInsurable * NIS.INVALIDITY_RATE,
+    pensionWeekly: weeklyInsurable * rates.INVALIDITY_RATE,
     // Survivors' benefit shares the pension-rate amount among dependants.
-    survivorsWeekly: weeklyInsurable * NIS.INVALIDITY_RATE,
-    funeralGrant: NIS.FUNERAL_GRANT,
-    childGrant: NIS.CHILD_GRANT,
+    survivorsWeekly: weeklyInsurable * rates.INVALIDITY_RATE,
+    funeralGrant: rates.FUNERAL_GRANT,
+    childGrant: rates.CHILD_GRANT,
   }
 }

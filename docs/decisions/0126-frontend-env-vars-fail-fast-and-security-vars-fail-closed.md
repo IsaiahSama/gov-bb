@@ -1,5 +1,7 @@
 # 0126 — Frontend env vars fail fast; security-sensitive vars fail closed
 
+**Status:** Accepted
+
 ## Context
 
 The Amplify-hosted frontend apps (landing, forms, chat, form_builder) inline

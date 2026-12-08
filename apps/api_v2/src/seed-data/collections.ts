@@ -10,9 +10,29 @@
  *
  * `public-holidays` (#3205) holds the one-off public holidays landing adds to
  * its bank holiday calendar.
+ *
+ * `stormready-checklist-sections` and `stormready-checklist-items` (#4081)
+ * hold the StormReady household checklist.
+ *
+ * `pharmacies` (#3206) holds the pharmacy finder's records.
+ *
+ * `emergency-shelters`, `deo-chairpersons`, `hurricane-terms` and
+ * `emergency-phone-directory` (#3207) hold the shelter finder's records and
+ * its guidance page's lists.
  */
 
 import type { CollectionSchema, RecordData } from "../modules/collection";
+import { CROP_OVER_PERMITS } from "./crop-over-permits";
+import { DEO_CHAIRPERSONS } from "./deo-chairpersons";
+import { EMERGENCY_PHONE_DIRECTORY } from "./emergency-phone-directory";
+import { EMERGENCY_SHELTERS } from "./emergency-shelters";
+import { HURRICANE_TERMS } from "./hurricane-terms";
+import { NIS_RATES } from "./nis-rates";
+import { PENSION_RATES } from "./pension-rates";
+import { PHARMACIES } from "./pharmacies";
+import { SEVERANCE_RATES } from "./severance-rates";
+import { STORMREADY_CHECKLIST_ITEMS } from "./stormready-checklist-items";
+import { STORMREADY_CHECKLIST_SECTIONS } from "./stormready-checklist-sections";
 import { STORMREADY_CONTACTS } from "./stormready-contacts";
 
 /** A collection as the seed writes it. */
@@ -86,4 +106,15 @@ export const PUBLIC_HOLIDAYS: SeedCollection = {
 export const COLLECTIONS: readonly SeedCollection[] = [
   CONTACTS,
   PUBLIC_HOLIDAYS,
+  SEVERANCE_RATES,
+  STORMREADY_CHECKLIST_SECTIONS,
+  STORMREADY_CHECKLIST_ITEMS,
+  EMERGENCY_SHELTERS,
+  DEO_CHAIRPERSONS,
+  HURRICANE_TERMS,
+  EMERGENCY_PHONE_DIRECTORY,
+  NIS_RATES,
+  PHARMACIES,
+  CROP_OVER_PERMITS,
+  PENSION_RATES,
 ];
