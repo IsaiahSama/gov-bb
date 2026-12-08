@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TipProvider } from "./ui/tooltip";
 import { ServiceWorkspace } from "./workspace/workspace";
-import { TourProvider } from "./workspace/tour";
+import { FirstTourProvider } from "./workspace/first-tour";
 import type { EditorApi } from "./api/client";
 import { authBypassed } from "./auth/bypass";
 import { localReturnPath, type EditorAuth, type EmployeeSession } from "./auth/session";
@@ -89,7 +89,7 @@ export function App({
   return (
     <IconContext.Provider value={icons}>
       <TipProvider delay={300}>
-        <TourProvider>
+        <FirstTourProvider api={api}>
           <ServiceWorkspace
             api={api}
             email={employee.email}
@@ -97,7 +97,7 @@ export function App({
             onSignOut={signOut}
             notice={notice}
           />
-        </TourProvider>
+        </FirstTourProvider>
       </TipProvider>
     </IconContext.Provider>
   );

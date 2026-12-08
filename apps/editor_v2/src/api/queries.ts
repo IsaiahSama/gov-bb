@@ -78,8 +78,8 @@ export const categoriesQuery = (api: EditorApi) =>
   });
 
 /**
- * The signed-in employee, in the one read their roles, permissions and id share. An answer without a list of roles or
- * permissions holds none, and one without an id gives null.
+ * The signed-in employee, in the one read their roles, permissions, id and tour share. An answer without a list of
+ * roles or permissions holds none, and one without an id gives null.
  */
 export const meQuery = (api: Pick<EditorApi, "me">) =>
   queryOptions({
@@ -88,6 +88,8 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
       readonly roles: readonly string[];
       readonly permissions: readonly string[];
       readonly id: string | null;
+      /** The API says they haven't finished the tour. An answer that doesn't say gives false, so it doesn't play. */
+      readonly tourDue: boolean;
     }> => {
       const me: unknown = await api.me();
 
@@ -98,6 +100,7 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
             ? me.permissions
             : [],
         id: me instanceof Object && "id" in me && isText(me.id) ? me.id : null,
+        tourDue: me instanceof Object && "tourCompletedAt" in me && me.tourCompletedAt === null,
       };
     },
   });
@@ -108,6 +111,10 @@ export const meQuery = (api: Pick<EditorApi, "me">) =>
  */
 export const permissionsQuery = (api: Pick<EditorApi, "me">) =>
   queryOptions({ ...meQuery(api), select: (me) => me.permissions });
+
+/** Whether the tour plays by itself: the signed-in employee hasn't finished it. */
+export const tourDueQuery = (api: Pick<EditorApi, "me">) =>
+  queryOptions({ ...meQuery(api), select: (me) => me.tourDue });
 
 /** The signed-in employee's roles, which "Your access" names; what the editor offers turns on permissions, never on these. */
 export const rolesQuery = (api: Pick<EditorApi, "me">) =>

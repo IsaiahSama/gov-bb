@@ -701,6 +701,10 @@ export function createEditorApi(apiOrigin: string, landingOrigin?: string) {
       checkedReply(await send("POST", "/collections", input), isEditorCollection),
     version: () => read<EstateVersion>("/version"),
     me: () => read<Me>("/editor/me"),
+    /** Records that the signed-in person finished the tour, so it doesn't play by itself again; the first time is kept. */
+    finishTour: async () => {
+      await send("POST", "/editor/me/tour");
+    },
     roles: () => read<RoleCatalogue>("/editor/roles"),
     employees: () => read<Employees>("/editor/employees"),
     /** Gives an employee a role; it applies from their next request. */
