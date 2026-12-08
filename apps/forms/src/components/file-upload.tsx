@@ -3,7 +3,7 @@ import { Button, FileUpload as GovFileUpload } from "@govtech-bb/react";
 import type { FileUploadProps, UploadedFile } from "@forms/types";
 import ErrorMessage from "./error-message";
 import { optionalSuffix } from "./field-renderer/optional-suffix";
-import { trackEvent } from "../lib/analytics";
+import { flushJourney, trackEvent } from "../lib/analytics";
 import { formCategory } from "../lib/form-category";
 import {
   sendFile,
@@ -130,6 +130,37 @@ export default function FileUpload({
   // ("qualifications~1" → "qualifications") — the base step carries the policy.
   const presignStepId = field.stepId.split("~")[0];
   const maxSize = field.validations?.maxSize?.value as number | undefined;
+  const itemMaxSizeRule = field.validations?.itemMaxSize;
+  const itemMaxSize =
+    typeof itemMaxSizeRule?.value === "number" && itemMaxSizeRule.value > 0
+      ? { value: itemMaxSizeRule.value, error: itemMaxSizeRule.error }
+      : undefined;
+
+  // Count the file picker opening, and closing with nothing chosen (#4108).
+  // The open is sent at once: if the phone closes the page while the picker is
+  // on top, a queued event would be lost with it, and "opened, then nothing"
+  // is the signal we need.
+  React.useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const data = {
+      form: formId ?? "",
+      category: formCategory(formId ?? ""),
+      step: field.stepId,
+      field: field.fieldId,
+    };
+    const onOpen = () => {
+      trackEvent("form-file-picker-open", data);
+      flushJourney();
+    };
+    const onCancel = () => trackEvent("form-file-picker-cancel", data);
+    input.addEventListener("click", onOpen);
+    input.addEventListener("cancel", onCancel);
+    return () => {
+      input.removeEventListener("click", onOpen);
+      input.removeEventListener("cancel", onCancel);
+    };
+  }, [formId, field.stepId, field.fieldId]);
 
   const appendConfirmed = (uploaded: UploadedFile) => {
     // Store the reference WITHOUT the expiring preview url (kept in memory only)
@@ -369,6 +400,22 @@ export default function FileUpload({
             { id, name: file.name, status: "rejected", error: rejection },
           ]);
           setStatusMessage(`${file.name}: ${rejection}`);
+          trackFileError("rejected");
+          return;
+        }
+
+        // The per-file limit, with the recipe's own message. Presign enforces
+        // it too, but its refusal only reached the applicant as the generic
+        // upload error (#4108).
+        if (itemMaxSize && file.size > itemMaxSize.value) {
+          const error =
+            itemMaxSize.error ??
+            `This file is larger than the ${formatMb(itemMaxSize.value)} limit.`;
+          setPending((prev) => [
+            ...prev,
+            { id, name: file.name, status: "rejected", error },
+          ]);
+          setStatusMessage(`${file.name}: ${error}`);
           trackFileError("rejected");
           return;
         }

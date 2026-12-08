@@ -299,9 +299,13 @@ describe("RouteComponent", () => {
     it("counts the start and stamps its time on the first load", () => {
       render(<Route.component />);
 
+      // jsdom's user agent names no known device, OS or browser (#4108).
       expect(trackEvent).toHaveBeenCalledWith("form-start", {
         form: "test-form",
         category: "test-category",
+        device: "desktop",
+        os: "other",
+        browser: "other",
       });
       expect(persistFormStartTime).toHaveBeenCalledWith("test-form");
     });
@@ -346,7 +350,16 @@ describe("RouteComponent", () => {
       rerender(<Route.component />);
 
       expect(formStarts()).toEqual([
-        ["form-start", { form: "test-form", category: "test-category" }],
+        [
+          "form-start",
+          {
+            form: "test-form",
+            category: "test-category",
+            device: "desktop",
+            os: "other",
+            browser: "other",
+          },
+        ],
       ]);
       expect(persistFormStartTime).toHaveBeenCalledTimes(1);
     });
