@@ -2,42 +2,31 @@
 title: "Apply for a conductor's licence"
 description: "Apply for a conductor's licence to work on a Public Service Vehicle (PSV) in Barbados. You must be 18 years or older to apply."
 stage: "alpha"
-publish_date: 2026-03-06
+publish_date: 2026-12-08
 category: work-employment
-form_id: apply-for-conductor-licence
-service_type: digital
+service_type: information
 ---
 
-If you are 18 years old or older, you can use this service to apply for a licence to become a conductor on a Public Service Vehicle (PSV).
+If you are 18 years old or older, you can apply for a licence to become a conductor on a Public Service Vehicle (PSV).
 
 ## How to apply
 
 ### Complete the form
 
-There are 2 ways to apply for a conductor's licence. You can:
+Get a paper application form from the Ministry of Transport and Works. You must complete it by hand and return it to the department.
 
-1. Apply online
-
-   You can complete the application online
-
-   <a data-start-link href="/work-employment/apply-for-conductor-licence/start">Apply online</a>
-
-2. Get a paper application form from the Ministry of Transport and Works.
-
-   You must complete it by hand and return it to the department.
-
-   \
-   Ministry of Transport and Works
-   \
-   2nd Floor
-   \
-   The Goddard Building
-   \
-   Haggatt Hall
-   \
-   St. Michael
-   \
-   Bridgetown
+\
+Ministry of Transport and Works
+\
+2nd Floor
+\
+The Goddard Building
+\
+Haggatt Hall
+\
+St. Michael
+\
+Bridgetown
 
 ### What you will need to share
 

@@ -1,18 +1,17 @@
 ---
 title: "Redirect my personal mail"
 description: "Tell the Barbados Post Office to redirect your personal mail to a new address. You must complete one redirection notice per household."
-publish_date: 2026-01-29
+publish_date: 2026-12-08
 stage: alpha
 category: travel-id-citizenship
-form_id: post-office-redirection-individual
-service_type: digital
+service_type: information
 ---
 
-You should use this service to tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.
+You can tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.
 
-## Who can use this service
+## Who can redirect their mail
 
-If you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use this service to redirect the post of your dependants.
+If you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use the same form to redirect the post of your dependants.
 
 Dependants are:
 
@@ -32,20 +31,12 @@ There are separate forms if you would like to:
 
 ### Complete the form
 
-There are 2 ways to redirect your personal mail. You can:
+To redirect your personal mail, complete a paper redirection form. You can either:
 
-1. #### Tell the Post Office online
+1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
+2. Collect a paper form from any Post Office.
 
-   You can complete the redirection form online.
-
-   <a data-start-link href="/travel-id-citizenship/post-office-redirection-individual/start">Complete online form</a>
-
-2. #### Complete a paper redirection form
-   You can either:
-   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
-   2. Collect a paper form from any Post Office.
-
-   You must complete the paper form by hand and return it to any Post Office. 
+You must complete the paper form by hand and return it to any Post Office.
 
 ### What you will need to share
 
@@ -63,8 +54,6 @@ Everyone who is 18 years old and over who wants to redirect their personal mail 
 
 1. Sign the form.
 2. Verify their identity with their National ID card.
-
-For households who complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.
 
 ## After the Post Office has processed your request
 The Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.

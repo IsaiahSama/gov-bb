@@ -1,14 +1,13 @@
 ---
 title: "Redirect my business mail"
 description: "Tell the Barbados Post Office to redirect your business mail to a new address when your business relocates."
-publish_date: 2026-01-30
+publish_date: 2026-12-08
 stage: alpha
 category: travel-id-citizenship
-form_id: post-office-redirection-business
-service_type: digital
+service_type: information
 ---
 
-You should use this service to tell the Post Office that you would like to change the address that your business mail gets delivered to.
+You can tell the Post Office that you would like to change the address that your business mail gets delivered to.
 
 You can complete a redirection notice to redirect mail addressed to your business.
 
@@ -25,19 +24,12 @@ There are separate forms if you would like to:
 
 ### Complete the form
 
-There are 2 ways to redirect your business mail. You can:
+To redirect your business mail, complete a paper redirection form. You can either:
 
-1. #### Tell the Post Office online
+1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
+2. Collect a paper form from any Post Office.
 
-   <a data-start-link href="/travel-id-citizenship/post-office-redirection-business/start">Complete online form</a>
-
-2. #### Complete a paper redirection form
-
-   You can either:
-   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
-   2. Collect a paper form from any Post Office.
-
-   You must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.
+You must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.
 
 ### What you will need to share
 
@@ -57,8 +49,6 @@ The person who is applying on behalf of the business must visit any Post Office,
 1. Sign the form.
 2. Verify your identity with your National ID card.
 3. Present the Certificate of Incorporation with the official stamp.
-
-If you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.
 
 ## After the Post Office has processed your request
 

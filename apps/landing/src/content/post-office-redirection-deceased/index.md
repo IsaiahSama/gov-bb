@@ -1,14 +1,13 @@
 ---
 title: "Tell the Post Office someone has died"
 description: "Tell the Barbados Post Office that someone has died and arrange for their mail to be redirected to a different address."
-publish_date: 2026-01-30
+publish_date: 2026-12-08
 stage: alpha
 category: travel-id-citizenship
-form_id: post-office-redirection-deceased
-service_type: digital
+service_type: information
 ---
 
-You can use this service to tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.
+You can tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.
 
 A redirection notice will last for 6 months.
 
@@ -17,7 +16,7 @@ There are separate forms if you would like to:
 - [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)
 - [redirect your business mail](/travel-id-citizenship/post-office-redirection-business/)
 
-## Who can use the service
+## Who can redirect the mail
 
 Only the person who is named as executor of the will can redirect the mail. The executor must present Letters Testamentary to the Post Office before the redirection can be processed. You need to take the will to the Supreme Court to get Letters Testamentary.
 
@@ -29,19 +28,12 @@ You can [read more about Letters Testamentary and Letters of Administration](htt
 
 ### Complete the form
 
-There are 2 ways to redirect their mail. You can:
+To redirect their mail, complete a paper redirection form and return it to any Post Office. You can either:
 
-1. #### Tell the Post Office online
+1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
+2. Collect a paper form from any Post Office.
 
-   <a data-start-link href="/travel-id-citizenship/post-office-redirection-deceased/start">Complete the online form</a>
-
-2. #### Complete a paper form and return it to any Post Office
-
-   You can either:
-   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.
-   1. Collect a paper form from any Post Office.
-
-Whether you complete the form online or on paper, you will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.
+You will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.
 
 ### What you will need to share
 
@@ -60,8 +52,6 @@ You must visit any Post Office, in person, to:
 1. Sign the form.
 2. Verify your identity with your National ID card.
 3. Present proof you have authority to act on behalf of the deceased person. This could be the Letters Testamentary or the Letters of Administration.
-
-If you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.
 
 ## After the Post Office has processed your request
 

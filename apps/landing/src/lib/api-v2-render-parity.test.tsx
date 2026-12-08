@@ -121,24 +121,9 @@ const KNOWN: Array<{ why: string; field: Field; urls: string[] }> = [
       'family-birth-relationships/get-death-certificate/start',
       'family-birth-relationships/get-marriage-certificate/start',
       'money-financial-support/get-a-primary-school-textbook-grant/start',
-      'travel-id-citizenship/post-office-redirection-business/start',
-      'travel-id-citizenship/post-office-redirection-deceased/start',
-      'travel-id-citizenship/post-office-redirection-individual/start',
-      'work-employment/apply-for-conductor-licence/start',
       'work-employment/apply-to-be-a-project-protege-mentor/start',
       'work-employment/apply-to-jobstart-plus-programme/start',
       'work-employment/register-for-community-sports-training-programme/start',
-    ],
-  },
-  {
-    // `description: ''` in the markdown; api_v2 omits a falsy description.
-    // Landing treats '' and undefined alike, so nothing renders differently.
-    why: "description '' vs absent",
-    field: 'description',
-    urls: [
-      'travel-id-citizenship/post-office-redirection-business/start',
-      'travel-id-citizenship/post-office-redirection-deceased/start',
-      'travel-id-citizenship/post-office-redirection-individual/start',
     ],
   },
 ]
