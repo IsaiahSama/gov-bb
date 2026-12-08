@@ -22,10 +22,12 @@ describe('pharmacy dataset', () => {
       'market-hill-dispensary',
       'dasae-pharmacy-sparman-clinic',
     ]) {
-      expect(findPharmacyBySlug(slug)).toBeDefined()
-      expect(findPharmacyBySlug(slug)?.hours).toBeUndefined()
+      expect(findPharmacyBySlug(PHARMACIES, slug)).toBeDefined()
+      expect(findPharmacyBySlug(PHARMACIES, slug)?.hours).toBeUndefined()
     }
-    expect(findPharmacyBySlug('winston-scott-polyclinic')).toBeDefined()
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'winston-scott-polyclinic'),
+    ).toBeDefined()
   })
 
   it('includes opening hours for all 109 pharmacies in the supplied participating list', () => {
@@ -39,28 +41,35 @@ describe('pharmacy dataset', () => {
   })
 
   it('keeps the previously reviewed schedules when filling missing hours', () => {
-    expect(findPharmacyBySlug('avis-pharmacy')?.hours).toMatchObject({
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'avis-pharmacy')?.hours,
+    ).toMatchObject({
       mon: [{ opens: '08:00', closes: '18:00' }],
       sat: [{ opens: '08:00', closes: '16:00' }],
       sun: [],
     })
-    expect(findPharmacyBySlug('allington-pharmacy')?.hours).toMatchObject({
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'allington-pharmacy')?.hours,
+    ).toMatchObject({
       thu: [{ opens: '09:00', closes: '17:00' }],
       sat: [{ opens: '09:00', closes: '13:30' }],
     })
-    expect(findPharmacyBySlug('whole-health-pharmacy')).toMatchObject({
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'whole-health-pharmacy'),
+    ).toMatchObject({
       hours: { sat: [{ opens: '08:00', closes: '15:00' }] },
       whatsapp: '(246) 422-5207',
     })
 
     const sunday = new Date('2026-09-13T16:00:00Z')
     expect(
-      pharmacyStatus(findPharmacyBySlug('avis-pharmacy')!, sunday)?.open,
+      pharmacyStatus(findPharmacyBySlug(PHARMACIES, 'avis-pharmacy')!, sunday)
+        ?.open,
     ).toBe(false)
   })
 
   it('uses the complete C S Pharmacy schedule from its named document row', () => {
-    const pharmacy = findPharmacyBySlug('c-s-pharmacy')!
+    const pharmacy = findPharmacyBySlug(PHARMACIES, 'c-s-pharmacy')!
     expect(pharmacy.hours).toEqual({
       mon: [{ opens: '08:00', closes: '17:00' }],
       tue: [{ opens: '08:00', closes: '17:00' }],
@@ -80,22 +89,29 @@ describe('pharmacy dataset', () => {
   })
 
   it('retains supplied split shifts and distinguishes fixed and varying holiday hours', () => {
-    expect(findPharmacyBySlug('heritage-pharmacy')?.hours?.mon).toEqual([
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'heritage-pharmacy')?.hours?.mon,
+    ).toEqual([
       { opens: '08:00', closes: '15:00' },
       { opens: '18:45', closes: '21:00' },
     ])
-    expect(findPharmacyBySlug('belmont-pharmacy')?.bankHolidayHours).toEqual([
-      { opens: '09:00', closes: '12:00' },
-    ])
     expect(
-      findPharmacyBySlug('massy-pharmacy-sargeants-village')?.bankHolidayHours,
+      findPharmacyBySlug(PHARMACIES, 'belmont-pharmacy')?.bankHolidayHours,
+    ).toEqual([{ opens: '09:00', closes: '12:00' }])
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'massy-pharmacy-sargeants-village')
+        ?.bankHolidayHours,
     ).toEqual([{ opens: '08:00', closes: '14:00' }])
-    expect(findPharmacyBySlug('drugmart')?.bankHolidayHours).toEqual([])
     expect(
-      findPharmacyBySlug('whole-health-pharmacy')?.bankHolidayHours,
+      findPharmacyBySlug(PHARMACIES, 'drugmart')?.bankHolidayHours,
+    ).toEqual([])
+    expect(
+      findPharmacyBySlug(PHARMACIES, 'whole-health-pharmacy')?.bankHolidayHours,
     ).toEqual([])
     for (const slug of ['delaware-dispensary', 'nutripharm-services-inc']) {
-      expect(findPharmacyBySlug(slug)?.bankHolidayHours).toBeUndefined()
+      expect(
+        findPharmacyBySlug(PHARMACIES, slug)?.bankHolidayHours,
+      ).toBeUndefined()
     }
   })
 
@@ -141,13 +157,13 @@ describe('pharmacy dataset', () => {
       'pharm-n-care-warrens',
       'total-care-pharmacy-emerald-city',
     ]) {
-      expect(findPharmacyBySlug(slug)).toMatchObject({
+      expect(findPharmacyBySlug(PHARMACIES, slug)).toMatchObject({
         type: 'private',
         pppStatus: 'participating',
       })
     }
     for (const slug of ['pharm-n-care-worthing', 'total-care-pharmacy']) {
-      expect(findPharmacyBySlug(slug)).toMatchObject({
+      expect(findPharmacyBySlug(PHARMACIES, slug)).toMatchObject({
         type: 'private',
         pppStatus: 'not-participating',
       })

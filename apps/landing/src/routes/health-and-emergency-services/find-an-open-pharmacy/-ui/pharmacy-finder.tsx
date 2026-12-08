@@ -20,8 +20,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { PHARMACIES } from '../-data/pharmacies'
-import type { LatLon } from '../-data/pharmacies'
+import type { LatLon, Pharmacy } from '../-data/pharmacies'
 import type { FilterAction } from '../-lib/finder-filters'
 import {
   compareForSort,
@@ -68,7 +67,11 @@ const PAGE_SIZE = 12
 /** Quiet time before a filter change counts as a settled result. */
 const RESULT_SETTLE_MS = 1000
 
-export function PharmacyFinder() {
+export function PharmacyFinder({
+  pharmacies,
+}: {
+  pharmacies: ReadonlyArray<Pharmacy>
+}) {
   const [filters, dispatchFilters] = useReducer(filtersReducer, DEFAULT_FILTERS)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
@@ -194,10 +197,10 @@ export function PharmacyFinder() {
 
   const results = useMemo(
     () =>
-      PHARMACIES.filter((pharmacy) =>
-        matchesFilters(pharmacy, filters, now),
-      ).sort((a, b) => compareForSort(a, b, now, userLocation)),
-    [filters, now, userLocation],
+      pharmacies
+        .filter((pharmacy) => matchesFilters(pharmacy, filters, now))
+        .sort((a, b) => compareForSort(a, b, now, userLocation)),
+    [pharmacies, filters, now, userLocation],
   )
 
   // One tool-result per settled result: changes less than a second apart
@@ -263,7 +266,12 @@ export function PharmacyFinder() {
               {resultCountLabel(visiblePharmacies.length, results.length)}
             </Text>
             {results.length === 0 ? (
-              <NoResultsPanel dispatch={dispatch} filters={filters} now={now} />
+              <NoResultsPanel
+                dispatch={dispatch}
+                filters={filters}
+                now={now}
+                pharmacies={pharmacies}
+              />
             ) : (
               <>
                 <ul

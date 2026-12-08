@@ -11,7 +11,7 @@ import {
 import { StrictMode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PHARMACIES } from '../-data/pharmacies'
+import { PHARMACIES, PHARMACIES_LAST_UPDATED } from '../-data/pharmacies'
 import { DEFAULT_FILTERS, matchesFilters } from '../-lib/finder-filters'
 import { SLIP_COLOURS_HREF } from '../-lib/routes'
 import { PharmacyDetailPage } from './detail-page'
@@ -59,7 +59,7 @@ const position = {
 
 describe('pharmacy finder', () => {
   it('server-renders every default result with working detail and phone links', () => {
-    const html = renderToString(<PharmacyFinder />)
+    const html = renderToString(<PharmacyFinder pharmacies={PHARMACIES} />)
     for (const pharmacy of PHARMACIES.filter((p) =>
       matchesFilters(p, DEFAULT_FILTERS, null),
     )) {
@@ -71,7 +71,7 @@ describe('pharmacy finder', () => {
   })
 
   it('shows the full directory and excludes unknown hours only when open now is selected', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     expect(screen.getByText('Showing 12 of 121 pharmacies')).toBeTruthy()
     fireEvent.click(
       screen.getByRole('checkbox', {
@@ -101,7 +101,7 @@ describe('pharmacy finder', () => {
 
   it('finds every document pharmacy with Open right now enabled during its Monday hours', () => {
     vi.setSystemTime(new Date('2026-09-14T14:00:00Z'))
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Open right now' }))
     const search = screen.getByRole('searchbox', {
       name: 'Search by name or place',
@@ -130,7 +130,13 @@ describe('pharmacy finder', () => {
 
   it('shows C S Pharmacy opening times and both document telephone numbers', () => {
     const pharmacy = PHARMACIES.find((p) => p.slug === 'c-s-pharmacy')!
-    render(<PharmacyDetailPage pharmacy={pharmacy} />)
+    render(
+      <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+        pharmacy={pharmacy}
+      />,
+    )
     expect(
       screen.getByRole('heading', { name: 'C S Pharmacy', level: 1 }),
     ).toBeTruthy()
@@ -151,7 +157,7 @@ describe('pharmacy finder', () => {
   })
 
   it('ignores a late location callback after reset and after unmount', () => {
-    const view = render(<PharmacyFinder />)
+    const view = render(<PharmacyFinder pharmacies={PHARMACIES} />)
     fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
     act(() => success(position))
@@ -169,7 +175,7 @@ describe('pharmacy finder', () => {
     window.history.replaceState({}, '', '/?type=private-sbs&slip=white&near=1')
     render(
       <StrictMode>
-        <PharmacyFinder />
+        <PharmacyFinder pharmacies={PHARMACIES} />
       </StrictMode>,
     )
     act(() => success(position))
@@ -190,7 +196,7 @@ describe('pharmacy finder', () => {
   })
 
   it('filters by prescription colour and recovers from conflicting filters', () => {
-    const { container } = render(<PharmacyFinder />)
+    const { container } = render(<PharmacyFinder pharmacies={PHARMACIES} />)
     const colour = screen.getByRole<HTMLSelectElement>('combobox', {
       name: 'Colour',
     })
@@ -239,7 +245,13 @@ describe('pharmacy finder', () => {
       (p) => p.pppStatus === 'participating',
     )!
     const unconfirmed = PHARMACIES.find((p) => p.pppStatus === 'unconfirmed')!
-    const { rerender } = render(<PharmacyDetailPage pharmacy={government} />)
+    const { rerender } = render(
+      <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+        pharmacy={government}
+      />,
+    )
     const panel = within(
       screen.getByRole('region', { name: 'Prescriptions accepted' }),
     )
@@ -257,12 +269,24 @@ describe('pharmacy finder', () => {
         .getAttribute('href'),
     ).toBe(SLIP_COLOURS_HREF)
 
-    rerender(<PharmacyDetailPage pharmacy={participating} />)
+    rerender(
+      <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+        pharmacy={participating}
+      />,
+    )
     expect(
       panel.getByText('Accepted. A small dispensing fee applies.'),
     ).toBeTruthy()
 
-    rerender(<PharmacyDetailPage pharmacy={unconfirmed} />)
+    rerender(
+      <PharmacyDetailPage
+        lastUpdated={PHARMACIES_LAST_UPDATED}
+        pharmacies={PHARMACIES}
+        pharmacy={unconfirmed}
+      />,
+    )
     expect(
       panel.getAllByText(
         'Drug Service participation is not confirmed. Call to check whether this prescription is covered.',
@@ -273,7 +297,7 @@ describe('pharmacy finder', () => {
   })
 
   it('offers recovery after location denial and timeout', () => {
-    render(<PharmacyFinder />)
+    render(<PharmacyFinder pharmacies={PHARMACIES} />)
     for (const code of [1, 3]) {
       fireEvent.click(screen.getByRole('button', { name: 'Use my location' }))
       act(() => failure?.({ code } as GeolocationPositionError))
@@ -294,7 +318,7 @@ describe('pharmacy finder', () => {
   })
 
   it('focuses the first added result and resets the result count when filters change', () => {
-    const { container } = render(<PharmacyFinder />)
+    const { container } = render(<PharmacyFinder pharmacies={PHARMACIES} />)
     expect(
       container
         .querySelectorAll('li h3 a')[12]

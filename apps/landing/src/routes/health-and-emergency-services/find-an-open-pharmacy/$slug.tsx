@@ -3,7 +3,9 @@ import { PageShell } from '../../../components/PageShell'
 import { gateOnContentUrl } from '@/lib/content-gate'
 import { pageHead } from '../../../lib/page-head'
 import { SITE_URL } from '../../../lib/site-url'
+import { ldJsonScriptText } from '../../../lib/structured-data'
 import { pharmacyJsonLd } from './-lib/json-ld'
+import { getPharmacies } from './-lib/pharmacy-records'
 import { findPharmacyBySlug } from './-lib/pharmacy-slug'
 import { PharmacyDetailPage } from './-ui/detail-page'
 
@@ -14,14 +16,17 @@ export const Route = createFileRoute(
 )({
   staticData: { breadcrumbMode: 'location' },
   // Mirror the markdown service page's rollout gate, then resolve the
-  // pharmacy - unknown slugs 404.
+  // pharmacy - unknown slugs 404. The list is read at request time (#3206);
+  // a failed read uses the in-code list.
   beforeLoad: ({ context }) => gateOnContentUrl(CONTENT_URL, context),
-  loader: ({ params }) => {
-    const pharmacy = findPharmacyBySlug(params.slug)
+  loader: async ({ params }) => {
+    const { pharmacies, lastUpdated } = await getPharmacies()
+    const pharmacy = findPharmacyBySlug(pharmacies, params.slug)
     if (!pharmacy) throw notFound()
-    return pharmacy
+    return { pharmacy, pharmacies, lastUpdated }
   },
-  head: ({ params, loaderData: pharmacy, match }) => {
+  head: ({ params, loaderData, match }) => {
+    const pharmacy = loaderData?.pharmacy
     const isPublic = match.context.serviceLevel === 'public'
     const path = `/${CONTENT_URL}/${params.slug}`
     const head = pageHead(
@@ -37,7 +42,8 @@ export const Route = createFileRoute(
       scripts: [
         {
           type: 'application/ld+json',
-          children: JSON.stringify(
+          // Names and addresses are editor-typed in api_v2 (#3206).
+          children: ldJsonScriptText(
             pharmacyJsonLd(pharmacy, `${SITE_URL}${path}`),
           ),
         },
@@ -48,10 +54,14 @@ export const Route = createFileRoute(
 })
 
 function RouteComponent() {
-  const pharmacy = Route.useLoaderData()
+  const { pharmacy, pharmacies, lastUpdated } = Route.useLoaderData()
   return (
     <PageShell>
-      <PharmacyDetailPage pharmacy={pharmacy} />
+      <PharmacyDetailPage
+        lastUpdated={lastUpdated}
+        pharmacies={pharmacies}
+        pharmacy={pharmacy}
+      />
     </PageShell>
   )
 }

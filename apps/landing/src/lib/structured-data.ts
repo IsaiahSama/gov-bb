@@ -20,15 +20,12 @@ import { breadcrumbPaths } from './breadcrumb-hierarchy'
 
 /**
  * JSON-LD as the text of an inline `<script>`. The router renders a script's
- * `children` as raw HTML, and page and category names are editor-typed, so
+ * `children` as raw HTML, and page, category and pharmacy names are
+ * editor-typed, so
  * `<`, `>`, `&` and the JS line separators are written as `\uXXXX` JSON
  * escapes; the parsed JSON is unchanged.
  */
-export function ldJsonScriptText(
-  ld:
-    | ReturnType<typeof buildGovernmentServiceLd>
-    | ReturnType<typeof buildBreadcrumbLd>,
-): string {
+export function ldJsonScriptText(ld: object): string {
   return JSON.stringify(ld).replace(
     /[<>&\u2028\u2029]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,

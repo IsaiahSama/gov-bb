@@ -6,7 +6,6 @@
 
 import { Heading, Link, Text } from '@govtech-bb/react'
 import type { Pharmacy } from '../-data/pharmacies'
-import { PHARMACIES } from '../-data/pharmacies'
 import { formatDistanceKm } from '../-lib/pharmacy-distance'
 import { SLIP_COLOURS_HREF } from '../-lib/routes'
 import { trackPharmacyAction } from '../-lib/tool-events'
@@ -25,7 +24,11 @@ const SWATCH_CLASSES = {
   green: 'bg-green-10 border-green-80',
 } satisfies Record<SlipColour, string>
 
-function slipDescription(pharmacy: Pharmacy, slip: SlipColour): string {
+function slipDescription(
+  pharmacy: Pharmacy,
+  slip: SlipColour,
+  pharmacies: ReadonlyArray<Pharmacy>,
+): string {
   if (pharmacy.pppStatus === 'unconfirmed') {
     return 'Drug Service participation is not confirmed. Call to check whether this prescription is covered.'
   }
@@ -37,7 +40,7 @@ function slipDescription(pharmacy: Pharmacy, slip: SlipColour): string {
     }
     return 'Accepted. A small dispensing fee applies.'
   }
-  const nearest = nearestAccepting(pharmacy, slip, PHARMACIES)
+  const nearest = nearestAccepting(pharmacy, slip, pharmacies)
   if (nearest) {
     return `Not accepted here. Nearest pharmacy accepting ${slip} is ${nearest.pharmacy.name}, ${nearest.pharmacy.parish}, ${formatDistanceKm(nearest.km)}.`
   }
@@ -46,7 +49,15 @@ function slipDescription(pharmacy: Pharmacy, slip: SlipColour): string {
     : 'Not accepted here. Government polyclinic pharmacies accept it.'
 }
 
-function SlipRow({ pharmacy, slip }: { pharmacy: Pharmacy; slip: SlipColour }) {
+function SlipRow({
+  pharmacy,
+  slip,
+  pharmacies,
+}: {
+  pharmacy: Pharmacy
+  slip: SlipColour
+  pharmacies: ReadonlyArray<Pharmacy>
+}) {
   const mark =
     pharmacy.pppStatus === 'unconfirmed' ? null : acceptsSlip(
         pharmacy,
@@ -75,14 +86,20 @@ function SlipRow({ pharmacy, slip }: { pharmacy: Pharmacy; slip: SlipColour }) {
           {SLIP_LABELS[slip]}
         </Text>
         <Text as="p" className="text-grey-70" size="body-sm">
-          {slipDescription(pharmacy, slip)}
+          {slipDescription(pharmacy, slip, pharmacies)}
         </Text>
       </div>
     </li>
   )
 }
 
-export function SlipsAccepted({ pharmacy }: { pharmacy: Pharmacy }) {
+export function SlipsAccepted({
+  pharmacy,
+  pharmacies,
+}: {
+  pharmacy: Pharmacy
+  pharmacies: ReadonlyArray<Pharmacy>
+}) {
   return (
     <section aria-labelledby="slips-accepted" className="flex flex-col gap-s">
       <Heading as="h2" id="slips-accepted">
@@ -100,7 +117,12 @@ export function SlipsAccepted({ pharmacy }: { pharmacy: Pharmacy }) {
       </Text>
       <ul className="flex list-none flex-col gap-xs p-0">
         {SLIP_COLOURS.map((slip) => (
-          <SlipRow key={slip} pharmacy={pharmacy} slip={slip} />
+          <SlipRow
+            key={slip}
+            pharmacies={pharmacies}
+            pharmacy={pharmacy}
+            slip={slip}
+          />
         ))}
       </ul>
     </section>
