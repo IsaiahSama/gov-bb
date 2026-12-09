@@ -7,9 +7,9 @@ import { dynamic } from "./dynamic";
 // static layer; a hostname that *resolves* to an internal IP is the runtime
 // fetch-time guard's job. Pure JS only (no node:net) — this module is bundled
 // for the browser too.
-const SAFE_URL_ERROR = "must be an https URL to a public host";
+export const SAFE_URL_ERROR = "must be an https URL to a public host";
 
-function isSafeExternalHttpsUrl(value: string): boolean {
+export function isSafeExternalHttpsUrl(value: string): boolean {
   // Pure string parse (no URL/global) so this stays browser- and node-safe.
   // The schema's `.url()` has already confirmed it's a syntactically valid URL.
   const match = /^https:\/\/([^/?#]+)/i.exec(value);
@@ -115,7 +115,7 @@ const webhookAuthSchema = z.discriminatedUnion("scheme", [
 // hard-coding step/field conventions in the API. `name` may be a single path or
 // an ordered list joined with spaces (e.g. first + last name).
 /** A reference-code segment: 3-4 uppercase letters, e.g. `MOH`, `TRP`. */
-const referenceSegment = z.string().regex(/^[A-Z]{3,4}$/);
+export const referenceSegment = z.string().regex(/^[A-Z]{3,4}$/);
 
 const webhookMappingSchema = z.object({
   programmeCode: z.string().min(1),
