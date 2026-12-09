@@ -18,9 +18,9 @@ import { kebabIdSchema } from "../id-pattern";
  *   share a key.
  * - Provisional: a calculated value's key is unique within the repeating page
  *   its `scope` names, or, with no scope, across the form beside the page
- *   keys. Where calculated values are submitted is still open (B10 on #5), and
- *   an unscoped value at the top level beside the page keys extends the shape
- *   decided on #7.
+ *   keys. Where a submitted calculated value sits in the answers is still
+ *   #7's to settle: an unscoped value at the top level beside the page keys
+ *   extends the shape decided there.
  *
  * A converted form keeps each step id as its page's key and each field id as
  * its question's key. Where a field id repeats across steps, or equals its own
