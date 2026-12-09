@@ -77,7 +77,7 @@
             "label": "Are you the parent or guardian of all the children you are applying for?",
             "validations": {
               "required": {
-                "error": "Relationship is required",
+                "error": "Select yes if you are the parent or guardian of all the children",
                 "value": true
               }
             },
