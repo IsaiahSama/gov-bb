@@ -40,9 +40,9 @@ export function renderTextareaField(ctx: FieldRenderContext): JSX.Element {
   const textareaElement = renderRepeatableOrSingle(ctx, renderTextarea);
 
   return (
-    <FormGroup data-field-width={field.ui?.width}>
+    <FormGroup data-field-width={field.width}>
       <Label
-        className={field.ui?.hideLabel ? "govbb-visually-hidden" : undefined}
+        className={field.hideLabel ? "govbb-visually-hidden" : undefined}
         htmlFor={field.id}
         optional={labelSuffix !== null}
       >

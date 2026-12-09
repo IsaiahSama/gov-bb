@@ -2,12 +2,10 @@ import type { JSX } from "react";
 import { FormGroup, Hint, Label, Select } from "@govtech-bb/react";
 import ErrorMessage from "../error-message";
 import type { FieldRenderContext } from "./render-context";
-import FieldRenderer from "./index";
 
 export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
   const {
     field,
-    form,
     f,
     sharedProps,
     requiredProps,
@@ -17,10 +15,7 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
     errorMessage,
     labelSuffix,
     commitChange,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
+    insetsByOption,
   } = ctx;
 
   const selectValue = f.state.value as string | undefined;
@@ -28,20 +23,15 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
   // Conditional reveal (#863): inset fields keyed to the selected
   // option. Unlike radio there is no per-option DOM position, so
   // the reveal renders below the whole control.
-  const selectInsetEntries =
+  const selectInsets =
     typeof selectValue === "string"
-      ? insetFieldsByOption?.get(selectValue)
+      ? insetsByOption?.get(selectValue)
       : undefined;
 
-  // A parish filled from a located address: the location decides it, so the
-  // select is shown but disabled. The value stays in form state, which is what
-  // is submitted.
-  const filledByAddress = field.filledByAddressLookup === true;
-
   return (
-    <FormGroup data-field-width={field.ui?.width}>
+    <FormGroup data-field-width={field.width}>
       <Label
-        className={field.ui?.hideLabel ? "govbb-visually-hidden" : undefined}
+        className={field.hideLabel ? "govbb-visually-hidden" : undefined}
         htmlFor={field.id}
         optional={labelSuffix !== null}
       >
@@ -52,39 +42,19 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
       <Select
         {...sharedProps}
         {...requiredProps}
-        {...(filledByAddress && { disabled: true })}
         value={selectValue ?? ""}
         aria-invalid={invalid}
         onChange={(e) => commitChange(e.target.value)}
       >
         <option value=""></option>
         {field.options?.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option key={option.id} value={option.value}>
             {option.label}
           </option>
         ))}
       </Select>
-      {selectInsetEntries && (
-        <div className="govbb-select__conditional">
-          {selectInsetEntries.map(
-            ({
-              field: insetField,
-              validationProperties: insetValidation,
-              insetFieldsByOption: nestedInsets,
-            }) => (
-              <FieldRenderer
-                key={insetField.id}
-                form={form}
-                field={insetField}
-                steps={steps}
-                validationProperties={insetValidation}
-                insetFieldsByOption={nestedInsets}
-                formId={formId}
-                previewToken={previewToken}
-              />
-            ),
-          )}
-        </div>
+      {selectInsets && (
+        <div className="govbb-select__conditional">{selectInsets}</div>
       )}
     </FormGroup>
   );

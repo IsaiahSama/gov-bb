@@ -6,6 +6,10 @@ export type {
   FormValuesByStep,
 } from "./field-mapper.type.ts";
 export { formValuesSchema } from "./field-mapper.type";
+export type {
+  FieldViewModel,
+  FieldViewOption,
+} from "./field-view-model.type.ts";
 export type { FormMeta } from "./renderer.type.ts";
 export type {
   FormValidation,

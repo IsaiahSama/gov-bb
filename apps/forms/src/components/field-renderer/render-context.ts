@@ -1,29 +1,13 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { type AnyFormApi } from "@tanstack/react-form";
-import type {
-  ClientFormStep,
-  ClientPrimitive,
-  FieldValidationProperties,
-} from "@forms/types";
-import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
+import type { ReactNode } from "react";
+import type { FieldViewModel } from "@forms/types";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type {
   DatePart,
   DateValidationError,
 } from "@govtech-bb/form-validation";
 import { optionalSuffix } from "./optional-suffix";
-
-/** An inset field entry passed from the parent radio/select group. */
-export interface InsetFieldEntry {
-  field: ClientPrimitive;
-  validationProperties: FieldValidationProperties;
-  /**
-   * Set when this inset field is itself an option host: its own reveals, so a
-   * revealed radio/select nests its answers a level deeper rather than
-   * dropping them beside itself.
-   */
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
-}
 
 /**
  * The per-render values each field module needs. Computed once inside the
@@ -32,25 +16,13 @@ export interface InsetFieldEntry {
  * change handler, shared input props and label/hint/error ids the same way.
  */
 export function buildFieldRenderContext(args: {
-  field: ClientPrimitive;
+  field: FieldViewModel;
   form: AnyFormApi;
   f: AnyFieldApi;
-  fieldArray?: FieldArrayBehaviour;
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
-  steps: ClientFormStep[];
-  formId?: string;
-  previewToken?: string;
+  /** Option value → the fields that option reveals when chosen. */
+  insetsByOption?: Map<string, ReactNode>;
 }) {
-  const {
-    field,
-    form,
-    f,
-    fieldArray,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
-  } = args;
+  const { field, form, f, insetsByOption } = args;
 
   let errorMessage = "";
   // Date fields surface a structured { message, parts } error so the
@@ -83,10 +55,10 @@ export function buildFieldRenderContext(args: {
   const errorId = errorMessage ? `${field.id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
 
-  // When ui.hideLabel is set, keep the label/legend in the DOM (so the
+  // When hideLabel is set, keep the label/legend in the DOM (so the
   // accessible name is preserved) but hide it visually.
   const labelClass = (base: string) =>
-    field.ui?.hideLabel ? `${base} govbb-visually-hidden` : base;
+    field.hideLabel ? `${base} govbb-visually-hidden` : base;
 
   // Muted "(optional)" rendered inside the label/legend (null when required).
   // JSX on purpose: field.label doubles as the check-your-answers key, the
@@ -95,7 +67,7 @@ export function buildFieldRenderContext(args: {
   const labelSuffix = optionalSuffix(field);
 
   const sharedProps = {
-    type: field.htmlType,
+    type: field.type,
     name: field.name,
     id: field.id,
     disabled: field.disabled,
@@ -110,20 +82,18 @@ export function buildFieldRenderContext(args: {
 
   // Surface required state to assistive tech. Not spread onto multi-option
   // checkbox inputs — there it would force every box to be checked.
-  const isRequired = field.validations?.required?.value === true;
-  const requiredProps = isRequired
+  const requiredProps = field.required
     ? { required: true, "aria-required": true }
     : {};
 
   // GOV.UK telephone pattern: phone inputs carry autocomplete="tel" so
   // the browser can autofill a saved number (WCAG 2.2 SC 1.3.5).
-  const autoComplete = field.htmlType === "tel" ? "tel" : undefined;
+  const autoComplete = field.type === "tel" ? "tel" : undefined;
 
   return {
     field,
     form,
     f,
-    fieldArray,
     errorMessage,
     invalid,
     partInvalid,
@@ -136,10 +106,7 @@ export function buildFieldRenderContext(args: {
     sharedProps,
     requiredProps,
     autoComplete,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
+    insetsByOption,
   };
 }
 

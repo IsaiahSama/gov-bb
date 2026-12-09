@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { useState } from "react";
 import { Checkbox, Fieldset, FormGroup, Hint } from "@govtech-bb/react";
-import type { OptionGroup } from "@govtech-bb/form-types";
+import type { FieldViewModel } from "@forms/types";
 import ErrorMessage from "../error-message";
 import type { FieldRenderContext } from "./render-context";
 
@@ -20,7 +20,7 @@ function AccordionCategory({
   invalid,
   onToggleItem,
 }: {
-  group: OptionGroup;
+  group: NonNullable<FieldViewModel["groups"]>[number];
   selected: string[];
   invalid?: boolean;
   onToggleItem: (value: string) => void;
@@ -66,7 +66,7 @@ function AccordionCategory({
           <FormGroup>
             {group.options.map((option) => (
               <Checkbox
-                key={option.value}
+                key={option.id}
                 label={option.label}
                 value={option.value}
                 checked={selected.includes(option.value)}

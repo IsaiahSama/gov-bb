@@ -1,14 +1,14 @@
 import type { JSX } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ClientPrimitive } from "@forms/types";
+import type { FieldViewModel } from "@forms/types";
 import { ShowHide } from "@govtech-bb/react";
 
-// Renders a non-field content block. Called directly by FieldRenderer, outside
+// Renders a non-field content block. Called directly by FieldView, outside
 // the TanStack <form.Field> wrapper, so it holds no value and is never
 // validated or submitted. Markdown matches the confirmation-copy renderer:
 // remark-gfm only, no rehype-raw (raw HTML stays escaped).
-export function renderContentElement(field: ClientPrimitive): JSX.Element {
+export function renderContentElement(field: FieldViewModel): JSX.Element {
   const body = (
     <ReactMarkdown remarkPlugins={[remarkGfm]}>
       {field.content ?? ""}
