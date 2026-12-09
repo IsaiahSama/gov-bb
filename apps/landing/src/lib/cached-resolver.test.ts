@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolveCachedValue } from './cached-resolver'
+import { NEGATIVE_TTL_MS, resolveCachedValue } from './cached-resolver'
 import type { CachedEntry } from './cached-resolver'
 
 /** A tiny mutable cache slot, like the per-instance caches in the callers. */
@@ -231,7 +231,7 @@ describe('resolveCachedValue', () => {
     expect(sleep).toHaveBeenCalledOnce()
   })
 
-  it('warns once for shared exhausted retries and lets the next cold request recover', async () => {
+  it('warns once for shared exhausted retries, then retries in full after the negative window', async () => {
     const { ref, getCached, setCached } = slot<string[]>()
     const fetcher = vi.fn().mockRejectedValue(new Error('down'))
     const onFetchFailure = vi.fn()
@@ -257,9 +257,84 @@ describe('resolveCachedValue', () => {
     expect(onFetchFailure).toHaveBeenCalledOnce()
     expect(ref.current).toBeNull()
 
-    fetcher.mockResolvedValue(['recovered'])
-    await expect(resolveCachedValue(options)).resolves.toEqual(['recovered'])
-    expect(fetcher).toHaveBeenCalledTimes(5)
+    fetcher
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue(['recovered'])
+    await expect(
+      resolveCachedValue({ ...options, now: TTL + NEGATIVE_TTL_MS }),
+    ).resolves.toEqual(['recovered'])
+    expect(fetcher).toHaveBeenCalledTimes(6)
+    expect(sleep.mock.calls).toEqual([[200], [500], [1000], [200]])
+    expect(ref.current).toEqual({
+      value: ['recovered'],
+      fetchedAt: TTL + NEGATIVE_TTL_MS,
+    })
+  })
+
+  it('skips the fetch and the backoff inside the negative window after a cold-start failure', async () => {
+    const { ref, getCached, setCached } = slot<string[]>()
+    const fetcher = vi.fn().mockRejectedValue(new Error('down'))
+    const sleep = vi.fn(async () => {})
+    const onFetchFailure = vi.fn()
+    const options = {
+      ttlMs: TTL,
+      fetcher,
+      getCached,
+      setCached,
+      cache: ref,
+      emptyValue: [],
+      coldStartRetries: 3,
+      sleep,
+      onFetchFailure,
+    }
+
+    // now: 0 catches a truthiness check on the failure time.
+    await expect(resolveCachedValue({ ...options, now: 0 })).resolves.toEqual(
+      [],
+    )
+    expect(fetcher).toHaveBeenCalledTimes(4)
+
+    await expect(
+      resolveCachedValue({ ...options, now: NEGATIVE_TTL_MS - 1 }),
+    ).resolves.toEqual([])
+    expect(fetcher).toHaveBeenCalledTimes(4)
+    expect(sleep).toHaveBeenCalledTimes(3)
+    expect(onFetchFailure).toHaveBeenCalledOnce()
+    expect(ref.current).toBeNull()
+  })
+
+  it('keeps the last-known-good fallback after an earlier cold-start failure', async () => {
+    const { ref, getCached, setCached } = slot<string[]>()
+    const fetcher = vi.fn().mockRejectedValue(new Error('down'))
+    const sleep = vi.fn(async () => {})
+    const options = {
+      ttlMs: TTL,
+      fetcher,
+      getCached,
+      setCached,
+      cache: ref,
+      emptyValue: [],
+      coldStartRetries: 3,
+      sleep,
+    }
+
+    await resolveCachedValue({ ...options, now: 0 })
+    fetcher.mockResolvedValue(['good'])
+    await expect(
+      resolveCachedValue({ ...options, now: NEGATIVE_TTL_MS }),
+    ).resolves.toEqual(['good'])
+
+    fetcher.mockClear().mockRejectedValue(new Error('down again'))
+    sleep.mockClear()
+    await expect(
+      resolveCachedValue({ ...options, now: NEGATIVE_TTL_MS + TTL }),
+    ).resolves.toEqual(['good'])
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(sleep).not.toHaveBeenCalled()
+    expect(ref.current).toEqual({
+      value: ['good'],
+      fetchedAt: NEGATIVE_TTL_MS + TTL,
+    })
   })
 
   it('does not let a late failure race a newer successful refresh', async () => {
