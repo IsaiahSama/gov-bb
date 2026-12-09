@@ -274,6 +274,7 @@ erDiagram
     int8 version
     timestamptz(3) created_at
     timestamptz(3) updated_at
+    bool under_maintenance
   }
   page_redirects {
     uuid id PK

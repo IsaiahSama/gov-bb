@@ -52,11 +52,14 @@ export const formRecipeRoutes: FastifyPluginAsyncZod<{
         return reply.status(500).send(storageFailed(request.log, stored.error));
       reply.header("Cache-Control", EDITOR_READ);
       return {
-        forms: stored.value.map(({ formId, sha256, recipe }) => ({
-          form_id: formId,
-          sha256,
-          recipe,
-        })),
+        forms: stored.value.map(
+          ({ formId, sha256, recipe, underMaintenance }) => ({
+            form_id: formId,
+            sha256,
+            recipe,
+            under_maintenance: underMaintenance,
+          }),
+        ),
       };
     },
   });

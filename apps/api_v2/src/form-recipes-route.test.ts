@@ -4,7 +4,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
 import { Redacted } from "./modules/redacted";
 import { FORM_RECIPES_TOKEN } from "./routes/form-recipes";
 import { PREVIEW_TOKEN } from "./routes/site";
+import { forms } from "./schema";
 import { createTestApp, createTestDb, type TestDb } from "./test-db";
 
 const SECRET = "form-recipes-test-secret";
@@ -35,7 +36,12 @@ const LICENCE: RecipeFile = {
 };
 
 interface FormRecipesBody {
-  forms: { form_id: string; sha256: string; recipe: unknown }[];
+  forms: {
+    form_id: string;
+    sha256: string;
+    recipe: unknown;
+    under_maintenance: boolean;
+  }[];
 }
 
 describe("GET /form-recipes", () => {
@@ -221,6 +227,40 @@ describe("GET /form-recipes", () => {
       formId: "renew-a-licence",
       title: "Extend a licence",
     });
+  });
+
+  it("says whether each form is under maintenance, and gives a new tag when that changes", async () => {
+    await importFormRecipes(testDb.db, [PERMIT, LICENCE]);
+    const first = await read();
+
+    expect(
+      first
+        .json<FormRecipesBody>()
+        .forms.map(({ form_id, under_maintenance }) => ({
+          form_id,
+          under_maintenance,
+        })),
+    ).toEqual([
+      { form_id: PERMIT.formId, under_maintenance: false },
+      { form_id: LICENCE.formId, under_maintenance: false },
+    ]);
+
+    await testDb.db
+      .update(forms)
+      .set({ underMaintenance: true })
+      .where(eq(forms.formId, LICENCE.formId));
+    const changed = await read({
+      ...WITH_KEY,
+      "if-none-match": String(first.headers.etag),
+    });
+
+    expect(changed.statusCode).toBe(200);
+    expect(changed.headers.etag).not.toBe(first.headers.etag);
+    expect(
+      changed
+        .json<FormRecipesBody>()
+        .forms.map((form) => form.under_maintenance),
+    ).toEqual([false, true]);
   });
 
   it("answers an empty table with an empty list and a tag of its own", async () => {

@@ -250,8 +250,9 @@ export const SCHEMAS = {
     description:
       "api v1's read of the recipes it serves. Each recipe is as its file " +
       "has it, keys in the file's order, with the SHA-256 of the file's " +
-      "text; forms are in form id order. The ETag is of the body: send it " +
-      "back as `If-None-Match` for a 304 while no recipe has changed. " +
+      "text, and whether the form is under maintenance; forms are in form " +
+      "id order. The ETag is of the body: send it back as `If-None-Match` " +
+      "for a 304 while no recipe or flag has changed. " +
       "Never cached (`no-store`). Without the form recipes token, a 401.",
     tags: ["forms"],
     headers: z.object({
@@ -272,6 +273,13 @@ export const SCHEMAS = {
             sha256: z.string(),
             // Unparsed, so serialising it cannot reorder its keys.
             recipe: z.unknown(),
+            under_maintenance: z
+              .boolean()
+              .describe(
+                "True while the form is down for maintenance: its page " +
+                  "stays up without a Start link. Not part of the recipe, " +
+                  "so it doesn't change `sha256`.",
+              ),
           }),
         ),
       }),

@@ -132,6 +132,8 @@ export interface StoredFormRecipe {
   sha256: string;
   /** The recipe, its keys in the order its file lists them. */
   recipe: unknown;
+  /** Whether the form is down for maintenance. */
+  underMaintenance: boolean;
 }
 
 /** Every stored recipe with its hash, in form id order. */
@@ -144,6 +146,7 @@ export async function storedFormRecipes(
         formId: forms.formId,
         sha256: forms.recipeSha256,
         recipe: forms.recipe,
+        underMaintenance: forms.underMaintenance,
       })
       .from(forms);
     return ok(rows.sort((a, b) => byFormId(a.formId, b.formId)));
@@ -183,6 +186,7 @@ export async function importFormRecipes(
     }
     for (const formId of changes.updated) {
       const text = textOf.get(formId)!;
+      // The recipe and its hash only: a form keeps its `under_maintenance`.
       await tx.execute(
         sql`update forms set recipe = ${text}::json, recipe_sha256 = ${sha256(text)}
             where form_id = ${formId}`,

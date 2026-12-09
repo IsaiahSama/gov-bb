@@ -576,6 +576,8 @@ export const forms = pgTable(
       .unique("forms_form_id_key"),
     recipe: json("recipe").notNull(),
     recipeSha256: char("recipe_sha256", { length: 64 }).notNull(),
+    // Kept apart from the recipe, so an import that rewrites it keeps the flag.
+    underMaintenance: boolean("under_maintenance").notNull().default(false),
     version: bigint("version", { mode: "number" })
       .notNull()
       .default(sql`nextval('content_edit_version_seq')`),
