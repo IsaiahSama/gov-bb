@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { expressionSchema } from "./expressions";
+import { richTextSchema } from "./rich-text";
 
 /*
  * Validation rules (#76).
  *
  * A question carries `required` and an ordered `validation` list of rules, as
  * the canvas does (apps/editor_v2/src/forms/formats/native/schema/types.ts),
- * plus one rule beyond the canvas set: `maxTotalFileSize`. #84 places both on
- * the question. These schemas are strict and replace v1's `ruleValueIssues`
+ * plus two rules beyond the canvas set: `maxTotalFileSize` and
+ * `maxDecimalPlaces`. #84 places both on the question. These schemas are strict and replace v1's `ruleValueIssues`
  * for definitions; whether the served contract stays tolerant is #10's. The
  * shared runtime runs the rules (#112, #113).
  *
@@ -18,12 +19,15 @@ import { expressionSchema } from "./expressions";
  *   hyphenated suffix (`pattern-digits`). An override patches a rule by id and
  *   `null` removes it; a patched rule keeps its place and an added one goes
  *   last. That merge is #8's.
- * - Every rule, and `required`, has its own `message`. The runtime writes no
+ * - Every rule, and `required`, has its own `message`, in #81's RichText: a
+ *   plain string, or text with answer references. The runtime writes no
  *   wording of its own, except the date kind's input errors ("must be a real
  *   date", "Year must include 4 numbers", "Year must be 1900 or later"), which
  *   belong to reading a date (#113). Where v1 falls back to
  *   `defaultValidationMessage` or the GOV.UK date wording, the converter
- *   writes the text v1 shows as the message.
+ *   writes the sentence v1 shows, with a reference where v1 puts an answer in
+ *   it (note 1). The cost: the API's 422 body and analytics' rebuilt messages
+ *   must resolve those references, and a date's locale comes from #88.
  *
  * Running
  * - `required` with `value: true` fails an unanswered question with its
@@ -38,11 +42,15 @@ import { expressionSchema } from "./expressions";
  *   the rule. One that is invalid (a bad date, a division by zero) fails it.
  *
  * Rules
- * - minLength, maxLength: the text's length.
- * - pattern: `new RegExp(pattern, flags)` matches the trimmed text.
+ * - minLength, maxLength: the text's length in UTF-16 code units, untrimmed,
+ *   as v1 counts it.
+ * - pattern: `new RegExp(pattern, flags)` matches the trimmed text. Flags are
+ *   i, m, s, u and v: with g or y, `test` advances `lastIndex`.
  * - email, phone: today's checks (zod's email; libphonenumber, with Barbados
  *   as the default country).
- * - integer: a whole number.
+ * - integer: a whole number. maxDecimalPlaces: at most `value` digits after
+ *   the point, in the number's shortest form (1.5, not 1.50). Both are for
+ *   number questions.
  * - minimum, maximum: the number is at least, or at most, the bound; strictly
  *   when `inclusive` is false.
  * - equals: the answer equals the value, compared typed.
@@ -54,63 +62,79 @@ import { expressionSchema } from "./expressions";
  * - minSelections, maxSelections: how many options are selected.
  * - fileTypes: each file's extension or MIME type is in the list. An entry is
  *   a MIME type, ".ext" or "ext", and jpeg and jpg match each other.
- * - minFiles, maxFiles: how many files. maxFileSize: each file's size.
- *   maxTotalFileSize: the files' total size. An MB is 1,048,576 bytes.
+ * - minFiles, maxFiles: how many files. maxFileSize: each file's size is at
+ *   most the value. maxTotalFileSize: the files' total size is at most the
+ *   value. An MB is 1,048,576 bytes.
  *
  * From v1 (`packages/form-validation/src/rules/`), every rule type and option
  * in the 95 recipes and the registry. `today` is `{ context: "today" }`, and
  * `f` is `{ answer: referenceFieldId }`.
  *
- * | v1                                   | v2                                                   | Today's behaviour |
- * | ------------------------------------ | ---------------------------------------------------- | ----------------- |
- * | required v                           | `required: { value: v, message }`, outside the list  | Kept |
- * | minLength, maxLength n               | minLength, maxLength n                               | Kept |
- * | pattern s                            | pattern s, flags "u"                                 | Kept: v1 compiles every pattern with "u" |
- * | pattern "^yes$" or "^no$" on a radio | equals "yes" or "no"                                 | Kept |
- * | pattern on a number                  | open, see note 2                                     | |
- * | email, phone                         | email, phone                                         | Kept |
- * | min, max n                           | minimum, maximum n                                   | Kept |
- * | gt, lt n                             | minimum, maximum n, inclusive false                  | Kept |
- * | equal v (one radio)                  | equals v                                             | Kept for the radio's values; v1 ignores case |
- * | referenceFieldId on min, max, gt, lt | the bound is f                                       | Kept, see note 3 |
- * | max v with scaleBy                   | maximum divide(v, lookup(f, factors, fallback 0))    | Kept: an unanswered f skips, an unknown one fails (÷ 0). See note 4 |
- * | min n, transform yearsSince          | minAge n                                             | Kept |
- * | gt n, transform yearsSince           | minAge n + 1                                         | Kept: whole years |
- * | max n, transform yearsSince          | maxAge n                                             | Kept |
- * | lt n, transform yearsSince           | maxAge n - 1                                         | Kept: whole years |
- * | min 0, transform daysUntil           | dateAfter today                                      | Kept |
- * | past                                 | dateBefore today, inclusive false                    | Kept |
- * | pastOrToday                          | dateBefore today                                     | Kept |
- * | futureOrToday                        | dateAfter today                                      | Kept |
- * | after f                              | dateAfter f, inclusive false                         | Kept, see notes 1 and 3 |
- * | onOrAfter f                          | dateAfter f                                          | Kept, see note 3 |
- * | onOrBefore f, offsetMonths n         | dateBefore addMonths(f, n)                           | Kept, see note 3 |
- * | minYear, maxYear n on a date         | dateAfter "n-01-01", dateBefore "n-12-31"            | Kept |
- * | minYear, maxYear n on a number       | minimum, maximum n, and one integer rule             | Kept: v1 rejects a year that is not whole |
- * | maxYear with currentYear             | maximum year(today)                                  | Kept |
- * | minItems, maxItems n (files only)    | minFiles, maxFiles n                                 | Kept |
- * | fileTypes                            | fileTypes                                            | Kept |
- * | itemMaxSize bytes                    | maxFileSize bytes / 1,048,576, unit "MB"             | Kept: 5 or 10 MB |
- * | maxSize bytes                        | maxTotalFileSize bytes / 1,048,576, unit "MB"        | Kept: 5, 20 or 25 MB |
- * | radio (components/sex)               | dropped                                              | Kept: v1 skips it, as its value is not a list |
- * | targetStepId, referenceStepId        | dropped: ids are form-unique                         | Kept |
- * | error                                | message; when absent, v1's default wording           | Kept, except note 1 |
+ * | v1                                          | v2                                                   | Today's behaviour |
+ * | ------------------------------------------- | ---------------------------------------------------- | ----------------- |
+ * | required v                                  | `required: { value: v, message }`, outside the list  | Kept |
+ * | minLength, maxLength n                      | minLength, maxLength n                               | Kept |
+ * | minLength 2 on a select (7 questions)       | dropped                                              | Kept: every option value has 2 or more characters |
+ * | pattern s                                   | pattern s, flags "u"                                 | Kept: v1 compiles every pattern with "u" |
+ * | pattern "^yes$" or "^no$" on a radio (14)   | equals "yes" or "no"                                 | Kept |
+ * | pattern "^\d+$" on a number (1)             | integer                                              | Kept, see note 2 |
+ * | pattern "^\d{4}$" on a number (5)           | integer, minimum 1000 and maximum 9999 (ids pattern, pattern-min, pattern-max), each with the pattern's message | Kept, see note 2 |
+ * | pattern "^-?\d+(\.\d{1,2})?$" on a number (3, and components/money-bds) | maxDecimalPlaces 2       | Kept, see note 2 |
+ * | jobstart-plus-programme's six year questions: text with pattern "^[0-9]{4}$", and gt f on the three end years | number questions, with the pattern as in the row above; gt f becomes minimum f, inclusive false | Kept, see notes 1 to 3. The answer becomes a number (#7) |
+ * | email, phone                                | email, phone                                         | Kept |
+ * | min, max n                                  | minimum, maximum n                                   | Kept |
+ * | gt, lt n                                    | minimum, maximum n, inclusive false                  | Kept |
+ * | equal v (one radio)                         | equals v                                             | Kept for the radio's values; v1 ignores case |
+ * | referenceFieldId on min, max, gt, lt        | the bound is f                                       | Kept, see note 3 |
+ * | max v with scaleBy                          | maximum divide(v, lookup(f, factors, fallback 0))    | Kept: an unanswered f skips, an unknown one fails (÷ 0). See note 4 |
+ * | min n, transform yearsSince                 | minAge n                                             | Kept |
+ * | gt n, transform yearsSince                  | minAge n + 1                                         | Kept: whole years |
+ * | max n, transform yearsSince                 | maxAge n                                             | Kept |
+ * | lt n, transform yearsSince                  | maxAge n - 1                                         | Kept: whole years |
+ * | min 0, transform daysUntil                  | dateAfter today                                      | Kept |
+ * | past                                        | dateBefore today, inclusive false                    | Kept |
+ * | pastOrToday                                 | dateBefore today                                     | Kept |
+ * | futureOrToday                               | dateAfter today                                      | Kept |
+ * | after f                                     | dateAfter f, inclusive false                         | Kept, see notes 1 and 3 |
+ * | onOrAfter f                                 | dateAfter f                                          | Kept, see note 3 |
+ * | onOrBefore f, offsetMonths n                | dateBefore addMonths(f, n)                           | Kept, see note 3 |
+ * | minYear, maxYear n on a date                | dateAfter "n-01-01", dateBefore "n-12-31"            | Kept |
+ * | minYear, maxYear n on a number              | minimum, maximum n, and an integer rule (id integer) with the minYear rule's message, unless a pattern row gave one | Changed for some typings, see note 2 |
+ * | maxYear with currentYear                    | maximum year(today)                                  | Kept |
+ * | minItems, maxItems n (files only)           | minFiles, maxFiles n                                 | Kept |
+ * | fileTypes                                   | fileTypes                                            | Kept |
+ * | itemMaxSize bytes                           | maxFileSize bytes / 1,048,576, unit "MB"             | Kept: 5 or 10 MB |
+ * | maxSize bytes                               | maxTotalFileSize bytes / 1,048,576, unit "MB"        | Kept: 5, 20 or 25 MB |
+ * | radio (components/sex, blocks/personal-information) | dropped                                      | Kept: v1 skips it, as its value is not a list |
+ * | targetStepId, referenceStepId               | dropped: ids are form-unique                         | Kept |
+ * | error                                       | message; when absent, the sentence v1 shows          | Kept, see note 1 |
  *
  * Nothing uses conditionalOn, future, before, minSelection, maxSelection,
  * notEqual, contains or strictEquality, so they don't convert.
  *
  * Notes
- * 1. Open: the three `after` rules in the post-office-redirection recipes
- *    have no `error`. v1 writes "{label} must be after {the start date}",
- *    with the date the citizen entered. A v2 message is fixed text.
- * 2. Open: 9 recipe rules and components/money-bds put a pattern on a number.
- *    The canvas allows pattern only on text kinds, and a v2 number answer is
- *    a number (#7), not the text typed.
+ * 1. Where v1 puts an answer into a message, the v2 message references it.
+ *    The three `after` rules in the post-office-redirection recipes have no
+ *    `error`, and v1 shows "{label} must be after {the start date}", for
+ *    example `["When do you want the redirection to end? must be after ",
+ *    { answer: "redirection-start-date", format: { type: "date", style:
+ *    "long" } }]`, which reads "5 March 2027" in en-GB, as v1's does.
+ *    jobstart-plus-programme's three `gt` rules have none either, and v1 shows
+ *    "Must be greater than {the start year}": `["Must be greater than ",
+ *    { answer: "primary-start-year" }]`, with no format, so the year shows as
+ *    plain digits, not grouped.
+ * 2. A v2 number rule sees the number, not the text typed (#7). The pattern
+ *    rows, the jobstart year questions and minYear/maxYear match v1 for every
+ *    number typed in its shortest form. Other typings differ: "1.230", "5.0",
+ *    "1e3" and "0042" against the patterns; "2015.0", "02015" and "2.015e3",
+ *    which v1's minYear/maxYear reject; and "20150101", which v1 reads as 2015
+ *    (a v1 bug). How those read is the number kind's text reader's (#106,
+ *    #113), not these rules'.
  * 3. v1 skips a rule only when its bound's answer is absent. A blank one is
  *    compared: a blank date fails the rule, and a blank number counts as 0.
  *    v2 skips both. No live verdict changes: every bound is required, except
  *    jobstart-plus-programme's `post-sec-start-year-1`, a year bounding a
- *    `gt`, where 0 and a skip give the same verdict for any year above 0.
+ *    `gt`, where 0 and a skip give the same verdict for any year above 0000.
  * 4. v1 checks amount × factor <= 3000, and v2 amount <= 3000 ÷ factor.
  *    Floating point can split the two only at the exact limit, which no
  *    amount in cents reaches for nhc-rental-application's factors (4.333333,
@@ -135,7 +159,7 @@ const bound = (literal: z.ZodType, what: string) =>
   );
 
 const count = z.number().int().nonnegative();
-const rule = { id: ruleIdSchema, message: z.string() };
+const rule = { id: ruleIdSchema, message: richTextSchema };
 
 export const validationRuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -149,6 +173,7 @@ export const validationRuleSchema = z.discriminatedUnion("type", [
       "maxSelections",
       "minFiles",
       "maxFiles",
+      "maxDecimalPlaces",
     ]),
     value: count,
   }),
@@ -163,7 +188,7 @@ export const validationRuleSchema = z.discriminatedUnion("type", [
       ...rule,
       type: z.literal("pattern"),
       pattern: z.string().min(1),
-      flags: z.string(),
+      flags: z.string().regex(/^[imsuv]*$/, "Use the flags i, m, s, u and v"),
     })
     .refine(({ pattern, flags }) => {
       try {
@@ -215,6 +240,6 @@ export const validationSchema = z
 /** A question's `required`, kept apart from its rules. */
 export const requiredRuleSchema = z.strictObject({
   value: z.boolean(),
-  message: z.string(),
+  message: richTextSchema,
 });
 export type RequiredRule = z.infer<typeof requiredRuleSchema>;

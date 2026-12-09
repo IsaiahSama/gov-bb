@@ -70,8 +70,17 @@ describe("v2 validationRuleSchema", () => {
       message,
     },
     { id: "before-today", type: "dateBefore", value: today, message },
+    { id: "pattern", type: "maxDecimalPlaces", value: 2, message },
     // Kept from v1: summer camp's always-failing field has an empty message.
     { id: "pattern", type: "pattern", pattern: "^$", flags: "u", message: "" },
+    // A message is RichText, so it can show an answer.
+    {
+      id: "gt",
+      type: "minimum",
+      value: answer("primary-start-year"),
+      inclusive: false,
+      message: ["Must be greater than ", answer("primary-start-year")],
+    },
   ])("accepts %j", ok(v2.validationRuleSchema));
 
   it.each([
@@ -89,6 +98,8 @@ describe("v2 validationRuleSchema", () => {
     // An id, a known type and a message are required.
     { type: "email", message },
     { id: "email", type: "email" },
+    { id: "email", type: "email", message: 5 },
+    { id: "email", type: "email", message: [{ answer: "a.b" }] },
     { id: "itemMaxSize", type: "itemMaxSize", value: 5242880, message },
     // Rule ids: a validation key with an optional -suffix.
     { id: "", type: "email", message },
@@ -100,6 +111,7 @@ describe("v2 validationRuleSchema", () => {
     { id: "minLength", type: "minLength", value: 2.5, message },
     { id: "maxFiles", type: "maxFiles", value: -1, message },
     { id: "minAge", type: "minAge", value: "16", message },
+    { id: "pattern", type: "maxDecimalPlaces", value: 1.5, message },
     // A literal bound has the bound's type.
     { id: "min", type: "minimum", value: "0", message },
     { id: "min", type: "minimum", value: true, message },
@@ -116,9 +128,12 @@ describe("v2 validationRuleSchema", () => {
     // Only bound rules take `inclusive`; markers take no value.
     { id: "minLength", type: "minLength", value: 2, inclusive: false, message },
     { id: "email", type: "email", value: true, message },
-    // Patterns compile, and are not empty.
+    // Patterns compile, and are not empty. With g or y, test() keeps state.
     { id: "pattern", type: "pattern", pattern: "(", flags: "u", message },
     { id: "pattern", type: "pattern", pattern: "^a$", flags: "x", message },
+    { id: "pattern", type: "pattern", pattern: "^a$", flags: "gu", message },
+    { id: "pattern", type: "pattern", pattern: "^a$", flags: "y", message },
+    { id: "pattern", type: "pattern", pattern: "^a$", flags: "uv", message },
     { id: "pattern", type: "pattern", pattern: "", flags: "u", message },
     { id: "pattern", type: "pattern", value: "^a$", message },
     // Lists are not empty and hold no repeats.
@@ -174,6 +189,7 @@ describe("v2 requiredRuleSchema", () => {
   it.each<v2.RequiredRule>([
     { value: true, message: "Enter your first name" },
     { value: false, message: "" },
+    { value: true, message: [{ text: "Enter a date", marks: ["bold"] }] },
   ])("accepts %j", ok(v2.requiredRuleSchema));
 
   it.each([
@@ -203,13 +219,21 @@ describe("v1 rules convert to v2 rules", () => {
       'pattern "^yes$" on a radio',
       { id: "pattern", type: "equals", value: "yes", message },
     ],
+    [
+      'pattern "^\\d+$" on a number',
+      { id: "pattern", type: "integer", message },
+    ],
+    [
+      'pattern "^-?\\d+(\\.\\d{1,2})?$" on a number',
+      { id: "pattern", type: "maxDecimalPlaces", value: 2, message },
+    ],
     ["email", { id: "email", type: "email", message }],
     ["phone", { id: "phone", type: "phone", message }],
     ["min", { id: "min", type: "minimum", value: 0, message }],
     ["gt", { id: "gt", type: "minimum", value: 0, inclusive: false, message }],
     ["equal", { id: "equal", type: "equals", value: "no", message }],
     [
-      "gt with referenceFieldId and targetStepId",
+      "gt with referenceFieldId",
       {
         id: "gt",
         type: "minimum",
@@ -286,6 +310,22 @@ describe("v1 rules convert to v2 rules", () => {
       },
     ],
     [
+      "after with no error: v1's sentence, with the start date",
+      {
+        id: "after",
+        type: "dateAfter",
+        value: answer("redirection-start-date"),
+        inclusive: false,
+        message: [
+          "When do you want the redirection to end? must be after ",
+          {
+            answer: "redirection-start-date",
+            format: { type: "date", style: "long" },
+          },
+        ],
+      },
+    ],
+    [
       "onOrAfter",
       {
         id: "onOrAfter",
@@ -311,11 +351,6 @@ describe("v1 rules convert to v2 rules", () => {
       "maxYear on a date",
       { id: "maxYear", type: "dateBefore", value: "2014-12-31", message },
     ],
-    [
-      "minYear on a number",
-      { id: "minYear", type: "minimum", value: 1990, message },
-    ],
-    ["the integer rule beside it", { id: "integer", type: "integer", message }],
     [
       "maxYear with currentYear",
       {
@@ -360,10 +395,42 @@ describe("v1 rules convert to v2 rules", () => {
     ),
   ])("%s", (_, rule) => ok(v2.validationRuleSchema)(rule));
 
-  it("every v1 size converts to a whole number of MB", () => {
-    for (const bytes of [5242880, 10485760, 20971520, 26214400])
-      expect(Number.isInteger(bytes / 1048576)).toBe(true);
-  });
+  // Rows that become several rules on one question.
+  const year = "Start Year must be a 4-digit year, for example 2008";
+  const fourDigits: v2.ValidationRule[] = [
+    { id: "pattern", type: "integer", message: year },
+    { id: "pattern-min", type: "minimum", value: 1000, message: year },
+    { id: "pattern-max", type: "maximum", value: 9999, message: year },
+  ];
+  it.each<[string, v2.ValidationRule[]]>([
+    ['pattern "^\\d{4}$" on a number', fourDigits],
+    [
+      "a jobstart end year: a number question, and gt with no error",
+      [
+        ...fourDigits,
+        {
+          id: "gt",
+          type: "minimum",
+          value: answer("primary-start-year"),
+          inclusive: false,
+          message: ["Must be greater than ", answer("primary-start-year")],
+        },
+      ],
+    ],
+    [
+      "minYear and maxYear on a number",
+      [
+        {
+          id: "maxYear",
+          type: "maximum",
+          value: { op: "year", args: [today] },
+          message,
+        },
+        { id: "minYear", type: "minimum", value: 1990, message: year },
+        { id: "integer", type: "integer", message: year },
+      ],
+    ],
+  ])("%s", (_, rules) => ok(v2.validationSchema)(rules));
 
   it("keeps v1's order: the post-office redirection end date", () => {
     const required: v2.RequiredRule = {
@@ -376,7 +443,13 @@ describe("v1 rules convert to v2 rules", () => {
         type: "dateAfter",
         value: answer("redirection-start-date"),
         inclusive: false,
-        message,
+        message: [
+          "When do you want the redirection to end? must be after ",
+          {
+            answer: "redirection-start-date",
+            format: { type: "date", style: "long" },
+          },
+        ],
       },
       {
         id: "onOrBefore",
