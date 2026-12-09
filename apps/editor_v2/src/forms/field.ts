@@ -17,8 +17,6 @@ export type ChoicePresentation = {
   readonly paint: (dom: HTMLElement, index: number) => void;
 };
 
-export type FieldMessageContext = { label: string; optionCount: number; value?: Setting };
-
 export type FieldDefinition<S extends object> = {
   readonly kind: string;
   readonly source: Omit<FieldSourceHandler, "kind" | "mapReferences">;

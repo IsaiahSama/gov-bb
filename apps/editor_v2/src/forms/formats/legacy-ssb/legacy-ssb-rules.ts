@@ -1,8 +1,8 @@
-import type { ErrorMessage, Rule, RuleName } from "./projection/rules";
+import type { ErrorMessage, Rule } from "./projection/rules";
 import { isAuthoredMessage } from "../../model/validation-messages";
 import { $installedField } from "../../canvas/field-context";
-import { type Setting, type Settings } from "../../canvas/form-nodes";
-import { defaultMessage as nativeDefaultMessage } from "../native/native-field-controls";
+import { type Settings } from "../../canvas/form-nodes";
+import { defaultMessage } from "../native/native-field-controls";
 
 export {
   autoId,
@@ -17,17 +17,6 @@ export type { ErrorMessage, Rule, RuleName } from "./projection/rules";
 
 export function rulesFor(kind: string, settings: Settings, _optionCount: number): Rule[] {
   return legacyFieldAdapter($installedField(kind))?.rules(settings) ?? [];
-}
-
-/** The adapter's own wording for a rule, else the native default. */
-export function defaultMessage(
-  rule: RuleName,
-  ctx: { kind: string; label: string; optionCount: number; value?: Setting },
-) {
-  return (
-    legacyFieldAdapter($installedField(ctx.kind))?.message?.(rule, ctx) ??
-    nativeDefaultMessage(rule, ctx)
-  );
 }
 
 /** A date range has two rules, but one authored message, stored under onOrAfter. */

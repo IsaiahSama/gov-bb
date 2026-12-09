@@ -24,6 +24,7 @@ function kindMessage(
   { kind, label, optionCount, value }: MessageContext & { value?: Setting },
 ) {
   switch (kind) {
+    // Legacy-ssb only: a native date question takes minAge/maxAge, never min/max. Goes with the adapter (#40).
     case "date":
       return rule === "min"
         ? `Age must be ${value} or over`
@@ -31,13 +32,11 @@ function kindMessage(
           ? `Age must be ${value} or under`
           : undefined;
     case "file-upload":
-      return rule === "required"
-        ? label.trim().endsWith("?")
-          ? `Answer “${label.trim()}”`
-          : `Upload ${(label.trim() || "File upload")
-              .replace(/[?:]$/, "")
-              .trim()
-              .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1])}`
+      return rule === "required" && !label.trim().endsWith("?")
+        ? `Upload ${(label.trim() || "File upload")
+            .replace(/[?:]$/, "")
+            .trim()
+            .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1])}`
         : rule === "fileTypes"
           ? `The file must be a ${fileExtensions(fileTypesOf({ allowedFiles: value ?? [] }))}`
           : rule === "itemMaxSize"

@@ -6,6 +6,7 @@ import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form"
 import { $createDrawnInput, defineFormEditor, fieldModule, nativeField } from "../../src/forms";
 import { defineLegacyField } from "../../src/forms/legacy";
 import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/native-form";
+import { messagesFor } from "../helpers/default-form";
 
 const form = (questions: QuestionBase[]): AnyFormDefinition => ({
   ...emptyNativeForm,
@@ -133,25 +134,18 @@ test("native export words the default messages each built-in type has of its own
   }
 });
 
-// The schema allows a minimum or maximum only on a number, so this is the wording export writes before it validates.
-test("native export words a date's minimum and maximum as an age", () => {
-  const exported = withDefaultMessages(
-    form([
-      question("birth", "date", "Date of birth", {
-        validation: [
-          { id: "birth-youngest", type: "minimum", value: 18, message: "" },
-          { id: "birth-oldest", type: "maximum", value: 65, message: "" },
-        ],
-      }),
-    ]),
-  );
+// Only the legacy-ssb path reaches this: native export writes a date's age limits as minAge and maxAge. Pinned
+// until the adapter goes (#40).
+test("a date's legacy minimum and maximum are worded as an age", () => {
+  const limits = { hasMinAge: true, minAge: 18, hasMaxAge: true, maxAge: 65 };
 
-  expect(messages(exported)).toEqual({
-    birth: ["Enter date of birth", "Age must be 18 or over", "Age must be 65 or under"],
-  });
+  expect(messagesFor("date", limits, 0, "Date of birth").map(({ message }) => message)).toEqual([
+    "Age must be 18 or over",
+    "Age must be 65 or under",
+  ]);
 });
 
-test("an extension field's legacy-ssb message no longer words its native default", () => {
+test("an extension field's required message takes the general wording", () => {
   const field = defineLegacyField({
     native: nativeField("account-code", { kind: "account-code", valueType: "string" }),
     kind: "account-code",
@@ -164,12 +158,7 @@ test("an extension field's legacy-ssb message no longer words its native default
       read: (raw) => ({ required: raw.required === true }),
     },
     capabilities: { hideLabel: true, repeat: false, comparisons: ["IS_EMPTY"], formula: false },
-    legacySsb: {
-      ref: "components/account-code",
-      settings: () => ({}),
-      rules: () => [],
-      message: () => "Give your account code",
-    },
+    legacySsb: { ref: "components/account-code", settings: () => ({}), rules: () => [] },
   });
 
   const definition = defineFormEditor({
@@ -194,7 +183,6 @@ test("an extension field's legacy-ssb message no longer words its native default
     definition,
   );
 
-  // Export takes the general wording. legacySsb.message now words only the legacy-ssb path: its projection,
-  // and the block menu for a question with no native data.
+  // legacySsb.message is gone, so an extension field takes the general wording
   expect(messages(exported)).toEqual({ code: ["Enter your account code"] });
 });
