@@ -166,12 +166,9 @@ async function mountWorkspace(
 
       if (path === "/editor/site-pages")
         return Response.json({
-          pages: sitePages.map(({ id, title, url, visibility }) => ({
-            id,
-            title,
-            url,
-            visibility,
-          })),
+          pages: sitePages.flatMap(({ id, title, url, visibility }) =>
+            serverPages.has(id) ? [{ id, title, url, visibility }] : [],
+          ),
         });
 
       if (path === "/services") return Response.json([detail.service]);
@@ -213,6 +210,12 @@ async function mountWorkspace(
 
       if (path === "/version") return Response.json({ count: 1, latest: stamp });
       const page = serverPages.get(path.replace("/pages/", ""));
+
+      if (page && init?.method === "DELETE") {
+        serverPages.delete(page.id);
+
+        return new Response(null, { status: 204 });
+      }
 
       if (page && init?.method === "PUT") {
         writes.push(init);
@@ -838,6 +841,91 @@ test("leaving a site page asks about unsaved changes, and its history leads back
   await act(async () => back?.click());
   await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
   expect(control("Undo").disabled).toBe(true);
+});
+
+test("an approver deletes a public site page, and Site pages no longer lists it", async () => {
+  const h = await mountWorkspace("/site-pages/terms-conditions");
+  await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
+
+  await until(() => expect(control("Delete page").getAttribute("aria-disabled")).toBeNull());
+  await click("Delete page");
+  await until(() => expect(question()?.textContent).toContain("Delete this page?"));
+  expect(question().textContent).toContain("Terms & Conditions is removed from the content API");
+  await click("Delete page", question());
+
+  await until(() => expect(h.router.state.location.pathname).toBe("/site-pages"));
+  await until(() => expect(document.querySelector("h1")?.textContent).toBe("Site pages"));
+  await until(() =>
+    expect(document.querySelector('main a[href="/site-pages/terms-conditions"]')).toBeNull(),
+  );
+  expect(document.querySelector('main a[href="/site-pages/what-we-mean-by-alpha"]')).not.toBeNull();
+  expect(document.body.textContent).toContain("Page deleted");
+  expect(h.serverPages.has("terms-conditions")).toBe(false);
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === "DELETE")
+      .map(([url]) => String(url)),
+  ).toEqual(["http://localhost:3020/pages/terms-conditions?expected_version=1"]);
+});
+
+test.each([
+  [["editor", "approver"], null],
+  [["editor"], "Only approvers can delete a public page."],
+  [[], "You need the editor role to delete pages."],
+])(
+  "Delete page on a public site page, for someone with roles %j, is held back with the reason: %s",
+  async (roles, reason) => {
+    await mountWorkspace("/site-pages/terms-conditions", { roles });
+    await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
+
+    const held = () => control("Delete page").getAttribute("aria-disabled");
+
+    await until(() => expect(held()).toBe(reason ? "true" : null));
+    const described = control("Delete page").getAttribute("aria-describedby");
+    expect(described && document.getElementById(described)?.textContent).toBe(reason);
+
+    // Held back, it opens nothing
+    await click("Delete page");
+    expect(question() === null).toBe(!!reason);
+  },
+);
+
+test("roles that can't be read hold back Delete page on a public site page, saying they are unchecked", async () => {
+  await mountWorkspace("/site-pages/terms-conditions", {
+    me: async () => Response.json({}, { status: 503 }),
+  });
+  await until(() =>
+    expect(document.body.textContent).toContain("We couldn’t check your permissions."),
+  );
+  await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
+
+  expect(control("Delete page").getAttribute("aria-disabled")).toBe("true");
+  const described = control("Delete page").getAttribute("aria-describedby");
+  expect(described && document.getElementById(described)?.textContent).toBe(
+    "We couldn’t check your permissions.",
+  );
+  expect(document.body.textContent).not.toContain("Only approvers can delete a public page.");
+});
+
+test("a refused delete keeps the site page open, with the reason in the dialog", async () => {
+  const h = await mountWorkspace("/site-pages/terms-conditions");
+  await until(() => expect(activeTitle()?.value).toBe("Terms & Conditions"));
+  const currentFetch = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    init?.method === "DELETE" ? Response.json({}, { status: 400 }) : currentFetch(url, init),
+  );
+
+  await click("Delete page");
+  await until(() => expect(question()).not.toBeNull());
+  await click("Delete page", question());
+  await until(() =>
+    expect(question().querySelector('[role="alert"]')?.textContent).toBe(
+      "The page could not be deleted. Try again.",
+    ),
+  );
+  expect(h.router.state.location.pathname).toBe("/site-pages/terms-conditions");
+  expect(h.serverPages.has("terms-conditions")).toBe(true);
 });
 
 test("Collections is in the menu, and a record's dialog follows the address", async () => {
