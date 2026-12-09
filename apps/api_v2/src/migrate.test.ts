@@ -433,8 +433,9 @@ describe("migrate", () => {
           select id, status, '{"frontmatter":{"service_type":"digital"}}', updated_at, 'a', '{a}'
             from content_pages,
                  -- One page's open revision is a draft, the rest submitted.
+                 -- A rejected one can be submitted again as it is.
                  unnest(array[case when url = '${retired[0]}' then 'draft'
-                                   else 'submitted' end, 'published']) as status;
+                                   else 'submitted' end, 'published', 'rejected']) as status;
       `);
       const labels = async () =>
         (
@@ -462,6 +463,7 @@ describe("migrate", () => {
           return [
             { url, live, title: "T", status: "published", revision: "digital" },
             { url, live, title: "T", status: open, revision: label },
+            { url, live, title: "T", status: "rejected", revision: label },
           ].sort((a, b) => a.status.localeCompare(b.status));
         }),
       );

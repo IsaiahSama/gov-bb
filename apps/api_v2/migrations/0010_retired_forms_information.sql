@@ -5,7 +5,8 @@
 -- `/start` steps, so this leaves those alone. The editor has no control for
 -- `service_type`, so this changes it. A save
 -- sends the page's frontmatter, so an open revision keeps 'digital' and would
--- write it back when published: open revisions of these pages change too.
+-- write it back when published: open revisions of these pages change too, and
+-- so do rejected ones, which can be submitted again as they are.
 -- Only a value that still says 'digital' changes, so it runs again as a
 -- no-op, and a database without these pages is left alone. The page's
 -- history records the change as `system`, and "Last updated" moves, as for
@@ -32,5 +33,5 @@ WHERE "revision"."page_id" = "page"."id"
     '/work-employment/apply-for-conductor-licence',
     '/work-employment/register-summer-camp'
   )
-  AND "revision"."status" IN ('draft', 'submitted')
+  AND "revision"."status" IN ('draft', 'submitted', 'rejected')
   AND "revision"."fields" -> 'frontmatter' ->> 'service_type' = 'digital';
