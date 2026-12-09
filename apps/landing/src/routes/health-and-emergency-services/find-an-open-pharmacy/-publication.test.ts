@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findPage, isVisible } from '@/content/registry'
 import { collectSitemapEntries } from '@/lib/sitemap'
 import { deriveVisibilityOverlay } from '@/lib/service-status'
@@ -28,8 +28,21 @@ beforeAll(async () => {
   ;({ Route: detail } = await import('./$slug'))
 }, 60_000)
 
+// The registry gate; api_v2's is covered in lib/content-gate.test.ts (#4045).
+beforeEach(() => {
+  vi.stubEnv('VITE_API_V2_URL', '')
+})
+
 function call(hook: unknown, args: unknown) {
   return (hook as (args: unknown) => Record<string, unknown>)(args)
+}
+
+function gate(route: { options: { beforeLoad?: unknown } }, args: unknown) {
+  return (
+    route.options.beforeLoad as (
+      args: unknown,
+    ) => Promise<Record<string, unknown>>
+  )(args)
 }
 
 describe('pharmacy publication', () => {
@@ -47,7 +60,7 @@ describe('pharmacy publication', () => {
 
   it('uses effective public visibility for gates, canonical tags and structured data', async () => {
     for (const route of [finder, detail]) {
-      const context = call(route.options.beforeLoad, {
+      const context = await gate(route, {
         context: { level: 'public', serviceStatuses: enabled },
       })
       const params = { slug: 'winston-scott-polyclinic' }
@@ -86,12 +99,12 @@ describe('pharmacy publication', () => {
   it('keeps withdrawn services private throughout the route family', async () => {
     for (const serviceStatuses of [[[service, 'disabled']]]) {
       for (const route of [finder, detail]) {
-        expect(() =>
-          call(route.options.beforeLoad, {
+        await expect(
+          gate(route, {
             context: { level: 'public', serviceStatuses },
           }),
-        ).toThrow()
-        const context = call(route.options.beforeLoad, {
+        ).rejects.toBeDefined()
+        const context = await gate(route, {
           context: { level: 'preview', serviceStatuses },
         })
         const params = { slug: 'winston-scott-polyclinic' }
@@ -125,16 +138,16 @@ describe('pharmacy publication', () => {
       const route = () => (name === 'find' ? finder : detail)
 
       // A route's `match.context` carries its own `beforeLoad` return value.
-      async function gate(
+      async function gateAt(
         level: string,
         serviceStatuses: ServiceStatusEntry[],
       ) {
         const context: Record<string, unknown> = {
           level,
           serviceStatuses,
-          ...call(route().options.beforeLoad, {
+          ...(await gate(route(), {
             context: { level, serviceStatuses },
-          }),
+          })),
         }
         const loaderData =
           name === '$slug'
@@ -149,7 +162,7 @@ describe('pharmacy publication', () => {
       }
 
       it('is indexable at the public level', async () => {
-        const { context, head } = await gate('public', enabled)
+        const { context, head } = await gateAt('public', enabled)
         expect(context.serviceLevel).toBe('public')
         expect(head.meta).not.toContainEqual(NOINDEX)
         const path = name === 'find' ? 'find' : params.slug
@@ -166,18 +179,18 @@ describe('pharmacy publication', () => {
       })
 
       it('stays indexable for a preview viewer when the service is public', async () => {
-        const { head } = await gate('preview', enabled)
+        const { head } = await gateAt('preview', enabled)
         expect(head.meta).not.toContainEqual(NOINDEX)
       })
 
       it('404s for the public and is noindexed when service_status puts it in Preview', async () => {
         const serviceStatuses: ServiceStatusEntry[] = [[service, 'disabled']]
-        expect(() =>
-          call(route().options.beforeLoad, {
+        await expect(
+          gate(route(), {
             context: { level: 'public', serviceStatuses },
           }),
-        ).toThrow(expect.objectContaining({ isNotFound: true }))
-        const { context, head } = await gate('preview', serviceStatuses)
+        ).rejects.toMatchObject({ isNotFound: true })
+        const { context, head } = await gateAt('preview', serviceStatuses)
         expect(context.serviceLevel).toBe('preview')
         expect(head.meta).toContainEqual(NOINDEX)
         expect(head).not.toHaveProperty('scripts')
@@ -213,7 +226,7 @@ describe('pharmacy publication', () => {
       lastUpdated: PHARMACIES_LAST_UPDATED,
     })
     const params = { slug: pharmacy.slug }
-    const context = call(detail.options.beforeLoad, {
+    const context = await gate(detail, {
       context: { level: 'public', serviceStatuses: enabled },
     })
     const head = call(detail.options.head, {

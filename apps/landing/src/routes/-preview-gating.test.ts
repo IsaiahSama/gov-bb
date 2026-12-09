@@ -99,15 +99,6 @@ const fakePage: ContentPage = {
   hast: { type: 'root', children: [] },
 }
 
-function caught(fn: () => unknown): unknown {
-  try {
-    fn()
-    return undefined
-  } catch (e) {
-    return e
-  }
-}
-
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.isCategoryVisible.mockReturnValue(true)
@@ -971,44 +962,46 @@ describe('$ route subcategory gating', () => {
 })
 
 describe('form route beforeLoad gating', () => {
+  // The registry gate; api_v2's is covered in lib/content-gate.test.ts (#4045).
+  beforeEach(() => {
+    vi.stubEnv('VITE_API_V2_URL', '')
+  })
+
   it('throws notFound when the viewer cannot see the owning service', async () => {
     mocks.isUrlVisible.mockReturnValue(false)
     const { Route } =
       await import('./money-financial-support/calculate-severance-pay/form')
-    const err = caught(() =>
-      (Route.options.beforeLoad as (a: unknown) => unknown)({
+    await expect(
+      (Route.options.beforeLoad as (a: unknown) => Promise<unknown>)({
         context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
       }),
-    )
-    expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+    ).rejects.toMatchObject({ isNotFound: true })
   })
 
   it('allows access when the viewer level can see the service', async () => {
     mocks.isUrlVisible.mockReturnValue(true)
     const { Route } =
       await import('./money-financial-support/calculate-severance-pay/form')
-    const err = caught(() =>
-      (Route.options.beforeLoad as (a: unknown) => unknown)({
+    await expect(
+      (Route.options.beforeLoad as (a: unknown) => Promise<unknown>)({
         context: {
           level: 'preview',
           serviceStatuses: [],
           categoryTree: STATIC,
         },
       }),
-    )
-    expect(err).toBeUndefined()
+    ).resolves.toBeDefined()
   })
 
   it('allows public access when the owning service is public', async () => {
     mocks.isUrlVisible.mockReturnValue(true)
     const { Route } =
       await import('./money-financial-support/calculate-severance-pay/form')
-    const err = caught(() =>
-      (Route.options.beforeLoad as (a: unknown) => unknown)({
+    await expect(
+      (Route.options.beforeLoad as (a: unknown) => Promise<unknown>)({
         context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
       }),
-    )
-    expect(err).toBeUndefined()
+    ).resolves.toBeDefined()
   })
 })
 
