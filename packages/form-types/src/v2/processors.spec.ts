@@ -44,8 +44,18 @@ describe("v2 processorSchema", () => {
     {
       type: "webhook",
       config: {
-        endpoint: { env: "CASE_API_URL", path: "/cases" },
-        auth: { scheme: "apiKey", header: "X-API-Key", secretEnv: "CASE_KEY" },
+        endpoint: { env: "FORM_WEBHOOK_CASE_API_URL", path: "/cases" },
+        auth: {
+          scheme: "apiKey",
+          header: "X-API-Key",
+          secretEnv: "FORM_WEBHOOK_CASE_KEY",
+        },
+      },
+    },
+    {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_NHC_URL", path: "v2/cases?tenant=nhc" },
       },
     },
     {
@@ -54,17 +64,17 @@ describe("v2 processorSchema", () => {
         url: "https://hooks.example.com/forms",
         method: "PUT",
         headers: { "X-Form": "nhc", "X-Parish": answer("parish") },
-        auth: { scheme: "hmac", secretEnv: "NHC_HMAC_SECRET" },
+        auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_NHC_HMAC" },
         timeoutMs: 30_000,
       },
     },
     {
       type: "webhook",
       config: {
-        endpoint: { env: "HOOK_URL" },
+        endpoint: { env: "FORM_WEBHOOK_URL" },
         auth: {
           scheme: "hmac",
-          secretEnv: "HOOK_SECRET",
+          secretEnv: "FORM_WEBHOOK_SECRET",
           signatureHeader: "X-Signature",
         },
       },
@@ -72,7 +82,10 @@ describe("v2 processorSchema", () => {
     { type: "webhook", config: { url: "https://10things.example.com" } },
     {
       type: "webhook",
-      config: { endpoint: { env: "HOOK_URL" }, auth: { scheme: "none" } },
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_URL" },
+        auth: { scheme: "none" },
+      },
     },
     { type: "cams", config: cams },
     // The 20 flat CAMS forms: no codes, no grouping, no catchment.
@@ -127,6 +140,10 @@ describe("v2 processorSchema", () => {
     },
     {
       type: "email",
+      config: { recipient: { op: "toText", args: [answer("school-email")] } },
+    },
+    {
+      type: "email",
       config: {
         recipient: {
           op: "lookup",
@@ -146,17 +163,41 @@ describe("v2 processorSchema", () => {
   it.each([
     // A webhook names exactly one destination.
     webhook({}),
-    webhook({ url: "https://a.example.com", endpoint: { env: "HOOK_URL" } }),
+    webhook({
+      url: "https://a.example.com",
+      endpoint: { env: "FORM_WEBHOOK_URL" },
+    }),
     // The https-only public-host check (#281).
     webhook({ url: "http://hooks.example.com" }),
     webhook({ url: "https://169.254.169.254/latest" }),
     webhook({ url: "https://localhost:8080" }),
     webhook({ url: "https://[::1]/" }),
+    // An endpoint skips the runtime URL check, so its path stays on its base.
+    ...[
+      "https://169.254.169.254/latest/meta-data/",
+      "http://10.0.0.5:8080/admin",
+      "//169.254.169.254/x",
+      "\t//169.254.169.254/x",
+      " //169.254.169.254/x",
+      "\\\\169.254.169.254\\x",
+    ].map((path) => webhook({ endpoint: { env: "FORM_WEBHOOK_URL", path } })),
     // Secrets are named, never stored (#9).
-    webhook({ url: "https://a.example.com", secret: "0123456789abcdef" }),
+    webhook({ url: "https://a.example.com", secret: "tooshort" }),
     webhook({
       url: "https://a.example.com",
-      auth: { scheme: "hmac", secret: "0123456789abcdef" },
+      auth: { scheme: "hmac", secret: "tooshort" },
+    }),
+    webhook({ url: "https://user:pass@a.example.com/forms" }),
+    // A definition reaches only the env vars provisioned for form webhooks.
+    webhook({ endpoint: { env: "SLACK_ALERTS_WEBHOOK_URL" } }),
+    webhook({ endpoint: { env: "form_webhook_url" } }),
+    webhook({
+      url: "https://a.example.com",
+      auth: { scheme: "apiKey", header: "X-K", secretEnv: "DB_PASSWORD" },
+    }),
+    webhook({
+      url: "https://a.example.com",
+      auth: { scheme: "hmac", secretEnv: "MDA_WEBHOOK_DESTINATIONS" },
     }),
     webhook({ url: "https://a.example.com", method: "GET" }),
     webhook({ url: "https://a.example.com", timeoutMs: 30_001 }),
@@ -164,7 +205,10 @@ describe("v2 processorSchema", () => {
     webhook({ url: "https://a.example.com", mapping: cams }),
     // The connector owns its destination, auth and delivery.
     { type: "cams", config: { ...cams, url: "https://a.example.com" } },
-    { type: "cams", config: { ...cams, endpoint: { env: "CAMS_URL" } } },
+    {
+      type: "cams",
+      config: { ...cams, endpoint: { env: "FORM_WEBHOOK_CAMS_URL" } },
+    },
     { type: "cams", config: { ...cams, auth: { scheme: "none" } } },
     { type: "cams", config: { ...cams, timeoutMs: 10_000 } },
     // Questions by form-unique id, never a "step.field" path (#64).
@@ -210,6 +254,8 @@ describe("v2 processorSchema", () => {
     email({ recipientField: "applicant-details.applicant-email" }),
     email({ recipient: { context: "catchmentEmail" } }),
     email({ recipient: { contact: "telephoneNumber" } }),
+    // A scoped answer isn't bare, so it would get the MDA notification.
+    email({ recipient: { answer: "email", scope: "form" } }),
     email({ recipient: answer("email"), subject: "" }),
     email({ recipient: answer("email"), label: "" }),
     { type: "opencrvs", config: {} },
@@ -227,8 +273,8 @@ describe("v2 processorsSchema", () => {
     ok(v2.processorsSchema)([
       applicantEmail,
       applicantEmail,
-      { type: "webhook", config: { endpoint: { env: "A" } } },
-      { type: "webhook", config: { endpoint: { env: "B" } } },
+      { type: "webhook", config: { endpoint: { env: "FORM_WEBHOOK_A" } } },
+      { type: "webhook", config: { endpoint: { env: "FORM_WEBHOOK_B" } } },
       { type: "cams", config: cams },
       { type: "payment", config: payment },
     ]);
@@ -248,9 +294,14 @@ describe("v2 resolvedProcessorSchema", () => {
     },
     { type: "email", config: { recipient: "a@b.example", subject: "Hi" } },
     { type: "email", config: { recipient: { context: "departmentEmail" } } },
+    // Read when the email is sent, so a blank one fails only this email.
+    { type: "email", config: { recipient: { answer: "email" } } },
     {
       type: "webhook",
-      config: { endpoint: { env: "A" }, headers: { "X-Parish": "st-michael" } },
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_A" },
+        headers: { "X-Parish": "st-michael" },
+      },
     },
     { type: "cams", config: cams },
   ])("accepts %j", ok(v2.resolvedProcessorSchema));
@@ -260,11 +311,17 @@ describe("v2 resolvedProcessorSchema", () => {
     { type: "payment", config: { ...payment, amount: "10" } },
     { type: "payment", config: { ...payment, amount: -10 } },
     { type: "payment", config: { ...payment, customerName: "" } },
-    { type: "email", config: { recipient: answer("email") } },
+    {
+      type: "email",
+      config: { recipient: { answer: "email", scope: "form" } },
+    },
     { type: "email", config: { recipient: "a@b.example", subject: 5 } },
     {
       type: "webhook",
-      config: { endpoint: { env: "A" }, headers: { "X-Parish": answer("p") } },
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_A" },
+        headers: { "X-Parish": answer("p") },
+      },
     },
   ])("rejects %j", bad(v2.resolvedProcessorSchema));
 });
@@ -324,7 +381,7 @@ describe("v2 checkCamsFormData", () => {
           applicant,
           {
             id: "children",
-            repeat: {},
+            repeat: { min: 1, addLabel: "Add a child" },
             elements: [q("child-parish", "parish")],
           },
           { id: "more", elements: [q("children")] },
@@ -464,9 +521,9 @@ describe("v1 processors convert to v2 processors", () => {
         type: "webhook",
         config: {
           url: "https://hooks.example.com/forms",
-          secret: "0123456789abcdef",
+          secret: "x".repeat(16),
           signatureHeader: "X-Sig",
-          headers: { "X-Name": { var: "values.applicant.name" } },
+          headers: { "X-Form": "nhc" },
         },
       },
       {
@@ -475,15 +532,15 @@ describe("v1 processors convert to v2 processors", () => {
           url: "https://hooks.example.com/forms",
           auth: {
             scheme: "hmac",
-            secretEnv: "HOOKS_HMAC_SECRET",
+            secretEnv: "FORM_WEBHOOK_HOOKS_HMAC",
             signatureHeader: "X-Sig",
           },
-          headers: { "X-Name": answer("name") },
+          headers: { "X-Form": "nhc" },
         },
       },
     ],
     [
-      "a generic webhook with an env endpoint and API key",
+      "a generic webhook with an env endpoint and API key, its env vars renamed",
       {
         type: "webhook",
         config: {
@@ -496,11 +553,40 @@ describe("v1 processors convert to v2 processors", () => {
       {
         type: "webhook",
         config: {
-          endpoint: { env: "CASE_API_URL", path: "cases" },
+          endpoint: { env: "FORM_WEBHOOK_CASE_API_URL", path: "cases" },
           method: "PATCH",
           timeoutMs: 5_000,
-          auth: { scheme: "apiKey", header: "X-Key", secretEnv: "CASE_KEY" },
+          auth: {
+            scheme: "apiKey",
+            header: "X-Key",
+            secretEnv: "FORM_WEBHOOK_CASE_KEY",
+          },
         },
+      },
+    ],
+    [
+      "a generic webhook with both url and endpoint: v1 uses the endpoint",
+      {
+        type: "webhook",
+        config: {
+          url: "https://hooks.example.com/forms",
+          endpoint: { env: "CASE_API_URL" },
+        },
+      },
+      {
+        type: "webhook",
+        config: { endpoint: { env: "FORM_WEBHOOK_CASE_API_URL" } },
+      },
+    ],
+    [
+      "a json-logic recipient reading an answer: still the MDA notification",
+      {
+        type: "email",
+        config: { recipientField: { var: "values.school.school-email" } },
+      },
+      {
+        type: "email",
+        config: { recipient: { op: "toText", args: [answer("school-email")] } },
       },
     ],
     [
@@ -522,7 +608,7 @@ describe("v1 processors convert to v2 processors", () => {
       { type: "payment", config: payment },
     ],
     [
-      "a form_config payment, amount by answer × quantity (the old builder's if-chain)",
+      "a form_config payment, amount by answer × quantity (the old builder's if-chain; coalesce keeps its default for a missing answer)",
       {
         type: "payment",
         config: {
@@ -561,7 +647,7 @@ describe("v1 processors convert to v2 processors", () => {
             args: [
               {
                 op: "lookup",
-                args: [answer("nationality")],
+                args: [{ op: "coalesce", args: [answer("nationality"), ""] }],
                 entries: [{ key: "barbadian", value: 10 }],
                 fallback: 20,
               },

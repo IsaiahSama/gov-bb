@@ -6,6 +6,7 @@ import {
 } from "../processor.type";
 import { expressionSchema } from "./expressions";
 import { effectiveKey, idSchema, type FormIds } from "./ids";
+import type { PageRepeat } from "./pages";
 
 /*
  * Processors (#9): what the API does with a submission. They live in the
@@ -22,22 +23,31 @@ import { effectiveKey, idSchema, type FormIds } from "./ids";
  * - A value that depends on answers is an expression (#68), most often
  *   `{ answer: id }`. The API evaluates it on submit, then checks the result
  *   against `resolvedProcessorSchema` before the processor runs. A literal
- *   must already be what the value resolves to.
+ *   must already be what the value resolves to. A bare `{ answer }` email
+ *   recipient stays unresolved, as v1 keeps its path: the email handler
+ *   reads it when it sends, so the receipt is still told apart, and a blank
+ *   optional email fails only that email.
  * - A field that names a page or question takes its id (#64). The API reads
  *   the answer under its page key and question key (#7), so what a processor
  *   sends is keyed by keys, which equal today's step and field ids.
  * - Each environment's definition holds that environment's values (payment
  *   department, code and amount), so nothing is keyed by environment.
  * - Secrets are named, never stored: `secretEnv` names the env var that holds
- *   one. No field takes a secret's value.
+ *   one, and `endpoint.env` the one that holds a base URL. Both names start
+ *   `FORM_WEBHOOK_`, so ops provision form webhooks' env vars under that
+ *   prefix, and a definition can't send the API's own (`DB_PASSWORD`,
+ *   `MDA_WEBHOOK_DESTINATIONS`) anywhere. A `url` carries no credentials,
+ *   and an endpoint's `path` stays on its base URL, since endpoints skip the
+ *   runtime URL check. Other inline secrets, such as a literal
+ *   `Authorization` header, are #90's to reject.
  * - Looked up on submit, never copied into a definition: the MDA's
  *   notification address, the CAMS destination and its key (from the shared
  *   MDA contact list, through the form's `form_config` row), and EZPay's
  *   API key for `department`.
  *
- * An email to a bare `{ answer }` recipient is the applicant's receipt. Any
- * other recipient gets the MDA notification, with uploads. This is v1's rule
- * by recipient kind.
+ * An email to a bare `{ answer }` recipient (no scope) is the applicant's
+ * receipt. Any other recipient gets the MDA notification, with uploads. This
+ * is v1's rule by recipient kind.
  *
  * From v1 (`processor.type.ts`; `form_config.config.processors` takes the
  * same schema). Paths become ids, and `dynamic()` values become expressions
@@ -46,27 +56,43 @@ import { effectiveKey, idSchema, type FormIds } from "./ids";
  * | v1                                            | v2                                              | Today's behaviour |
  * | --------------------------------------------- | ----------------------------------------------- | ----------------- |
  * | email `recipientField: "step.field"`          | `recipient: { answer: field }`                  | Kept |
+ * | a `"step.field"` recipient naming no field on that step (3 recipes, all `preview`) | the form's email question, or no email | Changed by owner decision. Today the receipt fails. Two start sending it; `bssee-form-b-defer-examination` asks no email, so it loses the email (v2-processors.spec.ts) |
  * | `config.mdaEmail`                             | `{ context: "departmentEmail" }` (the canvas's) | Kept |
  * | `contactDetails.email`                        | `{ contact: "email" }` (the canvas's)           | Kept |
  * | a fixed address                               | the address                                     | Kept |
  * | `{ schoolEmail: { var } }`                    | a lookup on the school (#68)                    | Kept |
- * | `catchment.mdaEmail`                          | none                                            | Unused: CAMS forms may not use it (#3962), and only they route by catchment |
+ * | another json-logic recipient, e.g. `{ var: "values.step.field" }` | `{ op: "toText", args: [{ answer }] }` | Kept: v1 treats the resolved address as fixed, so sends the MDA notification. A bare `{ answer }` would make it the receipt |
+ * | `catchment.mdaEmail`                          | none                                            | No recipe uses it since #3962 |
  * | webhook with `mapping`                        | `cams`                                          | Kept |
  * | `mapping.applicant` paths                     | question ids; `name` always a list              | Kept |
  * | `excludeSteps`, `groupByStep`                 | the same, with step ids                         | Kept. A flat mapping that would send a key twice is rejected (`checkCamsFormData`) |
  * | form-level `catchmentRouting` paths           | the connector's `catchmentRouting` question ids | Kept |
- * | `method`, `signatureHeader`, `timeoutMs` on a mapped webhook | none: the connector fixes them | Kept: the 13 recipes that set them restate the defaults |
+ * | `method`, `signatureHeader`, `timeoutMs`, `headers` on a mapped webhook | none: the connector fixes them | Kept where they are v1's defaults, as in the 13 recipes that set them |
+ * | `url`, `endpoint`, `auth` on a mapped webhook | none                                            | Kept: v1 ignores them there |
  * | webhook without `mapping`                     | `webhook`                                       | Kept |
- * | inline `secret` (top level or in `auth`)      | `auth: { scheme: "hmac", secretEnv }`           | Kept once the secret is in that env var |
+ * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
+ * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`                | Kept once ops rename the env var |
+ * | `endpoint.path`                               | the same, if it stays on the base URL           | Kept. A path that replaces the host has no v2 form |
+ * | inline `secret` (top level or in `auth`), or credentials in `url` | `auth: { scheme: "hmac", secretEnv }`, or `apiKey` | Kept once the secret is in an env var |
  * | `url` as json-logic                           | none: a literal `url` or an `endpoint`          | No recipe uses it, and it skipped the static URL check |
  * | payment `customerEmailPath`, `customerNamePath` | `customerEmail`, `customerName` expressions   | Kept |
- * | payment `dynamic()` code, amount, description | expressions                                     | Kept. #68 has no `if`: an equality if-chain is a lookup, and one on a whole-number threshold (an age band) is min/max arithmetic (processors.spec.ts) |
+ * | payment `dynamic()` code, amount, description | expressions                                     | Kept. #68 has no `if`. An equality if-chain is a lookup on `coalesce(answer, "")`: json-logic falls through to its default on a missing answer, but a lookup of a missing value is missing. A whole-number threshold (an age band) is min/max arithmetic (processors.spec.ts) |
  * | payment `allowDebit`, `allowCredit`           | none                                            | Kept: v1 strips them |
- * | `opencrvs`, `spreadsheet`                     | none: four types                                | No recipe uses them. Conversion (#118) checks each environment's `form_config` |
+ * | `opencrvs`, `spreadsheet`                     | none: four types                                | No recipe uses them |
+ *
+ * The recipes are checked against this table (v2-processors.spec.ts), but
+ * `form_config` rows can't be seen from the repo. Conversion (#118) checks
+ * each environment's rows for the v1 shapes with no v2 form: `opencrvs`,
+ * `spreadsheet`, a json-logic `url`, `catchment.mdaEmail`, an
+ * `endpoint.path` that leaves its base URL, and a mapped webhook with
+ * delivery settings or headers other than v1's defaults. Generic webhooks'
+ * env vars are renamed `FORM_WEBHOOK_…`, and inline secrets move into one.
  */
 
-/** The name of an env var that holds a secret. */
-const secretEnv = z.string().min(1);
+/** An env var provisioned for form webhooks: a secret or a base URL. */
+const formWebhookEnv = z
+  .string()
+  .regex(/^FORM_WEBHOOK_[A-Z0-9_]+$/, "Must name a FORM_WEBHOOK_ env var");
 
 // An expression whose literal, if it is one, already passes `literal`.
 const expression = (literal: z.ZodType, message: string) =>
@@ -79,6 +105,8 @@ const departmentEmail = z.strictObject({
   context: z.literal("departmentEmail"),
 });
 const contactEmail = z.strictObject({ contact: z.literal("email") });
+// The applicant's receipt. Left unresolved until the email is sent.
+const answerRecipient = z.strictObject({ answer: idSchema });
 
 const camsConfigSchema = z.strictObject({
   // CAMS-issued, e.g. `TEMP_RESTAURANT_PERMIT`.
@@ -107,7 +135,8 @@ const camsConfigSchema = z.strictObject({
 });
 
 // The four types, over the schemas their answer-dependent values take: an
-// expression in a definition, its literal once resolved.
+// expression in a definition, its literal once resolved. `address` is any
+// recipient but a bare answer.
 const processorSchemas = <
   Text extends z.ZodType,
   Amount extends z.ZodType,
@@ -125,12 +154,22 @@ const processorSchemas = <
           url: z
             .url()
             .refine(isSafeExternalHttpsUrl, `url ${SAFE_URL_ERROR}`)
+            .refine(
+              (url) => !/^[^:]+:\/\/[^/?#]*@/.test(url),
+              "url must not carry credentials",
+            )
             .optional(),
-          // A base URL from an env var, plus an optional path.
+          // A base URL from an env var, plus an optional path on it.
           endpoint: z
             .strictObject({
-              env: z.string().min(1),
-              path: z.string().optional(),
+              env: formWebhookEnv,
+              path: z
+                .string()
+                .regex(
+                  /^(?!\/\/)[\w\-.~%/?&=+]*$/,
+                  "path must be a relative path on the endpoint",
+                )
+                .optional(),
             })
             .optional(),
           method: z.enum(["POST", "PUT", "PATCH"]).optional(),
@@ -139,13 +178,13 @@ const processorSchemas = <
             .discriminatedUnion("scheme", [
               z.strictObject({
                 scheme: z.literal("hmac"),
-                secretEnv,
+                secretEnv: formWebhookEnv,
                 signatureHeader: z.string().min(1).optional(),
               }),
               z.strictObject({
                 scheme: z.literal("apiKey"),
                 header: z.string().min(1),
-                secretEnv,
+                secretEnv: formWebhookEnv,
               }),
               z.strictObject({ scheme: z.literal("none") }),
             ])
@@ -175,7 +214,12 @@ const processorSchemas = <
     z.strictObject({
       type: z.literal("email"),
       config: z.strictObject({
-        recipient: z.union([address, departmentEmail, contactEmail]),
+        recipient: z.union([
+          answerRecipient,
+          address,
+          departmentEmail,
+          contactEmail,
+        ]),
         subject: text.optional(),
         // Names the email to people editing the form; not sent.
         label: z.string().min(1).optional(),
@@ -189,11 +233,17 @@ const nonNegative = z.number().nonnegative();
 export const processorSchema = processorSchemas(
   expression(nonEmptyText, "Must be non-empty text"),
   expression(nonNegative, "Must be a number, 0 or more"),
-  expression(z.email(), "A fixed recipient must be an email address"),
+  expression(z.email(), "A fixed recipient must be an email address").refine(
+    (value) => typeof value !== "object" || !("answer" in value),
+    "An answer recipient takes no scope",
+  ),
 );
 export type Processor = z.infer<typeof processorSchema>;
 
-/** A form's processors: at most one payment and one CAMS connector. */
+/**
+ * A form's processors: at most one payment (v1 warns and uses the first) and
+ * one CAMS connector (two would post two cases).
+ */
 export const processorsSchema = z
   .array(processorSchema)
   .refine(
@@ -204,7 +254,10 @@ export const processorsSchema = z
     "A form has at most one payment and one CAMS connector",
   );
 
-/** A processor once its expressions are evaluated, before it runs. */
+/**
+ * A processor once its expressions are evaluated, before it runs. A bare
+ * `{ answer }` recipient is still unresolved.
+ */
 export const resolvedProcessorSchema = processorSchemas(
   nonEmptyText,
   nonNegative,
@@ -213,11 +266,11 @@ export const resolvedProcessorSchema = processorSchemas(
 export type ResolvedProcessor = z.infer<typeof resolvedProcessorSchema>;
 
 /**
- * The parts of a form `checkCamsFormData` reads, as `FormIds` takes them. A
- * step with a `repeat` repeats (#86 defines it).
+ * The parts of a form `checkCamsFormData` reads, as `FormIds` takes them,
+ * with each repeating step's `repeat` (#86).
  */
 export type CamsForm = {
-  steps: (FormIds["steps"][number] & { repeat?: object })[];
+  steps: (FormIds["steps"][number] & { repeat?: PageRepeat })[];
 };
 
 /**
