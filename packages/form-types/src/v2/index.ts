@@ -16,3 +16,4 @@
  */
 export * from "./ids";
 export * from "./expressions";
+export * from "./rich-text";
