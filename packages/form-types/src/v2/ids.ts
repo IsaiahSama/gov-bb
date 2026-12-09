@@ -39,18 +39,34 @@ export const idSchema = kebabIdSchema;
 export const keySchema = kebabIdSchema;
 
 type Identified = { id: string; key?: string };
+// What the check reads of an element (#84): questions, component refs and
+// content blocks all fit, as their schemas parse them.
+type ElementIds = Identified & {
+  type: string;
+  hint?: unknown;
+  config?: object;
+};
 
 /**
- * The parts of a form `checkIdsAndKeys` reads. #84, #86 and #88 define the
- * full schemas. Until #84 defines the element union, callers pass elements
- * resolved: a ref carries its id (by default its component name, #8) and
- * counts as a question, and nested blocks, such as content in hints and
- * expandables, are flattened into their page's `elements`.
+ * The parts of a form `checkIdsAndKeys` reads: pages (#86) with their
+ * elements as `elementSchema` parses them, and calculated values (#68).
+ * - A component ref is a question. Parsed, its id is its component's name
+ *   when it sets none (#8).
+ * - Content blocks nested in a question's hint, a callout or an expandable
+ *   share the namespace, so the check reads them too. List items don't: their
+ *   ids are unique within their list (#81).
  */
 export type FormIds = {
-  steps: (Identified & { elements: (Identified & { type: string })[] })[];
+  steps: (Identified & { elements: ElementIds[] })[];
   calculated?: (Identified & { scope?: string })[];
 };
+
+// The content blocks an element holds: a hint's, or a callout's or an
+// expandable's `config.blocks`. Inline rich text has no `type`.
+const nestedBlocks = ({ hint, config }: ElementIds): ElementIds[] =>
+  [hint, config && "blocks" in config ? config.blocks : undefined]
+    .flatMap((list) => (Array.isArray(list) ? list : []))
+    .filter((block) => typeof block?.type === "string");
 
 /** The key an answer is submitted under: its key, else its id. */
 export const effectiveKey = (block: Identified): string =>
@@ -77,13 +93,16 @@ export function checkIdsAndKeys(form: FormIds): string[] {
     keys.set(scope, used.add(key));
   };
 
+  const addElement = (element: ElementIds, page: string) => {
+    addId(element);
+    if (element.type === "question") addKey(element, page);
+    for (const block of nestedBlocks(element)) addElement(block, page);
+  };
+
   for (const step of form.steps) {
     addId(step);
     addKey(step, "");
-    for (const element of step.elements) {
-      addId(element);
-      if (element.type === "question") addKey(element, step.id);
-    }
+    for (const element of step.elements) addElement(element, step.id);
   }
   for (const value of form.calculated ?? []) {
     addId(value);

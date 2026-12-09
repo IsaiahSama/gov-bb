@@ -242,4 +242,108 @@ describe("v2 checkIdsAndKeys", () => {
       ).toEqual(['duplicate key "fees" at form level']);
     });
   });
+
+  // Pages as pageSchema parses them, with #84's elements.
+  describe("elements", () => {
+    const parsed = (id: string, ...elements: unknown[]) =>
+      v2.pageSchema.parse({ id, role: "questions", title: "A page", elements });
+    const ref = (name: string, rest: object = {}) => ({
+      type: "question",
+      ref: `components/${name}`,
+      ...rest,
+    });
+    const paragraph = (id: string) => ({
+      id,
+      type: "content",
+      kind: "paragraph",
+      content: "Some text",
+    });
+
+    // 18 refs in 5 recipes, such as first-name from both blocks.
+    it("counts a ref as a question named after its component", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed("personal-information", ref("first-name")),
+            parsed("emergency-contact", ref("first-name")),
+          ],
+        }),
+      ).toEqual(['duplicate id "first-name"']);
+    });
+
+    it("accepts a ref that sets its id and keeps its key", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed("personal-information", ref("first-name")),
+            parsed(
+              "emergency-contact",
+              ref("first-name", {
+                id: "emergency-contact-first-name",
+                key: "first-name",
+              }),
+            ),
+          ],
+        }),
+      ).toEqual([]);
+    });
+
+    it("keys a ref on its page", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed(
+              "contact",
+              ref("email"),
+              ref("email", { id: "work-email", key: "email" }),
+            ),
+          ],
+        }),
+      ).toEqual(['duplicate key "email" on page "contact"']);
+    });
+
+    it("reads content blocks in hints, callouts and expandables, not list items", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed(
+              "applicant",
+              {
+                type: "question",
+                id: "name",
+                kind: "text",
+                label: "Name",
+                hint: [paragraph("help")],
+              },
+              {
+                id: "more",
+                type: "content",
+                kind: "expandable",
+                content: "More about this",
+                config: {
+                  blocks: [
+                    paragraph("help"),
+                    {
+                      id: "warning",
+                      type: "content",
+                      kind: "callout",
+                      content: "Take care",
+                      config: { blocks: [paragraph("name")] },
+                    },
+                    {
+                      id: "steps",
+                      type: "content",
+                      kind: "list",
+                      content: "",
+                      config: { items: [{ id: "name", content: "Your name" }] },
+                    },
+                  ],
+                },
+              },
+            ),
+          ],
+        }),
+      ).toEqual(['duplicate id "help"', 'duplicate id "name"']);
+    });
+  });
 });

@@ -9,7 +9,12 @@ const bad =
   (value: unknown) =>
     expect(schema.safeParse(value).success).toBe(false);
 
-const question = (id: string) => ({ id, type: "question" as const });
+const question = (id: string) => ({
+  id,
+  type: "question" as const,
+  kind: "text" as const,
+  label: "A question",
+});
 const paragraph = (id: string, content = "Some text") => ({
   id,
   type: "content" as const,

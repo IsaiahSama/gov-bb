@@ -228,8 +228,8 @@ export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
     z.strictObject({
       op: z.literal("selected"),
       question: idSchema,
-      // An option id. #84 sets the rules for option ids.
-      option: z.string().min(1),
+      // An option id, unique within its question (#84).
+      option: idSchema,
       scope: scopeSchema,
     }),
   ]),
