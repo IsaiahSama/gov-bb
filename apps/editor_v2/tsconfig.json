@@ -19,7 +19,11 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "@govtech-bb/form-types": ["../../packages/form-types/src/index.ts"],
+      "@govtech-bb/registry": ["../../packages/registry/src/index.ts"]
+    }
   },
   "include": ["*.config.ts", "src/**/*", "tests/**/*", "scripts/**/*", "docs/examples/**/*"],
   "exclude": ["node_modules", "reference", "plans", "dist", "out"]

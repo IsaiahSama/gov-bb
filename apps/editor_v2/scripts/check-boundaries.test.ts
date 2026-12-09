@@ -251,6 +251,11 @@ test("native schema has no editor, browser, preset or legacy dependencies even a
     );
 
   expect(check('import type { FormDefinitionV2 } from "./types";')).toEqual([]);
+  expect(
+    check(
+      'import { primitiveSchema } from "@govtech-bb/form-types"; import { REGISTRY_COMPONENTS } from "@govtech-bb/registry";',
+    ),
+  ).toEqual([]);
 
   for (const source of [
     'import type { EditorState } from "lexical";',
