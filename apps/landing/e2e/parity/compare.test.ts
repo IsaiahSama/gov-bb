@@ -52,6 +52,16 @@ describe('comparePages', () => {
     ).toEqual([])
   })
 
+  it('treats a link to prod as the same link from sandbox and prod', () => {
+    const html = page('<a href="https://alpha.gov.bb/feedback">Feedback</a>')
+    expect(
+      comparePages(
+        snapshot(200, null, html, 'https://sandbox.alpha.gov.bb/x'),
+        snapshot(200, null, html, 'https://alpha.gov.bb/x'),
+      ),
+    ).toEqual([])
+  })
+
   it('fails when the main text is less than 98% similar', () => {
     const diffs = compare(
       page(`<p>${words(90)} changed text here now</p>`),
