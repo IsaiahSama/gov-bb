@@ -19,7 +19,7 @@ import { Popover } from "../../ui/popover";
 import { Tip } from "../../ui/tooltip";
 import { SsbField } from "../canvas/settings-controls";
 import { $pageBlocks, $isPageBreak, $setSettings, $settings } from "../canvas/form-nodes";
-import { $ssbIds } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../canvas/readable-ids";
 import { $native } from "../formats/native/native-state";
 import { checkId, RESERVED_PAGE_IDS, type Resolved } from "../model/identities";
 import { $pageRepeat, $repeatEnd } from "../repetition/repetition-queries";

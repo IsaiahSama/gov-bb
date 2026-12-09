@@ -15,7 +15,7 @@ import { Menu, RowContent } from "../../ui/menu";
 import { row } from "../../ui/surface";
 import type { Setting, Settings } from "../model/settings";
 import { boundsError, DEFAULT_FIELD_ARRAY, withText, type FieldArray } from "../model/repetition";
-import { isFieldless } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { isFieldless } from "../model/validation-messages";
 import type { BlockErrorMessage } from "./block-settings";
 
 export type Patch = Partial<Record<string, Setting | undefined>>;

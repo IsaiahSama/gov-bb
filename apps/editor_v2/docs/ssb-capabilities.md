@@ -14,7 +14,7 @@ Builder paths below are relative to `src/`. SSB paths refer to the external sche
 
 SSB primitive properties and registry references; compile retains applicable settings.
 
-Evidence: Builder `forms/formats/legacy-ssb/legacy-ssb-rules.ts`, `forms/canvas/form-compile.ts`; SSB `packages/form-types/src/primitive.type.ts`.
+Evidence: Builder `forms/formats/legacy-ssb/legacy-ssb-rules.ts`, `forms/canvas/readable-ids.ts`, `forms/canvas/form-compile.ts`; SSB `packages/form-types/src/primitive.type.ts`.
 
 ### Show blocks, including option follow-ups
 

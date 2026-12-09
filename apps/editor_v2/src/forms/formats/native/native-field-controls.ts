@@ -1,7 +1,7 @@
 import { $getRoot, type LexicalNode } from "lexical";
 import { $setSettings } from "../../canvas/block-state";
 import type { NativeScalar, ValidationRule } from "./schema/types";
-import type { ErrorMessage, RuleName } from "../legacy-ssb/projection/rules";
+import type { ErrorMessage, RuleName } from "../../model/validation-messages";
 import { isAuthoredMessage } from "../../model/validation-messages";
 import { defaultMessage } from "../legacy-ssb/legacy-ssb-rules";
 import { $native, $setNative, type NativeNodeData } from "./native-state";

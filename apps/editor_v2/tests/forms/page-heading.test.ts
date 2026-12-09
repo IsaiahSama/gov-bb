@@ -64,7 +64,7 @@ import { $createInputNode, $createWidgetNode } from "../../src/forms/canvas/answ
 import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
 import { $deleteAtHead, $normalizePageHeads } from "../../src/forms/form-pages/form-page-headings";
-import { $ssbIds } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
 
 const newEditor = () =>

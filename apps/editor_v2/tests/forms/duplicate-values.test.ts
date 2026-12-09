@@ -41,7 +41,7 @@ import {
   type ChoiceKind,
 } from "../../src/forms/canvas/answer-nodes";
 import { formNodes } from "../helpers/default-form";
-import { $ssbIds } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 
 const makeEditor = () =>
   createEditor({
