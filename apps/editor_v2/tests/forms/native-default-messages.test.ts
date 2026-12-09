@@ -2,7 +2,9 @@ import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
-import { govbbFormEditor } from "../../src/presets/govbb-form";
+import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
+import { $createDrawnInput, defineFormEditor, fieldModule, nativeField } from "../../src/forms";
+import { defineLegacyField } from "../../src/forms/legacy";
 import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/native-form";
 
 const form = (questions: QuestionBase[]): AnyFormDefinition => ({
@@ -147,4 +149,52 @@ test("native export words a date's minimum and maximum as an age", () => {
   expect(messages(exported)).toEqual({
     birth: ["Enter date of birth", "Age must be 18 or over", "Age must be 65 or under"],
   });
+});
+
+test("an extension field's legacy-ssb message no longer words its native default", () => {
+  const field = defineLegacyField({
+    native: nativeField("account-code", { kind: "account-code", valueType: "string" }),
+    kind: "account-code",
+    label: "Account code",
+    untitled: "Untitled account code",
+    gutterOffset: 11,
+    source: { storage: { type: "input", property: "kind", value: "account-code" } },
+    settings: {
+      defaults: { required: true },
+      read: (raw) => ({ required: raw.required === true }),
+    },
+    capabilities: { hideLabel: true, repeat: false, comparisons: ["IS_EMPTY"], formula: false },
+    legacySsb: {
+      ref: "components/account-code",
+      settings: () => ({}),
+      rules: () => [],
+      message: () => "Give your account code",
+    },
+  });
+
+  const definition = defineFormEditor({
+    modules: [
+      ...govbbFormModules,
+      fieldModule({
+        field,
+        Controls: () => null,
+        insertion: {
+          id: "ACCOUNT_CODE",
+          order: 50,
+          create: () => [$createDrawnInput(field.kind, field.defaults)],
+          question: { description: "Enter an account code.", label: "Account code" },
+          answer: { description: "Account code input." },
+        },
+      }),
+    ],
+  });
+
+  const exported = withDefaultMessages(
+    form([question("code", "account-code", "Your account code")]),
+    definition,
+  );
+
+  // Export takes the general wording. legacySsb.message now words only the legacy-ssb path: its projection,
+  // and the block menu for a question with no native data.
+  expect(messages(exported)).toEqual({ code: ["Enter your account code"] });
 });

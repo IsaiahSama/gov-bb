@@ -11,6 +11,7 @@ import { checkboxesField } from "../../src/forms/fields/checkboxes";
 import { selectField } from "../../src/forms/fields/select";
 import { addressLookupField } from "../../src/forms/fields/address-lookup";
 import type { Settings } from "../../src/forms/model/settings";
+import { defaultMessage } from "../../src/forms/formats/native/native-field-controls";
 
 test("written fields retain raw unfinished limits and project only their existing SSB rules", () => {
   const raw: Settings = {
@@ -80,13 +81,10 @@ test("email and phone retain their native format rules when optional and their e
     { rule: "phone", label: "Invalid telephone number" },
   ]);
   expect(
-    legacyFieldAdapter(emailAddressField)!.message!("email", {
-      label: "Work email",
-      optionCount: 0,
-    }),
+    defaultMessage("email", { kind: emailAddressField.kind, label: "Work email", optionCount: 0 }),
   ).toBe("Enter an email address in the correct format, like name@example.com");
   expect(
-    legacyFieldAdapter(phoneNumberField)!.message!("phone", { label: "Telephone", optionCount: 0 }),
+    defaultMessage("phone", { kind: phoneNumberField.kind, label: "Telephone", optionCount: 0 }),
   ).toBe("Enter a telephone number, like 246 123 4567");
 });
 
@@ -162,21 +160,18 @@ test("date field retains simultaneous imported date constraints and age limits w
 
 test("choice modules retain declaration and question-shaped required wording plus incomplete choice limits", () => {
   expect(
-    legacyFieldAdapter(checkboxesField)!.message!("required", { label: "Agree?", optionCount: 1 }),
+    defaultMessage("required", { kind: checkboxesField.kind, label: "Agree?", optionCount: 1 }),
   ).toBe("You must confirm the declaration to continue");
 
   for (const field of [radiosField, checkboxesField, selectField]) {
     expect(
-      legacyFieldAdapter(field)!.message!("required", {
-        label: "Where do you live?",
-        optionCount: 2,
-      }),
+      defaultMessage("required", { kind: field.kind, label: "Where do you live?", optionCount: 2 }),
     ).toBe("Answer “Where do you live?”");
     expect(
-      legacyFieldAdapter(field)!.message!("required", { label: "An option", optionCount: 2 }),
+      defaultMessage("required", { kind: field.kind, label: "An option", optionCount: 2 }),
     ).toBe("Answer “An option”");
     expect(
-      legacyFieldAdapter(field)!.message!("required", { label: "Services", optionCount: 2 }),
+      defaultMessage("required", { kind: field.kind, label: "Services", optionCount: 2 }),
     ).toBe("Select services");
     expect(field.defaults).toEqual({ required: true });
     expect(field.capabilities.repeat).toBe(false);
