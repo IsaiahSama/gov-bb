@@ -176,7 +176,7 @@ const processorSchemas = <
                   "path must be a relative path on the endpoint",
                 )
                 .refine(
-                  (path) => !/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(path),
+                  (path) => !/(^|\/)(\.|%2e){1,2}(\/|\?|$)/i.test(path),
                   "path must not hold a . or .. segment",
                 )
                 .optional(),

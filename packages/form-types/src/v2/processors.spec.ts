@@ -197,6 +197,9 @@ describe("v2 processorSchema", () => {
       "%2e%2e/x",
       ".%2E/x",
       ".",
+      // A query also ends a segment.
+      "..?x=1",
+      "%2e%2E?x",
     ].map((path) => webhook({ endpoint: { env: "FORM_WEBHOOK_URL", path } })),
     // Secrets are named, never stored (#9).
     webhook({ url: "https://a.example.com", secret: "tooshort" }),
