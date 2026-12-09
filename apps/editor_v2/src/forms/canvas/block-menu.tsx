@@ -21,7 +21,7 @@ import { TurnIntoSubmenu } from "../../ui/turn-into";
 import { group, row } from "../../ui/surface";
 import type { Settings } from "../model/settings";
 import { presetProvenance } from "../model/provenance";
-import { checkId } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { checkId } from "../model/identities";
 import { textBlockKeys } from "./form-turn-into";
 
 export type { BlockMenuModel, BlockMenuActions } from "./block-settings";

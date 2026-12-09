@@ -37,7 +37,7 @@ import {
 } from "../../src/forms/canvas/answer-nodes";
 import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
-import { $ssbIds } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
 
 const newEditor = () =>

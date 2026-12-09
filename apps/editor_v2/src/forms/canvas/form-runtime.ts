@@ -8,8 +8,17 @@ import {
 } from "lexical";
 import { createHeadlessEditor, type EditorDefinition } from "@/editor";
 import { $migrateLegacyConditions } from "../conditional-logic/logic-migration";
-import { $freezeRegistryOptions } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { prepareNativeBindings } from "../formats/native/native-preparation";
+import { autoId } from "../model/identities";
+import {
+  $blockKind,
+  $formBlocks,
+  $isInput,
+  $isOptionNode,
+  $setSettings,
+  $settings,
+} from "./form-nodes";
+import { presetOf } from "./preset-settings";
 
 export function createFormRuntime(definition: EditorDefinition) {
   const runtime = {
@@ -78,6 +87,28 @@ export function createFormRuntime(definition: EditorDefinition) {
 }
 
 export type FormRuntime = ReturnType<typeof createFormRuntime>;
+
+/** Existing registry questions become snapshots before their definitions can change. */
+function $freezeRegistryOptions() {
+  for (const node of $formBlocks()) {
+    if (!$isInput(node)) continue;
+    const settings = $settings(node);
+    const preset = presetOf(settings, $blockKind(node));
+
+    if (!preset) continue;
+
+    if (typeof settings.sourceFieldId !== "string")
+      $setSettings(node, { sourceFieldId: preset.fieldId, sourceLabel: preset.label });
+
+    if (!$isOptionNode(node) || typeof settings.sourceOptionValue === "string") continue;
+
+    const value =
+      preset.optionValues?.[node.getTextContent()] ??
+      autoId(node.getTextContent(), "option", "option-");
+
+    $setSettings(node, { sourceOptionValue: value });
+  }
+}
 
 /** Add missing page headings only to the validation copy, before legacy draft migration. */
 function legacyValidationCopy(state: SerializedEditorState): SerializedEditorState {

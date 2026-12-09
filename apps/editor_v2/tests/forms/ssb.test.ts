@@ -18,7 +18,7 @@ import {
 } from "../../src/forms/canvas/answer-nodes";
 import { $setSettings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
-import { $ssbIds } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import {
   autoId,
   checkId,
@@ -31,7 +31,7 @@ import {
   FILE_TYPES,
   fileTypesOf,
 } from "../../src/forms/fields/file-upload-file-types";
-import { isFieldless, type RuleName } from "../../src/forms/formats/legacy-ssb/projection/rules";
+import { isFieldless, type RuleName } from "../../src/forms/model/validation-messages";
 
 test("SSB slugs normalise labels, shorten at a boundary, and prefix numbers", () => {
   expect(slug("Event name")).toBe("event-name");

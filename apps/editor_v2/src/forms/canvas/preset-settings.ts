@@ -13,9 +13,6 @@ export function presetOf(settings: Settings, kind: string) {
   return component?.kind === kind ? component : undefined;
 }
 
-export const refOf = (kind: string, settings: Settings): string =>
-  presetOf(settings, kind)?.ref ?? legacyFieldAdapter($installedField(kind))?.ref ?? "";
-
 export function fieldWidthOf(kind: string, settings: Settings): FieldWidth | undefined {
   const field = $installedField(kind);
   const fallback = field?.capabilities.width;
@@ -26,5 +23,3 @@ export function fieldWidthOf(kind: string, settings: Settings): FieldWidth | und
     fallback && (width === "short" || width === "medium" || width === "long" ? width : fallback)
   );
 }
-
-import { legacyFieldAdapter } from "../formats/legacy-ssb/legacy-mappings";

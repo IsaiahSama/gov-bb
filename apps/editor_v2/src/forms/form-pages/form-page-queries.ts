@@ -19,7 +19,7 @@ import {
   $questionKey,
   $settings,
 } from "../canvas/form-nodes";
-import { $ssbIds } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../canvas/readable-ids";
 import { $native } from "../formats/native/native-state";
 import { $pageHead } from "../canvas/form-nodes";
 import { $pageRepeat, $repeatEnd } from "../repetition/repetition-queries";
