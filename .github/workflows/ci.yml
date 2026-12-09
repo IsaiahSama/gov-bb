@@ -1,10 +1,11 @@
 name: CI
 
 on:
-  # v2-rewrite is a long-lived integration branch; its PRs and merges run the
-  # same checks as main's until it merges in.
+  # v2-rewrite and remove-form-builder are long-lived integration branches;
+  # their PRs and merges run the same checks as main's until they merge in.
+  # remove-form-builder carries the v2 form engine work (IsaiahSama/gov-bb#4).
   pull_request:
-    branches: [main, v2-rewrite]
+    branches: [main, v2-rewrite, remove-form-builder]
   # Re-validate the trunk after every merge. CI otherwise runs only on
   # pull_request, so a break that emerges from the COMBINATION of two
   # independently-green PRs (e.g. #1875's recipes + #1970's new lint, incident
@@ -12,7 +13,7 @@ on:
   # `main` flags a red trunk immediately. `validate-recipes` matters most here:
   # it validates ALL recipes, not just nx-affected ones.
   push:
-    branches: [main, v2-rewrite]
+    branches: [main, v2-rewrite, remove-form-builder]
   workflow_dispatch:
 
 permissions:
