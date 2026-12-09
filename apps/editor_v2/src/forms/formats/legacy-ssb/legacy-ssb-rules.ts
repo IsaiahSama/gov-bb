@@ -9,7 +9,6 @@ import { kindName } from "../../canvas/readable-ids";
 
 export {
   autoId,
-  checkId,
   KEBAB_ID_PATTERN,
   RESERVED_PAGE_IDS,
   resolveIds,
@@ -18,8 +17,6 @@ export {
 } from "../../model/identities";
 
 import { isFieldless } from "./projection/rules";
-
-export { isFieldless } from "./projection/rules";
 
 export type { ErrorMessage, Rule, RuleName } from "./projection/rules";
 

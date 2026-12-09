@@ -97,9 +97,11 @@ function $freezeRegistryOptions() {
 
     if (!preset) continue;
 
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Saved field settings are unvalidated draft data.
     if (typeof settings.sourceFieldId !== "string")
       $setSettings(node, { sourceFieldId: preset.fieldId, sourceLabel: preset.label });
 
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Saved field settings are unvalidated draft data.
     if (!$isOptionNode(node) || typeof settings.sourceOptionValue === "string") continue;
 
     const value =

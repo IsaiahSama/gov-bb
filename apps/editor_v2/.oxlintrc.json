@@ -327,8 +327,7 @@
     {
       "files": [
         "src/forms/formats/legacy-ssb/legacy-ssb-rules.ts",
-        "src/forms/canvas/readable-ids.ts",
-        "src/forms/canvas/form-runtime.ts"
+        "src/forms/canvas/readable-ids.ts"
       ],
       "rules": {
         "anti-slop/no-runtime-typeof": "off"
