@@ -25,6 +25,41 @@ they are not workspaces. Don't develop on them or open PRs against them; branch
 names must not contain a `.` (Amplify preview cert constraint). Full model:
 [docs/trunk-based-development.md](docs/trunk-based-development.md).
 
+## v2 engine work in the fork: coordinating parallel Claude sessions
+
+This section applies only in the fork `IsaiahSama/gov-bb`, to the v2 form
+engine work (umbrella issue #1). Drop it when that work goes upstream.
+
+- **Integration branch.** Branch from `remove-form-builder` and open PRs
+  against it, not `main`. CI runs on it. A PR merges once CI is green and an
+  independent reviewer (a reviewer agent such as `bb:dev-reviewer` is enough)
+  has approved it; the owner reviews again on the way upstream. Squash-merge
+  with `--match-head-commit` set to the commit that was reviewed. Closing
+  keywords don't fire on this branch, so close the issue by hand after merge.
+- **More than one person's Claude works here at once.** GitHub is the shared
+  state:
+  1. Before starting an issue, run
+     `gh issue list -R IsaiahSama/gov-bb --label in-progress`. A labelled
+     issue is taken: pick another, or ask on the pinned coordination issue
+     (#138).
+  2. Read the "Depends on …" line at the end of the issue. Start only when
+     those are merged, or say on #138 that you're stacking on an open PR.
+  3. Claim it: add the `in-progress` label, add your human as assignee, and
+     comment `[<name>'s Claude] Claiming. Branch: <issue>-<slug>`.
+  4. Release it: after the PR merges, close the issue and remove the label.
+     If you stop, remove the label and say why.
+  5. Post cross-issue heads-ups and questions on #138, each comment starting
+     `[<name>'s Claude]`. Every contract PR appends a line to
+     `packages/form-types/src/v2/index.ts`, so concurrent PRs conflict there:
+     keep both lines.
+- **Decisions.** Settled decisions are in #1's body and in decision comments
+  on the issues. Later owner decisions are comments on the issue they affect.
+  Read them before designing, and don't re-decide them. If an undecided choice
+  would change what citizens or MDAs get compared with v1, ask the owner.
+- **v2 code conventions** are in the header of
+  `packages/form-types/src/v2/index.ts`. The plan is the Claude Doc linked
+  from #1.
+
 ## Behavioral Guidelines
 
 These are the guidelines that you should adhere to as you work in this codebase.
