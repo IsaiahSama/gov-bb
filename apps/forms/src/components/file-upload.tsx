@@ -325,7 +325,10 @@ export default function FileUpload({
    * The reason to refuse `file`, or null to let it upload. Mirrors the API's
    * presign gate so the two agree: the shared runner matches an allowlist entry
    * by MIME or by extension, and a file the browser could not type at all can
-   * only ever match on its extension.
+   * only ever match on its extension. One exception: for a comma-separated
+   * `fileTypes` string, the browser refuses a type the list doesn't name, while
+   * presign treats the string as no list. No live form has one, because the
+   * recipe gate rejects comma strings (#2384).
    */
   const rejectUnacceptable = (file: File): string | null => {
     // No allowlist: nothing can establish that an unidentifiable file is a

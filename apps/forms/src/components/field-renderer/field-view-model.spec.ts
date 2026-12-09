@@ -74,10 +74,53 @@ describe("fieldViewModelFromV1", () => {
       coordinates: "home_coordinates",
     });
   });
+
+  // The validator's meaning: a bare rule is required.
+  it.each([
+    ["no required rule", undefined, false],
+    ["{ value: false }", { value: false }, false],
+    ["a bare { error } rule", { error: "Enter an address" }, true],
+    ["{ value: true }", { value: true }, true],
+  ])("%s → required %s", (_, rule, required) => {
+    expect(
+      fieldViewModelFromV1(v1Field({ validations: rule && { required: rule } }))
+        .required,
+    ).toBe(required);
+  });
+
+  it("keeps a file field's checks, with the recipe's wrong-type message", () => {
+    expect(
+      fieldViewModelFromV1(
+        v1Field({
+          htmlType: "file",
+          multiple: true,
+          validations: {
+            fileTypes: { value: [".pdf", "image/png"], error: "Upload a PDF" },
+            maxSize: { value: 5_000_000 },
+            itemMaxSize: { value: 1_000_000, error: "Each file must be 1 MB" },
+          },
+        }),
+      ).file,
+    ).toEqual({
+      multiple: true,
+      types: [".pdf", "image/png"],
+      typesError: "Upload a PDF",
+      maxSize: 5_000_000,
+      itemMaxSize: { value: 1_000_000, error: "Each file must be 1 MB" },
+    });
+  });
+
+  it("keeps a content block with ui.hidden as content", () => {
+    expect(
+      fieldViewModelFromV1(
+        v1Field({ htmlType: "content", ui: { hidden: true } }),
+      ).type,
+    ).toBe("content");
+  });
 });
 
 // Every field component reads the view model; only the v1 adapter (index.tsx)
-// reads the v1 field shape.
+// takes a ClientPrimitive. tsc rejects v1 keys read off the view model.
 it("leaves the v1 field shape to the adapter", () => {
   const sources = {
     ...import.meta.glob(["./*.{ts,tsx}", "!./index.tsx", "!./*.spec.*"], {
@@ -98,11 +141,5 @@ it("leaves the v1 field shape to the adapter", () => {
       file,
       reads: null,
     });
-    expect({
-      file,
-      reads: source.match(
-        /\.(htmlType|ui|validations|behaviours|geocodeTargets)\b/g,
-      ),
-    }).toEqual({ file, reads: null });
   }
 });

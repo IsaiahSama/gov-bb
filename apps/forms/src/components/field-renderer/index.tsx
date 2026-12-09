@@ -62,8 +62,9 @@ export function fieldViewModelFromV1(field: ClientPrimitive): FieldViewModel {
     name: field.name,
     stepId: field.stepId,
     fieldId: field.fieldId,
-    // A `ui.hidden` field is submitted but not shown, unlike `isHidden`.
-    type: ui.hidden ? "hidden" : field.htmlType,
+    // A `ui.hidden` field is submitted but not shown, unlike `isHidden`. A
+    // content block holds no value, so it stays content.
+    type: ui.hidden && field.htmlType !== "content" ? "hidden" : field.htmlType,
     label: field.label,
     labelText: field.label,
     hint: field.hint,

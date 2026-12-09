@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import type { FieldViewModel } from "@forms/types";
 import { ShowHide } from "@govtech-bb/react";
 
-// Renders a non-field content block. Called directly by FieldRenderer, outside
+// Renders a non-field content block. Called directly by FieldView, outside
 // the TanStack <form.Field> wrapper, so it holds no value and is never
 // validated or submitted. Markdown matches the confirmation-copy renderer:
 // remark-gfm only, no rehype-raw (raw HTML stays escaped).
