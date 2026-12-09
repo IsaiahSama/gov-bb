@@ -167,6 +167,9 @@ it("sends the school email to the chosen school's address", async () => {
       },
     },
   );
-  const school = resolved.find((p) => p.config.label === "School Email")!;
+  const school = resolved.find(
+    (p): p is Extract<typeof p, { type: "email" }> =>
+      p.type === "email" && p.config.label === "School Email",
+  )!;
   expect(school.config.recipientField).toBe("AllSaintsPrimary@mes.gov.bb");
 });
