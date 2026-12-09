@@ -10,5 +10,8 @@
  *   the CommonJS builds (apps/api) and the bundlers (apps/forms, editor_v2),
  *   with no subpath export or new tsconfig paths.
  * - Names inside carry no v2 prefix: `v2.keySchema`, not `v2.v2KeySchema`.
+ * - Every field that names another element uses `idSchema`, never a bare
+ *   `z.string()`. The guard in ids.spec.ts against step-qualified paths only
+ *   holds while that is true.
  */
 export * from "./ids";

@@ -14,9 +14,13 @@ import { kebabIdSchema } from "../id-pattern";
  * - Pages, questions and calculated values have keys. Content does not.
  * - Page keys are unique across the form.
  * - Question keys are unique within their page. A repeating page is one scope:
- *   each entry holds its questions' keys. Two pages may share a key.
- * - A calculated value's key is unique within the repeating page its `scope`
- *   names, or, with no scope, across the form beside the page keys.
+ *   each entry holds its questions' keys. Questions on different pages may
+ *   share a key.
+ * - Provisional: a calculated value's key is unique within the repeating page
+ *   its `scope` names, or, with no scope, across the form beside the page
+ *   keys. Where calculated values are submitted is still open (B10 on #5), and
+ *   an unscoped value at the top level beside the page keys extends the shape
+ *   decided on #7.
  *
  * A converted form keeps each step id as its page's key and each field id as
  * its question's key. Where a field id repeats across steps, or equals its own
@@ -38,7 +42,10 @@ type Identified = { id: string; key?: string };
 
 /**
  * The parts of a form `checkIdsAndKeys` reads. #84, #86 and #88 define the
- * full schemas.
+ * full schemas. Until #84 defines the element union, callers pass elements
+ * resolved: a ref carries its id (by default its component name, #8) and
+ * counts as a question, and nested blocks, such as content in hints and
+ * expandables, are flattened into their page's `elements`.
  */
 export type FormIds = {
   steps: (Identified & { elements: (Identified & { type: string })[] })[];
