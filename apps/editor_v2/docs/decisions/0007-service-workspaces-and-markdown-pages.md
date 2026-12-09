@@ -4,6 +4,8 @@ Status: Accepted
 
 Recorded: 2026-10-05
 
+> **Amended 2026-12-07 ([#4046](https://github.com/govtech-bb/gov-bb/issues/4046)):** the integration tests now read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json` instead of landing's Markdown, which #3220 deletes.
+
 ## Context
 
 A government service needs entry, start and supporting pages as well as an application form or calculator. Pages contain freely authored content. Combining them with questions in one canvas would make insertion controls ambiguous and expose form-specific syntax to content authors. GovBB pages use Markdown with YAML frontmatter.

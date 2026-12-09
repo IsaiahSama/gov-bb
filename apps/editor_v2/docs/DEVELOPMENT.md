@@ -17,7 +17,7 @@ pnpm check:boundaries
 pnpm check:coverage
 ```
 
-The page tests use both fixed [regression fixtures](../tests/fixtures/pages/README.md) and current Markdown from `apps/landing/src/content`. Nx tracks that content as a test input. Form tests use independent inputs and expected results described in the [fixture guide](../tests/fixtures/forms/README.md).
+The page tests use both fixed [regression fixtures](../tests/fixtures/pages/README.md) and every api_v2 seed page in `apps/api_v2/src/seed-data/estate.json`. Nx tracks that file as a test input. Form tests use independent inputs and expected results described in the [fixture guide](../tests/fixtures/forms/README.md).
 
 Update the documented demo after an intentional change to `src/presets/form-registry/demo.ts`:
 

@@ -26,7 +26,7 @@ Modules own Markdown import, export and preview handlers. The installed GovBB pa
 
 Metadata keeps its YAML representation, including unknown keys, comments and absent fields. The title is page metadata; the body does not gain a duplicate heading. Description and introduction remain separate. Untouched documents encode to their exact original bytes; visual edits can normalize formatting. Unsupported HTML and specialist components stay wholly in source mode instead of producing a partial editable projection. Preview renders supported nodes without injecting raw HTML.
 
-The [page fixtures](../tests/fixtures/pages/README.md) pin 16 frozen originals with SHA-256 hashes. Tests check three visual documents before and after metadata edits, export and reload, and verify exact preservation of the 13 source-only documents. Integration tests also read current GovBB Markdown directly from `apps/landing/src/content` and check conversion preservation as that content changes.
+The [page fixtures](../tests/fixtures/pages/README.md) pin 16 frozen originals with SHA-256 hashes. Tests check three visual documents before and after metadata edits, export and reload, and verify exact preservation of the 13 source-only documents. Integration tests also read every api_v2 seed page from `apps/api_v2/src/seed-data/estate.json` and check conversion preservation as that content changes.
 
 ## Native contract
 

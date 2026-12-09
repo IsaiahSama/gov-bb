@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
-import { parse } from "yaml";
 import { chromium } from "./playwright.mjs";
 import { authenticatedContext, servicesFixture } from "./auth-fixture.mjs";
 import { fixturePage, installPageApi } from "./page-api-fixture.mjs";
@@ -12,15 +11,11 @@ const editorOrigin = process.argv[3] ?? "http://127.0.0.1:3060";
 
 const path = "/work-employment/apply-to-be-a-project-protege-mentor";
 
-const markdown = await readFile(
-  new URL(
-    "../../../landing/src/content/apply-to-be-a-project-protege-mentor/index.md",
-    import.meta.url,
-  ),
-  "utf8",
+const estate = JSON.parse(
+  await readFile(new URL("../../../api_v2/src/seed-data/estate.json", import.meta.url), "utf8"),
 );
 
-const [, yaml, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(markdown);
+const imported = estate.pages.find((page) => page.url === path);
 
 const browser = await chromium.launch();
 
@@ -80,16 +75,15 @@ try {
     );
 
     assert.ok(breadcrumbs.length, "normal page supplies its own breadcrumb reference");
-    const metadata = parse(yaml);
-    const service = { ...servicesFixture[0], title: metadata.title, url: path };
+    const service = { ...servicesFixture[0], title: imported.title, url: path };
     await installPageApi(context, service, [
       fixturePage(service.id, {
-        title: metadata.title,
+        title: imported.title,
         url: path,
-        body_markdown: body,
-        frontmatter: metadata,
-        form_id: metadata.form_id ?? null,
-        published_at: metadata.publish_date ? new Date(metadata.publish_date).toISOString() : null,
+        body_markdown: imported.body_markdown,
+        frontmatter: imported.frontmatter,
+        form_id: imported.form_id,
+        published_at: imported.published_at,
       }),
     ]);
     const preview = await context.newPage();

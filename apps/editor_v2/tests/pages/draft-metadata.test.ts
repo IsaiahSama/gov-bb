@@ -1,8 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
 import type { SerializedEditorState } from "lexical";
 import { expect, test } from "vitest";
 import { draftPageMetadata, readPageMetadata } from "../../src/pages";
 import { govbbPageCodec } from "../../src/presets/govbb-page";
+import { estatePages } from "../helpers/estate-pages";
 
 const page = [
   "---",
@@ -65,19 +65,16 @@ test("the Markdown is read when there's no state, or the state can be ahead of i
   ).toBe("Renew a passport");
 });
 
-test("every landing page's metadata reads the same from its editor state as from its Markdown", () => {
-  const directory = new URL("../../../landing/src/content/", import.meta.url);
+test("every seed page's metadata reads the same from its editor state as from its Markdown", () => {
   let compared = 0;
 
-  for (const path of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
-    if (!path.endsWith(".md")) continue;
-    const source = readFileSync(new URL(path, directory), "utf8");
+  for (const { url, source } of estatePages) {
     const prepared = govbbPageCodec.prepare(source);
 
     if (prepared.mode === "source") continue;
     const committed = govbbPageCodec.encode(prepared.state);
 
-    expect(draftPageMetadata({ state: prepared.state, committed }), path).toEqual(
+    expect(draftPageMetadata({ state: prepared.state, committed }), url).toEqual(
       readPageMetadata(committed),
     );
     compared++;
