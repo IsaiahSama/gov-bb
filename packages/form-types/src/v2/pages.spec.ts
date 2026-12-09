@@ -127,7 +127,8 @@ describe("v2 pageSchema", () => {
         question("declaration-confirmation"),
       ],
     },
-    // The exit survey's confirmation page, written as v1 has it.
+    // The exit survey's confirmation page. Its hideReferenceNumber is carried
+    // over (owner decision on #86).
     {
       id: "submission-confirmation",
       role: "confirmation",
@@ -203,6 +204,13 @@ describe("v2 pageSchema", () => {
       review: { questions: "preceding", emptyAnswers: "omit" },
       elements: [],
     },
+    {
+      id: "a",
+      role: "review",
+      title: "A",
+      review: { questions: "preceding", changeLinks: true },
+      elements: [],
+    },
     // Hiding the reference belongs to the confirmation page.
     {
       id: "a",
@@ -230,6 +238,13 @@ describe("v2 pageSchema", () => {
       role: "questions",
       title: "A",
       navigation: { nextLabel: "" },
+      elements: [],
+    },
+    {
+      id: "a",
+      role: "questions",
+      title: "A",
+      navigation: { backLabel: "" },
       elements: [],
     },
   ])("rejects %j", bad(v2.pageSchema));

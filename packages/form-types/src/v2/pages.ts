@@ -26,7 +26,9 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  *   with none it is today's review, `{ questions: "preceding", emptyAnswers:
  *   "omit", changeLinks: true }`: a section for each earlier page that is
  *   shown and holds questions, its answered questions as rows, and a Change
- *   link to the page.
+ *   link to the page. A repeating page gives a section per entry; entries
+ *   after the first are headed "{title} — {itemLabel} {n}", or
+ *   "{title} — {n}" with no itemLabel, and link to that entry.
  * - declaration: questions, the declaration checkboxes.
  * - confirmation: content only, shown once the form is submitted.
  *   `hideReferenceNumber` leaves out the reference.
@@ -38,6 +40,10 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  *   confirmation page, as today. The schema defines every role, but the API
  *   serves only today's four until the forms app renders result pages (#10).
  *   Which pages a logic rule may hide or go to is #72's.
+ * - Narrower than the canvas, which allows each of these; its import must
+ *   report them as errors: a page other than a questions page that starts
+ *   hidden, a review or result page that holds questions, a repeat `min` of
+ *   0, an application with no review page, and roles out of the order above.
  *
  * Repeats
  * - A questions page with `repeat` is asked once per entry. Its answers are a
@@ -53,6 +59,7 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  *   draws `addLabel` as a button; v2 keeps the question citizens see today.
  * - itemLabel: entries after the first carry "{itemLabel} {n}" above the
  *   title. With none, the title ends " — {n}".
+ * - Entries after the first are at `?step={id}~1`, `~2`, …, as today.
  *
  * From v1. Counts are over the 95 recipes.
  *
@@ -65,7 +72,7 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  * | `submission-confirmation` (95, always last) | `role: "confirmation"`, same id                            |
  * | `intro` (1), left out of the review by id  | a questions page; it holds no questions, so the review leaves it out |
  * | any other step                             | `role: "questions"`                                         |
- * | `title`                                    | `title`, RichText (#81). On a content-only page the body's leading `#` heading becomes the title, as it shows in its place today |
+ * | `title`                                    | `title`, RichText (#81). On a questions page with a body and no questions (the summer camp's `intro`), the body's leading `#` heading becomes the title, as today; every other page keeps its `title` |
  * | `description`                              | `description`, RichText. A confirmation page with none still reads "Your submission has been saved" when there is no payment, as today |
  * | `elements`                                 | `elements` (#84, #81)                                       |
  * | `markdownContent` (77)                     | content blocks first in `elements`, where it renders today (#81) |
@@ -73,8 +80,8 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  * | `conditionalTitle` (3)                     | setTitle rules (#72)                                        |
  * | `behaviours` stepConditionalOn             | `visible: false` and a setVisible rule (#72)                |
  * | `behaviours` repeatable (40, in 25)        | `repeat`, below                                             |
- * | `behaviours` sharedFields (1)              | removed: #33 moves its fields to pages that don't repeat    |
- * | `hideReferenceNumber` (1, exit-survey)     | `hideReferenceNumber`. `hydrateForm` drops it today, so the exit survey shows its reference: conversion leaves it out until the owner decides |
+ * | `behaviours` sharedFields (0)              | none: #33 moved the last one's fields to pages that don't repeat, and v2 has no such property |
+ * | `hideReferenceNumber` (1, exit-survey)     | `hideReferenceNumber`, carried over (owner decision on #86), so the exit survey hides its reference. Today `hydrateForm` drops the flag and the reference shows: v2 fixes that |
  * | (none)                                     | `navigation`: Next and Back labels. No recipe sets them; with none, the buttons read as today |
  *
  * | v1 repeatable                              | v2 repeat                                                   |
@@ -90,10 +97,15 @@ import { contentBlockSchema, richTextSchema } from "./rich-text";
  * | ----------------------------------------------------- | ------------------------------------------ |
  * | forms renderer: Submit on `declaration`, or the step before `submission-confirmation` | the page before the confirmation page |
  * | forms renderer and step guard: review and confirmation | by role                                   |
+ * | forms route `$formId/index.tsx`: `submission-confirmation` (rehydrates the outcome and folds in `?payment=`, the forms half of the EzPay return; also the form-start analytics, clearing a stale outcome, the exit tracking and resolving the confirmation copy at submit) | the confirmation page, by role |
+ * | forms `?returnTo=check-your-answers` (`form-search-param.type.ts`, the review's Change links, `$formId/index.tsx`) | the review page's id, unchanged for converted forms |
+ * | forms `getReviewReturnStep` (`session-storage.ts`): stops at `check-your-answers` | stops at the review page |
+ * | forms `buildForm`: adds `check-your-answers` when a recipe has none | removed: conversion writes the review page |
  * | forms review: leaves out `intro` and the role steps   | `questions: "preceding"`: earlier pages that hold questions |
  * | forms renderer: the applicant's name on `declaration` | the declaration page (#78)                 |
- * | API payment return: `?step=submission-confirmation`   | `?step=` the confirmation page's id       |
+ * | API payment return: `?step=submission-confirmation`   | `?step=` the confirmation page's id. The EzPay return keeps working only when this and the forms route both find the page by role |
  * | API email builder: the confirmation step's markdown   | the confirmation page's content blocks    |
+ * | API email builder: `SUPPRESSED_STEPS` leaves `chat-feedback`'s `declaration` out of its email | the declaration page, by role |
  */
 
 /** A repeating page's settings. */
