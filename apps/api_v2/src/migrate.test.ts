@@ -409,6 +409,85 @@ describe("migrate", () => {
     }
   });
 
+  it("labels only the five retired forms' pages information, live and open revisions, and runs again as a no-op (#4011)", async () => {
+    const { pool, exec, close } = await freshDb();
+    try {
+      await migrate(pool);
+      const retired = [
+        "/travel-id-citizenship/post-office-redirection-individual",
+        "/travel-id-citizenship/post-office-redirection-business",
+        "/travel-id-citizenship/post-office-redirection-deceased",
+        "/work-employment/apply-for-conductor-licence",
+        "/work-employment/register-summer-camp",
+      ];
+      // A tool page with no form says 'digital' on purpose and keeps it.
+      const pages = [...retired, "/money-financial-support/a-calculator"];
+      await exec(`
+        insert into content_pages (url, slug, title, body_markdown, frontmatter)
+          select url, url, url, '', '{"service_type":"digital","title":"T"}'
+            from unnest(array['${pages.join("','")}']) as url;
+        -- An editor already removed this page's label: it gains none.
+        update content_pages set frontmatter = '{"title":"T"}'
+         where url = '${retired[3]}';
+        insert into page_revisions (page_id, status, fields, live_updated_at, created_by, contributors)
+          select id, status, '{"frontmatter":{"service_type":"digital"}}', updated_at, 'a', '{a}'
+            from content_pages,
+                 -- One page's open revision is a draft, the rest submitted.
+                 -- A rejected one can be submitted again as it is.
+                 unnest(array[case when url = '${retired[0]}' then 'draft'
+                                   else 'submitted' end, 'published', 'rejected']) as status;
+      `);
+      const labels = async () =>
+        (
+          await exec(`
+            select p.url, p.frontmatter ->> 'service_type' as live,
+                   p.frontmatter ->> 'title' as title,
+                   r.status, r.fields -> 'frontmatter' ->> 'service_type' as revision
+              from content_pages p join page_revisions r on r.page_id = p.id
+             order by p.url, r.status`)
+        ).rows;
+      const migration = readFileSync(
+        join(MIGRATIONS_FOLDER, "0010_retired_forms_information.sql"),
+        "utf8",
+      );
+
+      await exec(migration);
+      const after = await labels();
+
+      expect(after).toEqual(
+        [...pages].sort().flatMap((url) => {
+          const label = retired.includes(url) ? "information" : "digital";
+          const live = url === retired[3] ? null : label;
+          const open = url === retired[0] ? "draft" : "submitted";
+          // A published revision is history: it keeps what was published.
+          return [
+            { url, live, title: "T", status: "published", revision: "digital" },
+            { url, live, title: "T", status: open, revision: label },
+            { url, live, title: "T", status: "rejected", revision: label },
+          ].sort((a, b) => a.status.localeCompare(b.status));
+        }),
+      );
+      const version = async () =>
+        (await exec("select url, version from content_pages order by url"))
+          .rows;
+      const versions = await version();
+      // A row's xmin is the transaction that last wrote it: a re-run that
+      // rewrote a row with the same values would still change it.
+      const written = async () =>
+        (
+          await exec(`select xmin::text from content_pages
+                      union all select xmin::text from page_revisions`)
+        ).rows;
+      const writes = await written();
+      await exec(migration);
+      expect(await labels()).toEqual(after);
+      expect(await version()).toEqual(versions);
+      expect(await written()).toEqual(writes);
+    } finally {
+      await close();
+    }
+  });
+
   it("dates every migration after the one before it", () => {
     const times = JOURNAL.map((entry) => entry.when);
     expect(times).toEqual([...new Set(times)].sort((a, b) => a - b));

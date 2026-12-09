@@ -1611,27 +1611,14 @@
       "title": "Redirect my business mail",
       "description": "Tell the Barbados Post Office to redirect your business mail to a new address when your business relocates.",
       "visibility": "public",
-      "form_id": "post-office-redirection-business",
+      "form_id": null,
       "content_slug": "post-office-redirection-business",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should use this service to tell the Post Office that you would like to change the address that your business mail gets delivered to.\n\nYou can complete a redirection notice to redirect mail addressed to your business.\n\nA common use case is if your business is moving offices.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased/)\n\n## How to redirect business mail\n\n### Complete the form\n\nThere are 2 ways to redirect your business mail. You can:\n\n1. #### Tell the Post Office online\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-business/start\">Complete online form</a>\n\n2. #### Complete a paper redirection form\n\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   2. Collect a paper form from any Post Office.\n\n   You must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.\n\n### What you will need to share\n\nThe redirection form asks you to share:\n\n- the full name and Barbados National Identification (ID) number of the person applying on behalf of the business\n- the business registration number\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n## After you have submitted the form\n\nThe person who is applying on behalf of the business must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present the Certificate of Incorporation with the official stamp.\n\nIf you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that you would like to change the address that your business mail gets delivered to.\n\nYou can complete a redirection notice to redirect mail addressed to your business.\n\nA common use case is if your business is moving offices.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased/)\n\n## How to redirect business mail\n\n### Complete the form\n\nTo redirect your business mail, complete a paper redirection form. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou must complete the paper form by hand and return it to any Post Office. You can pay the $30 BBD by credit or debit card, or in cash, at the branch.\n\n### What you will need to share\n\nThe redirection form asks you to share:\n\n- the full name and Barbados National Identification (ID) number of the person applying on behalf of the business\n- the business registration number\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n## After you have submitted the form\n\nThe person who is applying on behalf of the business must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present the Certificate of Incorporation with the official stamp.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-business/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-business",
-      "title": "Redirect my business mail",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-business",
-      "content_slug": "post-office-redirection-business/start",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should complete the redirection mail in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\nYou will need to share:\n\n- the name and Barbados National Identification (ID) number of the person applying\n- name(s) of every other person who also wants to redirect their mail\n- the old address\n- the new address\n- start date of redirection\n- end date of the redirection\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {}
     },
     {
       "url": "/travel-id-citizenship/post-office-redirection-deceased",
@@ -1640,27 +1627,14 @@
       "title": "Tell the Post Office someone has died",
       "description": "Tell the Barbados Post Office that someone has died and arrange for their mail to be redirected to a different address.",
       "visibility": "public",
-      "form_id": "post-office-redirection-deceased",
+      "form_id": null,
       "content_slug": "post-office-redirection-deceased",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You can use this service to tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business/)\n\n## Who can use the service\n\nOnly the person who is named as executor of the will can redirect the mail. The executor must present Letters Testamentary to the Post Office before the redirection can be processed. You need to take the will to the Supreme Court to get Letters Testamentary.\n\nIf there is no will, the deceased’s next of kin (or other persons entitled by law) may apply to the High Court for a grant of Letters of Administration.\n\nYou can [read more about Letters Testamentary and Letters of Administration](https://www.barbadoslawcourts.gov.bb/court-administration/supreme-court-registry/probate-unit) on the Barbados Judicial System website.\n\n## How to redirect someone's mail after their death\n\n### Complete the form\n\nThere are 2 ways to redirect their mail. You can:\n\n1. #### Tell the Post Office online\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-deceased/start\">Complete the online form</a>\n\n2. #### Complete a paper form and return it to any Post Office\n\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   1. Collect a paper form from any Post Office.\n\nWhether you complete the form online or on paper, you will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.\n\n### What you will need to share\n\nAlong with your contact details, the redirection form asks you to share:\n\n- your details, including your relationship to the person who has died\n- details of the person who has died, including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection (a redirection notice lasts a maximum of 6 months)\n\n## After you have submitted the form\n\nYou must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present proof you have authority to act on behalf of the deceased person. This could be the Letters Testamentary or the Letters of Administration.\n\nIf you complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver the mail to the new address from the start date you gave on the form. The redirection notice will last for 6 months.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that someone has died and therefore you would like to redirect their mail to a different address.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your personal mail](/travel-id-citizenship/post-office-redirection-individual/)\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business/)\n\n## Who can redirect the mail\n\nOnly the person who is named as executor of the will can redirect the mail. The executor must present Letters Testamentary to the Post Office before the redirection can be processed. You need to take the will to the Supreme Court to get Letters Testamentary.\n\nIf there is no will, the deceased’s next of kin (or other persons entitled by law) may apply to the High Court for a grant of Letters of Administration.\n\nYou can [read more about Letters Testamentary and Letters of Administration](https://www.barbadoslawcourts.gov.bb/court-administration/supreme-court-registry/probate-unit) on the Barbados Judicial System website.\n\n## How to redirect someone's mail after their death\n\n### Complete the form\n\nTo redirect their mail, complete a paper redirection form and return it to any Post Office. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou will need to pay $13 BBD by credit or debit card, or in cash, at any Post Office when you go to verify your identity.\n\n### What you will need to share\n\nAlong with your contact details, the redirection form asks you to share:\n\n- your details, including your relationship to the person who has died\n- details of the person who has died, including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection (a redirection notice lasts a maximum of 6 months)\n\n## After you have submitted the form\n\nYou must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify your identity with your National ID card.\n3. Present proof you have authority to act on behalf of the deceased person. This could be the Letters Testamentary or the Letters of Administration.\n\n## After the Post Office has processed your request\n\nThe Barbados Postal Service will begin to deliver the mail to the new address from the start date you gave on the form. The redirection notice will last for 6 months.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-deceased/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-deceased",
-      "title": "Tell the Post Office someone has died",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-deceased",
-      "content_slug": "post-office-redirection-deceased/start",
-      "published_at": "2026-01-30T00:00:00.000Z",
-      "body_markdown": "You should complete this form in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\nYou will need a debit or credit card because you must pay online as part of the process. You will also need to have (or create) an EZPay+ account.\n\nYou will need to share:\n\n- proof you have lasting power of attorney\n- your details including your relationship to the person who has died\n- details of the person who has died including their address\n- where mail should be redirected to\n- start date of redirection\n- end date of the redirection\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {}
     },
     {
       "url": "/travel-id-citizenship/post-office-redirection-individual",
@@ -1669,27 +1643,14 @@
       "title": "Redirect my personal mail",
       "description": "Tell the Barbados Post Office to redirect your personal mail to a new address. You must complete one redirection notice per household.",
       "visibility": "public",
-      "form_id": "post-office-redirection-individual",
+      "form_id": null,
       "content_slug": "post-office-redirection-individual",
-      "published_at": "2026-01-29T00:00:00.000Z",
-      "body_markdown": "You should use this service to tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.\n\n## Who can use this service\n\nIf you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use this service to redirect the post of your dependants.\n\nDependants are:\n\n* children under 18\n* vulnerable relatives (those with physical or mental infirmity or care needs)\n\nA common use case is if you and your family are moving house.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased)\n\n## How to redirect personal mail\n\n### Complete the form\n\nThere are 2 ways to redirect your personal mail. You can:\n\n1. #### Tell the Post Office online\n\n   You can complete the redirection form online.\n\n   <a data-start-link href=\"/travel-id-citizenship/post-office-redirection-individual/start\">Complete online form</a>\n\n2. #### Complete a paper redirection form\n   You can either:\n   1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n   2. Collect a paper form from any Post Office.\n\n   You must complete the paper form by hand and return it to any Post Office. \n\n### What you will need to share\n\nAlong with your personal details, the redirection form asks you to share:\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n### After you have submitted the form\n\nEveryone who is 18 years old and over who wants to redirect their personal mail must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify their identity with their National ID card.\n\nFor households who complete the online redirection form, the Post Office cashier will ask for the reference number on the confirmation email.\n\n## After the Post Office has processed your request\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "You can tell the Post Office that you would like to change the address that your mail gets delivered to. You must complete one redirection notice per household.\n\n## Who can redirect their mail\n\nIf you are an adult (18 years old or over), you can complete a redirection form to redirect mail addressed to you. You should also use the same form to redirect the post of your dependants.\n\nDependants are:\n\n* children under 18\n* vulnerable relatives (those with physical or mental infirmity or care needs)\n\nA common use case is if you and your family are moving house.\n\nA redirection notice will last for 6 months.\n\nThere are separate forms if you would like to:\n\n- [redirect your business mail](/travel-id-citizenship/post-office-redirection-business)\n- [tell the Post Office that someone has died](/travel-id-citizenship/post-office-redirection-deceased)\n\n## How to redirect personal mail\n\n### Complete the form\n\nTo redirect your personal mail, complete a paper redirection form. You can either:\n\n1. [Download and print the form](https://www.gov.bb/media_files/PostOffice_RedirNotice.pdf) from the Barbados Postal Service website.\n2. Collect a paper form from any Post Office.\n\nYou must complete the paper form by hand and return it to any Post Office.\n\n### What you will need to share\n\nAlong with your personal details, the redirection form asks you to share:\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n### After you have submitted the form\n\nEveryone who is 18 years old and over who wants to redirect their personal mail must visit any Post Office, in person, to:\n\n1. Sign the form.\n2. Verify their identity with their National ID card.\n\n## After the Post Office has processed your request\nThe Barbados Postal Service will begin to deliver your mail to your new address from the start date you gave on the form.\n\nYour redirection notice will last for a maximum of 6 months. After the notice has expired, all mail will be delivered to the address it has on it. Therefore, you should update the relevant people and businesses on your new address.\n\nThe Post Office is responsible for this service.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
-    },
-    {
-      "url": "/travel-id-citizenship/post-office-redirection-individual/start",
-      "category": "travel-id-citizenship",
-      "parent": "/travel-id-citizenship/post-office-redirection-individual",
-      "title": "Redirect my personal mail",
-      "description": "",
-      "visibility": "public",
-      "form_id": "post-office-redirection-individual",
-      "content_slug": "post-office-redirection-individual/start",
-      "published_at": "2026-01-29T00:00:00.000Z",
-      "body_markdown": "You should complete the redirection notice in one go. At the moment, it is not possible to save your answers and come back to them later\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n## What you will need\n\n* the name and Barbados National Identification (ID) number of every person who wants to redirect their mail\n* the old address\n* the new address\n* start date of redirection\n* end date of the redirection\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {}
     },
     {
       "url": "/what-we-mean-by-alpha",
@@ -1727,28 +1688,13 @@
       "title": "Apply for a conductor's licence",
       "description": "Apply for a conductor's licence to work on a Public Service Vehicle (PSV) in Barbados. You must be 18 years or older to apply.",
       "visibility": "public",
-      "form_id": "apply-for-conductor-licence",
+      "form_id": null,
       "content_slug": "apply-for-conductor-licence",
-      "published_at": "2026-03-06T00:00:00.000Z",
-      "body_markdown": "If you are 18 years old or older, you can use this service to apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nThere are 2 ways to apply for a conductor's licence. You can:\n\n1. Apply online\n\n   You can complete the application online\n\n   <a data-start-link href=\"/work-employment/apply-for-conductor-licence/start\">Apply online</a>\n\n2. Get a paper application form from the Ministry of Transport and Works.\n\n   You must complete it by hand and return it to the department.\n\n   \\\n   Ministry of Transport and Works\n   \\\n   2nd Floor\n   \\\n   The Goddard Building\n   \\\n   Haggatt Hall\n   \\\n   St. Michael\n   \\\n   Bridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "If you are 18 years old or older, you can apply for a licence to become a conductor on a Public Service Vehicle (PSV).\n\n## How to apply\n\n### Complete the form\n\nGet a paper application form from the Ministry of Transport and Works. You must complete it by hand and return it to the department.\n\n\\\nMinistry of Transport and Works\n\\\n2nd Floor\n\\\nThe Goddard Building\n\\\nHaggatt Hall\n\\\nSt. Michael\n\\\nBridgetown\n\n### What you will need to share\n\nAlong with your personal details, the application form will ask for information about your licences, driving history, and any relevant convictions.\n\nYou will also need to provide a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### After you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
-      }
-    },
-    {
-      "url": "/work-employment/apply-for-conductor-licence/start",
-      "category": "work-employment",
-      "parent": "/work-employment/apply-for-conductor-licence",
-      "title": "Apply for a conductor's licence",
-      "description": null,
-      "visibility": "public",
-      "form_id": "apply-for-conductor-licence",
-      "content_slug": "apply-for-conductor-licence/start",
-      "published_at": "2026-03-06T00:00:00.000Z",
-      "body_markdown": "You should complete your application in one go. At the moment, it is not possible to save your answers and come back to them later.\n\n## How long does it take?\n\nIt shouldn’t take longer than 10 minutes.\n\n### What you will need\n\nYou will need to share:\n\n- the licence number and issue date for conductor’s licences you hold, or have held\n- the licence number and issue date for driver’s licences you hold, or have held\n- the details of any endorsements you have (or have had) such as penalty points on your conductor’s or driver’s licence\n- the reason why you are (or have been) disqualified from getting a conductor’s or driver’s licence\n- whether you have ever been convicted in a criminal court\n- a copy of your [Police Certificate of Character](https://forms.gov.bb/CertificateOfCharacter)\n\n### What happens after you apply\n\nWe will review your application.\n\nYou must contact the department (246-536-0282) to schedule your in-person oral test.\n\n<a data-start-link>Start now</a>",
-      "frontmatter": {
-        "stage": "alpha"
+        "service_type": "information"
       }
     },
     {
@@ -1881,13 +1827,13 @@
       "title": "Register for a summer camp",
       "description": "Register your child for a free government summer camp in Barbados, available for children aged 4 to 15. Camps cover sports, arts, culture, entrepreneurship, and special needs.",
       "visibility": "public",
-      "form_id": "national-summer-camp-2025-registration",
+      "form_id": null,
       "content_slug": "register-summer-camp",
-      "published_at": "2025-11-12T00:00:00.000Z",
-      "body_markdown": "Children between the ages of 4 and 15 years old are eligible to go to a summer camp. Around 45 summer camps are held across Barbados each year which are free to attend. Some cater for special interests such as cultural arts, sports and entrepreneurship. There is also a summer camp for children who have special needs.\n\nThe deadline to register for a place is approximately 2 weeks before the start of the camp.\n\n**Registration opens in May 2026.**\n\n---\n\n## How to register\n\nParents and guardians can register for a summer camp on behalf of a child/ward online.\n\nIf you do not have access to the internet or a smart device, colleagues at any community centre can help you register.\n\n<a data-start-link>Start now</a>\n\nYou will be asked to choose a first, second and third choice camp in case your first choice is full, or, in case of unforeseen circumstances at a location.\n\n---\n\n## After you register\n\nYou'll receive an email confirming which camp you have been given a place at 3 to 5 days before the camp begins. If your first choice is unavailable, you will be given a place at your second or third choice camp.\n\n---\n\n## Special needs and accessibility\n\nWhen you register for a summer camp, you will be asked about a child's health and whether they have any special needs or accessibility needs. This information is used to help place the child in a camp that can meet their specific needs.\n\n---\n\n## Volunteer at a summer camp\n\nIf you’re 16 years old or over and would like to volunteer as a camp assistant or camp director.\n\nYou can apply all year round but recruitment usually begins around April, and applicants can expect to hear if they were successful by mid-June. Volunteers need to be free to complete training in June.\n\n---\n\n## How to give feedback or make a complaint\n\nShortly after the camp, you'll receive a survey online or on paper from your camp. The Research Department uses your anonymous responses to gather information that will help improve future camps.",
+      "published_at": "2026-12-08T00:00:00.000Z",
+      "body_markdown": "Children between the ages of 4 and 15 years old are eligible to go to a summer camp. Around 45 summer camps are held across Barbados each year which are free to attend. Some cater for special interests such as cultural arts, sports and entrepreneurship. There is also a summer camp for children who have special needs.\n\nThe summer camps are an annual programme, and registration opens in May each year.\n\n**Registration for the 2027 camps opens in May 2027.**\n\n---\n\n## Volunteer at a summer camp\n\nIf you’re 16 years old or over and would like to volunteer as a camp assistant or camp director.\n\nYou can apply all year round but recruitment usually begins around April, and applicants can expect to hear if they were successful by mid-June. Volunteers need to be free to complete training in June.\n\n---\n\n## How to give feedback or make a complaint\n\nShortly after the camp, you'll receive a survey online or on paper from your camp. The Research Department uses your anonymous responses to gather information that will help improve future camps.",
       "frontmatter": {
         "stage": "alpha",
-        "service_type": "digital"
+        "service_type": "information"
       }
     },
     {

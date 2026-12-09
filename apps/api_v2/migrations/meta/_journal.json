@@ -64,6 +64,13 @@
       "when": 1796736535288,
       "tag": "0009_feature_tools_alpha_digital",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796803680126,
+      "tag": "0010_retired_forms_information",
+      "breakpoints": true
     }
   ]
 }

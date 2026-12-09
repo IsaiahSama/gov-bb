@@ -346,6 +346,48 @@ export const Route = createFileRoute('/$')({
       }
     }
 
+    // A form retired for good leaves its page as information (#4011): the page
+    // drops its form and its `/start` step, and that old address, from a
+    // bookmark or an email, goes to the page. A page whose form is only off
+    // for a while keeps both, so its `/start` step 404s above, as before.
+    // This holds for any page without a form, not only those five: a
+    // `/start` address under an information page goes to that page.
+    // no-store, as for api_v2's redirects: a form that comes back brings its
+    // step back, and a cached permanent redirect would hide it.
+    if (segments.length > 1 && segments.at(-1) === 'start') {
+      const pagePath = segments.slice(0, -1).join('/')
+      const v2Parent = import.meta.env.VITE_API_V2_URL
+        ? await getApiV2Page({ data: `/${pagePath}` })
+        : ({ kind: 'miss', reason: 'skipped' } as const)
+      let target: string | undefined
+      if (v2Parent.kind === 'redirect') {
+        // A page api_v2 has moved: try its step at the new address, which
+        // comes back here if that step is gone too. A page moved to the
+        // homepage, or to an address with a query or fragment, has no step
+        // to try there (`//start` would name another site), so it goes to
+        // that address.
+        const to = v2Parent.to
+        target = to !== '/' && !/[?#]/.test(to) ? `${to}/start` : to
+      } else {
+        // As for any page: api_v2 first, which has already checked
+        // visibility, then the registry.
+        const parent =
+          v2Parent.kind === 'page' ? v2Parent.page : findPage(pagePath)
+        const visible =
+          v2Parent.kind === 'page' ||
+          (parent !== undefined && isVisible(parent, level, overlay))
+        if (parent && visible && !parent.frontmatter.form_id)
+          target = `/${pagePath}`
+      }
+      if (target) {
+        throw redirect({
+          href: target,
+          statusCode: 301,
+          headers: { 'Cache-Control': 'no-store' },
+        })
+      }
+    }
+
     // Before 404ing, try the bare slug: an intuitive URL like
     // `/get-marriage-certificate` should land on the page that exists at its
     // canonical category-prefixed URL rather than a dead end (#2145). Gated

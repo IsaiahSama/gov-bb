@@ -674,11 +674,12 @@ jobs:
   # Add it to the matrix once that is fixed.
   #
   # ALSO NOT listed — gated `visibility: preview` (#1646) pending the misrouted
-  # submission-email fix (#1517): apply-for-conductor-licence,
-  # get-a-primary-school-textbook-grant, and post-office-redirection-{business,
-  # deceased,individual}. The visibility gate 404s them to the public, so a live
-  # smoke can't reach them — and we must not submit them for real while their
-  # submission email is broken. Re-add each once it returns to `public`.
+  # submission-email fix (#1517): get-a-primary-school-textbook-grant. The
+  # visibility gate 404s it to the public, so a live smoke can't reach it — and
+  # we must not submit it for real while its submission email is broken.
+  # Re-add it once it returns to `public`. apply-for-conductor-licence and
+  # post-office-redirection-{business,deceased,individual} were retired for
+  # good (#4011): their pages are information, with no form to smoke.
   smoke-test-forms:
     name: Smoke test forms
     needs: [amplify-forms, amplify-landing]

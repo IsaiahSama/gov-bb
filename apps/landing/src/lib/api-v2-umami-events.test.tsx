@@ -157,15 +157,15 @@ describe('Umami events on api_v2 pages (#3258)', () => {
     const url = SERVICE_PAGE.url
     const expected = [
       {
-        name: 'apply-for-conductor-licence:page-service-view',
+        name: 'get-birth-certificate:page-service-view',
         data: {
-          form: 'apply-for-conductor-licence',
-          category: 'work-employment',
+          form: 'get-birth-certificate',
+          category: 'family-birth-relationships',
         },
       },
       crumb('/'),
-      crumb('/work-employment'),
-      // "Apply online" links to the /start page by href, so it sends no
+      crumb('/family-birth-relationships'),
+      // "Complete the online form" links to the /start page by href, so it sends no
       // `start-click` event from either source.
       { name: 'helpful-feedback', data: { path: url } },
     ]
@@ -177,15 +177,15 @@ describe('Umami events on api_v2 pages (#3258)', () => {
     const url = START_PAGE.url
     const expected = (category: string) => [
       {
-        name: 'apply-for-conductor-licence:page-start-view',
-        data: { form: 'apply-for-conductor-licence', category },
+        name: 'get-birth-certificate:page-start-view',
+        data: { form: 'get-birth-certificate', category },
       },
       crumb('/'),
-      crumb('/work-employment'),
-      crumb('/work-employment/apply-for-conductor-licence'),
+      crumb('/family-birth-relationships'),
+      crumb('/family-birth-relationships/get-birth-certificate'),
       {
         name: 'start-click',
-        data: { 'form-id': 'apply-for-conductor-licence', from: url },
+        data: { 'form-id': 'get-birth-certificate', from: url },
       },
       { name: 'helpful-feedback', data: { path: url } },
     ]
@@ -196,6 +196,8 @@ describe('Umami events on api_v2 pages (#3258)', () => {
     // 'uncategorised' to the real category at cutover. When the two agree,
     // this test fails: assert one category for both.
     expect(staticTwin(START_PAGE)).toEqual(expected('uncategorised'))
-    expect(await apiV2(START_PAGE)).toEqual(expected('work-employment'))
+    expect(await apiV2(START_PAGE)).toEqual(
+      expected('family-birth-relationships'),
+    )
   })
 })

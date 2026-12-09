@@ -1115,3 +1115,163 @@ describe('$ route loader in api_v2 category mode (ADR 0132)', () => {
     ])
   })
 })
+
+// #4011: a form retired for good leaves its page as information, without the
+// form or its `/start` step. That old address, from a bookmark or an email,
+// goes to the page; a `/start` step whose form is only off for a while stays
+// gated (above), and one with no page to go to stays not found.
+describe('$ route: the old /start address of a retired form (#4011)', () => {
+  const PAGE = 'work-employment/apply-for-conductor-licence'
+  const page = (form_id?: string): ContentPage => ({
+    ...fakePage,
+    slug: 'apply-for-conductor-licence',
+    url: PAGE,
+    frontmatter: {
+      ...fakePage.frontmatter,
+      visibility: 'public',
+      ...(form_id && { form_id }),
+    },
+  })
+  const load = (splat = `${PAGE}/start`) =>
+    (Route.options.loader as (a: unknown) => Promise<unknown>)({
+      params: { _splat: splat },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+  // The registry has the page, if given, and never its `/start` step.
+  const registryHas = (found?: ContentPage) =>
+    mocks.findPage.mockImplementation((path: string) =>
+      found && path === found.url ? found : undefined,
+    )
+  const expectRedirect = (err: unknown, to: string) => {
+    assert(isRedirect(err))
+    expect(err.status).toBe(301)
+    expect(err.headers.get('Location')).toBe(to)
+    // A cached permanent redirect would hide the step if a form came back.
+    expect(err.headers.get('Cache-Control')).toBe('no-store')
+  }
+  // api_v2 has no `/start` step, then answers for the page with `parent`.
+  const v2Answers = (parent: unknown) =>
+    v2Mocks.getApiV2Page
+      .mockResolvedValueOnce({ kind: 'miss', reason: 'not_found' })
+      .mockResolvedValueOnce(parent)
+  const expectNotFound = (err: unknown) =>
+    expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+
+  beforeEach(() => {
+    mocks.isVisible.mockReturnValue(true)
+  })
+
+  it('sends it to the page when the page has no form', async () => {
+    registryHas(page())
+    expectRedirect(await load(), `/${PAGE}`)
+  })
+
+  it('sends it to the page when api_v2 serves the page', async () => {
+    registryHas(undefined)
+    v2Answers({ kind: 'page', page: { ...page(), hideStartLinks: false } })
+    expectRedirect(await load(), `/${PAGE}`)
+    expect(v2Mocks.getApiV2Page).toHaveBeenLastCalledWith({ data: `/${PAGE}` })
+  })
+
+  it('follows the page to its new address when api_v2 moved it', async () => {
+    registryHas(undefined)
+    v2Answers({
+      kind: 'redirect',
+      to: '/business-trade/apply-for-conductor-licence',
+    })
+    expectRedirect(
+      await load(),
+      '/business-trade/apply-for-conductor-licence/start',
+    )
+  })
+
+  it.each([
+    ['the homepage', '/', '/'],
+    [
+      'an address with a query',
+      '/business-trade?topic=psv',
+      '/business-trade?topic=psv',
+    ],
+    [
+      'an address with a fragment',
+      '/business-trade#psv',
+      '/business-trade#psv',
+    ],
+  ])('sends it to %s when api_v2 moved the page there', async (_, to, href) => {
+    registryHas(undefined)
+    v2Answers({ kind: 'redirect', to })
+    expectRedirect(await load(), href)
+  })
+
+  it('stays not found while the page still has a form', async () => {
+    registryHas(page('apply-for-conductor-licence'))
+    expectNotFound(await load())
+  })
+
+  it('stays not found while the api_v2 page still has a form', async () => {
+    registryHas(undefined)
+    v2Answers({
+      kind: 'page',
+      page: { ...page('apply-for-conductor-licence'), hideStartLinks: false },
+    })
+    expectNotFound(await load())
+  })
+
+  it('stays not found when the page is hidden from the viewer', async () => {
+    registryHas(page())
+    mocks.isVisible.mockReturnValue(false)
+    expectNotFound(await load())
+  })
+
+  it('stays not found when there is no page', async () => {
+    registryHas(undefined)
+    expectNotFound(await load())
+  })
+
+  it('never sends a bare /start to the homepage', async () => {
+    registryHas({ ...page(), url: '', slug: '' })
+    expectNotFound(await load('start'))
+  })
+
+  // api_v2 serves only what the viewer may see, so its page is not checked
+  // again against the registry's visibility.
+  it('trusts api_v2 on whether the page is visible', async () => {
+    registryHas(undefined)
+    mocks.isVisible.mockReturnValue(false)
+    v2Answers({ kind: 'page', page: { ...page(), hideStartLinks: false } })
+    expectRedirect(await load(), `/${PAGE}`)
+  })
+
+  it.each(['network', 'timeout', 'circuit_open'])(
+    'falls back to the registry when api_v2 fails (%s)',
+    async (reason) => {
+      v2Answers({ kind: 'miss', reason })
+      registryHas(page())
+      expectRedirect(await load(), `/${PAGE}`)
+      v2Answers({ kind: 'miss', reason })
+      registryHas(undefined)
+      expectNotFound(await load())
+    },
+  )
+
+  it('never asks api_v2 when VITE_API_V2_URL is unset (#3127)', async () => {
+    vi.stubEnv('VITE_API_V2_URL', '')
+    registryHas(page())
+    expectRedirect(await load(), `/${PAGE}`)
+    expect(v2Mocks.getApiV2Page).not.toHaveBeenCalled()
+  })
+
+  it('sends /start/ with a trailing slash to the page', async () => {
+    registryHas(page())
+    expectRedirect(await load(`${PAGE}/start/`), `/${PAGE}`)
+  })
+
+  // Only an address with a page at it is ever a target.
+  it.each(['\\evil.com/start', '%5Cevil.com/start', 'evil.com/start'])(
+    'stays not found for %s',
+    async (splat) => {
+      registryHas(page())
+      expectNotFound(await load(splat))
+    },
+  )
+})
