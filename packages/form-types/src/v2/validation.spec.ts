@@ -100,6 +100,15 @@ describe("v2 validationRuleSchema", () => {
     { id: "email", type: "email" },
     { id: "email", type: "email", message: 5 },
     { id: "email", type: "email", message: [{ answer: "a.b" }] },
+    // No links: the error summary already links each message.
+    {
+      id: "email",
+      type: "email",
+      message: [
+        "Enter an ",
+        { link: "https://alpha.gov.bb", content: "email" },
+      ],
+    },
     { id: "itemMaxSize", type: "itemMaxSize", value: 5242880, message },
     // Rule ids: a validation key with an optional -suffix.
     { id: "", type: "email", message },
@@ -195,6 +204,7 @@ describe("v2 requiredRuleSchema", () => {
   it.each([
     { value: true },
     { value: true, error: "Enter your first name" },
+    { value: true, message: [{ link: "mailto:a@b.bb", content: "Email us" }] },
     { value: "true", message },
     { id: "required", type: "required", value: true, message },
   ])("rejects %j", bad(v2.requiredRuleSchema));

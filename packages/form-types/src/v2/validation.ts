@@ -16,11 +16,15 @@ import { richTextSchema } from "./rich-text";
  * - A rule's `id` is unique within its question. A converted rule keeps
  *   today's validation key as its id (`minLength`, `pastOrToday`), so
  *   overrides convert one to one. A second rule of one type takes a
- *   hyphenated suffix (`pattern-digits`). An override patches a rule by id and
+ *   hyphenated suffix (`pattern-digits`), and so does each rule after the
+ *   first when one v1 key becomes several (`pattern`, `pattern-min`,
+ *   `pattern-max`). An override patches a rule by id and
  *   `null` removes it; a patched rule keeps its place and an added one goes
  *   last. That merge is #8's.
- * - Every rule, and `required`, has its own `message`, in #81's RichText: a
- *   plain string, or text with answer references. The runtime writes no
+ * - Every rule, and `required`, has its own `message`, in #81's RichText
+ *   without links: a plain string, or text with answer references. The GOV.UK
+ *   error summary wraps each message in a link, so a link in one would nest
+ *   `<a>` in `<a>`. The runtime writes no
  *   wording of its own, except the date kind's input errors ("must be a real
  *   date", "Year must include 4 numbers", "Year must be 1900 or later"), which
  *   belong to reading a date (#113). Where v1 falls back to
@@ -49,8 +53,10 @@ import { richTextSchema } from "./rich-text";
  * - email, phone: today's checks (zod's email; libphonenumber, with Barbados
  *   as the default country).
  * - integer: a whole number. maxDecimalPlaces: at most `value` digits after
- *   the point, in the number's shortest form (1.5, not 1.50). Both are for
- *   number questions.
+ *   the point, counted in the number's shortest plain decimal notation (1.5,
+ *   not 1.50; 0.0000001, not `String(1e-7)`'s "1e-7"). Count digits; don't
+ *   test `n * 100` for a whole number, as 1.15 * 100 is 114.99999999999999.
+ *   Both are for number questions.
  * - minimum, maximum: the number is at least, or at most, the bound; strictly
  *   when `inclusive` is false.
  * - equals: the answer equals the value, compared typed.
@@ -80,7 +86,7 @@ import { richTextSchema } from "./rich-text";
  * | pattern "^\d+$" on a number (1)             | integer                                              | Kept, see note 2 |
  * | pattern "^\d{4}$" on a number (5)           | integer, minimum 1000 and maximum 9999 (ids pattern, pattern-min, pattern-max), each with the pattern's message | Kept, see note 2 |
  * | pattern "^-?\d+(\.\d{1,2})?$" on a number (3, and components/money-bds) | maxDecimalPlaces 2       | Kept, see note 2 |
- * | jobstart-plus-programme's six year questions: text with pattern "^[0-9]{4}$", and gt f on the three end years | number questions, with the pattern as in the row above; gt f becomes minimum f, inclusive false | Kept, see notes 1 to 3. The answer becomes a number (#7) |
+ * | jobstart-plus-programme's six year questions: text with pattern "^[0-9]{4}$", and gt f on the three end years | number questions, with the pattern converted as in the `pattern "^\d{4}$" on a number` row; gt f becomes minimum f, inclusive false | Kept, see notes 1 to 3. The answer becomes a number (#7) |
  * | email, phone                                | email, phone                                         | Kept |
  * | min, max n                                  | minimum, maximum n                                   | Kept |
  * | gt, lt n                                    | minimum, maximum n, inclusive false                  | Kept |
@@ -99,7 +105,7 @@ import { richTextSchema } from "./rich-text";
  * | onOrAfter f                                 | dateAfter f                                          | Kept, see note 3 |
  * | onOrBefore f, offsetMonths n                | dateBefore addMonths(f, n)                           | Kept, see note 3 |
  * | minYear, maxYear n on a date                | dateAfter "n-01-01", dateBefore "n-12-31"            | Kept |
- * | minYear, maxYear n on a number              | minimum, maximum n, and an integer rule (id integer) with the minYear rule's message, unless a pattern row gave one | Changed for some typings, see note 2 |
+ * | minYear, maxYear n on a number              | minimum, maximum n, and an integer rule (id integer) with the minYear rule's message, unless a pattern row gave one | Changed for some answers, and one wording, see note 2 |
  * | maxYear with currentYear                    | maximum year(today)                                  | Kept |
  * | minItems, maxItems n (files only)           | minFiles, maxFiles n                                 | Kept |
  * | fileTypes                                   | fileTypes                                            | Kept |
@@ -121,15 +127,22 @@ import { richTextSchema } from "./rich-text";
  *    "long" } }]`, which reads "5 March 2027" in en-GB, as v1's does.
  *    jobstart-plus-programme's three `gt` rules have none either, and v1 shows
  *    "Must be greater than {the start year}": `["Must be greater than ",
- *    { answer: "primary-start-year" }]`, with no format, so the year shows as
- *    plain digits, not grouped.
- * 2. A v2 number rule sees the number, not the text typed (#7). The pattern
- *    rows, the jobstart year questions and minYear/maxYear match v1 for every
- *    number typed in its shortest form. Other typings differ: "1.230", "5.0",
- *    "1e3" and "0042" against the patterns; "2015.0", "02015" and "2.015e3",
- *    which v1's minYear/maxYear reject; and "20150101", which v1 reads as 2015
- *    (a v1 bug). How those read is the number kind's text reader's (#106,
- *    #113), not these rules'.
+ *    { answer: "primary-start-year" }]`. With no format, the year shows as
+ *    stored, without digit grouping (rich-text.ts).
+ * 2. A v2 number rule sees the number, not the text typed (#7).
+ *    - The pattern rows and the jobstart year questions match v1 for every
+ *      number typed in its shortest form. Other typings differ: "1.230",
+ *      "5.0", "1e3" and "0042". How those read is the number kind's text
+ *      reader's (#106, #113), not these rules'.
+ *    - minYear and maxYear on a number: "2015.0", "02015" and "2.015e3",
+ *      which v1 rejects, read as 2015 (the reader's, as above). Some shortest
+ *      forms change too, by design: v1's `toYear` falls back to a Luxon ISO
+ *      parse and accepts 201501, 201512, 2015001, 2015123, 20150101, 20151231
+ *      and 19900101 as years. The reader keeps them as they are, and v2's
+ *      `maximum` rejects them, which fixes that v1 bug.
+ *    - Wording: for a year that isn't whole, such as 2015.5, v1 fails maxYear
+ *      and minYear and the field shows the first, maxYear's message. v2 fails
+ *      only `integer`, which shows the minYear rule's message.
  * 3. v1 skips a rule only when its bound's answer is absent. A blank one is
  *    compared: a blank date fails the rule, and a blank number counts as 0.
  *    v2 skips both. No live verdict changes: every bound is required, except
@@ -159,7 +172,14 @@ const bound = (literal: z.ZodType, what: string) =>
   );
 
 const count = z.number().int().nonnegative();
-const rule = { id: ruleIdSchema, message: richTextSchema };
+// RichText with no links: the error summary already links each message.
+const messageSchema = richTextSchema.refine(
+  (text) =>
+    typeof text === "string" ||
+    !text.some((part) => typeof part === "object" && "link" in part),
+  "A message can't hold a link",
+);
+const rule = { id: ruleIdSchema, message: messageSchema };
 
 export const validationRuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -240,6 +260,6 @@ export const validationSchema = z
 /** A question's `required`, kept apart from its rules. */
 export const requiredRuleSchema = z.strictObject({
   value: z.boolean(),
-  message: richTextSchema,
+  message: messageSchema,
 });
 export type RequiredRule = z.infer<typeof requiredRuleSchema>;
