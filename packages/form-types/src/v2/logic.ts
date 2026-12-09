@@ -13,12 +13,14 @@ import { richTextSchema } from "./rich-text";
  * canvas's shapes (apps/editor_v2/src/forms/formats/native/schema/types.ts)
  * with four changes: a `setHint` action, a rule `scope`, `goTo` names the
  * page it leaves (`from`), and `setCompletionEnabled` names its page. The
- * canvas knew both pages from where its logic block sat. The canvas's logic
- * blocks, which group rules and place them on a page, have no v2 shape: the
- * editor places rules itself (#43). This module defines the shapes and what
- * they mean; the runtime evaluates them (#109, #110). It checks shapes only:
- * whether each target exists, suits its action and sits in the rule's scope
- * is checked against the whole form (#90).
+ * canvas knew both pages from where its logic block sat. It is also narrower
+ * than the canvas, so a canvas export can fail here: rule ids are kebab-case
+ * (#64), an `error` message must hold text, and no rule sets Continue on a
+ * repeating page. The canvas's logic blocks, which group rules and place them
+ * on a page, have no v2 shape: the editor places rules itself (#43). This
+ * module defines the shapes and what they mean; the runtime evaluates them
+ * (#109, #110). It checks shapes only: whether each target exists, suits its
+ * action and sits in the rule's scope is checked against the whole form (#90).
  *
  * Semantics (canvas ADR 0004, and the decision on #72)
  * - Each property an action sets has a starting value on its element:
@@ -31,17 +33,19 @@ import { richTextSchema } from "./rich-text";
  * - Matching `error` actions accumulate. An error on a hidden target is
  *   dropped.
  * - Order. Rules run in the document order of what they change: each page,
- *   then its elements in order. Options and parts sit at their question, list
- *   items at their list. At each target the rules that change it are judged;
- *   a rule with several targets is judged at each one. A question ends hidden
- *   when it, its input part or its page is hidden, and from then on its
- *   answer reads as empty (missing, #68) for every rule judged later. A rule
- *   that reads a question later in the form reads that answer as it stands,
- *   as v1 does.
+ *   then its elements in order. A page's visibility is judged before its
+ *   elements; everything else a rule sets on a page (its title, an error,
+ *   Continue, `goTo`) is judged after them. Options and parts sit at their
+ *   question, list items at their list. At each target the rules that change
+ *   it are judged; a rule with several targets is judged at each one. A
+ *   question ends hidden when it, its input part or its page is hidden, and
+ *   from then on its answer reads as empty (missing, #68) for every rule
+ *   judged later. A rule that reads a question later in the form reads that
+ *   answer as it stands, as v1 does.
  * - A hidden page hides everything on it. Hiding an option, a label or hint
  *   part, or a list item changes only what shows; the answer stays.
- * - `goTo` sets where Continue on `from` leads. It is judged after `from`'s
- *   elements. The pages it skips count as hidden.
+ * - `goTo` sets where Continue on `from` leads. The pages it skips count as
+ *   hidden.
  * - `setCompletionEnabled` sets whether Continue on its page works.
  * - A calculated value has no place in the document. It is worked out where
  *   it is read, from the answers as they stand there, and its `setValue`
@@ -53,7 +57,9 @@ import { richTextSchema } from "./rich-text";
  * parts and list items, and calculated values with the same scope. It never
  * changes a page, so it holds no `setTitle`, `goTo` or `setCompletionEnabled`.
  * A rule with no scope runs once. It may show, hide or retitle a repeating
- * page as a whole, but changes nothing inside its entries.
+ * page as a whole, but changes nothing inside its entries. It sets no
+ * Continue on a repeating page, and no `goTo` leads into one (#90 checks
+ * both; the canvas refuses the `goTo` too).
  *
  * Hidden answers (`settings.hiddenAnswers`, #88). `retain`, the default:
  * the browser keeps a hidden answer in case its question shows again. `clear`:
@@ -70,8 +76,8 @@ import { richTextSchema } from "./rich-text";
  * | setTitle             | a page                                                          | RichText   |
  * | setValue             | a calculated value                                              | Expression |
  * | error                | a question or a page                                            | `message`  |
- * | goTo                 | from a page to a later page, never a confirmation page          | none       |
- * | setCompletionEnabled | a page                                                          | boolean    |
+ * | goTo                 | from a page to a later page, never a confirmation or repeating page | none   |
+ * | setCompletionEnabled | a page that doesn't repeat                                      | boolean    |
  *
  * Served now (#10). The schema holds every action so the canvas round-trips
  * them. The API serves only forms whose rules use setVisible, setRequired,
@@ -92,7 +98,7 @@ import { richTextSchema } from "./rich-text";
  * | conditionalTitle (3 in 2)                   | one rule per entry, `setTitle`, in reverse order     | Kept: v1's first match is v2's last |
  * | conditionalLabel (14 in 3)                  | one rule per entry, `setLabel`, in reverse order     | Kept. In nhc-rental-application both `owns-property` entries match for a married joint applicant |
  * | conditionalHint (3 in 1)                    | one rule per entry, `setHint`, in reverse order      | Kept |
- * | conditionalMarkdown token of whole paragraphs (2) | content blocks (#81): the default's start visible, each variant's hidden. One rule per variant shows its blocks and hides the token's others, in reverse order | Kept |
+ * | conditionalMarkdown token of whole paragraphs (2) | content blocks (#81): the default's start visible, each variant's hidden. One rule per variant shows its blocks and hides the default's and every other variant's, in reverse order. Hiding only the default would let two matching variants both show | Kept |
  * | conditionalMarkdown token inside a sentence (1) | a calculated `lookup`, no rule (#81)              | Kept |
  * | `isHidden: true` (20 in 3)                  | `visible: false`, no rule                            | Kept |
  * | repeatable (40 in 25)                       | the page's `repeat` (#86)                            | Not logic |
@@ -139,7 +145,7 @@ export const logicActionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("error"),
     target: idSchema,
-    message: z.string().min(1),
+    message: z.string().regex(/\S/),
   }),
   z.strictObject({ type: z.literal("goTo"), from: idSchema, target: idSchema }),
 ]);

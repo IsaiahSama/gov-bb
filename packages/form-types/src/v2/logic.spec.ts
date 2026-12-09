@@ -94,6 +94,43 @@ describe("v2 logicActionSchema", () => {
     { type: "setCompletionEnabled", value: false },
     { type: "goTo", from: "eligibility", target: "not-eligible", value: true },
   ])("rejects %j", bad(v2.logicActionSchema));
+
+  // Every field that names an element is an id (#64), and every value has
+  // its own type.
+  it.each([
+    { type: "setRequired", target: "applicant.nid", value: false },
+    { type: "setCompletionEnabled", target: "eligibility_page", value: false },
+    { type: "setLabel", target: "event.name", value: "Name of location" },
+    { type: "setHint", target: "owns_property", value: "Include land" },
+    { type: "setTitle", target: "event-organiser.details", value: "About" },
+    { type: "setValue", target: "total_fee", value: 1 },
+    { type: "error", target: "date_of_birth", message: "You must be 18" },
+    { type: "goTo", from: "eligibility.check", target: "not-eligible" },
+    { type: "goTo", from: "eligibility", target: "not_eligible" },
+    {
+      type: "setVisible",
+      targets: [{ question: "applicant.nid", part: "hint" }],
+      value: true,
+    },
+    {
+      type: "setVisible",
+      targets: [{ list: "documents_you_need", item: "birth-certificate" }],
+      value: true,
+    },
+    {
+      type: "setVisible",
+      targets: [{ list: "documents-you-need", item: "birth_certificate" }],
+      value: true,
+    },
+    {
+      type: "setValue",
+      target: "total-fee",
+      value: { op: "add", args: [1] },
+    },
+    { type: "setLabel", target: "event-name", value: 5 },
+    { type: "setVisible", targets: ["event-details"], value: "true" },
+    { type: "error", target: "date-of-birth", message: " " },
+  ])("rejects a loosened field in %j", bad(v2.logicActionSchema));
 });
 
 describe("v2 logicRuleSchema", () => {
@@ -127,6 +164,7 @@ describe("v2 logicRuleSchema", () => {
     { id: "show-event-details", when: "yes", actions: [show("event-details")] },
     { ...perEntry, scope: "work_experience_details" },
     { ...perEntry, group: "work" },
+    { ...perEntry, enabled: "no" },
   ])("rejects %j", bad(v2.logicRuleSchema));
 
   it.each<v2.LogicAction>([
