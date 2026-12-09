@@ -36,7 +36,7 @@ test("customizing a team field changes one editable native copy and survives Mar
     try {
       const [first, second] = nativeQuestions(nativeRegistryForm(loaded));
       expect(first).toMatchObject({
-        key: "national-id-number",
+        id: "national-id-number",
         label: "Membership number",
         required: { value: false },
         config: { width: "long", mask: "AA999999" },
@@ -44,8 +44,9 @@ test("customizing a team field changes one editable native copy and survives Mar
       expect(first!.validation).toContainEqual(
         expect.objectContaining({ type: "pattern", pattern: "^[A-Z]{2}[0-9]{6}$" }),
       );
+      // Inserting twice gives the second readable id the next suffix; keys follow the ids (#41)
       expect(second).toMatchObject({
-        key: "national-id-number_2",
+        id: "national-id-number-2",
         required: { value: true },
         config: { width: "medium", mask: "999999-9999" },
       });
@@ -77,7 +78,7 @@ test("removing a copied format survives Markdown without changing the registry d
 
     try {
       const [question] = nativeQuestions(nativeRegistryForm(loaded));
-      expect(question!.key).toBe("national-id-number");
+      expect(question!.id).toBe("national-id-number");
       expect(question!.required?.value).toBe(true);
       expect(question!.validation?.some((rule) => rule.type === "pattern")).toBe(false);
       expect(question!.config).toEqual({ width: "medium" });

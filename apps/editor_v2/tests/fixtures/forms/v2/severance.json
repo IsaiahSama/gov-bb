@@ -26,7 +26,6 @@
       "id": "employment",
       "type": "question",
       "kind": "boolean",
-      "key": "employment",
       "label": "Are you self-employed?",
       "required": {
         "value": true,
@@ -44,7 +43,6 @@
       "id": "reason",
       "type": "question",
       "kind": "choice",
-      "key": "reason",
       "label": "Why were you sent home?",
       "required": {
         "value": true,
@@ -94,10 +92,9 @@
       "visible": false
     },
     {
-      "id": "startIso",
+      "id": "start-iso",
       "type": "question",
       "kind": "date",
-      "key": "startIso",
       "label": "Start date",
       "required": {
         "value": true,
@@ -105,10 +102,9 @@
       }
     },
     {
-      "id": "endIso",
+      "id": "end-iso",
       "type": "question",
       "kind": "date",
-      "key": "endIso",
       "label": "End date",
       "required": {
         "value": true,
@@ -123,23 +119,23 @@
         "op": "wholeYearsBetween",
         "args": [
           {
-            "answer": "startIso"
+            "answer": "start-iso"
           },
           {
-            "answer": "endIso"
+            "answer": "end-iso"
           }
         ]
       }
     },
     {
-      "id": "endYear",
+      "id": "end-year",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "year",
         "args": [
           {
-            "answer": "endIso"
+            "answer": "end-iso"
           }
         ]
       }
@@ -155,7 +151,6 @@
       "id": "period",
       "type": "question",
       "kind": "choice",
-      "key": "period",
       "label": "How are you paid?",
       "required": {
         "value": true,
@@ -179,10 +174,9 @@
       "default": "weekly"
     },
     {
-      "id": "simpleAvg",
+      "id": "simple-avg",
       "type": "question",
       "kind": "number",
-      "key": "simpleAvg",
       "label": "Average gross pay, including overtime and bonuses",
       "required": {
         "value": true,
@@ -205,22 +199,22 @@
       "content": "Use your average gross pay over the last 104 weeks."
     },
     {
-      "id": "rawWeekly",
+      "id": "raw-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
-        "answer": "simpleAvg"
+        "answer": "simple-avg"
       }
     },
     {
-      "id": "weeklyCap",
+      "id": "weekly-cap",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "lookup",
         "args": [
           {
-            "value": "endYear"
+            "value": "end-year"
           }
         ],
         "entries": [
@@ -274,28 +268,28 @@
           }
         ],
         "fallback": {
-          "value": "rawWeekly"
+          "value": "raw-weekly"
         }
       }
     },
     {
-      "id": "avgWeekly",
+      "id": "avg-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "min",
         "args": [
           {
-            "value": "rawWeekly"
+            "value": "raw-weekly"
           },
           {
-            "value": "weeklyCap"
+            "value": "weekly-cap"
           }
         ]
       }
     },
     {
-      "id": "tier1Years",
+      "id": "tier1-years",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -309,7 +303,7 @@
       }
     },
     {
-      "id": "tier2Years",
+      "id": "tier2-years",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -335,7 +329,7 @@
       }
     },
     {
-      "id": "tier3Years",
+      "id": "tier3-years",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -361,110 +355,110 @@
       }
     },
     {
-      "id": "tier1Weeks",
+      "id": "tier1-weeks",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier1Years"
+            "value": "tier1-years"
           },
           2.5
         ]
       }
     },
     {
-      "id": "tier2Weeks",
+      "id": "tier2-weeks",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier2Years"
+            "value": "tier2-years"
           },
           3
         ]
       }
     },
     {
-      "id": "tier3Weeks",
+      "id": "tier3-weeks",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier3Years"
+            "value": "tier3-years"
           },
           3.5
         ]
       }
     },
     {
-      "id": "entitledWeeks",
+      "id": "entitled-weeks",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "add",
         "args": [
           {
-            "value": "tier1Weeks"
+            "value": "tier1-weeks"
           },
           {
-            "value": "tier2Weeks"
+            "value": "tier2-weeks"
           },
           {
-            "value": "tier3Weeks"
+            "value": "tier3-weeks"
           }
         ]
       }
     },
     {
-      "id": "tier1Pay",
+      "id": "tier1-pay",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier1Weeks"
+            "value": "tier1-weeks"
           },
           {
-            "value": "avgWeekly"
+            "value": "avg-weekly"
           }
         ]
       }
     },
     {
-      "id": "tier2Pay",
+      "id": "tier2-pay",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier2Weeks"
+            "value": "tier2-weeks"
           },
           {
-            "value": "avgWeekly"
+            "value": "avg-weekly"
           }
         ]
       }
     },
     {
-      "id": "tier3Pay",
+      "id": "tier3-pay",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "tier3Weeks"
+            "value": "tier3-weeks"
           },
           {
-            "value": "avgWeekly"
+            "value": "avg-weekly"
           }
         ]
       }
@@ -477,16 +471,16 @@
         "op": "multiply",
         "args": [
           {
-            "value": "entitledWeeks"
+            "value": "entitled-weeks"
           },
           {
-            "value": "avgWeekly"
+            "value": "avg-weekly"
           }
         ]
       }
     },
     {
-      "id": "gapIllustration",
+      "id": "gap-illustration-value",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -499,7 +493,7 @@
                 "op": "multiply",
                 "args": [
                   {
-                    "value": "rawWeekly"
+                    "value": "raw-weekly"
                   },
                   96
                 ]
@@ -508,13 +502,13 @@
             ]
           },
           {
-            "value": "entitledWeeks"
+            "value": "entitled-weeks"
           }
         ]
       }
     },
     {
-      "id": "ceilingApplied",
+      "id": "ceiling-applied",
       "type": "calculated",
       "valueType": "boolean",
       "expression": false
@@ -641,7 +635,7 @@
           "when": {
             "op": "gt",
             "left": {
-              "answer": "startIso"
+              "answer": "start-iso"
             },
             "right": {
               "context": "today"
@@ -650,7 +644,7 @@
           "actions": [
             {
               "type": "error",
-              "target": "startIso",
+              "target": "start-iso",
               "message": "Start date cannot be in the future"
             }
           ]
@@ -660,16 +654,16 @@
           "when": {
             "op": "lte",
             "left": {
-              "answer": "endIso"
+              "answer": "end-iso"
             },
             "right": {
-              "answer": "startIso"
+              "answer": "start-iso"
             }
           },
           "actions": [
             {
               "type": "error",
-              "target": "endIso",
+              "target": "end-iso",
               "message": "End date must be after start date"
             }
           ]
@@ -684,7 +678,7 @@
           "actions": [
             {
               "type": "setValue",
-              "target": "rawWeekly",
+              "target": "raw-weekly",
               "value": {
                 "op": "divide",
                 "args": [
@@ -692,7 +686,7 @@
                     "op": "multiply",
                     "args": [
                       {
-                        "answer": "simpleAvg"
+                        "answer": "simple-avg"
                       },
                       12
                     ]
@@ -708,16 +702,16 @@
           "when": {
             "op": "gt",
             "left": {
-              "value": "rawWeekly"
+              "value": "raw-weekly"
             },
             "right": {
-              "value": "weeklyCap"
+              "value": "weekly-cap"
             }
           },
           "actions": [
             {
               "type": "setValue",
-              "target": "ceilingApplied",
+              "target": "ceiling-applied",
               "value": true
             },
             {
@@ -934,11 +928,11 @@
         },
         ". Entitled weeks: ",
         {
-          "value": "entitledWeeks"
+          "value": "entitled-weeks"
         },
         ". Weekly pay used: ",
         {
-          "value": "avgWeekly",
+          "value": "avg-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -956,7 +950,7 @@
       "content": [
         "First 10 years: ",
         {
-          "value": "tier1Pay",
+          "value": "tier1-pay",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -965,7 +959,7 @@
         },
         "; years 11–20: ",
         {
-          "value": "tier2Pay",
+          "value": "tier2-pay",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -974,7 +968,7 @@
         },
         "; years 21–33: ",
         {
-          "value": "tier3Pay",
+          "value": "tier3-pay",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -999,7 +993,7 @@
       "content": [
         "Source illustration for an 8-week unpaid gap: ",
         {
-          "value": "gapIllustration",
+          "value": "gap-illustration-value",
           "format": {
             "type": "currency",
             "currency": "BBD",

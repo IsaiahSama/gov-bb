@@ -312,7 +312,7 @@ test("a drawn input redraws when its mask changes or is removed, but not when it
   }
 });
 
-test("preset submitted keys remain stable after retitling and suffix repeated entries", () => {
+test("preset readable ids remain stable after retitling and suffix repeated entries", () => {
   const editor = nativeRegistryEditor();
 
   try {
@@ -330,15 +330,17 @@ test("preset submitted keys remain stable after retitling and suffix repeated en
       { discrete: true },
     );
     const fields = nativeQuestions(nativeRegistryForm(editor));
-    expect(fields.map((field) => field.key)).toEqual([
+    // One suffix rule for ids; the keys follow the ids (#41)
+    expect(fields.map((field) => field.id)).toEqual([
       "first-name",
       "middle-name",
       "last-name",
-      "first-name_2",
-      "middle-name_2",
-      "last-name_2",
+      "first-name-2",
+      "middle-name-2",
+      "last-name-2",
       "national-id-number",
     ]);
+    expect(fields.every((field) => field.key === undefined)).toBe(true);
     expect(fields[1]!.label).toBe("Other names");
   } finally {
     editor.dispose();

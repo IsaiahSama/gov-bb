@@ -57,10 +57,11 @@ test("existing Markdown v2 upgrades once with stable bindings and retains the ex
     expect(reloaded.migrationOriginal).toBeUndefined();
     expect(reloaded.source).toBe(prepared.source);
     expect(reloaded.state).toEqual(prepared.state);
+    // The key equals the id, so export leaves it out (#41)
     expect(exported.schema?.blocks.find((block) => block.id === "name")).toMatchObject({
-      key: "name",
       label: "Name",
     });
+    expect(exported.schema?.blocks.find((block) => block.id === "name")).not.toHaveProperty("key");
     expect(JSON.stringify(exported.schema)).toContain('"op":"add"');
   } finally {
     editor.dispose();

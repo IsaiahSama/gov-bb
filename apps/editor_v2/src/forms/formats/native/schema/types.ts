@@ -143,7 +143,8 @@ export type QuestionBase = {
   id: string;
   type: "question";
   kind: string;
-  key: string;
+  /** The submitted key, written only when it differs from the id (#41). */
+  key?: string;
   label: RichText;
   hint?: RichText | ContentBlock[];
   visible?: boolean;

@@ -42,7 +42,7 @@ try {
       (n) =>
         window.registryInsertionFixture
           .schema()
-          .blocks.filter((block) => block.type === "question" && block.key.startsWith("country"))
+          .blocks.filter((block) => block.type === "question" && block.id.startsWith("country"))
           .length === n,
       n,
     );
@@ -77,10 +77,10 @@ try {
 
   const output = await page.evaluate(() => window.registryInsertionFixture.schema());
   const questions = output.blocks.filter((block) => block.type === "question");
-  const countries = questions.filter((question) => question.key.startsWith("country"));
+  const countries = questions.filter((question) => question.id.startsWith("country"));
   assert.deepEqual(
-    countries.map((question) => question.key),
-    ["country", "country_2"],
+    countries.map((question) => question.id),
+    ["country", "country-2"],
   );
   assert.notEqual(countries[0].id, countries[1].id);
   assert.equal(
@@ -93,7 +93,7 @@ try {
   for (const country of countries)
     assert.equal(country.options.find((option) => option.label === "Barbados").value, "barbados");
   questions
-    .filter((question) => question.key.startsWith("parish"))
+    .filter((question) => question.id.startsWith("parish"))
     .forEach((parish, index) => {
       const country = countries[index],
         option = country.options.find((option) => option.value === "barbados");

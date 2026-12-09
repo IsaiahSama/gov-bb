@@ -92,6 +92,7 @@ import {
   $setDepth,
   $setSettings,
   $settingsHolder,
+  $takenIds,
   $toggleHidden,
   $turnInto,
   $updateSettings,
@@ -104,6 +105,7 @@ import { kindIcon } from "../conditional-logic/logic-icons";
 import { $fieldArrayMenu } from "../repetition/repetition-queries";
 import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
+import { $renameNativeIds } from "../formats/native/native-copy";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's
@@ -494,7 +496,14 @@ export function Gutter({ anchor }: { anchor: HTMLElement }) {
 
   const actions: BlockMenuActions = {
     onSettings: (patch) => onBlock((node) => $updateSettings(node, patch))(),
-    onFieldId: (fieldId) => onBlock((node) => $updateSettings(node, { fieldId }))(),
+    onFieldId: (fieldId) =>
+      onBlock((node) => {
+        const question = $native($settingsHolder(node)).question;
+
+        // A native question's id is renamed with every reference to it (#41); it cannot go back to automatic
+        if (!question) $updateSettings(node, { fieldId });
+        else if (fieldId) $renameNativeIds(new Map([[question.id, fieldId]]));
+      })(),
     onErrorMessage: (error, text) =>
       onBlock((node) => {
         if ("native" in error) {
@@ -706,10 +715,16 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    fieldId: fieldId && {
-      ...fieldId,
-      taken: [...ids.fields].flatMap(([key, value]) => (key !== fieldKey ? [value.id] : [])),
-    },
+    fieldId: question
+      ? {
+          id: question.id,
+          pinned: true,
+          taken: [...$takenIds()].filter((id) => id !== question.id),
+        }
+      : fieldId && {
+          ...fieldId,
+          taken: [...ids.fields].flatMap(([key, value]) => (key !== fieldKey ? [value.id] : [])),
+        },
     fieldArray: $isInput(holder) ? $fieldArrayMenu(holder) : undefined,
     errors: question
       ? nativeErrorMessages(question, {

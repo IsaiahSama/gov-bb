@@ -8,7 +8,6 @@ import {
   type SerializedLexicalNode,
 } from "lexical";
 import { createHeadlessEditor, editorDefinition, immutableData } from "@/editor";
-import { $blockId } from "./block-state";
 import type { FormEditorDefinition } from "../definition";
 import { resolveNativeContent, resolveNativeField } from "../native";
 import type {
@@ -22,6 +21,7 @@ import {
   remapNativeForm,
   validateFormDefinition,
   visitNativeReferences,
+  type NativeIdentityMaps,
   type AnyFormBlock,
   type AnyFormDefinition,
   type ContentBlock,
@@ -33,7 +33,10 @@ import {
   nativeFormToSerialized,
   serializedToNativeForm,
 } from "../formats/native/native-bindings";
-import { $native, nativeBlockId } from "../formats/native/native-state";
+import { $native } from "../formats/native/native-state";
+import { v2 } from "../formats/native/schema/engine";
+import { claimId } from "../model/identities";
+import { $takenIds } from "./form-nodes";
 
 export type PreparedRegistryFragment = {
   readonly entryKey: string;
@@ -111,7 +114,7 @@ function uniqueKeys(
     let key = preferred,
       suffix = 2;
 
-    while (used.has(key)) key = `${preferred}_${suffix++}`;
+    while (used.has(key)) key = `${preferred}-${suffix++}`;
     used.add(key);
     keys.set(blockId, key);
   };
@@ -123,11 +126,9 @@ function uniqueKeys(
       scope = block.repeat ? block.id : "form";
 
       if (block.repeat) claim("form", block.id, block.repeat.key);
-    } else if (
-      block.type === "question" ||
-      (block.type === "calculated" && block.key !== undefined)
-    )
-      claim(scope, block.id, block.key!);
+    } else if (block.type === "question") claim(scope, block.id, v2.effectiveKey(block));
+    else if (block.type === "calculated" && block.key !== undefined)
+      claim(scope, block.id, block.key);
   }
 
   return keys;
@@ -140,6 +141,42 @@ function ownedKeys(form: AnyFormDefinition): Map<string, Set<string>> {
   return result;
 }
 
+/** Remaps a copy's identities, the references module hooks own inside their configuration included. */
+function remapCopy(
+  form: AnyFormDefinition,
+  maps: NativeIdentityMaps,
+  definition: FormEditorDefinition,
+  check: (reference: NativeReference) => void = () => {},
+): AnyFormDefinition {
+  const map = (reference: NativeReference): string => {
+    if (reference.kind === "context") return reference.id;
+    check(reference);
+
+    return reference.kind === "option"
+      ? (maps.options?.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
+      : reference.kind === "list-item"
+        ? (maps.listItems?.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
+        : (maps.blocks.get(reference.id) ?? reference.id);
+  };
+
+  visitNativeReferences(form, map);
+  // Module hooks own references inside extension configuration. Opaque strings remain untouched.
+  walk(form.blocks, (block) => {
+    if (block.type === "question") {
+      const references = resolveNativeField(block, definition)?.native?.references;
+
+      if (references) Object.assign(block, references(block, map));
+    } else if (block.type === "content") {
+      const references = resolveNativeContent(block, definition)?.native?.references;
+
+      if (references) Object.assign(block, references(block, map));
+    }
+  });
+
+  return remapNativeForm(form, maps);
+}
+
+/** The entry keeps its own readable ids until insertion makes them unique in the form (#41). */
 function copyDocument(
   entry: FormRegistryEntry,
   definition: FormEditorDefinition,
@@ -147,12 +184,15 @@ function copyDocument(
   validateRegistryEntry(entry, definition);
 
   const source = registryDocument(entry),
-    blocks = new Map<string, string>(),
+    owned = new Set<string>(),
     options = new Map<string, Map<string, string>>(),
     listItems = new Map<string, Map<string, string>>();
 
   walk(source.blocks, (block) => {
-    blocks.set(block.id, crypto.randomUUID());
+    owned.add(block.id);
+
+    // A key equal to the id is no key
+    if (block.type === "question" && block.key === block.id) delete block.key;
 
     if (block.type === "question" && block.options)
       options.set(
@@ -173,39 +213,21 @@ function copyDocument(
       );
   });
 
-  const owned = new Set(blocks.keys()),
-    external = new Set(entry.externalReferences ?? []);
+  const external = new Set(entry.externalReferences ?? []);
 
-  const map = (reference: NativeReference): string => {
-    if (reference.kind === "context") return reference.id;
+  const result = remapCopy(
+    source,
+    { blocks: new Map(), options, listItems },
+    definition,
+    (reference) => {
+      if (
+        !owned.has(reference.ownerId ?? reference.id) &&
+        !external.has(reference.ownerId ?? reference.id)
+      )
+        fail(entry.key, `external reference ${reference.id} requires an explicit factory binding`);
+    },
+  );
 
-    if (
-      !owned.has(reference.ownerId ?? reference.id) &&
-      !external.has(reference.ownerId ?? reference.id)
-    )
-      fail(entry.key, `external reference ${reference.id} requires an explicit factory binding`);
-
-    return reference.kind === "option"
-      ? (options.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
-      : reference.kind === "list-item"
-        ? (listItems.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
-        : (blocks.get(reference.id) ?? reference.id);
-  };
-
-  visitNativeReferences(source, map);
-  // Module hooks own references inside extension configuration. Opaque strings remain untouched.
-  walk(source.blocks, (block) => {
-    if (block.type === "question") {
-      const references = resolveNativeField(block, definition)?.native?.references;
-
-      if (references) Object.assign(block, references(block, map));
-    } else if (block.type === "content") {
-      const references = resolveNativeContent(block, definition)?.native?.references;
-
-      if (references) Object.assign(block, references(block, map));
-    }
-  });
-  const result = remapNativeForm(source, { blocks, options, listItems });
   result.id = crypto.randomUUID();
 
   return result;
@@ -321,20 +343,10 @@ export function $instantiateRegistryEntry(
 
   if (consumed.has(prepared))
     return fail(prepared.entryKey, "prepare a new fragment for each insertion");
-  const occupied = new Set<string>();
 
-  for (const node of $getRoot().getChildren()) {
-    const native = $native(node),
-      id = nativeBlockId(native);
+  const taken = $takenIds(),
+    identities = new Map(prepared.identities.map((id) => [id, claimId(id, taken)]));
 
-    if (id) occupied.add(id);
-    const blockId = $blockId(node);
-
-    if (blockId) occupied.add(blockId);
-  }
-
-  if (prepared.identities.some((id) => occupied.has(id)))
-    return fail(prepared.entryKey, "a copied identity already exists in this form");
   let destination: AnyFormDefinition | undefined;
 
   try {
@@ -397,13 +409,15 @@ export function $instantiateRegistryEntry(
   const liveKeys = new Map<string, Set<string>>();
   uniqueKeys(liveBlocks, liveKeys);
 
-  const blocks = remapNativeForm(template, {
+  // Ids first, so a copied repeating page's keys are claimed in its own new scope. Each question takes its key
+  // through the rename, so that scope can keep it.
+  for (const block of template.blocks)
+    if (block.type === "question") block.key = v2.effectiveKey(block);
+  const renamed = remapCopy(template, { blocks: identities }, prepared.definition);
+
+  const blocks = remapNativeForm(renamed, {
     blocks: new Map(),
-    keys: uniqueKeys(
-      template.blocks,
-      destination ? ownedKeys(destination) : liveKeys,
-      initialScope,
-    ),
+    keys: uniqueKeys(renamed.blocks, destination ? ownedKeys(destination) : liveKeys, initialScope),
   }).blocks;
 
   if (destination) {

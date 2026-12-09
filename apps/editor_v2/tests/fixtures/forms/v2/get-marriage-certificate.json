@@ -29,7 +29,6 @@
       "id": "applicant-title",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-title",
       "label": "Title",
       "options": [
         {
@@ -72,7 +71,6 @@
       "id": "applicant-first-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -98,7 +96,6 @@
       "id": "applicant-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-middle-name",
       "label": "Middle name",
       "hint": "Provide only if known",
       "validation": [
@@ -121,7 +118,6 @@
       "id": "applicant-last-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-last-name",
       "label": "Last name",
       "required": {
         "value": true,
@@ -147,7 +143,6 @@
       "id": "applicant-address-line-1",
       "type": "question",
       "kind": "text",
-      "key": "applicant-address-line-1",
       "label": "Address line 1",
       "required": {
         "value": true,
@@ -166,7 +161,6 @@
       "id": "applicant-address-line-2",
       "type": "question",
       "kind": "text",
-      "key": "applicant-address-line-2",
       "label": "Address line 2",
       "required": {
         "value": false,
@@ -185,7 +179,6 @@
       "id": "applicant-parish",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-parish",
       "label": "Parish",
       "options": [
         {
@@ -258,7 +251,6 @@
       "id": "applicant-postcode",
       "type": "question",
       "kind": "text",
-      "key": "applicant-postcode",
       "label": "Postcode",
       "hint": "For example, BB17004",
       "config": {
@@ -278,7 +270,6 @@
       "id": "applicant-id-number",
       "type": "question",
       "kind": "text",
-      "key": "applicant-id-number",
       "label": "National Identification (ID) Number",
       "hint": "for example, 850101-0001",
       "config": {
@@ -303,7 +294,6 @@
       "id": "passport-toggle",
       "type": "question",
       "kind": "boolean",
-      "key": "passport-toggle",
       "label": "Use passport number instead",
       "hint": "If you don't have a National ID number, you can use your passport number instead.",
       "default": false,
@@ -314,7 +304,6 @@
       "id": "applicant-passport-number",
       "type": "question",
       "kind": "text",
-      "key": "applicant-passport-number",
       "label": "Passport Number",
       "config": {
         "width": "short"
@@ -337,7 +326,6 @@
       "id": "applicant-email",
       "type": "question",
       "kind": "email",
-      "key": "applicant-email",
       "label": "Email address",
       "required": {
         "value": true,
@@ -355,7 +343,6 @@
       "id": "applicant-telephone",
       "type": "question",
       "kind": "phone",
-      "key": "applicant-telephone",
       "label": "Telephone number",
       "hint": "For example, 421-1234 for Barbados or +1 876 210 1234 for numbers outside Barbados",
       "required": {
@@ -374,7 +361,6 @@
       "id": "applicant-is-barbados-national",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-is-barbados-national",
       "label": "Are you a Barbados national?",
       "options": [
         {
@@ -449,7 +435,6 @@
       "id": "applying-for-yourself",
       "type": "question",
       "kind": "choice",
-      "key": "applying-for-yourself",
       "label": "Are you applying for your own marriage certificate?",
       "options": [
         {
@@ -488,7 +473,6 @@
       "id": "husband-first-name",
       "type": "question",
       "kind": "text",
-      "key": "husband-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -514,7 +498,6 @@
       "id": "husband-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "husband-middle-name",
       "label": "Middle name",
       "hint": "Leave blank if there are no middle names or if they are not known.",
       "validation": [
@@ -537,7 +520,6 @@
       "id": "husband-last-name",
       "type": "question",
       "kind": "text",
-      "key": "husband-last-name",
       "label": "Last name",
       "required": {
         "value": true,
@@ -563,7 +545,6 @@
       "id": "husband-id-number",
       "type": "question",
       "kind": "text",
-      "key": "husband-id-number",
       "label": "National Identification (ID) Number",
       "config": {
         "mask": "999999-9999",
@@ -587,7 +568,6 @@
       "id": "husband-passport-toggle",
       "type": "question",
       "kind": "boolean",
-      "key": "husband-passport-toggle",
       "label": "Use passport number instead",
       "hint": "If the husband doesn't have a National ID number, you can use a passport number instead.",
       "default": false,
@@ -598,7 +578,6 @@
       "id": "husband-passport-number",
       "type": "question",
       "kind": "text",
-      "key": "husband-passport-number",
       "label": "Passport Number",
       "config": {
         "width": "short"
@@ -670,7 +649,6 @@
       "id": "wife-first-name",
       "type": "question",
       "kind": "text",
-      "key": "wife-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -696,7 +674,6 @@
       "id": "wife-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "wife-middle-name",
       "label": "Middle name",
       "hint": "Leave blank if there are no middle names or if they are not known.",
       "validation": [
@@ -719,7 +696,6 @@
       "id": "wife-maiden-name",
       "type": "question",
       "kind": "text",
-      "key": "wife-maiden-name",
       "label": "Maiden name",
       "hint": "This is their last name before marriage",
       "required": {
@@ -746,7 +722,6 @@
       "id": "wife-id-number",
       "type": "question",
       "kind": "text",
-      "key": "wife-id-number",
       "label": "National Identification (ID) Number",
       "config": {
         "mask": "999999-9999",
@@ -770,7 +745,6 @@
       "id": "wife-passport-toggle",
       "type": "question",
       "kind": "boolean",
-      "key": "wife-passport-toggle",
       "label": "Use passport number instead",
       "hint": "If the wife doesn't have a National ID number, you can use a passport number instead.",
       "default": false,
@@ -781,7 +755,6 @@
       "id": "wife-passport-number",
       "type": "question",
       "kind": "text",
-      "key": "wife-passport-number",
       "label": "Passport Number",
       "config": {
         "width": "short"
@@ -853,7 +826,6 @@
       "id": "date-of-marriage",
       "type": "question",
       "kind": "date",
-      "key": "date-of-marriage",
       "label": "Date of marriage",
       "required": {
         "value": true,
@@ -864,7 +836,6 @@
       "id": "place-of-marriage",
       "type": "question",
       "kind": "text",
-      "key": "place-of-marriage",
       "label": "Place of marriage",
       "hint": "For example, the parish and church or registry office.",
       "required": {
@@ -898,7 +869,6 @@
       "id": "relationship-to-married-persons",
       "type": "question",
       "kind": "choice",
-      "key": "relationship-to-married-persons",
       "label": "What is your relationship to the persons married?",
       "hint": "For example, spouse, child, parent, sibling, or authorised representative. If you have a relationship to both, you can describe either one.",
       "options": [
@@ -956,7 +926,6 @@
       "id": "relationship-other-description",
       "type": "question",
       "kind": "text",
-      "key": "relationship-other-description",
       "label": "Please describe your relationship",
       "required": {
         "value": true,
@@ -976,7 +945,6 @@
       "id": "explanation-for-requesting",
       "type": "question",
       "kind": "long-text",
-      "key": "explanation-for-requesting",
       "label": "Why are you requesting the marriage certificate?",
       "hint": "This information helps us confirm that you are eligible to request the certificate.",
       "required": {
@@ -1039,7 +1007,6 @@
       "id": "number-of-copies-national",
       "type": "question",
       "kind": "number",
-      "key": "number-of-copies-national",
       "label": "Number of copies",
       "hint": "Each copy costs $10.00 BBD for nationals",
       "parts": {
@@ -1120,7 +1087,6 @@
       "id": "declaration-confirmed",
       "type": "question",
       "kind": "choice",
-      "key": "declaration-confirmed",
       "label": "Declaration",
       "review": false,
       "options": [

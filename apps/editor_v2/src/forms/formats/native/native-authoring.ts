@@ -1,5 +1,5 @@
 import { $getRoot, $setState, RootNode, type LexicalEditor } from "lexical";
-import { $native, $setNative, type NativeNodeData } from "./native-state";
+import { $native, $setNative, nativeBlockId, type NativeNodeData } from "./native-state";
 import {
   applyNativeQuestionSettings,
   nativeQuestionSettings,
@@ -17,9 +17,11 @@ import {
   $isQuestionNode,
   $listRun,
   $pageHead,
-  $questionKey,
   $settings,
+  $takenIds,
+  $typedPageTitle,
 } from "../../canvas/form-nodes";
+import { autoId, claimId } from "../../model/identities";
 import { $installedContent } from "../../canvas/field-context";
 import { $formDefinition } from "../../canvas/form-context";
 import { sourceSlug } from "../markdown/identifiers";
@@ -27,12 +29,30 @@ import { nativeCapabilityMatches } from "./schema/validation";
 import type { NativeScalar } from "./schema/types";
 import { settingsState } from "../../canvas/block-state";
 import { compileGroups, groupedChoices } from "../../fields/grouped-checkboxes-groups";
-import { unusedOptionValue } from "./native-copy";
+import { $renameNativeIds, unusedOptionValue } from "./native-copy";
+import { v2 } from "./schema/engine";
 
-/** Authoring assigns identities once. Export remains a pure read, including unfinished new blocks. */
+/**
+ * Authoring assigns identities once: a readable id from the label or title, unique across the form, that later
+ * edits leave alone (#41). Export remains a pure read, including unfinished new blocks.
+ */
 export function $bindNativeAuthoring(root = $getRoot()) {
   if (!root.getFirstChild() || !$native(root.getFirstChild()!).form) return;
-  const nodes = $formBlocks(root);
+
+  const nodes = $formBlocks(root),
+    taken = $takenIds(),
+    invalid = new Map<string, string>();
+
+  // A draft from before #41, or an upgraded legacy one, can hold ids v2 refuses (a UUID, "total:staff"): rename them
+  for (const node of nodes) {
+    const native = $native(node),
+      id = native.logic ? undefined : nativeBlockId(native);
+
+    if (id && !invalid.has(id) && !v2.idSchema.safeParse(id).success)
+      invalid.set(id, claimId(autoId(id, "block", "block-"), taken));
+  }
+
+  if (invalid.size) $renameNativeIds(invalid);
 
   // Bind page ownership before questions so new repeated pages get their own submitted-key namespace.
   for (const node of nodes)
@@ -40,7 +60,14 @@ export function $bindNativeAuthoring(root = $getRoot()) {
       const settings = $settings(node);
       $setNative(node, {
         page: {
-          id: $blockId(node),
+          id: claimId(
+            autoId(
+              typeof settings.pageId === "string" ? settings.pageId : $typedPageTitle(node),
+              "page",
+              "page-",
+            ),
+            taken,
+          ),
           type: "page",
           role: settings.confirmation
             ? "confirmation"
@@ -84,7 +111,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
 
     scopes.set(node.getKey(), scope);
 
-    if (native.question) keys(scope).add(native.question.key);
+    if (native.question) keys(scope).add(v2.effectiveKey(native.question));
 
     if (native.calculated?.key !== undefined) keys(scope).add(native.calculated.key);
   }
@@ -111,23 +138,33 @@ export function $bindNativeAuthoring(root = $getRoot()) {
       existing = answers.find((answer) => $native(answer).question),
       label = group.find($isQuestionNode);
 
-    let metadata: NonNullable<NativeNodeData["question"]> = existing
-      ? $native(existing).question!
-      : applyNativeQuestionSettings(
-          {
-            id: $questionKey(node),
-            type: "question",
-            kind: field.native.kind,
-            key: uniqueKey(
-              String($settings(node).fieldId ?? sourceSlug(label?.getTextContent() || field.kind)),
-              scopes.get(node.getKey()) ?? "form",
-            ),
-            ...(field.native.config && { config: { ...field.native.config } }),
-          },
-          $settings(node),
-          $settings(node),
-          $formDefinition(),
-        );
+    let metadata: NonNullable<NativeNodeData["question"]>;
+
+    if (existing) metadata = $native(existing).question!;
+    else {
+      // The submitted key is unique in its repeat scope, so a repeated page can reuse one, and is written only
+      // when it differs from the id
+      const base = autoId(
+          String($settings(node).fieldId ?? label?.getTextContent() ?? ""),
+          field.kind,
+          "question-",
+        ),
+        id = claimId(base, taken),
+        key = uniqueKey(base, scopes.get(node.getKey()) ?? "form");
+
+      metadata = applyNativeQuestionSettings(
+        {
+          id,
+          type: "question",
+          kind: field.native.kind,
+          ...(key !== id && { key }),
+          ...(field.native.config && { config: { ...field.native.config } }),
+        },
+        $settings(node),
+        $settings(node),
+        $formDefinition(),
+      );
+    }
 
     const initialGroups =
       !existing &&
@@ -260,22 +297,27 @@ export function $bindNativeAuthoring(root = $getRoot()) {
 
     if (content.native.blockType === "calculated") {
       $setNative(node, {
-        calculated: { id: $blockId(node), type: "calculated", valueType: "number" },
+        calculated: { id: claimId("calculated", taken), type: "calculated", valueType: "number" },
       });
       continue;
     }
 
     const metadata = {
-      id: $blockId(node),
+      id: "",
       type: "content" as const,
       kind: content.native.kind,
       ...(content.native.config && { config: { ...content.native.config } }),
     };
 
+    const own = () => ({
+      ...metadata,
+      id: claimId(autoId(metadata.kind, "content", "content-"), taken),
+    });
+
     if (metadata.kind === "list") {
       const lines = $listRun(node),
         owner = lines.find((line) => $native(line).content)?.getLatest(),
-        shared = owner ? $native(owner).content! : metadata;
+        shared = owner ? $native(owner).content! : own();
 
       for (const line of lines)
         if (!$native(line).listItem)
@@ -285,7 +327,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
             part: "list-item",
             listItem: { id: $blockId(line) },
           });
-    } else $setNative(node, { content: metadata });
+    } else $setNative(node, { content: own() });
   }
 }
 

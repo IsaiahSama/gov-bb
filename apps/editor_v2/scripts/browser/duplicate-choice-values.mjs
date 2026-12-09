@@ -33,9 +33,10 @@ function questions(document) {
 
   for (const node of document.root.children.filter((node) => node.type === "option")) {
     const { question, option, owner } = node.$.native;
+    const key = question.key ?? question.id;
     assert.equal(owner, question.id, "every option belongs to its native question");
     assert.equal(settings(node).field, question.id, "projected identity matches native identity");
-    assert.equal(settings(node).fieldId, question.key, "projected answer key matches native key");
+    assert.equal(settings(node).fieldId, key, "projected answer key matches native key");
     assert.equal(
       settings(node).optionValue,
       option.value,
@@ -43,8 +44,8 @@ function questions(document) {
     );
     assert.ok(!optionIds.has(option.id), "copies have independent option identities");
     optionIds.add(option.id);
-    const group = groups.get(question.id) ?? { id: question.id, key: question.key, options: [] };
-    assert.equal(group.key, question.key, "all options share their question's answer key");
+    const group = groups.get(question.id) ?? { id: question.id, key, options: [] };
+    assert.equal(group.key, key, "all options share their question's answer key");
     group.options.push({ id: option.id, value: option.value });
     groups.set(question.id, group);
   }

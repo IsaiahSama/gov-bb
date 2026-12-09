@@ -29,7 +29,6 @@
       "id": "request-purpose",
       "type": "question",
       "kind": "choice",
-      "key": "request-purpose",
       "label": "What do you want to do?",
       "options": [
         {
@@ -61,7 +60,6 @@
       "id": "current-society-name",
       "type": "question",
       "kind": "text",
-      "key": "current-society-name",
       "label": "What is the current name of the society?",
       "required": {
         "value": true,
@@ -105,7 +103,6 @@
       "id": "society-name-1",
       "type": "question",
       "kind": "text",
-      "key": "society-name-1",
       "label": "First choice of society name",
       "required": {
         "value": true,
@@ -124,7 +121,6 @@
       "id": "society-name-1-explanation",
       "type": "question",
       "kind": "long-text",
-      "key": "society-name-1-explanation",
       "label": "How did you choose this name?",
       "required": {
         "value": true,
@@ -143,7 +139,6 @@
       "id": "society-name-2",
       "type": "question",
       "kind": "text",
-      "key": "society-name-2",
       "label": "Second choice of society name",
       "hint": "Leave blank if you only have one choice",
       "required": {
@@ -155,14 +150,12 @@
       "id": "society-name-2-explanation",
       "type": "question",
       "kind": "long-text",
-      "key": "society-name-2-explanation",
       "label": "How did you choose this name?"
     },
     {
       "id": "society-name-3",
       "type": "question",
       "kind": "text",
-      "key": "society-name-3",
       "label": "Third choice of society name",
       "hint": "Leave blank if you only have two choices",
       "required": {
@@ -174,7 +167,6 @@
       "id": "society-name-3-explanation",
       "type": "question",
       "kind": "long-text",
-      "key": "society-name-3-explanation",
       "label": "How did you choose this name?"
     },
     {
@@ -188,7 +180,6 @@
       "id": "activity-1",
       "type": "question",
       "kind": "long-text",
-      "key": "activity-1",
       "label": "Activity 1",
       "required": {
         "value": true,
@@ -199,14 +190,12 @@
       "id": "activity-2",
       "type": "question",
       "kind": "long-text",
-      "key": "activity-2",
       "label": "Activity 2"
     },
     {
       "id": "activity-3",
       "type": "question",
       "kind": "long-text",
-      "key": "activity-3",
       "label": "Activity 3"
     },
     {
@@ -219,7 +208,6 @@
       "id": "applicant-title",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-title",
       "label": "Title",
       "options": [
         {
@@ -262,7 +250,6 @@
       "id": "applicant-first-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -288,7 +275,6 @@
       "id": "applicant-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-middle-name",
       "label": "Middle name",
       "hint": "Provide only if known",
       "validation": [
@@ -311,7 +297,6 @@
       "id": "applicant-last-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-last-name",
       "label": "Last name",
       "required": {
         "value": true,
@@ -337,7 +322,6 @@
       "id": "address-line-1",
       "type": "question",
       "kind": "text",
-      "key": "address-line-1",
       "label": "Address Line 1",
       "required": {
         "value": true,
@@ -356,7 +340,6 @@
       "id": "address-line-2",
       "type": "question",
       "kind": "text",
-      "key": "address-line-2",
       "label": "Address Line 2",
       "required": {
         "value": false,
@@ -375,7 +358,6 @@
       "id": "applicant-parish",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-parish",
       "label": "Parish",
       "options": [
         {
@@ -448,7 +430,6 @@
       "id": "applicant-postcode",
       "type": "question",
       "kind": "text",
-      "key": "applicant-postcode",
       "label": "Postcode",
       "hint": "For example, BB17004",
       "config": {
@@ -468,7 +449,6 @@
       "id": "applicant-email",
       "type": "question",
       "kind": "email",
-      "key": "applicant-email",
       "label": "Email address",
       "required": {
         "value": true,
@@ -486,7 +466,6 @@
       "id": "applicant-telephone",
       "type": "question",
       "kind": "phone",
-      "key": "applicant-telephone",
       "label": "Telephone number",
       "hint": "For example, 421-1234 for Barbados or +1 876 210 1234 for numbers outside Barbados",
       "required": {
@@ -558,7 +537,6 @@
       "id": "declaration-confirmed",
       "type": "question",
       "kind": "choice",
-      "key": "declaration-confirmed",
       "label": "Declaration",
       "review": false,
       "options": [

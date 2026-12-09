@@ -29,7 +29,6 @@
       "id": "applicant-title",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-title",
       "label": "Title",
       "options": [
         {
@@ -72,7 +71,6 @@
       "id": "applicant-first-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -98,7 +96,6 @@
       "id": "applicant-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-middle-name",
       "label": "Middle name",
       "hint": "Provide only if known",
       "validation": [
@@ -121,7 +118,6 @@
       "id": "applicant-last-name",
       "type": "question",
       "kind": "text",
-      "key": "applicant-last-name",
       "label": "Last name",
       "required": {
         "value": true,
@@ -147,7 +143,6 @@
       "id": "applicant-address-line-1",
       "type": "question",
       "kind": "text",
-      "key": "applicant-address-line-1",
       "label": "Address Line 1",
       "required": {
         "value": true,
@@ -166,7 +161,6 @@
       "id": "applicant-address-line-2",
       "type": "question",
       "kind": "text",
-      "key": "applicant-address-line-2",
       "label": "Address Line 2",
       "required": {
         "value": false,
@@ -185,7 +179,6 @@
       "id": "applicant-parish",
       "type": "question",
       "kind": "choice",
-      "key": "applicant-parish",
       "label": "Parish",
       "options": [
         {
@@ -258,7 +251,6 @@
       "id": "applicant-postcode",
       "type": "question",
       "kind": "text",
-      "key": "applicant-postcode",
       "label": "Postcode",
       "hint": "For example, BB17004",
       "config": {
@@ -278,7 +270,6 @@
       "id": "applicant-id-number",
       "type": "question",
       "kind": "text",
-      "key": "applicant-id-number",
       "label": "National Identification (ID) Number",
       "config": {
         "mask": "999999-9999",
@@ -303,7 +294,6 @@
       "id": "passport-toggle",
       "type": "question",
       "kind": "boolean",
-      "key": "passport-toggle",
       "label": "Use passport number instead",
       "hint": "If you don't have a National ID number, you can use your passport number instead.",
       "default": false,
@@ -314,7 +304,6 @@
       "id": "applicant-passport-number",
       "type": "question",
       "kind": "text",
-      "key": "applicant-passport-number",
       "label": "Passport Number",
       "config": {
         "width": "short"
@@ -337,7 +326,6 @@
       "id": "applicant-email",
       "type": "question",
       "kind": "email",
-      "key": "applicant-email",
       "label": "Email address",
       "required": {
         "value": true,
@@ -355,7 +343,6 @@
       "id": "applicant-telephone",
       "type": "question",
       "kind": "phone",
-      "key": "applicant-telephone",
       "label": "Telephone number",
       "hint": "For example, 421-1234 for Barbados or +1 876 210 1234 for numbers outside Barbados",
       "required": {
@@ -423,7 +410,6 @@
       "id": "relationship",
       "type": "question",
       "kind": "choice",
-      "key": "relationship",
       "label": "Relationship",
       "options": [
         {
@@ -495,7 +481,6 @@
       "id": "relationship-other-description",
       "type": "question",
       "kind": "text",
-      "key": "relationship-other-description",
       "label": "Please describe your relationship",
       "required": {
         "value": true,
@@ -554,7 +539,6 @@
       "id": "reason-for-certificate",
       "type": "question",
       "kind": "text",
-      "key": "reason-for-certificate",
       "label": "Reason for requesting the certificate",
       "required": {
         "value": true,
@@ -587,7 +571,6 @@
       "id": "deceased-first-name",
       "type": "question",
       "kind": "text",
-      "key": "deceased-first-name",
       "label": "First name",
       "required": {
         "value": true,
@@ -613,7 +596,6 @@
       "id": "deceased-middle-name",
       "type": "question",
       "kind": "text",
-      "key": "deceased-middle-name",
       "label": "Middle name",
       "hint": "Leave blank if not known",
       "validation": [
@@ -636,7 +618,6 @@
       "id": "deceased-last-name",
       "type": "question",
       "kind": "text",
-      "key": "deceased-last-name",
       "label": "Last name",
       "required": {
         "value": true,
@@ -662,7 +643,6 @@
       "id": "deceased-known-date-of-death",
       "type": "question",
       "kind": "choice",
-      "key": "deceased-known-date-of-death",
       "label": "Do you know the date the person died?",
       "options": [
         {
@@ -689,7 +669,6 @@
       "id": "deceased-date-of-death",
       "type": "question",
       "kind": "date",
-      "key": "deceased-date-of-death",
       "label": "Date of death",
       "required": {
         "value": true,
@@ -701,7 +680,6 @@
       "id": "deceased-estimated-date-of-death",
       "type": "question",
       "kind": "text",
-      "key": "deceased-estimated-date-of-death",
       "label": "Provide the two-year search range you want us to check",
       "hint": "Enter a 2-year period, for example 1990 to 1991. If you are not sure, give your best estimate.",
       "required": {
@@ -714,7 +692,6 @@
       "id": "deceased-id-number",
       "type": "question",
       "kind": "text",
-      "key": "deceased-id-number",
       "label": "National Identification (ID) Number",
       "hint": "Enter only if known",
       "config": {
@@ -735,7 +712,6 @@
       "id": "deceased-place-of-death",
       "type": "question",
       "kind": "text",
-      "key": "deceased-place-of-death",
       "label": "Place of death",
       "hint": "Enter the location where the person died. If you do not know the exact address, provide the town, city, or country.",
       "required": {
@@ -798,7 +774,6 @@
       "id": "number-of-copies",
       "type": "question",
       "kind": "number",
-      "key": "number-of-copies",
       "label": "Number of copies",
       "config": {
         "width": "short"
@@ -873,7 +848,6 @@
       "id": "declaration-confirmed",
       "type": "question",
       "kind": "choice",
-      "key": "declaration-confirmed",
       "label": "Declaration",
       "review": false,
       "options": [

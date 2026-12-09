@@ -17,7 +17,12 @@ import { $native } from "../../src/forms/formats/native/native-state";
 import { $deepCopy, $isQuestionNode, $setSettings } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
-import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema";
+import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
+import {
+  remapNativeForm,
+  type AnyFormDefinition,
+  type QuestionBase,
+} from "../../src/forms/formats/native/schema";
 import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 
 function example(): AnyFormDefinition {
@@ -81,15 +86,17 @@ test("native whole-question copies preserve typed values and hints, with one und
     const form = exported(editor),
       [original, copy] = questions(form);
 
-    expect(copy?.id).not.toBe(original?.id);
-    expect(copy?.key).toBe("choice-2");
+    // A copy takes its original's id with the next free suffix; its key follows that id (#41)
+    expect(original?.id).toBe("choice");
+    expect(copy?.id).toBe("choice-2");
+    expect(copy).not.toHaveProperty("key");
     expect(copy?.options?.map((option) => option.value)).toEqual([0, 5]);
     expect(copy?.hint).toMatchObject([{ content: "Helpful text" }]);
     const hint = copy?.hint;
 
     if (!Array.isArray(hint) || !hint[0] || typeof hint[0] === "string" || !("id" in hint[0]))
       throw Error("Expected copied block hint");
-    expect(hint[0].id).not.toBe("hint");
+    expect(hint[0].id).toBe("hint-2");
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     await Promise.resolve();
     expect(questions(exported(editor))).toHaveLength(1);
@@ -105,6 +112,84 @@ test("native whole-question copies preserve typed values and hints, with one und
 
     try {
       expect(questions(exported(reloaded))).toEqual([original!, copy!]);
+    } finally {
+      reloaded.dispose();
+    }
+  } finally {
+    unregister();
+    editor.dispose();
+  }
+});
+
+test("renaming ids rewrites logic, mentions, calculated references and layout, and undoes in one step (#41)", async () => {
+  const form = example();
+  form.blocks.push(
+    {
+      id: "detail",
+      type: "question",
+      kind: "text",
+      label: "Detail",
+      visible: false,
+      layout: { under: { question: "choice", option: "second" } },
+    },
+    { id: "name", type: "question", kind: "text", label: "Name" },
+    { id: "greeting", type: "content", kind: "paragraph", content: ["Hello ", { answer: "name" }] },
+    {
+      id: "shout",
+      type: "calculated",
+      valueType: "string",
+      expression: { op: "concat", args: [{ answer: "name" }, "!"] },
+    },
+    {
+      id: "rules",
+      type: "logic",
+      rules: [
+        {
+          id: "show",
+          when: { op: "eq", left: { answer: "name" }, right: { value: "shout" } },
+          actions: [
+            { type: "setVisible", targets: ["detail", "greeting"], value: true },
+            { type: "goTo", target: "next" },
+          ],
+        },
+      ],
+    },
+    { id: "next", type: "page", role: "questions", title: "Next" },
+  );
+
+  const renamed = new Map([
+    ["choice", "colour"],
+    ["name", "full-name"],
+    ["greeting", "hello"],
+    ["shout", "loud-name"],
+    ["next", "more"],
+  ]);
+
+  const editor = setup(form),
+    unregister = registerEditorHistory(editor),
+    before = exported(editor);
+
+  try {
+    editor.update(() => $renameNativeIds(renamed), { discrete: true });
+    const after = exported(editor);
+    expect(after).not.toEqual(before);
+    expect(after).toEqual(remapNativeForm(before, { blocks: renamed }));
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(exported(editor)).toEqual(before);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(exported(editor)).toEqual(after);
+
+    const markdown = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
+      reloaded = createHeadlessEditor(
+        govbbFormEditor,
+        formMarkdownToLexical(markdown, govbbFormEditor).state!,
+      );
+
+    try {
+      expect(exported(reloaded)).toEqual(after);
     } finally {
       reloaded.dispose();
     }
@@ -133,7 +218,7 @@ test("a single copied option stays in its question and allocates a distinct valu
 
     expect(questions(form)).toHaveLength(1);
     expect(question?.id).toBe("choice");
-    expect(question?.key).toBe("choice");
+    expect(question).not.toHaveProperty("key");
     expect(question?.options?.map((option) => option.value)).toEqual([0, 1, 5]);
     expect(new Set(question?.options?.map((option) => option.id)).size).toBe(3);
   } finally {
@@ -172,7 +257,7 @@ test("pasting an option into another question adopts its identity and allocates 
         $restoreCopiedOptionValues([[original, copy]]);
         $remapCopies([[original, copy]]);
         expect($native(copy).question?.id).toBe("destination");
-        expect($native(copy).question?.key).toBe("destination");
+        expect($native(copy).question).not.toHaveProperty("key");
         expect($native(copy).owner).toBe("destination");
         expect($native(copy).option?.id).not.toBe("first");
         expect($native(copy).option?.value).toBe(2);
@@ -186,7 +271,7 @@ test("pasting an option into another question adopts its identity and allocates 
     expect(questions(after)).toHaveLength(2);
     expect(original).toEqual(questions(before)[0]);
     expect(destination?.id).toBe("destination");
-    expect(destination?.key).toBe("destination");
+    expect(destination).not.toHaveProperty("key");
     expect(destination?.options?.map((option) => option.value)).toEqual([0, 1, 2]);
     expect(destination?.options?.slice(0, 2)).toEqual(questions(before)[1]?.options);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
@@ -228,7 +313,6 @@ test("deleting the first option keeps logical question identity and metadata on 
     );
     expect(questions(exported(editor))[0]).toMatchObject({
       id: "choice",
-      key: "choice",
       options: [{ id: "second", value: 5 }],
     });
   } finally {

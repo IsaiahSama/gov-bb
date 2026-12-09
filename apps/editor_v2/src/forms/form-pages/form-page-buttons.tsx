@@ -18,8 +18,15 @@ import { Input } from "../../ui/input";
 import { Popover } from "../../ui/popover";
 import { Tip } from "../../ui/tooltip";
 import { SsbField } from "../canvas/settings-controls";
-import { $pageBlocks, $isPageBreak, $setSettings, $settings } from "../canvas/form-nodes";
+import {
+  $pageBlocks,
+  $isPageBreak,
+  $setSettings,
+  $settings,
+  $takenIds,
+} from "../canvas/form-nodes";
 import { $ssbIds } from "../canvas/readable-ids";
+import { $renameNativeIds } from "../formats/native/native-copy";
 import { $native } from "../formats/native/native-state";
 import { checkId, RESERVED_PAGE_IDS, type Resolved } from "../model/identities";
 import { $pageRepeat, $repeatEnd } from "../repetition/repetition-queries";
@@ -72,14 +79,22 @@ export function $pageButtons() {
     const fallback = !before || $settings(before).confirmation ? "Submit" : "Continue";
     const label = typeof button === "string" && button.trim() ? button : fallback;
     const key = start.getKey();
-    const backLabel = $native(start).page?.navigation?.backLabel ?? "Back";
+    const native = $native(start).page;
+    const backLabel = native?.navigation?.backLabel ?? "Back";
     buttons.push({
       key,
       label,
       previous: start !== title,
       backLabel,
-      pageId: pages.get(key)!,
-      takenIds: [...pages].flatMap(([other, page]) => (other !== key ? [page.id] : [])),
+      ...(native
+        ? {
+            pageId: { id: native.id, pinned: true },
+            takenIds: [...$takenIds()].filter((id) => id !== native.id),
+          }
+        : {
+            pageId: pages.get(key)!,
+            takenIds: [...pages].flatMap(([other, page]) => (other !== key ? [page.id] : [])),
+          }),
       repeat: $pageRepeat(start),
       repeatEnd: $repeatEnd(start) ?? undefined,
       fallback,
@@ -195,9 +210,14 @@ function PageButton({ editor, button }: { editor: LexicalEditor; button: PageBut
     editor.update(
       () => {
         if (!editor.isEditable()) return;
-        const node = $getNodeByKey(button.key);
 
-        if (node) $setSettings(node, { pageId });
+        const node = $getNodeByKey(button.key),
+          page = node && $native(node).page;
+
+        // A native page's id is renamed with every reference to it (#41); it cannot go back to automatic
+        if (page) {
+          if (pageId) $renameNativeIds(new Map([[page.id, pageId]]));
+        } else if (node) $setSettings(node, { pageId });
       },
       { tag: SKIP_DOM_SELECTION_TAG },
     );

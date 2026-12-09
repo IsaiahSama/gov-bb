@@ -1,7 +1,7 @@
 import type { QuestionBase, Layout } from "../../forms/formats/native/schema";
 import { COMPONENTS } from "./components";
 
-/** Each named factory returns detached native data with an explicit authored identity and key. */
+/** Each named factory returns detached native data with an explicit authored identity; the key is the id (#41). */
 export function componentQuestion(
   ref: keyof typeof COMPONENTS,
   id: string,
@@ -15,7 +15,6 @@ export function componentQuestion(
     ...structuredClone(component),
     id,
     type: "question",
-    key: id,
     ...(overrides.label !== undefined && { label: overrides.label }),
     ...(overrides.required !== undefined && {
       required: {

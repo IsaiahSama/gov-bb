@@ -78,7 +78,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   assert.equal(blocks.size, form.blocks.length, `${form.id}: duplicate block ID`);
   const questions = form.blocks.filter((block): block is Question => block.type === "question");
   assert.equal(
-    new Set(questions.map((question) => question.key)).size,
+    new Set(questions.map((question) => question.key ?? question.id)).size,
     questions.length,
     `${form.id}: duplicate answer key`,
   );

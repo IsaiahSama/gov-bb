@@ -28,11 +28,12 @@ import {
   settingsState,
 } from "./block-state";
 import { $setFormSettings as $setSettings } from "../formats/native/native-settings";
-import { $native, $setNative } from "../formats/native/native-state";
+import { $native, $setNative, nativeBlockId } from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
 import { $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
 import type { Setting } from "../model/settings";
+import { claimId } from "../model/identities";
 import { sourceFieldForNode } from "../formats/markdown/field";
 import { $logicMount, $optional } from "./answer-dom";
 import {
@@ -565,6 +566,12 @@ export function $ensureQuestionFields(root: ElementNode) {
 
   const kept = new Set<string>();
 
+  // What a copy's new id must avoid: every question's field and every native id
+  const claimed = new Set([
+    ...runs.flatMap((run) => (typeof field(run) === "string" ? [String(field(run))] : [])),
+    ...$takenIds(),
+  ]);
+
   for (const run of runs) {
     const current = field(run);
     const owner = typeof current === "string" && current === $blockId(run[0]!);
@@ -577,10 +584,14 @@ export function $ensureQuestionFields(root: ElementNode) {
       continue;
     }
 
+    // A native copy takes its original's id with the next free suffix, before any reference to it is remapped
+    // (#41). A new question, or a legacy one whose option references are its blocks' ids, takes its first block's.
     const next =
-      taken.has($blockId(run[0]!)) || kept.has($blockId(run[0]!))
-        ? crypto.randomUUID()
-        : $blockId(run[0]!);
+      typeof current === "string" && $native(run[0]!).question
+        ? claimId(current, claimed)
+        : taken.has($blockId(run[0]!)) || kept.has($blockId(run[0]!))
+          ? crypto.randomUUID()
+          : $blockId(run[0]!);
 
     kept.add(next);
 
@@ -873,6 +884,10 @@ export function $deepCopy<T extends LexicalNode>(node: T): T {
 
 /** Form blocks are the root children in reading order. */
 export const $formBlocks = (root: ElementNode = $getRoot()): LexicalNode[] => root.getChildren();
+
+/** The form's native ids: pages, questions and every other block share one namespace (#41). */
+export const $takenIds = () =>
+  new Set($formBlocks().flatMap((node) => nativeBlockId($native(node)) ?? []));
 
 /** Blocks other blocks can sit under: an option (its follow-ups) and a show/hide (its content). */
 export const $isHost = (node: LexicalNode | null | undefined) =>

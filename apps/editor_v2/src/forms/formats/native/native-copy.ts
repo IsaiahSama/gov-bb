@@ -6,7 +6,13 @@ import type {
   QuestionBase,
   ContentBase,
 } from "./schema/types";
-import { remapNativeForm, type NativeReference } from "./schema/references";
+import {
+  remapNativeForm,
+  type NativeIdentityMaps,
+  type NativeReference,
+} from "./schema/references";
+import { v2 } from "./schema/engine";
+import { claimId } from "../../model/identities";
 import { normalizeNativeRichText } from "./schema/semantics";
 import { resolveNativeContent, resolveNativeField } from "../../native";
 import { $formDefinition } from "../../canvas/form-context";
@@ -17,9 +23,11 @@ import {
   $listRun,
   $questionKey,
   $settings,
+  $takenIds,
   settingsState,
 } from "../../canvas/form-nodes";
 import { nativeQuestionSettings } from "./native-settings";
+import { nativeFormSettings } from "./native-form-settings";
 import { $mentionsIn, nativeReferenceState } from "../../mentions/mention-node";
 
 /** A new option preserves the question's scalar type; existing option values never change. */
@@ -52,9 +60,9 @@ export function unusedOptionValue(
 
 /** Copy only declared semantic addresses. Literal text, submitted values, and external references stay intact. */
 export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
-  const definition = $formDefinition(),
-    nodes = $getRoot().getChildren(),
-    copies = new Set(pairs.map(([, copy]) => copy.getKey()));
+  const nodes = $getRoot().getChildren(),
+    copies = new Set(pairs.map(([, copy]) => copy.getKey())),
+    taken = $takenIds();
 
   const blocks = new Map<string, string>(),
     keys = new Map<string, string>();
@@ -100,7 +108,7 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
     )
       partialLists.add(id);
 
-    if (!blocks.has(id)) blocks.set(id, state.question ? $questionKey(copy) : crypto.randomUUID());
+    if (!blocks.has(id)) blocks.set(id, state.question ? $questionKey(copy) : claimId(id, taken));
 
     if (state.question && state.option) allocateLocal(options, id, state.option.id);
 
@@ -139,7 +147,7 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
       const state = $native(node),
         scope = scopeAt.get(node.getKey()) ?? "form";
 
-      if (state.question) keySet(scope).add(state.question.key);
+      if (state.question) keySet(scope).add(v2.effectiveKey(state.question));
 
       if (state.calculated?.key !== undefined) keySet(scope).add(state.calculated.key);
 
@@ -163,51 +171,13 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
       scope = scopeAt.get(copy.getKey()) ?? "form";
 
     if (state.question && !partialQuestions.has(state.question.id))
-      allocateKey(state.question.id, state.question.key, scope);
+      allocateKey(state.question.id, v2.effectiveKey(state.question), scope);
 
     if (state.page?.repeat) allocateKey(state.page.id, state.page.repeat.key, "form");
 
     if (state.calculated?.key !== undefined)
       allocateKey(state.calculated.id, state.calculated.key, scope);
   }
-
-  const mapReference = (reference: NativeReference): string =>
-    reference.kind === "context"
-      ? reference.id
-      : reference.kind === "option"
-        ? (options.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
-        : reference.kind === "list-item"
-          ? (listItems.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
-          : (blocks.get(reference.id) ?? reference.id);
-
-  const remap = (block: AnyFormBlock): AnyFormBlock => {
-    const envelope: AnyFormDefinition = {
-      schemaVersion: 2,
-      id: "copy",
-      title: "",
-      mode: "application",
-      locale: "en-BB",
-      timeZone: "America/Barbados",
-      settings: { visibility: "draft", hiddenAnswers: "retain" },
-      blocks: [block],
-    };
-
-    const remapped = remapNativeForm(envelope, { blocks, keys, options, listItems }).blocks[0]!;
-
-    if (remapped.type === "question")
-      return (
-        resolveNativeField(remapped, definition)?.native?.references?.(remapped, mapReference) ??
-        remapped
-      );
-
-    if (remapped.type === "content")
-      return (
-        resolveNativeContent(remapped, definition)?.native?.references?.(remapped, mapReference) ??
-        remapped
-      );
-
-    return remapped;
-  };
 
   const partialValues = new Map<string, NativeScalar[]>();
 
@@ -226,6 +196,67 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
     );
   }
 
+  $rewriteNative(pairs, { blocks, keys, options, listItems }, questionDestinations, partialValues);
+}
+
+/** Renames native ids across the form, with every reference, owner and projection that names them (#41). */
+export function $renameNativeIds(blocks: ReadonlyMap<string, string>) {
+  $rewriteNative(
+    $getRoot()
+      .getChildren()
+      .map((node) => [node, node]),
+    { blocks },
+  );
+}
+
+/** Writes each copy's native state from its original's through maps: ids, references, owners and projections. */
+function $rewriteNative(
+  pairs: [LexicalNode, LexicalNode][],
+  maps: NativeIdentityMaps,
+  questionDestinations = new Map<string, NonNullable<NativeNodeData["question"]>>(),
+  partialValues = new Map<string, NativeScalar[]>(),
+) {
+  const definition = $formDefinition(),
+    { blocks, options, listItems } = maps;
+
+  const mapReference = (reference: NativeReference): string =>
+    reference.kind === "context"
+      ? reference.id
+      : reference.kind === "option"
+        ? (options?.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
+        : reference.kind === "list-item"
+          ? (listItems?.get(reference.ownerId!)?.get(reference.id) ?? reference.id)
+          : (blocks.get(reference.id) ?? reference.id);
+
+  const remap = (block: AnyFormBlock): AnyFormBlock => {
+    const envelope: AnyFormDefinition = {
+      schemaVersion: 2,
+      id: "copy",
+      title: "",
+      mode: "application",
+      locale: "en-BB",
+      timeZone: "America/Barbados",
+      settings: { visibility: "draft", hiddenAnswers: "retain" },
+      blocks: [block],
+    };
+
+    const remapped = remapNativeForm(envelope, maps).blocks[0]!;
+
+    if (remapped.type === "question")
+      return (
+        resolveNativeField(remapped, definition)?.native?.references?.(remapped, mapReference) ??
+        remapped
+      );
+
+    if (remapped.type === "content")
+      return (
+        resolveNativeContent(remapped, definition)?.native?.references?.(remapped, mapReference) ??
+        remapped
+      );
+
+    return remapped;
+  };
+
   for (const [original, copy] of pairs) {
     const state = $native(original),
       next: NativeNodeData = structuredClone(state),
@@ -242,6 +273,9 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
       if (value.type === "question") {
         const { label: _, options: nativeOptions, ...metadata } = value;
         next.question = metadata;
+
+        // A key equal to the id is no key (#41)
+        if (metadata.key === metadata.id) delete next.question.key;
 
         if (nativeOptions) next.options = nativeOptions;
       }
@@ -294,6 +328,16 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
       if (calculated.type === "calculated") next.calculated = calculated;
     }
 
+    if (state.form) {
+      const {
+        title: _,
+        blocks: __,
+        ...form
+      } = remapNativeForm({ ...state.form, title: "", blocks: [] }, maps);
+
+      next.form = form;
+    }
+
     for (const key of ["owner", "container", "hintOwner"] as const)
       if (state[key]) next[key] = blocks.get(state[key]!) ?? state[key];
 
@@ -306,7 +350,7 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
       if (used) used.push(value);
       next.option = {
         ...state.option,
-        id: options.get(state.question.id)?.get(state.option.id) ?? state.option.id,
+        id: options?.get(state.question.id)?.get(state.option.id) ?? state.option.id,
         value,
       };
     }
@@ -314,10 +358,23 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
     if (state.listItem && state.content)
       next.listItem = {
         ...state.listItem,
-        id: listItems.get(state.content.id)?.get(state.listItem.id) ?? state.listItem.id,
+        id: listItems?.get(state.content.id)?.get(state.listItem.id) ?? state.listItem.id,
       };
 
     if (Object.keys(next).length) $setNative(copy, next);
+
+    // The editable projections of what changed, so a Markdown reload does not put the old ids back
+    const own = $settings(copy),
+      widget = next.logic ?? next.calculated;
+
+    const projected = {
+      ...(next.form &&
+        own.formSettings !== undefined && { formSettings: nativeFormSettings(next.form) }),
+      ...(next.page && own.pageId !== undefined && { pageId: next.page.id }),
+      ...(widget && own.native !== undefined && { native: widget }),
+    };
+
+    if (Object.keys(projected).length) $setState(copy, settingsState, { ...own, ...projected });
 
     if (next.question)
       $setState(copy, settingsState, {

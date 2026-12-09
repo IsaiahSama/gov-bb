@@ -211,8 +211,6 @@ export function $setFormSettings<T extends LexicalNode>(
 
     if (page.role !== "review") delete page.review;
 
-    if ("pageId" in patch && typeof patch.pageId === "string") page.id = patch.pageId;
-
     if ("hidden" in patch) page.visible = patch.hidden !== true;
 
     for (const [key, nativeKey] of [

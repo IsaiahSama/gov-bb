@@ -30,7 +30,7 @@ const form: AnyFormDefinition = {
       id: "amount",
       type: "question",
       kind: "number",
-      key: "amount",
+      key: "amount-due",
       label: "Amount",
       required: { value: true, message: "Enter the amount" },
       default: 0,
@@ -40,7 +40,6 @@ const form: AnyFormDefinition = {
       id: "choice",
       type: "question",
       kind: "choice",
-      key: "choice",
       label: "Choose a number",
       config: { selection: "single" },
       options: [
@@ -119,7 +118,7 @@ test("editable source settings update native payloads while preserving identitie
 
   expect(exported.blocks.find((block) => block.id === "amount")).toMatchObject({
     id: "amount",
-    key: "amount",
+    key: "amount-due",
     required: { value: false, message: "Enter the amount" },
     default: 10,
     config: { width: "long" },
@@ -150,7 +149,7 @@ test("omitting the source field alias preserves a submitted key while an explici
     serializedToNativeForm(syncNativeSource(state, govbbFormEditor), govbbFormEditor).blocks.find(
       (block) => block.id === "amount",
     ),
-  ).toMatchObject({ key: "amount" });
+  ).toMatchObject({ key: "amount-due" });
   settings.fieldId = "";
   const synced = syncNativeSource(state, govbbFormEditor);
   expect(

@@ -9,9 +9,10 @@ import { defineSetting, jsonObject, numberFromInput } from "./define-setting";
 /** The question's native id, which the canvas keeps as field, and the submitted key authors edit as fieldId. */
 export const questionIdentity = defineSetting({
   keys: ["fieldId"],
-  read: (question) => ({ field: question.id, fieldId: question.key }),
+  read: (question) => ({ field: question.id, fieldId: question.key ?? question.id }),
   write(draft, patch) {
-    draft.question.key = typeof patch.fieldId === "string" ? patch.fieldId : "";
+    if (patch.fieldId === draft.question.id) delete draft.question.key;
+    else draft.question.key = typeof patch.fieldId === "string" ? patch.fieldId : "";
   },
 });
 

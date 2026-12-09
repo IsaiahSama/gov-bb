@@ -312,7 +312,7 @@ test("fresh native grouped choices retain defaults and edits through Markdown an
       }).executed,
     ).toBe(true);
 
-    let key = "",
+    let id = "",
       groups: NonNullable<ChoiceConfig["groups"]> = [],
       options: QuestionOption[] = [];
 
@@ -325,8 +325,9 @@ test("fresh native grouped choices retain defaults and edits through Markdown an
         const native = $native(accordion),
           defaults = groupedChoices($settings(accordion));
 
-        key = native.question!.key;
-        expect(key).toBe("checkbox-accordion");
+        // A new question's readable id comes from its label, else its kind (#41)
+        id = native.question!.id;
+        expect(id).toBe("checkbox-accordion");
         expect(native.options?.map((option) => option.id)).toEqual(
           defaults.flatMap((group) => group.options.map((option) => option.id)),
         );
@@ -360,19 +361,19 @@ test("fresh native grouped choices retain defaults and edits through Markdown an
 
     expect(loaded.source).toBe(source);
     const form = serializedToNativeForm(loaded.state, govbbFormEditor);
-    expect(
-      form.blocks.find((block) => block.type === "question" && block.key === key),
-    ).toMatchObject({
-      kind: "choice",
-      key,
-      options,
-      config: { selection: "multiple", presentation: "accordion", groups },
-      disabled: true,
-      validation: [expect.objectContaining({ type: "minSelections", value: 1 })],
-    });
+    expect(form.blocks.find((block) => block.type === "question" && block.id === id)).toMatchObject(
+      {
+        kind: "choice",
+        id,
+        options,
+        config: { selection: "multiple", presentation: "accordion", groups },
+        disabled: true,
+        validation: [expect.objectContaining({ type: "minSelections", value: 1 })],
+      },
+    );
     expect(
       form.blocks.find((block) => block.type === "question" && block.kind === "opening-hours"),
-    ).toMatchObject({ key: "opening-hours" });
+    ).toMatchObject({ id: "opening-hours" });
   } finally {
     editor.dispose();
   }

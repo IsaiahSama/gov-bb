@@ -209,6 +209,9 @@ export function nativeBlocksToSerialized(
       return fail(`Install the ${fieldKind} field to import this question`, question.id);
     const metadata = nativeMetadata(question, "label", "hint", "options");
 
+    // A key equal to the id is no key: it follows the id when the id is renamed (#41)
+    if (metadata.key === metadata.id) delete metadata.key;
+
     const labelNode = data(
       nativeElement("question", nativeTextToNodes(question.label)),
       { owner: question.id, part: "label" },
@@ -922,6 +925,7 @@ const labelText = (text: RichText): string =>
 /**
  * The form as exported: each question's messages that nobody wrote are worded from its current label
  * ($withDefaultMessages), so a published form says “Enter your National ID number”, never “Enter an answer”.
+ * A key equal to its question's id is left out: the key defaults to the id (#41).
  */
 export function $withDefaultFormMessages(
   form: AnyFormDefinition,
@@ -929,14 +933,15 @@ export function $withDefaultFormMessages(
 ): AnyFormDefinition {
   return {
     ...form,
-    blocks: form.blocks.map((block) =>
-      block.type === "question"
-        ? $withDefaultMessages(block, {
-            kind: resolveNativeField(block, definition)?.kind ?? block.kind,
-            label: labelText(block.label),
-            optionCount: block.options?.length ?? 0,
-          })
-        : block,
-    ),
+    blocks: form.blocks.map((block) => {
+      if (block.type !== "question") return block;
+      const { key, ...keyless } = block;
+
+      return $withDefaultMessages(key === block.id ? keyless : block, {
+        kind: resolveNativeField(block, definition)?.kind ?? block.kind,
+        label: labelText(block.label),
+        optionCount: block.options?.length ?? 0,
+      });
+    }),
   };
 }
