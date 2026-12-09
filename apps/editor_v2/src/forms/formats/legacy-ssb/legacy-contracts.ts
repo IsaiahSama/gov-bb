@@ -1,15 +1,10 @@
 import type { LexicalNode } from "lexical";
-import {
-  defineField,
-  type FieldDefinition,
-  type FieldMessageContext,
-  type ResolvedField,
-} from "../../field";
+import { defineField, type FieldDefinition, type ResolvedField } from "../../field";
 import { defineContent, type ContentDefinition } from "../../content/define-content";
 import type { Settings, Setting } from "../../model/settings";
 import type { FieldIssue } from "../../model/fields";
 import type { FormBlock, FormOption, FormQuestion, FormSection } from "./projection/schema";
-import type { Rule, RuleName } from "./projection/rules";
+import type { Rule } from "./projection/rules";
 
 export type FieldSsbHandler<S> = {
   readonly ref: string;
@@ -21,7 +16,6 @@ export type FieldSsbHandler<S> = {
     raw: Settings,
   ) => { options: FormOption[]; groups?: FormQuestion["groups"] };
   readonly placeholder?: (settings: S, raw: Settings) => string;
-  readonly message?: (rule: RuleName, context: FieldMessageContext) => string | undefined;
 };
 
 export type ResolvedFieldSsbHandler = {
@@ -31,7 +25,6 @@ export type ResolvedFieldSsbHandler = {
   readonly validateOutput?: (question: FormQuestion) => FieldIssue[];
   readonly project?: (raw: Settings) => { options: FormOption[]; groups?: FormQuestion["groups"] };
   readonly placeholder?: (raw: Settings) => string;
-  readonly message?: FieldSsbHandler<never>["message"];
 };
 
 export type LegacyFieldDefinition<S extends object> = FieldDefinition<S> & {
@@ -75,7 +68,6 @@ export function createLegacyFieldHandler<S>(
     rules: (raw: Settings) => rules(read(raw), raw),
     project: project && ((raw: Settings) => project(read(raw), raw)),
     placeholder: placeholder && ((raw: Settings) => placeholder(read(raw), raw)),
-    message: handler.message,
     validateOutput: handler.validateOutput,
   });
 }

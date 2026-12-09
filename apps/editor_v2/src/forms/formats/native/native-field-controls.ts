@@ -1,9 +1,15 @@
+import { format } from "date-fns";
 import { $getRoot, type LexicalNode } from "lexical";
 import { $setSettings } from "../../canvas/block-state";
 import type { NativeScalar, ValidationRule } from "./schema/types";
 import type { ErrorMessage, RuleName } from "../../model/validation-messages";
-import { isAuthoredMessage } from "../../model/validation-messages";
-import { defaultMessage } from "../legacy-ssb/legacy-ssb-rules";
+import { isAuthoredMessage, isFieldless } from "../../model/validation-messages";
+import type { Setting } from "../../model/settings";
+import { parseDay } from "../../model/dates";
+import { formatMessage } from "../../canvas/preset-settings";
+import { kindName } from "../../canvas/readable-ids";
+import { selectionRequiredMessage } from "../../fields/field-wording";
+import { fileExtensions, fileTypesOf } from "../../fields/file-upload-file-types";
 import { $native, $setNative, type NativeNodeData } from "./native-state";
 import { nativeQuestionSettings } from "./native-settings";
 import { $formDefinition } from "../../canvas/form-context";
@@ -11,6 +17,135 @@ import { $formDefinition } from "../../canvas/form-context";
 type Question = NonNullable<NativeNodeData["question"]>;
 
 type MessageContext = { kind: string; label: string; optionCount: number };
+
+/** The wording a built-in field type has of its own, by its canvas kind; anything else takes the general wording. */
+function kindMessage(
+  rule: RuleName,
+  { kind, label, optionCount, value }: MessageContext & { value?: Setting },
+) {
+  switch (kind) {
+    // Legacy-ssb only: a native date question takes minAge/maxAge, never min/max. Goes with the adapter (#40).
+    case "date":
+      return rule === "min"
+        ? `Age must be ${value} or over`
+        : rule === "max"
+          ? `Age must be ${value} or under`
+          : undefined;
+    case "file-upload":
+      return rule === "required" && !label.trim().endsWith("?")
+        ? `Upload ${(label.trim() || "File upload")
+            .replace(/[?:]$/, "")
+            .trim()
+            .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1])}`
+        : rule === "fileTypes"
+          ? `The file must be a ${fileExtensions(fileTypesOf({ allowedFiles: value ?? [] }))}`
+          : rule === "itemMaxSize"
+            ? `The file must be smaller than ${value}MB`
+            : rule === "minItems"
+              ? `Upload at least ${value} files`
+              : rule === "maxItems"
+                ? `Upload no more than ${value} files`
+                : undefined;
+    case "multiple-choice":
+      return rule === "required" ? selectionRequiredMessage(label, "Radios") : undefined;
+    case "checkboxes":
+      return rule === "required"
+        ? optionCount === 1
+          ? "You must confirm the declaration to continue"
+          : selectionRequiredMessage(label, "Checkboxes")
+        : undefined;
+    case "dropdown":
+      return rule === "required" ? selectionRequiredMessage(label, "Select") : undefined;
+    case "checkbox-accordion":
+      return rule === "required"
+        ? selectionRequiredMessage(label, "Grouped checkboxes")
+        : undefined;
+  }
+}
+
+const dateText = (value: Setting | undefined) => {
+  const day = parseDay(value);
+
+  return day ? format(day, "d MMMM yyyy") : String(value ?? "");
+};
+
+/** A rule's default message, worded from the question's current label. */
+export function defaultMessage(rule: RuleName, ctx: MessageContext & { value?: Setting }) {
+  const { kind, value } = ctx;
+  const own = kindMessage(rule, ctx);
+
+  if (own !== undefined) return own;
+  const label = ctx.label.trim() || kindName(kind);
+  const question = label.endsWith("?");
+
+  const phrase = (label.replace(/[?:]$/, "").trim() || kindName(kind)).replace(
+    /^[A-Z][a-z]/,
+    (start) => start[0]!.toLowerCase() + start[1],
+  );
+
+  const capital = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  const answer = question ? "Your answer" : capital;
+  const date = question ? "The date" : capital;
+
+  switch (rule) {
+    case "required": {
+      if (question) return `Answer “${label}”`;
+      const message = `Enter ${phrase}`;
+
+      return isFieldless(message) ? `Answer “${label}”` : message;
+    }
+
+    case "minLength":
+      return `${answer} must be ${value} characters or more`;
+    case "maxLength":
+      return `${answer} must be ${value} characters or less`;
+    case "min":
+      return `${answer} must be ${value} or more`;
+    case "max":
+      return `${answer} must be ${value} or less`;
+    case "email":
+      return "Enter an email address in the correct format, like name@example.com";
+    case "phone":
+      return "Enter a telephone number, like 246 123 4567";
+    case "before":
+      return `${date} must be before ${dateText(value)}`;
+    case "after":
+      return `${date} must be after ${dateText(value)}`;
+    case "onOrAfter":
+    case "onOrBefore": {
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A date range is the one object-shaped setting value a date rule takes.
+      const range = value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+
+      if (range?.from && range.to)
+        return `${date} must be between ${dateText(range.from)} and ${dateText(range.to)}`;
+
+      return `${date} must be on or ${rule === "onOrAfter" ? "after" : "before"} ${dateText(range?.from ?? range?.to ?? value)}`;
+    }
+
+    case "past":
+      return `${date} must be in the past`;
+    case "pastOrToday":
+      return `${date} must be today or in the past`;
+    case "future":
+      return `${date} must be in the future`;
+    case "futureOrToday":
+      return `${date} must be today or in the future`;
+    case "pattern":
+      return (
+        formatMessage(String(value ?? ""), answer) ??
+        `Enter ${question ? "your answer" : phrase} in the correct format`
+      );
+    case "minSelection":
+      return `Select at least ${value}`;
+    case "maxSelection":
+      return `Select no more than ${value}`;
+    case "fileTypes":
+    case "itemMaxSize":
+    case "minItems":
+    case "maxItems":
+      return "Check this file";
+  }
+}
 
 export type NativeErrorMessage = Omit<ErrorMessage, "rule"> & {
   native: true;

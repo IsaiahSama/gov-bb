@@ -13,9 +13,9 @@ import type { DraftCodec } from "../../src/persistence/types";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import {
   rulesFor as rules,
-  defaultMessage as message,
   messagesFor as messages,
 } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { defaultMessage as message } from "../../src/forms/formats/native/native-field-controls";
 import { fieldArrayKinds as repeatKinds } from "../../src/forms/repetition/repetition-queries";
 
 /** Explicit preset fixture for tests written before editor composition existed. */

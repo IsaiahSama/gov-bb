@@ -11,9 +11,8 @@ import { readDateInputSettings } from "../../fields/date-input";
 import { readTimeSettings } from "../../fields/time";
 import { readFileUploadSettings } from "../../fields/file-upload";
 import { type Settings } from "../../model/settings";
-import { fileTypesOf, fileExtensions } from "../../fields/file-upload-file-types";
+import { fileTypesOf } from "../../fields/file-upload-file-types";
 import { readRadiosSettings } from "../../fields/radios";
-import { selectionRequiredMessage } from "../../fields/field-wording";
 import { readCheckboxesSettings } from "../../fields/checkboxes";
 import { readSelectSettings } from "../../fields/select";
 import { readGroupedCheckboxesSettings } from "../../fields/grouped-checkboxes";
@@ -74,10 +73,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
         ...(settings.required ? [{ rule: "required" as const, label: "When it's empty" }] : []),
         { rule: "email", label: "Invalid email address" },
       ],
-      message: (rule) =>
-        rule === "email"
-          ? "Enter an email address in the correct format, like name@example.com"
-          : undefined,
     }),
     phone: createLegacyFieldHandler(readPhoneNumberSettings, {
       ref: "components/generic-tel",
@@ -86,8 +81,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
         ...(settings.required ? [{ rule: "required" as const, label: "When it's empty" }] : []),
         { rule: "phone", label: "Invalid telephone number" },
       ],
-      message: (rule) =>
-        rule === "phone" ? "Enter a telephone number, like 246 123 4567" : undefined,
     }),
     number: createLegacyFieldHandler(readNumberSettings, {
       ref: "components/generic-number",
@@ -107,12 +100,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
     date: createLegacyFieldHandler(readDateInputSettings, {
       ref: "components/generic-date",
       settings: (_settings, raw) => cleanSettings(raw, ["step", "pattern", "mask", "width"]),
-      message: (rule, { value }) =>
-        rule === "min"
-          ? `Age must be ${value} or over`
-          : rule === "max"
-            ? `Age must be ${value} or under`
-            : undefined,
       rules: (_settings, raw) => {
         const rules: Rule[] = raw.required ? [{ rule: "required", label: "When it's empty" }] : [];
         const relative = relativeDateOf(raw);
@@ -180,23 +167,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
 
         return rules;
       },
-      message: (rule, { value, label }) =>
-        rule === "required"
-          ? label.trim().endsWith("?")
-            ? `Answer “${label.trim()}”`
-            : `Upload ${(label.trim() || "File upload")
-                .replace(/[?:]$/, "")
-                .trim()
-                .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1])}`
-          : rule === "fileTypes"
-            ? `The file must be a ${fileExtensions(fileTypesOf({ allowedFiles: value ?? [] }))}`
-            : rule === "itemMaxSize"
-              ? `The file must be smaller than ${value}MB`
-              : rule === "minItems"
-                ? `Upload at least ${value} files`
-                : rule === "maxItems"
-                  ? `Upload no more than ${value} files`
-                  : undefined,
     }),
     "multiple-choice": createLegacyFieldHandler(readRadiosSettings, {
       ref: "components/generic-radio",
@@ -218,8 +188,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
 
         return rules;
       },
-      message: (rule, { label }) =>
-        rule === "required" ? selectionRequiredMessage(label, "Radios") : undefined,
     }),
     checkboxes: createLegacyFieldHandler(readCheckboxesSettings, {
       ref: "components/generic-checkbox",
@@ -243,12 +211,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
 
         return rules;
       },
-      message: (rule, { label, optionCount }) =>
-        rule === "required"
-          ? optionCount === 1
-            ? "You must confirm the declaration to continue"
-            : selectionRequiredMessage(label, "Checkboxes")
-          : undefined,
     }),
     dropdown: createLegacyFieldHandler(readSelectSettings, {
       placeholder: (_settings, raw) => String(raw.placeholder ?? ""),
@@ -270,8 +232,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
 
         return rules;
       },
-      message: (rule, { label }) =>
-        rule === "required" ? selectionRequiredMessage(label, "Select") : undefined,
     }),
     "checkbox-accordion": createLegacyFieldHandler(readGroupedCheckboxesSettings, {
       ref: "components/generic-checkbox-accordion",
@@ -290,8 +250,6 @@ export const legacyFieldHandlers: Readonly<Record<string, ResolvedFieldSsbHandle
 
         return rules;
       },
-      message: (rule, { label }) =>
-        rule === "required" ? selectionRequiredMessage(label, "Grouped checkboxes") : undefined,
     }),
     "address-lookup": createLegacyFieldHandler(readAddressLookupSettings, {
       ref: "components/address-lookup",
