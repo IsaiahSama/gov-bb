@@ -116,10 +116,7 @@ const PageResponse = z
 export type PageResponse = z.infer<typeof PageResponse>
 
 /** A `ContentPage` that can cross the server-function boundary. */
-export type SerializedContentPage = Omit<
-  ContentPage,
-  'Component' | 'loader' | 'selfRendered'
->
+export type SerializedContentPage = ContentPage
 
 export type ApiV2Page = SerializedContentPage & {
   hideStartLinks: boolean

@@ -21,9 +21,8 @@ const FEATURE_URLS = [
   // interactive finder and the per-pharmacy detail pages are real routes.
   '/health-and-emergency-services/find-an-open-pharmacy/find',
   '/health-and-emergency-services/find-an-open-pharmacy/$slug',
-  // StormReady is now fully content-tree — its landing AND its checklist (a
-  // co-located `.tsx` content page) are served by the catch-all route, so
-  // neither appears in the generated route tree.
+  // The StormReady page itself is markdown; only its checklist is a route.
+  '/health-and-emergency-services/stormready/checklist',
 ]
 
 describe('co-located feature routes', () => {

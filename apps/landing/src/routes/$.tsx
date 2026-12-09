@@ -116,9 +116,6 @@ type LoaderData =
       /** The page's description, or for a `/start` step with none its
        * service page's (#3995), for the meta description. */
       description?: string
-      /** What a co-located `.tsx` page's own `loader` read (#4081), for its
-       * component's `data` prop. */
-      pageData?: unknown
     }
   | {
       // api_v2 mode (ADR 0132): a category's own pages and its subcategories,
@@ -309,7 +306,6 @@ export const Route = createFileRoute('/$')({
         applicationClosed,
         contactRecords,
         description: await pageDescription(page, v2Page !== undefined),
-        pageData: v2Page ? undefined : await findPage(splat)?.loader?.(),
         level: v2Page
           ? v2Page.frontmatter.visibility
           : pageLevel(page, overlay),
@@ -527,7 +523,6 @@ function ContentRoute() {
         underMaintenance={data.underMaintenance}
         applicationClosed={data.applicationClosed}
         contactRecords={data.contactRecords}
-        pageData={data.pageData}
       />
     )
   }
@@ -593,7 +588,6 @@ function PageView({
   underMaintenance,
   applicationClosed,
   contactRecords,
-  pageData,
 }: {
   page: ContentPage
   availableForms: string[]
@@ -605,7 +599,6 @@ function PageView({
   underMaintenance: boolean
   applicationClosed: boolean
   contactRecords: ContactRecords
-  pageData: unknown
 }) {
   // A visitor whose level can't see this page's `/start` sub-page (because it's
   // gated above them) sees the online-application method stripped and the
@@ -623,9 +616,6 @@ function PageView({
     formId: page.frontmatter.form_id,
     availableForms,
   })
-  // A co-located `.tsx` page renders its own title/layout; everything else is
-  // a `.md` page rendered through the markdown article chrome.
-  const Body = page.selfRendered ? page.Component : undefined
   return (
     <Shell>
       {level !== 'public' ? <ReviewBanner level={level} /> : null}
@@ -642,17 +632,13 @@ function PageView({
           <p>Applications for this service have closed.</p>
         </StatusBanner>
       ) : null}
-      {Body ? (
-        <Body data={pageData} />
-      ) : (
-        <MarkdownContent
-          hast={page.hast}
-          frontmatter={page.frontmatter}
-          availableForms={new Set(availableForms)}
-          hideStartLink={hideStartLink}
-          contactRecords={contactRecords}
-        />
-      )}
+      <MarkdownContent
+        hast={page.hast}
+        frontmatter={page.frontmatter}
+        availableForms={new Set(availableForms)}
+        hideStartLink={hideStartLink}
+        contactRecords={contactRecords}
+      />
     </Shell>
   )
 }

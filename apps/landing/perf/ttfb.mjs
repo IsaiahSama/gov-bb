@@ -39,7 +39,7 @@ const CONTENT = [
   ['/public-safety/report-a-concern-about-a-child', 200], // content page
   ['/travel-id-citizenship/get-a-document-notarised', 200], // content page
   ['/work-employment/apply-to-jobstart-plus-programme', 200], // content page
-  ['/health-and-emergency-services/stormready/checklist', 200], // api_v2 miss, static fallback
+  ['/health-and-emergency-services/stormready/checklist', 200], // tool route
   ['/terms-conditions', 200], // top-level info page
   ['/what-we-mean-by-alpha', 200], // top-level info page
   ['/money-financial-support/calculate-severance-pay', 200], // calculator

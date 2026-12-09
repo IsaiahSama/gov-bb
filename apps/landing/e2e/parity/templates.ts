@@ -4,8 +4,8 @@
  * (.github/workflows/landing-v2-perf.yml, #3151) both use this list.
  *
  * `source` is the `x-content-source` the api_v2 host must send: `api_v2`
- * for every template except the self-rendered page, which must still come
- * from static. An exact match also rules out a page api_v2 missed (served
+ * for every template except the tool route, which renders itself and sends
+ * none. An exact match also rules out a page api_v2 missed (served
  * `static`), which would otherwise compare static with static.
  */
 export const TEMPLATES = [
@@ -33,9 +33,9 @@ export const TEMPLATES = [
     source: 'api_v2',
   },
   {
-    // Self-rendered (.tsx) page: must still render from static.
-    name: 'self-rendered',
+    // A tool with its own route (#4080): no x-content-source.
+    name: 'tool-route',
     path: '/health-and-emergency-services/stormready/checklist',
-    source: 'static',
+    source: null,
   },
 ]

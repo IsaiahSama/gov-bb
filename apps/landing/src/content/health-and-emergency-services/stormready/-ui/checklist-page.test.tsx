@@ -3,10 +3,8 @@
  */
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findPage } from '@/content/registry'
 import { STORMREADY_CHECKLIST } from '../-data/stormready-checklist'
 import type { ChecklistSection } from '../-data/stormready-checklist'
-import StormReadyChecklist, { loader } from '../checklist'
 import { StormReadyChecklistPage } from './checklist-page'
 
 const STORAGE_KEY = 'stormready-checklist-v1'
@@ -70,27 +68,5 @@ describe('StormReadyChecklistPage', () => {
     render(<StormReadyChecklistPage sections={SECTIONS} />)
     expect(checked()).toEqual(['w1'])
     expect(screen.getByText('1 of 2 items')).toBeTruthy()
-  })
-})
-
-describe('the checklist content page', () => {
-  it('is registered with its loader, which the catch-all runs', () => {
-    expect(
-      findPage('health-and-emergency-services/stormready/checklist')?.loader,
-    ).toBe(loader)
-  })
-
-  it("passes the loader's sections to the page", () => {
-    render(<StormReadyChecklist data={SECTIONS} />)
-    expect(
-      screen.getByRole('heading', { name: 'Water from api_v2' }),
-    ).toBeTruthy()
-  })
-
-  it('shows the in-code checklist without data', () => {
-    render(<StormReadyChecklist />)
-    expect(screen.getAllByRole('checkbox')).toHaveLength(
-      STORMREADY_CHECKLIST.flatMap((section) => section.items).length,
-    )
   })
 })

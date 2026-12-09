@@ -97,6 +97,7 @@ export const RESERVED_CATEGORY_PATHS: readonly string[] = [
   "/business-trade/crop-over-permits",
   "/health-and-emergency-services/find-an-emergency-shelter",
   "/health-and-emergency-services/find-an-open-pharmacy",
+  "/health-and-emergency-services/stormready",
   "/health-and-emergency-services/water-outages",
   "/money-financial-support/calculate-severance-pay",
   "/money-financial-support/national-insurance-for-self-employed-workers",

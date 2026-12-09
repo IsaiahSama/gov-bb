@@ -17,7 +17,8 @@
  *   is the markdown path landing's registry keys the page by,
  *   `index.md`/`.md` stripped.
  * - feature-route pages: every `-meta.ts` under `apps/landing/src/routes`,
- *   from its `META`, with an empty body.
+ *   from its `META`, with an empty body. One whose url nests under a page's
+ *   url is that page's sub-page, like a markdown sub-page.
  * - categories: `CATEGORY_TAXONOMY` in its order, each subcategory a
  *   category with a parent.
  *
@@ -181,8 +182,16 @@ const pages: SeedPage[] = parsed
   .concat(featurePages)
   .sort((a, b) => a.url.localeCompare(b.url));
 
-// A sub-page takes its parent's category: the database requires it.
 const byUrl = new Map(pages.map((page) => [page.url, page]));
+
+// A feature route nested under a page's url is that page's sub-page, as
+// landing's registry treats it (the StormReady checklist).
+for (const page of featurePages) {
+  const up = page.url.slice(0, page.url.lastIndexOf("/"));
+  if (byUrl.has(up)) page.parent = up;
+}
+
+// A sub-page takes its parent's category: the database requires it.
 for (const page of pages) {
   let parent = page.parent ? byUrl.get(page.parent) : undefined;
   while (parent?.parent) parent = byUrl.get(parent.parent);
