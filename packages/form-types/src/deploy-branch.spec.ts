@@ -6,6 +6,10 @@ import {
   eraseBranchName,
   fitBranchSegment,
   formIdFromDeployBranch,
+  serviceBranchLabel,
+  serviceBranchName,
+  serviceBranchPrefix,
+  serviceIdFromServiceBranch,
 } from "./deploy-branch";
 
 describe("deploy branch names", () => {
@@ -247,5 +251,59 @@ describe("over-length branch names (#2488)", () => {
       );
       expect(formIdFromDeployBranch(eraseBranchName("passport"))).toBeNull();
     });
+  });
+});
+
+describe("service branch names (#3947)", () => {
+  // From the issue: BYAC's id is 22 chars; serviceIdSchema allows up to 100.
+  const BYAC = "youth-opportunity-byac";
+  const MAX_ID = "a".repeat(100);
+  const VERSION = "3f1a2b4c-5d6e-4f70-8a90-1b2c3d4e5f60";
+
+  it("is deterministic in (serviceId, versionId)", () => {
+    expect(serviceBranchName("passport-renewal-service", VERSION)).toBe(
+      serviceBranchName("passport-renewal-service", VERSION),
+    );
+    expect(serviceBranchName("passport-renewal-service", VERSION)).toMatch(
+      /^service-builder\/passport-renewal-service-[0-9a-z]{6}$/,
+    );
+  });
+
+  it("keeps the preview label <= 63 chars for a 100-char serviceId", () => {
+    const label = serviceBranchName(MAX_ID, VERSION).replaceAll("/", "-");
+    expect(label.length).toBeLessThanOrEqual(AMPLIFY_BRANCH_LABEL_MAX);
+  });
+
+  it("keeps the preview label <= 63 chars for youth-opportunity-byac", () => {
+    const label = serviceBranchName(BYAC, VERSION).replaceAll("/", "-");
+    expect(label.length).toBeLessThanOrEqual(AMPLIFY_BRANCH_LABEL_MAX);
+    // 22 chars rides unfitted — the fix doesn't truncate ids that already fit.
+    expect(serviceBranchLabel(BYAC)).toBe(BYAC);
+  });
+
+  it("never emits a '.' even if the serviceId contains one", () => {
+    expect(serviceBranchName("weird.service.id", VERSION)).not.toContain(".");
+  });
+
+  it("serviceBranchPrefix is the prefix of the full branch name", () => {
+    expect(
+      serviceBranchName(BYAC, VERSION).startsWith(serviceBranchPrefix(BYAC)),
+    ).toBe(true);
+  });
+
+  it("round-trips: serviceIdFromServiceBranch recovers the label", () => {
+    for (const id of ["passport-renewal-service", BYAC, MAX_ID]) {
+      expect(serviceIdFromServiceBranch(serviceBranchName(id, VERSION))).toBe(
+        serviceBranchLabel(id),
+      );
+    }
+  });
+
+  it("returns null for a ref that isn't a service branch", () => {
+    expect(
+      serviceIdFromServiceBranch("form-builder/passport-1700000000000"),
+    ).toBeNull();
+    // trailing segment isn't a 6-char version hash
+    expect(serviceIdFromServiceBranch("service-builder/foo-bar")).toBeNull();
   });
 });

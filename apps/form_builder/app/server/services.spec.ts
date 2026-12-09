@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import matter from "gray-matter";
 import {
+  serviceBranchName,
   serviceReadiness,
   serviceSnapshotSchema,
   type ServiceSnapshot,
@@ -408,6 +409,35 @@ it("refuses publication when the source revision changes", async () => {
   );
   await expect(invoke(publishServiceVersion)).rejects.toThrow("changed");
   expect(openPullRequest).not.toHaveBeenCalled();
+});
+
+it("names the publish branch via serviceBranchName, within the 63-char preview label (#3947)", async () => {
+  // getContents → 404 (beforeEach) so sourceSha matches the snapshot's null base
+  // shas, and listOpenPRHeads → [] (beforeEach): the publish reaches the PR.
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/git/ref/tags/")) return json({}, 404);
+    // The service branch does not exist yet → the flow creates it.
+    if (url.includes("/git/ref/heads/service-builder/")) return json({}, 404);
+    if (url.endsWith("/git/ref/heads/main"))
+      return json({ object: { sha: "a".repeat(40) } });
+    if (url.endsWith(`/git/commits/${"a".repeat(40)}`))
+      return json({ tree: { sha: "base-tree" } });
+    if (url.endsWith("/git/trees")) return json({ sha: "service-tree" });
+    if (url.endsWith("/git/commits")) return json({ sha: "b".repeat(40) });
+    if (url.endsWith("/git/refs")) return json({});
+    throw new Error(`Unexpected request: ${init?.method} ${url}`);
+  });
+  vi.stubGlobal("fetch", fetcher);
+
+  await invoke(publishServiceVersion);
+
+  // serviceId "test-service" is 12 chars, so the old
+  // `service-builder/${serviceId}-${uuid}` template gave a 65-char preview
+  // label (#3947). Reverting services.ts to it fails all three assertions.
+  const { head } = vi.mocked(openPullRequest).mock.calls[0][1];
+  expect(head).toBe(serviceBranchName("test-service", id));
+  expect(head.replaceAll("/", "-").length).toBeLessThanOrEqual(63);
+  expect(head).not.toContain(id);
 });
 
 it("adopts a service even when its form cannot be fetched", async () => {

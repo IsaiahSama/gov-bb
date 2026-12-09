@@ -218,6 +218,10 @@ export {
   eraseBranchName,
   fitBranchSegment,
   formIdFromDeployBranch,
+  serviceBranchLabel,
+  serviceBranchPrefix,
+  serviceBranchName,
+  serviceIdFromServiceBranch,
 } from "./deploy-branch";
 
 export type {

@@ -12,6 +12,7 @@ import {
   servicePendingConfigSchema,
   serviceReadiness,
   seedServiceManifest,
+  serviceBranchName,
   type ServiceSnapshot,
   type ServiceManifest,
 } from "@govtech-bb/form-types";
@@ -513,7 +514,10 @@ export const publishServiceVersion = createServerFn({
     }
     const files = checkpointFiles(snapshot);
     const paths = new Set(files.map((f) => f.path));
-    const branch = `service-builder/${snapshot.manifest.serviceId}-${data.id}`;
+    // fitBranchSegment keeps the preview label <=63 chars for any serviceId
+    // (#3947); deterministic in (serviceId, versionId) so the reuse + existing-
+    // branch checks below still recognise this service's own branch.
+    const branch = serviceBranchName(snapshot.manifest.serviceId, data.id);
     const prs = await listOpenPRHeads(token, resolveBaseBranch());
     const own = prs.find((pr) => pr.headRef === branch);
     if (own) {

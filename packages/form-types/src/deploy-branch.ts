@@ -1,12 +1,13 @@
 /**
- * Branch-name builders for the form builder's Deploy and Erase PR flows.
+ * Branch-name builders for the form builder's Deploy, Erase and Services-publish
+ * PR flows.
  *
  * Branch names must not contain "." — Amplify's preview-domain cert is a
  * single-label wildcard, so a dotted branch yields a multi-label preview
  * subdomain whose HTTPS fails, and CI's pr-preview "Guard branch name" step
- * hard-fails any dotted branch (#805). Both builders dash-sanitize the
- * user-influenced segments (version, formId); callers keep the real dotted
- * version in the committed file path, commit message, and PR title.
+ * hard-fails any dotted branch (#805). All three flows dash-sanitize the
+ * user-influenced segments (version, formId, serviceId); callers keep the real
+ * dotted version in the committed file path, commit message, and PR title.
  *
  * They must also keep the preview host resolvable: Amplify names it after the
  * branch with "/" → "-", and a DNS label is capped at 63 characters, so a
@@ -135,4 +136,61 @@ export function formIdFromDeployBranch(headRef: string): string | null {
   if (!/^[0-9]+$/.test(timestamp)) return null;
 
   return KEBAB_ID_PATTERN.test(id) ? id : null;
+}
+
+/** The id segment a Services-flow publish branch carries: the serviceId, or its
+ * fitted (truncated + hashed) form when the full id would push the preview label
+ * past 63 chars (#3947). Unlike the Deploy flow the version suffix is a short
+ * hash, not a 14-char timestamp, so even a 100-char serviceId (the
+ * `serviceIdSchema` max) stays well under the cap. `fitBranchSegment`'s
+ * timestamp budget is a conservative over-reservation here — it just truncates a
+ * little sooner than strictly needed, which is safe. */
+export function serviceBranchLabel(serviceId: string): string {
+  return fitBranchSegment("service-builder/", dotless(serviceId));
+}
+
+/** Prefix shared by every Services-flow branch for a service — `serviceBranchName`
+ * minus the version hash. */
+export function serviceBranchPrefix(serviceId: string): string {
+  return `service-builder/${serviceBranchLabel(serviceId)}-`;
+}
+
+/**
+ * Branch for a Services-flow publish PR, e.g.
+ * `service-builder/passport-renewal-service-a1b2c3`. Deterministic in
+ * (serviceId, versionId) — the publish flow's reuse check (an already-open PR on
+ * this exact branch) and existing-branch check both depend on that, so the same
+ * version always maps to the same branch. The version suffix is a short hash of
+ * the version UUID, which keeps the whole branch inside the 63-char preview
+ * label (#3947).
+ */
+export function serviceBranchName(
+  serviceId: string,
+  versionId: string,
+): string {
+  return `${serviceBranchPrefix(serviceId)}${shortHash(versionId)}`;
+}
+
+/**
+ * Recovers the Services-flow branch label from a head ref, or `null` if the ref
+ * isn't a Services-flow branch. Mirrors `formIdFromDeployBranch`: it splits the
+ * ref generically (namespace, then label, then the trailing version hash)
+ * without reference to any particular serviceId, so one service's prefix can
+ * never claim another's branch. The label is the serviceId unless the id was too
+ * long to carry whole, in which case it is `serviceBranchLabel(serviceId)`'s
+ * fitted form — so callers join with `=== serviceBranchLabel(serviceId)`, never
+ * `=== serviceId`. The trailing segment is the fixed-length version hash.
+ */
+export function serviceIdFromServiceBranch(headRef: string): string | null {
+  if (!headRef.startsWith("service-builder/")) return null;
+
+  const rest = headRef.slice("service-builder/".length);
+  const lastDash = rest.lastIndexOf("-");
+  if (lastDash === -1) return null;
+
+  const label = rest.slice(0, lastDash);
+  const versionHash = rest.slice(lastDash + 1);
+  if (!new RegExp(`^[0-9a-z]{${HASH_LENGTH}}$`).test(versionHash)) return null;
+
+  return KEBAB_ID_PATTERN.test(label) ? label : null;
 }

@@ -15,11 +15,9 @@
  * is ready. The UI selectors below mirror the Services workspace as mapped for
  * #3946; the first real `workflow_dispatch` run is expected to fine-tune them.
  *
- * EXPECTED TO FAIL until #3947: the publish branch is
- * `service-builder/<serviceId>-<uuid>` with no `fitBranchSegment`, so its preview
- * label overflows 63 chars. The branch-length assertion below asserts the fix —
- * it is red on purpose until #3947 truncates the service branch (this journey's
- * acceptance criterion in #3946).
+ * The branch-length assertion (#3947, now fixed) guards that the publish branch
+ * fits the 63-char preview label for this service — a regression would break the
+ * PR preview host and the A11y + smoke gates.
  *
  * The helpers (mintSessionCookie, github, jsonAt, required, baseUrl) are
  * duplicated from journey-2 on purpose: J2 is a working nightly and this keeps
@@ -36,6 +34,11 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { expect, test } from "@playwright/test";
+import {
+  serviceBranchLabel,
+  serviceBranchPrefix,
+  serviceIdFromServiceBranch,
+} from "@govtech-bb/form-types";
 import { STEP_TIMEOUT } from "../helpers/smoke";
 
 const SERVICE_ID = "e2e-j3-publish-check";
@@ -49,14 +52,14 @@ const CONTENT_PATH = `apps/landing/src/content/${SERVICE_ID}.md`;
 const ALLOWED_PATHS = new Set([MANIFEST_PATH, RECIPE_PATH, CONTENT_PATH]);
 
 // publishServiceVersion (apps/form_builder/app/server/services.ts) names the
-// branch `service-builder/<serviceId>-<uuid>` and tags each version
-// `service-checkpoints/<serviceId>/<uuid>`.
-const BRANCH_PREFIX = `service-builder/${SERVICE_ID}-`;
+// branch serviceBranchName(serviceId, versionId) — fitted to the 63-char preview
+// label (#3947) — and tags each version `service-checkpoints/<serviceId>/<uuid>`
+// (a tag is not a DNS label, so it keeps the full serviceId).
 const TAG_PREFIX = `service-checkpoints/${SERVICE_ID}/`;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Match branches by label, never a raw-serviceId prefix: a long id is truncated
+// and hashed in the branch (#3947), so join via the parser as J2 does for Deploy.
 const isOurServiceBranch = (branch: string) =>
-  branch.startsWith(BRANCH_PREFIX) &&
-  UUID.test(branch.slice(BRANCH_PREFIX.length));
+  serviceIdFromServiceBranch(branch) === serviceBranchLabel(SERVICE_ID);
 
 // The preview host is a single DNS label (<branch> with every "/" → "-"),
 // capped at 63 chars (ADR / #2488).
@@ -136,8 +139,9 @@ async function jsonAt(path: string, ref: string): Promise<Json> {
 }
 
 /**
- * Close every open PR on, and delete, every `service-builder/<serviceId>-*`
- * branch, and delete every `service-checkpoints/<serviceId>/*` tag. Runs before
+ * Close every open PR on, and delete, every branch under
+ * `serviceBranchPrefix(SERVICE_ID)` (the serviceId may be fitted, #3947), and
+ * delete every `service-checkpoints/<serviceId>/*` tag. Runs before
  * the publish too: a crashed run can leave a branch/PR/tag behind, and an open
  * PR would change how the next publish behaves.
  */
@@ -145,7 +149,7 @@ async function sweepService(): Promise<void> {
   const [owner] = REPO.split("/");
 
   const branchRefs = await github<{ ref: string }[]>(
-    `/repos/${REPO}/git/matching-refs/heads/${BRANCH_PREFIX}`,
+    `/repos/${REPO}/git/matching-refs/heads/${serviceBranchPrefix(SERVICE_ID)}`,
   );
   for (const { ref } of branchRefs) {
     const branch = ref.replace(/^refs\/heads\//, "");
@@ -270,16 +274,16 @@ test.describe("Journey 3 — form builder services publish", () => {
 
       expect(pr.title, "an Update service PR").toContain("Update service:");
       expect(
-        pr.head.ref.startsWith(BRANCH_PREFIX),
+        isOurServiceBranch(pr.head.ref),
         `${pr.head.ref} is a service-builder branch for ${SERVICE_ID}`,
       ).toBe(true);
 
-      // #3947: the branch carries no fitBranchSegment, so its preview label
-      // overflows. This asserts the FIX — red until #3947 truncates the branch.
+      // #3947 (fixed): serviceBranchName fits the label to <=63 chars; this
+      // guards against a regression that would break the PR preview host.
       const label = pr.head.ref.replaceAll("/", "-");
       expect(
         label.length,
-        `the preview label "${label}" (${label.length} chars) overflows ${MAX_PREVIEW_LABEL} — blocked on #3947`,
+        `the preview label "${label}" (${label.length} chars) overflows ${MAX_PREVIEW_LABEL}`,
       ).toBeLessThanOrEqual(MAX_PREVIEW_LABEL);
 
       const files = await github<{ filename: string }[]>(
