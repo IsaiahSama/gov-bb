@@ -16,7 +16,7 @@
       "config": {
         "recipientField": {
           "schoolEmail": {
-            "var": "values.child-details.0.child-school"
+            "var": "values.school-details.child-school"
           }
         },
         "subject": "A textbook grant application has been received",
@@ -33,6 +33,72 @@
     }
   ],
   "steps": [
+    {
+      "stepId": "school-details",
+      "title": "Tell us about the school",
+      "elements": [
+        {
+          "ref": "components/primary-school",
+          "overrides": {
+            "fieldId": "child-school",
+            "label": "Name of institution",
+            "validations": {
+              "required": {
+                "error": "Please enter the child's school",
+                "value": true
+              }
+            }
+          }
+        },
+        {
+          "ref": "components/name",
+          "overrides": {
+            "fieldId": "child-principal-name",
+            "label": "Name of principal",
+            "validations": {
+              "required": {
+                "error": "Principal's name is required",
+                "value": true
+              }
+            }
+          }
+        }
+      ],
+      "behaviours": []
+    },
+    {
+      "stepId": "parent-or-guardian",
+      "title": "Are you the parent or guardian of all the children you are applying for?",
+      "elements": [
+        {
+          "ref": "components/generic-radio",
+          "overrides": {
+            "fieldId": "is-parent-or-guardian",
+            "label": "Are you the parent or guardian of all the children you are applying for?",
+            "validations": {
+              "required": {
+                "error": "Select yes if you are the parent or guardian of all the children",
+                "value": true
+              }
+            },
+            "options": [
+              {
+                "label": "Yes",
+                "value": "yes"
+              },
+              {
+                "label": "No",
+                "value": "no"
+              }
+            ],
+            "ui": {
+              "hideLabel": true
+            }
+          }
+        }
+      ],
+      "behaviours": []
+    },
     {
       "stepId": "child-details",
       "title": "Tell us about the child",
@@ -138,32 +204,6 @@
           }
         },
         {
-          "ref": "components/primary-school",
-          "overrides": {
-            "fieldId": "child-school",
-            "label": "Name of institution",
-            "validations": {
-              "required": {
-                "error": "Please enter the child's school",
-                "value": true
-              }
-            }
-          }
-        },
-        {
-          "ref": "components/name",
-          "overrides": {
-            "fieldId": "child-principal-name",
-            "label": "Name of principal",
-            "validations": {
-              "required": {
-                "error": "Principal's name is required",
-                "value": true
-              }
-            }
-          }
-        },
-        {
           "ref": "components/generic-text",
           "overrides": {
             "fieldId": "child-class",
@@ -175,29 +215,6 @@
                 "value": true
               }
             }
-          }
-        },
-        {
-          "ref": "components/generic-radio",
-          "overrides": {
-            "fieldId": "is-parent-or-guardian",
-            "label": "Are you the parent or guardian?",
-            "validations": {
-              "required": {
-                "error": "Relationship is required",
-                "value": true
-              }
-            },
-            "options": [
-              {
-                "label": "Yes",
-                "value": "yes"
-              },
-              {
-                "label": "No",
-                "value": "no"
-              }
-            ]
           }
         },
         {
@@ -215,6 +232,7 @@
               {
                 "type": "fieldConditionalOn",
                 "targetFieldId": "is-parent-or-guardian",
+                "targetStepId": "parent-or-guardian",
                 "operator": "equal",
                 "value": "no"
               }
@@ -228,13 +246,6 @@
           "min": 1,
           "max": 5,
           "addAnotherLabel": "Do you have another child at the same school?"
-        },
-        {
-          "type": "sharedFields",
-          "fieldIds": [
-            "child-school",
-            "child-principal-name"
-          ]
         }
       ]
     },
@@ -347,7 +358,7 @@
         {
           "type": "stepConditionalOn",
           "targetFieldId": "is-parent-or-guardian",
-          "targetStepId": "child-details",
+          "targetStepId": "parent-or-guardian",
           "operator": "equal",
           "value": "no"
         }
