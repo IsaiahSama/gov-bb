@@ -36,9 +36,13 @@ import type { PageRepeat } from "./pages";
  *   one, and `endpoint.env` the one that holds a base URL. Both names start
  *   `FORM_WEBHOOK_`, so ops provision form webhooks' env vars under that
  *   prefix, and a definition can't send the API's own (`DB_PASSWORD`,
- *   `MDA_WEBHOOK_DESTINATIONS`) anywhere. A `url` carries no credentials,
- *   and an endpoint's `path` stays on its base URL, since endpoints skip the
- *   runtime URL check. Other inline secrets, such as a literal
+ *   `MDA_WEBHOOK_DESTINATIONS`) anywhere. An `apiKey` goes only to an
+ *   `endpoint`, whose host ops set, never to a literal `url`: the definition
+ *   picks that host, so it could collect any form webhook's key. `hmac` may
+ *   use either, since a signature doesn't reveal its key. A `url` carries no
+ *   credentials. An endpoint's `path` stays on its base URL: it can't start
+ *   `//` or hold a `.` or `..` segment (`%2e` included), since endpoints
+ *   skip the runtime URL check. Other inline secrets, such as a literal
  *   `Authorization` header, are #90's to reject.
  * - Looked up on submit, never copied into a definition: the MDA's
  *   notification address, the CAMS destination and its key (from the shared
@@ -73,7 +77,8 @@ import type { PageRepeat } from "./pages";
  * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
  * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`                | Kept once ops rename the env var |
  * | `endpoint.path`                               | the same, if it stays on the base URL           | Kept. A path that replaces the host has no v2 form |
- * | inline `secret` (top level or in `auth`), or credentials in `url` | `auth: { scheme: "hmac", secretEnv }`, or `apiKey` | Kept once the secret is in an env var |
+ * | inline `secret` (top level or in `auth`), or credentials in `url` | `auth: { scheme: "hmac", secretEnv }`, or `apiKey` with an `endpoint` | Kept once the secret is in an env var |
+ * | `url` with `apiKey` auth                      | an `endpoint` whose env var holds that url      | Kept once ops set the env var |
  * | `url` as json-logic                           | none: a literal `url` or an `endpoint`          | No recipe uses it, and it skipped the static URL check |
  * | payment `customerEmailPath`, `customerNamePath` | `customerEmail`, `customerName` expressions   | Kept |
  * | payment `dynamic()` code, amount, description | expressions                                     | Kept. #68 has no `if`. An equality if-chain is a lookup on `coalesce(answer, "")`: json-logic falls through to its default on a missing answer, but a lookup of a missing value is missing. A whole-number threshold (an age band) is min/max arithmetic (processors.spec.ts) |
@@ -86,7 +91,8 @@ import type { PageRepeat } from "./pages";
  * `spreadsheet`, a json-logic `url`, `catchment.mdaEmail`, an
  * `endpoint.path` that leaves its base URL, and a mapped webhook with
  * delivery settings or headers other than v1's defaults. Generic webhooks'
- * env vars are renamed `FORM_WEBHOOK_…`, and inline secrets move into one.
+ * env vars are renamed `FORM_WEBHOOK_…`, inline secrets move into one, and a
+ * `url` with `apiKey` auth becomes an `endpoint`.
  */
 
 /** An env var provisioned for form webhooks: a secret or a base URL. */
@@ -169,6 +175,10 @@ const processorSchemas = <
                   /^(?!\/\/)[\w\-.~%/?&=+]*$/,
                   "path must be a relative path on the endpoint",
                 )
+                .refine(
+                  (path) => !/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(path),
+                  "path must not hold a . or .. segment",
+                )
                 .optional(),
             })
             .optional(),
@@ -195,6 +205,10 @@ const processorSchemas = <
           ({ url, endpoint }) =>
             (url === undefined) !== (endpoint === undefined),
           "A webhook needs a url or an endpoint, not both",
+        )
+        .refine(
+          ({ url, auth }) => url === undefined || auth?.scheme !== "apiKey",
+          "apiKey auth needs an endpoint, not a url",
         ),
     }),
     z.strictObject({ type: z.literal("cams"), config: camsConfigSchema }),

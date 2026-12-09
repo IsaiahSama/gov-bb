@@ -58,6 +58,16 @@ describe("v2 processorSchema", () => {
         endpoint: { env: "FORM_WEBHOOK_NHC_URL", path: "v2/cases?tenant=nhc" },
       },
     },
+    // Dots inside a segment are not dot segments.
+    {
+      type: "webhook",
+      config: {
+        endpoint: {
+          env: "FORM_WEBHOOK_NHC_URL",
+          path: "/api/v1.2/cases..json",
+        },
+      },
+    },
     {
       type: "webhook",
       config: {
@@ -180,6 +190,13 @@ describe("v2 processorSchema", () => {
       "\t//169.254.169.254/x",
       " //169.254.169.254/x",
       "\\\\169.254.169.254\\x",
+      // Dot segments climb the base path; WHATWG reads %2e as ".".
+      "..",
+      "../x",
+      "x/../y",
+      "%2e%2e/x",
+      ".%2E/x",
+      ".",
     ].map((path) => webhook({ endpoint: { env: "FORM_WEBHOOK_URL", path } })),
     // Secrets are named, never stored (#9).
     webhook({ url: "https://a.example.com", secret: "tooshort" }),
@@ -192,8 +209,13 @@ describe("v2 processorSchema", () => {
     webhook({ endpoint: { env: "SLACK_ALERTS_WEBHOOK_URL" } }),
     webhook({ endpoint: { env: "form_webhook_url" } }),
     webhook({
-      url: "https://a.example.com",
+      endpoint: { env: "FORM_WEBHOOK_URL" },
       auth: { scheme: "apiKey", header: "X-K", secretEnv: "DB_PASSWORD" },
+    }),
+    // A url is the definition's pick, so it can't collect a form webhook's key.
+    webhook({
+      url: "https://a.example.com",
+      auth: { scheme: "apiKey", header: "X-K", secretEnv: "FORM_WEBHOOK_KEY" },
     }),
     webhook({
       url: "https://a.example.com",
