@@ -192,3 +192,5 @@ export type { MdaContactAddress } from "./mda-contact.type";
 export type { PublicFormSummary } from "./form-summary.type";
 
 export { canonicalizeRecipe, serializeRecipe } from "./canonical-json";
+
+export * as v2 from "./v2";
