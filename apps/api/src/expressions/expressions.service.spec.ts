@@ -95,9 +95,9 @@ describe("ExpressionsService", () => {
     expect(out).toEqual([mapped]);
   });
 
-  // Mirrors the get-a-primary-school-textbook-grant 1.7.0 processor batch:
-  // an applicant confirmation email plus a school email routed by the shared
-  // `child-school` value via the `schoolEmail` op. See issue #1213.
+  // Mirrors the get-a-primary-school-textbook-grant processor batch:
+  // an applicant confirmation email plus a school email routed by the
+  // `school-details.child-school` value via the `schoolEmail` op. See issue #1213.
   const textbookGrantProcessors: Processor[] = [
     {
       type: "email",
@@ -113,7 +113,7 @@ describe("ExpressionsService", () => {
         label: "School Email",
         subject: "A textbook grant application has been received",
         recipientField: {
-          schoolEmail: { var: "values.child-details.0.child-school" },
+          schoolEmail: { var: "values.school-details.child-school" },
         } as unknown as string,
       },
     },
@@ -122,7 +122,7 @@ describe("ExpressionsService", () => {
   it("routes the school email to the mapped address for a selected school (whole batch resolves)", () => {
     const out = service.resolveProcessors(textbookGrantProcessors, {
       values: {
-        "child-details": [{ "child-school": "st-george-primary" }],
+        "school-details": { "child-school": "st-george-primary" },
       },
     });
 
@@ -153,7 +153,7 @@ describe("ExpressionsService", () => {
   it("falls back to a valid address for a forged/unmapped school (batch does not throw, applicant email survives)", () => {
     const out = service.resolveProcessors(textbookGrantProcessors, {
       values: {
-        "child-details": [{ "child-school": "not-a-real-school" }],
+        "school-details": { "child-school": "not-a-real-school" },
       },
     });
 

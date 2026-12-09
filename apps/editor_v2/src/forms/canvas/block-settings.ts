@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Settings, Setting } from "../model/settings";
 import type { FieldArray } from "../model/repetition";
-import type { ErrorMessage } from "../formats/legacy-ssb/projection/rules";
+import type { ErrorMessage } from "../model/validation-messages";
 import type { NativeErrorMessage } from "../formats/native/native-field-controls";
 import type { NativeScalar } from "../formats/native/schema/types";
 import type { Resolved } from "../model/identities";

@@ -7,11 +7,8 @@ import {
   type LexicalNode,
   type NodeKey,
 } from "lexical";
-import type { Nested } from "../formats/legacy-ssb/projection/schema";
-import type { FieldConditionalOnBehaviour } from "../formats/legacy-ssb/projection/nesting";
 import {
   $blockGroup,
-  $blockId,
   $blockKind,
   $depth,
   $formBlocks,
@@ -32,7 +29,6 @@ import {
   depthState,
   type OptionNode,
 } from "./form-nodes";
-import { type $ssbIds } from "../formats/legacy-ssb/legacy-ssb-rules";
 
 /** One indent level, as drawn: under an option, 14px to the rail's left edge (centred under the 36px marker), the 8px rail, then
  *  36px (GovBB's 48px under 48px markers); inside a show/hide, the 4px rule and 24px. A declaration statement's list starts
@@ -43,9 +39,6 @@ export const REVEAL_STEP = 58,
 
 export const REVEAL_RAIL = { left: 14, width: 8 },
   SECTION_RAIL = { left: 0, width: 4 };
-
-/** SSB's fieldConditionalOn (behavior.type.ts), for a block that shows under an answer or inside an open show/hide, on its page. */
-export type { FieldConditionalOnBehaviour } from "../formats/legacy-ssb/projection/nesting";
 
 /** New lines take their place; placed lines move out only when their host no longer allows their depth. */
 export function $normalizeDepths(root: ElementNode) {
@@ -158,48 +151,6 @@ export const $sectionKind = (summary: LexicalNode): "details" | "show-hide" =>
   $nested(summary).every((node) => !$isInput(node) && contentKinds.has($blockKind(node)))
     ? "details"
     : "show-hide";
-
-export function $nestingOf(
-  block: LexicalNode,
-  paths: ReturnType<typeof $nestPaths>,
-  ids: ReturnType<typeof $ssbIds>,
-): Nested {
-  const path = paths.get(block.getKey());
-  const host = path?.at(-1);
-
-  if (!host) return {};
-
-  const section = path!.findLast(
-    (node) => $isShowHideNode(node) && $sectionKind(node) === "show-hide",
-  );
-
-  // Option indentation is layout. Answer-dependent visibility comes only from logic blocks.
-  // The disclosure's own open/closed state is still a native container interaction.
-  const shownWhen: FieldConditionalOnBehaviour[] = section
-    ? [
-        {
-          type: "fieldConditionalOn",
-          targetFieldId: ids.fields.get($blockId(section))!.id,
-          operator: "equal",
-          value: true,
-        },
-      ]
-    : [];
-
-  const indent =
-    $isOptionNode(host) &&
-    (section ||
-      ($blockKind(host) === "checkboxes" && $blockGroup(host).filter($isOptionNode).length === 1));
-
-  return {
-    depth: $depth(block),
-    under: $blockId(host),
-    ...(shownWhen.length && { shownWhen }),
-    ...(indent && { indent: true }),
-  };
-}
-
-export { nestingIssues } from "../formats/legacy-ssb/projection/nesting";
 
 /** The nesting is flat in Lexical; the drawn indent and statement alignment follow its hosts. */
 export function markNesting(editor: LexicalEditor) {

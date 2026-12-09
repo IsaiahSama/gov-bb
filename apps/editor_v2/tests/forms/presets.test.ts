@@ -52,7 +52,7 @@ const fieldQuestions = (key: string) =>
 
 import { maskHelp, patternWorks, relativeDateOf } from "../../src/forms/model/field-settings";
 
-import { type RuleName } from "../../src/forms/formats/legacy-ssb/projection/rules";
+import { type RuleName } from "../../src/forms/model/validation-messages";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
 
 const newEditor = () =>

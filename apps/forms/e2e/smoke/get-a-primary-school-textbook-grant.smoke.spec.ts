@@ -24,21 +24,16 @@
  *    `applicant-parish` is a native <select>.
  *  - The two passport fields are conditional on a `show-hide` toggle — left off,
  *    so the National ID is used and the passport inputs never render.
- *  - `relationship-description` is conditional on `is-parent-or-guardian == "no"`,
- *    so answering "yes" skips it (and the whole `guardian-details` step, which is
- *    `stepConditionalOn` the same answer).
- *  - `child-details` is repeatable (min 1, max 5) with `child-school` and
- *    `child-principal-name` as `sharedFields`, so the renderer materialises the
- *    step into TWO pages (#1257):
- *      · the base `child-details` page is the shared-values page — it holds
- *        ONLY the shared fields (school + principal), filled once, with no
- *        per-child fields and no `addAnother` radio;
- *      · the materialised `child-details~1` instance holds the per-child fields
- *        (WITHOUT the shared ones) and carries the required `addAnother` radio
- *        ("Do you have another child at the same school?") — answered "no" to
- *        stay on the single-child path (#816).
- *    So both pages must be walked: shared fields on the base page, per-child
- *    fields + `addAnother` on `~1`.
+ *  - The answers every child shares are asked once, on their own pages before
+ *    the children (#33): `child-school` and `child-principal-name` on
+ *    `school-details`, and `is-parent-or-guardian` on `parent-or-guardian`.
+ *  - Each child's `relationship-description` and the whole `guardian-details`
+ *    step are conditional on `is-parent-or-guardian == "no"`, so answering
+ *    "yes" skips both.
+ *  - `child-details` is repeatable (min 1, max 5). Its base page is the first
+ *    child and carries the required `addAnother` radio ("Do you have another
+ *    child at the same school?"), answered "no" to stay on the single-child
+ *    path (#816).
  *  - National ID format is `######-####`; telephone is a Barbados-style number.
  *  - The renderer auto-injects a `check-your-answers` review step before
  *    `submission-confirmation`.
@@ -75,13 +70,9 @@ test.describe("Get a Primary School Textbook Grant — Live Smoke", () => {
       timeout: STEP_TIMEOUT,
     });
 
-    // ─── Tell us about the child (base / shared-values page) ─────────────────
-    // The base `child-details` page holds ONLY the shared fields
-    // (`child-school`, `child-principal-name`), filled once. The per-child
-    // fields and the `addAnother` radio live on the materialised
-    // `child-details~1` instance below — they are NOT collected here (#1257).
-    let step = expectStep(page, "child-details", { exact: true });
-    await expect(page.locator("h1")).toContainText("Tell us about the child");
+    // ─── Tell us about the school ────────────────────────────────────────────
+    let step = expectStep(page, "school-details", { exact: true });
+    await expect(page.locator("h1")).toContainText("Tell us about the school");
     // child-school is a native <select> ("Name of institution"); use the option
     // value, not free text.
     await selectDropdown(page, step, "child-school", "all-saints-primary");
@@ -93,17 +84,20 @@ test.describe("Get a Primary School Textbook Grant — Live Smoke", () => {
     );
     await advance(page, step);
 
-    // ─── Child instance 1 (`child-details~1`) ────────────────────────────────
-    // The repeated instance carries the per-child fields again WITHOUT the
-    // shared school/principal, plus the `addAnother` radio. Answer "no" to stay
-    // on the single-child path (#816).
-    step = expectStep(page, "child-details~1", { exact: true });
+    // ─── Are you the parent or guardian? ─────────────────────────────────────
+    step = expectStep(page, "parent-or-guardian", { exact: true });
+    await selectRadio(page, step, "is-parent-or-guardian", "yes");
+    await advance(page, step);
+
+    // ─── Tell us about the child (first and only child) ─────────────────────
+    // Answer `addAnother` "no" to stay on the single-child path (#816).
+    step = expectStep(page, "child-details", { exact: true });
+    await expect(page.locator("h1")).toContainText("Tell us about the child");
     await fillField(page, step, "child-first-name", faker.person.firstName());
     await fillField(page, step, "child-last-name", lastName);
     await fillField(page, step, "child-id-number", nationalId());
     await selectRadio(page, step, "child-sex", "female");
     await fillField(page, step, "child-class", "Class 4");
-    await selectRadio(page, step, "is-parent-or-guardian", "yes");
     await selectRadio(page, step, "addAnother", "no");
     await advance(page, step);
 

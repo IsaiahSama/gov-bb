@@ -102,7 +102,8 @@ import {
 } from "./form-nodes";
 import { kindIcon } from "../conditional-logic/logic-icons";
 import { $fieldArrayMenu } from "../repetition/repetition-queries";
-import { $ssbIds, messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "./readable-ids";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's

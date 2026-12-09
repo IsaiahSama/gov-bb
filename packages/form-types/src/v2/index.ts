@@ -16,4 +16,5 @@
  */
 export * from "./ids";
 export * from "./expressions";
+export * from "./rich-text";
 export * from "./validation";

@@ -16,7 +16,9 @@ import type {
   FormPage,
   FormQuestion,
   LegacySsbFormSchema as FormSchema,
+  Nested,
 } from "../formats/legacy-ssb/projection/schema";
+import type { FieldConditionalOnBehaviour } from "../formats/legacy-ssb/projection/nesting";
 import type { FormEditorDefinition } from "../definition";
 import { readFormState } from "./form-context";
 import { finalizeLegacySsb } from "../formats/legacy-ssb/projection/finalize";
@@ -24,11 +26,12 @@ import { finalizeLegacySsb } from "../formats/legacy-ssb/projection/finalize";
 export { preflight } from "../formats/legacy-ssb/projection/validation";
 
 import { $installedContent, $installedField } from "./field-context";
-import { $nestingOf, $nestPaths, $sectionKind, $statementLines } from "./nesting";
+import { $nestPaths, $sectionKind, $statementLines } from "./nesting";
 import {
   $blockGroup,
   $blockId,
   $blockKind,
+  $depth,
   $formBlocks,
   $isInput,
   $isListLine,
@@ -36,6 +39,7 @@ import {
   $isPageBreak,
   $isPageHead,
   $isQuestionNode,
+  $isShowHideNode,
   $listRun,
   $pageDescription,
   $pageTitle,
@@ -43,8 +47,10 @@ import {
   $questionKey,
   $settings,
 } from "./form-nodes";
-import { refOf } from "./preset-settings";
-import { $ssbIds, messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { presetOf } from "./preset-settings";
+import { $ssbIds } from "./readable-ids";
+import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
+import type { Settings } from "../model/settings";
 import { $formSettings } from "./form-metadata";
 import { $isMentionNode, $mentionDefault, $mentionField } from "../mentions/mention-node";
 import { $pageBehaviours, $questionBehaviours } from "../repetition/repetition-queries";
@@ -382,6 +388,49 @@ export function $toMarkdown(block: ElementNode): string {
       return lead + md + trail;
     })
     .join("");
+}
+
+const refOf = (kind: string, settings: Settings): string =>
+  presetOf(settings, kind)?.ref ?? legacyFieldAdapter($installedField(kind))?.ref ?? "";
+
+function $nestingOf(
+  block: LexicalNode,
+  paths: ReturnType<typeof $nestPaths>,
+  ids: ReturnType<typeof $ssbIds>,
+): Nested {
+  const path = paths.get(block.getKey());
+  const host = path?.at(-1);
+
+  if (!host) return {};
+
+  const section = path!.findLast(
+    (node) => $isShowHideNode(node) && $sectionKind(node) === "show-hide",
+  );
+
+  // Option indentation is layout. Answer-dependent visibility comes only from logic blocks.
+  // The disclosure's own open/closed state is still a native container interaction.
+  const shownWhen: FieldConditionalOnBehaviour[] = section
+    ? [
+        {
+          type: "fieldConditionalOn",
+          targetFieldId: ids.fields.get($blockId(section))!.id,
+          operator: "equal",
+          value: true,
+        },
+      ]
+    : [];
+
+  const indent =
+    $isOptionNode(host) &&
+    (section ||
+      ($blockKind(host) === "checkboxes" && $blockGroup(host).filter($isOptionNode).length === 1));
+
+  return {
+    depth: $depth(block),
+    under: $blockId(host),
+    ...(shownWhen.length && { shownWhen }),
+    ...(indent && { indent: true }),
+  };
 }
 
 import { legacyFieldAdapter, legacyContentAdapter } from "../formats/legacy-ssb/legacy-mappings";

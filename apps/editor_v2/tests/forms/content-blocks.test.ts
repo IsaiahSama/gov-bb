@@ -64,7 +64,7 @@ import {
 import { $createInsetNode, $createWarningNode } from "../../src/forms/content/callout-nodes";
 import { $createShowHideNode, $toggleShowHide } from "../../src/forms/content/details-node";
 import { formNodes } from "../helpers/default-form";
-import { $ssbIds } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
 import { $native } from "../../src/forms/formats/native/native-state";
 

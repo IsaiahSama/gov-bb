@@ -17,7 +17,7 @@ import {
 } from "../canvas/form-nodes";
 import { $installedField } from "../canvas/field-context";
 import { $pageRepeat } from "../repetition/repetition-queries";
-import { $ssbIds } from "../formats/legacy-ssb/legacy-ssb-rules";
+import { $ssbIds } from "../canvas/readable-ids";
 
 type Choice = Omit<Field, "options"> &
   WordingTarget & { before: boolean; repeating: boolean; optionLabels: [string, string][] };
