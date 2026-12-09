@@ -4,10 +4,17 @@ import type {
   ClientFormStep,
   ClientPrimitive,
   FieldValidationProperties,
+  FieldViewModel,
+  FieldViewOption,
   UploadedFile,
 } from "@forms/types";
 import { isFieldVisible } from "@forms/lib";
-import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
+import type {
+  FieldArrayBehaviour,
+  Option,
+  PrimitiveUI,
+  ValidationRule,
+} from "@govtech-bb/form-types";
 import FileUpload from "../file-upload";
 import type { InsetFieldEntry } from "./render-context";
 import { buildFieldRenderContext } from "./render-context";
@@ -24,6 +31,103 @@ import { OpeningHoursField } from "./opening-hours-field";
 import { renderContentElement } from "./content-field";
 
 export type { InsetFieldEntry };
+
+const toOption = (option: Option): FieldViewOption => ({
+  id: option.value,
+  label: option.label,
+  value: option.value,
+});
+
+/**
+ * The v1 adapter: builds the field components' view model from a v1 field. It
+ * is the only field-renderer code that reads the v1 `htmlType`, `ui`,
+ * `validations`, `behaviours` and `geocodeTargets`.
+ */
+export function fieldViewModelFromV1(field: ClientPrimitive): FieldViewModel {
+  const ui: PrimitiveUI = field.ui ?? {};
+  const rules: ValidationRule = field.validations ?? {};
+  const fieldArray = field.behaviours?.find(
+    (b): b is FieldArrayBehaviour => b.type === "fieldArray",
+  );
+  // Sibling field ids share this field's step prefix (id = `<prefix><fieldId>`).
+  const stepPrefix = field.id.slice(0, field.id.length - field.fieldId.length);
+  const siblingId = (fieldId?: string) =>
+    fieldId ? `${stepPrefix}${fieldId}` : undefined;
+  const targets = field.geocodeTargets;
+
+  // #2384: `fileTypes` is declared `string[]`, but a builder-authored recipe
+  // reached production carrying a comma-separated string, so `.map` threw and
+  // the error boundary replaced the whole step with "Something went wrong".
+  // The recipe schema now rejects that shape; normalise here too.
+  const fileTypes: unknown = rules.fileTypes?.value;
+  const itemMaxSize = rules.itemMaxSize;
+
+  return {
+    id: field.id,
+    name: field.name,
+    stepId: field.stepId,
+    fieldId: field.fieldId,
+    // A `ui.hidden` field is submitted but not shown, unlike `isHidden`.
+    type: ui.hidden ? "hidden" : field.htmlType,
+    label: field.label,
+    labelText: field.label,
+    hint: field.hint,
+    hideLabel: ui.hideLabel === true,
+    // The validator's check: a rule that is absent or `value: false` is
+    // optional; a bare rule or `value: true` is required.
+    required: rules.required !== undefined && rules.required.value !== false,
+    // A parish an address lookup fills is decided by the location, so it is
+    // shown but can't be changed. Its value is still submitted.
+    disabled:
+      field.disabled ||
+      (field.htmlType === "select" && field.filledByAddressLookup === true),
+    placeholder: field.placeholder,
+    mask: field.mask,
+    prefix: ui.prefix,
+    step: field.step,
+    width: ui.width,
+    indented: ui.indent === true,
+    options: field.options?.map(toOption),
+    groups: field.groups?.map((group) => ({
+      ...group,
+      options: group.options.map(toOption),
+    })),
+    repeat: fieldArray && {
+      min: fieldArray.min,
+      max: fieldArray.max,
+      addLabel: fieldArray.addAnotherLabel,
+    },
+    defaultValue: field.defaultValue as string | undefined,
+    addressTargets: targets && {
+      line2: siblingId(targets.line2FieldId),
+      parish: siblingId(targets.parishFieldId),
+      coordinates: siblingId(targets.coordinatesFieldId),
+    },
+    file:
+      field.htmlType === "file"
+        ? {
+            multiple: field.multiple ?? false,
+            types: Array.isArray(fileTypes)
+              ? fileTypes
+              : typeof fileTypes === "string"
+                ? fileTypes
+                    .split(",")
+                    .map((type) => type.trim())
+                    .filter(Boolean)
+                : [],
+            typesError: rules.fileTypes?.error,
+            maxSize: rules.maxSize?.value as number | undefined,
+            itemMaxSize:
+              typeof itemMaxSize?.value === "number" && itemMaxSize.value > 0
+                ? { value: itemMaxSize.value, error: itemMaxSize.error }
+                : undefined,
+          }
+        : undefined,
+    content: field.content,
+    variant: field.variant,
+    summary: field.summary,
+  };
+}
 
 export default function FieldRenderer({
   form,
