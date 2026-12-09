@@ -12,9 +12,11 @@ import {
 import type { ContentPage } from '../content/registry'
 import type { ViewLevel } from '../lib/frontmatter'
 import type * as CategoryApiModule from '../lib/api-v2-categories'
+import { REASONS } from '../lib/api-v2-log'
 // Type-only, so it erases at runtime and the route still loads lazily, after
 // the mocks below are in place.
 import type * as ContentRouteModule from './$'
+import type * as RouterModule from '../router'
 import { processMarkdown } from '../utils/markdown/processor'
 
 // Mock the registry to drive the gate's throw paths deterministically. Only the
@@ -129,8 +131,10 @@ beforeEach(() => {
 // and the cost lands on whichever test imports first — so the hook takes it,
 // with its own generous timeout, and every test then sees a warm module.
 let Route: typeof ContentRouteModule.Route
+let getRouter: typeof RouterModule.getRouter
 beforeAll(async () => {
   ;({ Route } = await import('./$'))
+  ;({ getRouter } = await import('../router'))
 }, 60_000)
 
 describe('$ route loader gating', () => {
@@ -641,6 +645,110 @@ describe('$ route api_v2 pages (#2944)', () => {
       expect(data).toMatchObject({ kind: 'page', source })
     },
   )
+
+  const loadMiss = (reason: string) => {
+    v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+    mocks.findPage.mockReturnValue(undefined)
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    return loader({
+      params: { _splat: 'work-employment/v2-only' },
+      context: { level: 'public', serviceStatuses: [], categoryTree: STATIC },
+    }).catch((e: unknown) => e)
+  }
+
+  // Every reason REASONS maps to `static-fallback` (#4044).
+  const FAILURES = Object.entries(REASONS)
+    .filter(([, r]) => r.source === 'static-fallback')
+    .map(([k]) => k)
+
+  it.each(FAILURES)(
+    'shows the error page, not a 404, on a %s miss with no other copy (#4044)',
+    async (reason) => {
+      const err = await loadMiss(reason)
+      assert(err instanceof Error)
+      expect((err as { isNotFound?: boolean }).isNotFound).toBeUndefined()
+      expect(err.message).toBe(`api_v2 ${reason} for /work-employment/v2-only`)
+    },
+  )
+
+  it.each(['not_found', 'rejected'])(
+    'keeps a %s miss with no other copy a 404 (#4044)',
+    async (reason) => {
+      const err = await loadMiss(reason)
+      expect((err as { isNotFound?: boolean }).isNotFound).toBe(true)
+    },
+  )
+
+  it('still 301s a bare slug when api_v2 fails for it (#4044)', async () => {
+    mocks.resolveBareSlugRedirect.mockReturnValue(
+      'family-birth-relationships/get-marriage-certificate',
+    )
+    const err = await loadMiss('timeout')
+    expect(isRedirect(err)).toBe(true)
+  })
+
+  /**
+   * An SSR response for `path`, from a router with the app's
+   * defaultErrorComponent and a root with no error page of its own, so the
+   * page shown is the one a child route falls back to.
+   */
+  const serve = async (path: string) => {
+    const loader = Route.options.loader as (a: unknown) => Promise<unknown>
+    const root = createRootRoute()
+    const content = createRoute({
+      getParentRoute: () => root,
+      path: '$',
+      loader: ({ params }) =>
+        loader({
+          params,
+          context: {
+            level: 'public',
+            serviceStatuses: [],
+            categoryTree: STATIC,
+          },
+        }),
+    })
+    // Any other route that fails, as a tool route's gate does.
+    const tool = createRoute({
+      getParentRoute: () => root,
+      path: 'tool',
+      beforeLoad: () => {
+        throw new Error('api_v2 timeout for /tool')
+      },
+    })
+    const response = await createRequestHandler({
+      request: new Request(`http://localhost${path}`),
+      createRouter: () =>
+        createRouter({
+          routeTree: root.addChildren([content, tool]),
+          defaultErrorComponent: getRouter().options.defaultErrorComponent,
+        }),
+    })(defaultStreamHandler)
+    return { status: response.status, body: await response.text() }
+  }
+
+  it.each([
+    ['timeout', 500],
+    ['not_found', 404],
+  ])(
+    'answers a %s miss with no other copy with HTTP %i (#4044)',
+    async (reason, status) => {
+      v2Mocks.getApiV2Page.mockResolvedValue({ kind: 'miss', reason })
+      mocks.findPage.mockReturnValue(undefined)
+      const response = await serve('/work-employment/v2-only')
+      expect(response.status).toBe(status)
+      // The site's error page, not the router's bare default (#4044).
+      expect(response.body.includes('Something went wrong on our end')).toBe(
+        status === 500,
+      )
+    },
+  )
+
+  it("shows the site's error page for any route's server error (#4044)", async () => {
+    const response = await serve('/tool')
+    expect(response.status).toBe(500)
+    expect(response.body).toContain('Something went wrong on our end')
+  })
 
   it('sends x-content-source on every response with loader data', () => {
     const headers = Route.options.headers as (a: unknown) => unknown

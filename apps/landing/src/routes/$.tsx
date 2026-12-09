@@ -30,6 +30,7 @@ import { shouldHideStartLink } from '../lib/hide-start-link'
 import { checkFormAccessible } from '../lib/preview-form-access'
 import { contentSource, getApiV2Page } from '../lib/api-v2-page'
 import type { ContentSource, SerializedContentPage } from '../lib/api-v2-page'
+import { REASONS } from '../lib/api-v2-log'
 import { contactRefs, getContactRecords } from '../lib/api-v2-collections'
 import type { ContactRecords } from '../lib/api-v2-collections'
 import {
@@ -393,6 +394,11 @@ export const Route = createFileRoute('/$')({
     if (redirectTo) {
       throw redirect({ href: `/${redirectTo}`, statusCode: 301 })
     }
+
+    // api_v2 failed and nothing else can stand in, so the page may well exist:
+    // the error page (500), not a 404 (#4044).
+    if (v2.kind === 'miss' && REASONS[v2.reason].source === 'static-fallback')
+      throw new Error(`api_v2 ${v2.reason} for /${splat}`)
 
     throw notFound()
   },
