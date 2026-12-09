@@ -6,7 +6,10 @@
 -- `service_type`, so this changes it. A save
 -- sends the page's frontmatter, so an open revision keeps 'digital' and would
 -- write it back when published: open revisions of these pages change too, and
--- so do rejected ones, which can be submitted again as they are.
+-- so do rejected ones, which can be submitted again as they are. When the
+-- live page changes too, its `updated_at` moves and the rejection closes, as
+-- for any live change; a rejected revision stays open only when the live
+-- page no longer said 'digital'.
 -- Only a value that still says 'digital' changes, so it runs again as a
 -- no-op, and a database without these pages is left alone. The page's
 -- history records the change as `system`, and "Last updated" moves, as for
