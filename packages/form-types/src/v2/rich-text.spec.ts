@@ -68,6 +68,9 @@ describe("v2 richTextSchema", () => {
     [{ answer: "a", format: { type: "currency", currency: "bbd" } }],
     [{ answer: "a", format: { type: "number", fractionDigits: 21 } }],
     [{ answer: "a", format: { type: "percent" } }],
+    [{ answer: "a", format: { type: "date", style: "tiny" } }],
+    [{ answer: "a", format: { type: "number", digits: 2 } }],
+    [{ answer: "a", fallback: 5 }],
     // landingUrl is only a link target, polyclinicContact only a list's items.
     [{ context: "landingUrl" }],
     [{ context: "polyclinicContact" }],
@@ -131,7 +134,20 @@ describe("v2 contentBlockSchema", () => {
     block("callout", { config: {} }),
     block("callout", { config: { tone: "inset" } }),
     block("callout", { config: { tone: "warning" } }),
-    // v1 `ui.indent`: a warning under the radio option it follows.
+    // nhc-rental-application's citizen-notice: two paragraphs.
+    block("callout", {
+      content: [bold("You cannot use this service")],
+      config: {
+        tone: "warning",
+        blocks: [
+          block("paragraph", {
+            id: "citizen-notice-2",
+            content: "All applicants must be Barbadian citizens.",
+          }),
+        ],
+      },
+    }),
+    // A warning revealed by the radio option it sits under.
     block("callout", {
       config: { tone: "warning" },
       layout: {
@@ -173,9 +189,14 @@ describe("v2 contentBlockSchema", () => {
     block("heading"),
     block("heading", { config: { level: 4 } }),
     block("callout", { config: { tone: "error" } }),
+    // A callout holds paragraphs only.
+    block("callout", {
+      config: { blocks: [block("heading", { config: { level: 2 } })] },
+    }),
     block("paragraph", {
       layout: { under: { question: "step.question", option: "yes" } },
     }),
+    block("paragraph", { layout: { under: { block: "step.block" } } }),
     block("paragraph", { layout: { under: { question: "q", option: "" } } }),
     block("paragraph", { layout: { indent: true } }),
     list([]),
@@ -186,6 +207,7 @@ describe("v2 contentBlockSchema", () => {
     // Only one level of nesting.
     list([item("a", { items: [item("b", { items: [item("c")] })] })]),
     list([{ id: "a" }]),
+    list([item("Step.item")]),
     block("expandable"),
     // No expandable inside an expandable.
     block("expandable", {

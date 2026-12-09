@@ -18,8 +18,10 @@ import { idSchema } from "./ids";
  * shows `fallback`, or nothing.
  *
  * Beyond the canvas, to keep the 95 live forms reading the same:
- * - A display reference can carry `marks`: every `{polyclinic}` is bold.
+ * - A display reference can carry `marks`, which apply to its `fallback`
+ *   too: every `{polyclinic}` is bold, fallback included.
  * - A list item can hold one level of `items` (2 confirmation pages).
+ * - A callout can hold more paragraphs in `config.blocks` (4 warnings).
  * - Contexts for today's confirmation tokens (F4). The polyclinic two exist
  *   once the form is submitted, like `submissionReference`, and are missing
  *   before. Any page may use them; confirmation pages are where they help.
@@ -30,10 +32,12 @@ import { idSchema } from "./ids";
  *     not routed or nothing resolved; converted forms set today's fallback,
  *     "your local polyclinic".
  *   - `{ context: "polyclinicContact" }`, a list's `items`: that polyclinic's
- *     contact line, with its phone and email links (`POLYCLINIC_CONTACTS` in
- *     packages/form-conditions, the API's `CATCHMENT_CONTACT`, the response's
+ *     contact line (`POLYCLINIC_CONTACTS` in packages/form-conditions, the
+ *     API's `CATCHMENT_CONTACT`, the response's
  *     `meta.resolvedPolyclinicContact`). With none resolved, one item per
- *     polyclinic, in name order, as today.
+ *     polyclinic, in name order, as today. Each item is `RichText`: the name,
+ *     then a tel link and a mailto link. Those lines are markdown today, so
+ *     the renderers (#67, #78) reshape them.
  *   - `{ context: "landingUrl", path }`, a link target: the landing site's
  *     origin plus a path from its root. The forms app's `VITE_LANDING_URL` and
  *     the API's `LANDING_BASE_URL`, trailing slashes trimmed, else
@@ -68,12 +72,13 @@ import { idSchema } from "./ids";
  * | plain text                                 | a string; whitespace runs become one space, as shown today  |
  * | content `variant: "text"` (27)             | its body's blocks, in its place                             |
  * | content `variant: "inset"` (11)            | callout, `tone: "inset"`                                    |
- * | content `variant: "warning"` (25)          | callout, `tone: "warning"`. Its paragraphs (4 have 2 or 3) are joined by two breaks |
+ * | content `variant: "warning"` (25)          | callout, `tone: "warning"`. Its first paragraph is `content`, the rest `config.blocks` (4 have 2 or 3) |
  * | content `variant: "details"` (6)           | expandable: `summary` is its `content`, the body its blocks |
  * | content `label` (never shown)              | dropped                                                     |
- * | content `ui.indent` (6)                    | `layout.under` the question and option it follows           |
+ * | content revealed by one option of a sibling radio, select or multi-option checkbox (30) | `layout.under` that question and option, shown by setVisible (#72) |
+ * | content `ui.indent` (6, all also revealed) | dropped: content ignores it today                           |
  * | a body that becomes several blocks         | the first keeps the element's id; one rule shows them all (#72) |
- * | show-hide holding only notices (3)         | expandable (decided on #84)                                 |
+ * | show-hide holding only notices (3)         | expandable (decided on #84). Today they open to nothing; converted, the notices show (deliberate change, pending owner confirmation on #84) |
  * | paragraph                                  | paragraph                                                   |
  * | text just before a list                    | a paragraph; the list's `content` is ""                     |
  * | `#` to `###` (13, 76)                      | heading, level 1 to 3                                       |
@@ -83,7 +88,7 @@ import { idSchema } from "./ids";
  * | `**bold**` (9, 18)                         | `{ text, marks: ["bold"] }`                                 |
  * | `[text](url)` (3, 2)                       | `{ link, content }`                                         |
  * | a bare URL or email (a GFM autolink)       | `{ link: "https://…" or "mailto:…", content }`              |
- * | hard break (two trailing spaces)           | `{ break: true }`                                           |
+ * | hard break (two trailing spaces, or a trailing backslash) | `{ break: true }`                            |
  * | soft line break                            | a space                                                     |
  * | `**{polyclinic}**` (0, 14; 17 uses)        | `{ context: "polyclinic", marks: ["bold"], fallback }`      |
  * | `{polyclinicContact}` paragraph (0, 14)    | list, `items: { context: "polyclinicContact" }`             |
@@ -157,7 +162,7 @@ export type RichText = z.infer<typeof richTextSchema>;
 
 /**
  * Where an element sits: under a block, or under one option of a question,
- * as v1 `ui.indent` does. Stored and served (D8, for content).
+ * where v1 reveals content today. Stored and served (D8, for content).
  */
 export const layoutSchema = z.strictObject({
   under: z.union([
@@ -193,18 +198,24 @@ const listItems = z
     return new Set(ids).size === ids.length;
   }, "Each list item id must be unique");
 
+const paragraph = z.strictObject({ ...block, kind: z.literal("paragraph") });
+
 const innerBlocks = [
-  z.strictObject({ ...block, kind: z.literal("paragraph") }),
+  paragraph,
   z.strictObject({
     ...block,
     kind: z.literal("heading"),
     config: z.strictObject({ level: z.literal([1, 2, 3]) }),
   }),
+  // `content` is the first paragraph; `blocks` holds any more.
   z.strictObject({
     ...block,
     kind: z.literal("callout"),
     config: z
-      .strictObject({ tone: z.enum(["inset", "warning"]).optional() })
+      .strictObject({
+        tone: z.enum(["inset", "warning"]).optional(),
+        blocks: z.array(paragraph).optional(),
+      })
       .optional(),
   }),
   // A list's `content` is text before its items.
