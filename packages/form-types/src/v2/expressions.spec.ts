@@ -9,11 +9,11 @@ const bad =
   (value: unknown) =>
     expect(schema.safeParse(value).success).toBe(false);
 
-const answer = (id: string) => ({ answer: id });
-const today = { context: "today" };
+const answer = (id: string): v2.Reference => ({ answer: id });
+const today = { context: "today" } as const;
 
 describe("v2 referenceSchema", () => {
-  it.each([
+  it.each<v2.Reference>([
     { answer: "applicant-email" },
     { answer: "still-in-role", scope: "current" },
     { answer: "applicant-email", scope: "form" },
@@ -37,7 +37,7 @@ describe("v2 referenceSchema", () => {
 });
 
 describe("v2 expressionSchema", () => {
-  it.each([
+  it.each<v2.Expression>([
     "text",
     0,
     -1.5,
@@ -106,7 +106,7 @@ describe("v2 expressionSchema", () => {
 });
 
 describe("v2 conditionSchema", () => {
-  it.each([
+  it.each<v2.Condition>([
     true,
     false,
     { op: "eq", left: answer("is-parent-or-guardian"), right: "no" },
@@ -135,11 +135,14 @@ describe("v2 conditionSchema", () => {
 });
 
 // One row per v1 operator and transform, as the module's table converts them.
-// Each v2 condition must parse.
+// These check that each v2 shape parses; what it evaluates to is #108's.
 describe("v1 conditions convert to v2 conditions", () => {
-  const empty = (id: string) => ({ op: "empty", value: answer(id) });
+  const empty = (id: string): v2.Condition => ({
+    op: "empty",
+    value: answer(id),
+  });
 
-  it.each<[string, unknown]>([
+  it.each<[string, v2.Condition]>([
     [
       "equal on a text answer",
       { op: "eq", left: answer("parish"), right: "st-michael" },
@@ -153,7 +156,7 @@ describe("v1 conditions convert to v2 conditions", () => {
       { op: "eq", left: answer("number-of-children"), right: 5 },
     ],
     [
-      "notEqual, still true when unanswered",
+      "notEqual → any(empty, ne)",
       {
         op: "any",
         conditions: [
@@ -163,7 +166,7 @@ describe("v1 conditions convert to v2 conditions", () => {
       },
     ],
     [
-      "notEqual on a choice, still true when unanswered",
+      "notEqual on a choice → any(empty, not(selected))",
       {
         op: "any",
         conditions: [
@@ -190,10 +193,12 @@ describe("v1 conditions convert to v2 conditions", () => {
       },
     ],
     ["exists", { op: "not", condition: empty("career") }],
-    ...["gte", "lte", "gt", "lt"].map((op): [string, unknown] => [
-      op,
-      { op, left: answer("household-size"), right: 4 },
-    ]),
+    ...(["gte", "lte", "gt", "lt"] as const).map(
+      (op): [string, v2.Condition] => [
+        op,
+        { op, left: answer("household-size"), right: 4 },
+      ],
+    ),
     [
       "transform yearsSince",
       {

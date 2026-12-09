@@ -50,7 +50,9 @@ import { idSchema, keySchema } from "./ids";
  *   last day: 31 August plus 6 is 28 or 29 February. Not in the canvas set:
  *   it replaces `offsetMonths` on date rules (3 recipes).
  * - monthsBetween(start, end): the largest whole n where addMonths(start, n)
- *   is on or before end. 31 January to 28 February is 1.
+ *   is on or before end. 31 January to 28 February is 1. When end is before
+ *   start, minus the smallest n where addMonths(end, n) is on or after start:
+ *   31 January 2000 back to 30 April 1999 is -10.
  * - wholeYearsBetween(start, end): the same in years, n × 12 months. Someone
  *   born on 29 February is a year older on 28 February in a non-leap year.
  * These date counts are today's (Luxon in America/Barbados). The canvas's own
@@ -69,13 +71,15 @@ import { idSchema, keySchema } from "./ids";
  * - contains, startsWith, endsWith: on strings.
  * - empty: true when the value is missing, "" or no options selected; never
  *   unknown for a missing value, so it can test an unanswered question.
+ *   Unknown when the value is invalid.
  * - selected: true when the question's answer is the option's value, or
  *   holds it on a multiple choice (answers hold option values, #7). Unknown
  *   when unanswered.
  *
  * From v1 (`packages/form-conditions/src/internals.ts`). `a` is
- * `{ answer: targetFieldId }`; the converter types each literal from the
- * question's kind.
+ * `{ answer: targetFieldId }`. The converter types each literal from the
+ * question's kind, or as a number when the row has a transform: v1's
+ * `gte "25"` with `yearsSince` (jobstart-plus-programme) becomes 25.
  *
  * | v1                          | v2                                                    | Today's behaviour |
  * | --------------------------- | ----------------------------------------------------- | ----------------- |
