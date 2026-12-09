@@ -29,8 +29,8 @@ import { idSchema, keySchema } from "./ids";
  *   `scope: "current"` names the current entry explicitly. Elsewhere a
  *   reference reads the form, and `scope: "current"` is an error.
  * - Nothing reads one entry of a repeat from outside it. The one recipe that
- *   does today (get-a-primary-school-textbook-grant, `guardian-details` on
- *   `child-details.is-parent-or-guardian`) is restructured in #33.
+ *   did (get-a-primary-school-textbook-grant, `guardian-details` on
+ *   `child-details.is-parent-or-guardian`) was restructured in #131.
  * - `{ context: "today" }` is today's date in America/Barbados.
  *   `submissionReference` and `submittedAt` exist once the form is submitted.
  *
@@ -94,7 +94,7 @@ import { idSchema, keySchema } from "./ids";
  * | transform daysUntil         | daysBetween(today, a)                                 | Kept |
  * | targetStepId                | dropped: ids are form-unique                          | Kept |
  * | in a repeat, no targetStepId: the entry, then the form | a rule `scope`, and `scope: "form"` on references outside the repeat | Kept |
- * | targetStepId of a repeat: entry 0 | not expressible                                 | Changed for one recipe, in #33 |
+ * | targetStepId of a repeat: entry 0 | not expressible                                 | None left: #131 restructured the one recipe |
  * | `{ schoolEmail: { var } }` (processors) | lookup(child-school answer), the school table and fallback in the definition | Kept |
  */
 

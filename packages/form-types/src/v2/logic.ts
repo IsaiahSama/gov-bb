@@ -103,7 +103,7 @@ import { richTextSchema } from "./rich-text";
  * | `isHidden: true` (20 in 3)                  | `visible: false`, no rule                            | Kept |
  * | repeatable (40 in 25)                       | the page's `repeat` (#86)                            | Not logic |
  * | fieldArray (8 in 8)                         | the question's `repeat` (#84)                        | Not logic |
- * | sharedFields (1)                            | removed; its fields move to a page of their own (#33) | Not logic |
+ * | sharedFields (0)                            | removed; #131 moved its one use's fields to pages of their own | Not logic |
  *
  * v1 resolves titles, labels, hints and passages after the whole walk, not
  * in order. Every one of them reads a question before its target, so judging

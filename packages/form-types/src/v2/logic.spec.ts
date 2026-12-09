@@ -114,6 +114,11 @@ describe("v2 logicActionSchema", () => {
     },
     {
       type: "setVisible",
+      targets: [{ question: "services.type", option: "nursing" }],
+      value: true,
+    },
+    {
+      type: "setVisible",
       targets: [{ list: "documents_you_need", item: "birth-certificate" }],
       value: true,
     },
