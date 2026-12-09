@@ -528,6 +528,28 @@ describe("answers on a hidden step or field (#3948)", () => {
     expect(visible).toContain("emergency-contact");
   });
 
+  it("textbook grant: one parent-or-guardian answer drives guardian-details and every child's relationship question", () => {
+    const steps = toClientSteps(
+      readRecipe("get-a-primary-school-textbook-grant"),
+    );
+    const child = steps.find((s) => s.stepId === "child-details")!;
+    const seen = (answer: string) => {
+      const api = makeFormApi({
+        "parent-or-guardian_is-parent-or-guardian": answer,
+      });
+      return {
+        guardian: getVisibleSteps(steps, api).some(
+          (s) => s.stepId === "guardian-details",
+        ),
+        relationship: getVisibleFields(child, api, steps).some(
+          (f) => f.fieldId === "relationship-description",
+        ),
+      };
+    };
+    expect(seen("no")).toEqual({ guardian: true, relationship: true });
+    expect(seen("yes")).toEqual({ guardian: false, relationship: false });
+  });
+
   it("drops the organiser-only confirmation passage once the organiser question hides", () => {
     const recipe = readRecipe("apply-for-temporary-restaurant-permit");
     const steps = toClientSteps(recipe);
