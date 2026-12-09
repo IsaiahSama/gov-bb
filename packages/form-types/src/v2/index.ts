@@ -15,3 +15,4 @@
  *   holds while that is true.
  */
 export * from "./ids";
+export * from "./expressions";
