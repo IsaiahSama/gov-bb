@@ -286,7 +286,10 @@ function permitted(from: string, to: string, typeOnly: boolean) {
     );
 
   if (within(from, "src/forms/formats/native/schema"))
-    return within(to, "src/forms/formats/native/schema");
+    return (
+      within(to, "src/forms/formats/native/schema") ||
+      ["@govtech-bb/form-types", "@govtech-bb/registry"].includes(to)
+    );
 
   if (from === "src/forms/native.ts")
     return (

@@ -17,11 +17,11 @@ function isSafeExternalHttpsUrl(value: string): boolean {
 
   // `.url()` ran first, so the authority is well-formed. Strip any userinfo,
   // then the host is either an "[ipv6]" literal or "host:port".
-  const authority = match[1].slice(match[1].lastIndexOf("@") + 1);
+  const authority = match[1]!.slice(match[1]!.lastIndexOf("@") + 1);
   const host = (
     authority.startsWith("[")
       ? authority.slice(1, authority.indexOf("]"))
-      : authority.split(":")[0]
+      : authority.split(":")[0]!
   ).toLowerCase();
   if (host === "localhost") return false;
 
