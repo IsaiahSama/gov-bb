@@ -19,8 +19,8 @@ export function renderTextField(ctx: FieldRenderContext): JSX.Element {
     labelSuffix,
   } = ctx;
 
-  const isNumber = field.htmlType === "number";
-  const prefix = field.ui?.prefix;
+  const isNumber = field.type === "number";
+  const prefix = field.prefix;
   // A fractional `step` (e.g. 0.01 for money) means the field takes decimals,
   // so mobile offers a keyboard with a decimal point.
   const inputMode = Number.isInteger(field.step ?? 1) ? "numeric" : "decimal";
@@ -69,10 +69,10 @@ export function renderTextField(ctx: FieldRenderContext): JSX.Element {
   const inputElement = renderRepeatableOrSingle(ctx, renderControl);
 
   return (
-    <FormGroup data-field-width={field.ui?.width}>
+    <FormGroup data-field-width={field.width}>
       <Label
         id={`${field.id}-label`}
-        className={field.ui?.hideLabel ? "govbb-visually-hidden" : undefined}
+        className={field.hideLabel ? "govbb-visually-hidden" : undefined}
         htmlFor={field.id}
         optional={labelSuffix !== null}
       >

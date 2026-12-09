@@ -4,7 +4,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import FileUpload from "./file-upload";
-import type { FileUploadProps, UploadedFile } from "@forms/types";
+import { fieldViewModelFromV1 } from "./field-renderer";
+import type {
+  ClientPrimitive,
+  FileUploadProps,
+  UploadedFile,
+} from "@forms/types";
 
 // Mock the network calls; keep the real error class and messages.
 vi.mock("../lib/api/files", async (importOriginal) => ({
@@ -58,7 +63,7 @@ function makeUploaded(
 
 // A field with no `fileTypes` is a recipe defect, so the shared fixture
 // declares one. The unconstrained case has its own tests below.
-const baseField: FileUploadProps["field"] = {
+const baseField: ClientPrimitive = {
   id: "step-1.doc-field",
   fieldId: "doc-field",
   stepId: "step-1",
@@ -76,7 +81,7 @@ const baseField: FileUploadProps["field"] = {
   },
 };
 
-const noFileTypesField: FileUploadProps["field"] = {
+const noFileTypesField: ClientPrimitive = {
   ...baseField,
   validations: {},
 };
@@ -87,10 +92,13 @@ const baseSharedProps: FileUploadProps["sharedProps"] = {
   disabled: false,
 };
 
-function renderComponent(overrides: Partial<FileUploadProps> = {}) {
+function renderComponent({
+  field = baseField,
+  ...overrides
+}: Partial<Omit<FileUploadProps, "field">> & { field?: ClientPrimitive } = {}) {
   const onFileChange = vi.fn();
   const props: FileUploadProps = {
-    field: baseField,
+    field: fieldViewModelFromV1(field),
     sharedProps: baseSharedProps,
     onFileChange,
     value: null,
@@ -115,13 +123,13 @@ const liveRegion = () =>
 
 // Controlled wrapper: feeds onFileChange back into value, like the real form,
 // so a confirmed file renders as a list row.
-function renderHarness(field: FileUploadProps["field"] = baseField) {
+function renderHarness(field: ClientPrimitive = baseField) {
   const onFileChange = vi.fn();
   function Harness() {
     const [value, setValue] = React.useState<UploadedFile[] | null>(null);
     return (
       <FileUpload
-        field={field}
+        field={fieldViewModelFromV1(field)}
         sharedProps={baseSharedProps}
         value={value}
         onFileChange={(files) => {

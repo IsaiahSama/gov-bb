@@ -13,19 +13,19 @@ import type { FieldRenderContext } from "./render-context";
  */
 export function rowInputProps<P extends { id: string }>(
   sharedProps: P,
-  field: { id: string; label: string },
+  field: { id: string; labelText: string },
   index?: number,
 ): P & { "aria-label"?: string } {
   if (index === undefined) return sharedProps;
   const id = index === 0 ? field.id : `${field.id}-${index}`;
   return index > 0
-    ? { ...sharedProps, id, "aria-label": `${field.label} ${index + 1}` }
+    ? { ...sharedProps, id, "aria-label": `${field.labelText} ${index + 1}` }
     : { ...sharedProps, id };
 }
 
 /**
  * Render a single control, or a repeating field-array (Add another / Remove)
- * when the field carries a `fieldArray` behaviour. `renderControl` produces one
+ * when the field has `repeat` settings. `renderControl` produces one
  * instance from a value + change handler; `withRequired` mirrors the original
  * behaviour where the repeating-array path omits requiredProps so a half-filled
  * repeat isn't flagged. `index` is the row index on the array path (undefined
@@ -44,9 +44,10 @@ export function renderRepeatableOrSingle(
     index?: number,
   ) => JSX.Element,
 ): JSX.Element {
-  const { field, fieldArray, commitChange, f } = ctx;
+  const { field, commitChange, f } = ctx;
+  const repeat = field.repeat;
 
-  if (!fieldArray) {
+  if (!repeat) {
     const value = f.state.value as string | undefined;
     return renderControl(value ?? "", (next) => commitChange(next), true);
   }
@@ -69,25 +70,25 @@ export function renderRepeatableOrSingle(
   };
 
   const values = (f.state.value as string[] | undefined) ?? [
-    (field.defaultValue as string) ?? "",
+    field.defaultValue ?? "",
   ];
   // Clamp degenerate legacy configs (#2317): recipes authored before the
   // builder seeded sane defaults can carry {min: 0, max: 0}, which rendered
   // ZERO inputs — the field silently vanished. Floor at one input.
-  const min = Math.max(fieldArray.min, 1);
-  const max = Math.max(fieldArray.max, min);
+  const min = Math.max(repeat.min, 1);
+  const max = Math.max(repeat.max, min);
 
   const fieldCount =
     values && values.length > 0 ? Math.min(values.length, max) : min;
 
   return (
     <AddAnother
-      itemLabel={field.label}
+      itemLabel={field.labelText}
       onAdd={() => addAnotherField(values)}
       canAdd={fieldCount < max}
-      className={field.ui?.hideLabel ? "[&_legend]:sr-only" : undefined}
+      className={field.hideLabel ? "[&_legend]:sr-only" : undefined}
       addLabel={
-        fieldArray.addAnotherLabel ?? (
+        repeat.addLabel ?? (
           <>
             Add Another{" "}
             <span className="govbb-visually-hidden">{field.label}</span>

@@ -1,18 +1,21 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { renderContentElement } from "./content-field";
-import type { ClientPrimitive } from "@forms/types";
+import type { FieldViewModel } from "@forms/types";
 
-const base = {
+const base: FieldViewModel = {
   id: "s_n",
   fieldId: "n",
   stepId: "s",
   name: "n",
+  type: "content",
   label: "Information",
-  htmlType: "content",
+  labelText: "Information",
+  hideLabel: false,
+  required: false,
   disabled: false,
-  hidden: false,
-} as unknown as ClientPrimitive;
+  indented: false,
+};
 
 describe("renderContentElement", () => {
   // react-markdown is mocked with a passthrough renderer (see

@@ -1,7 +1,8 @@
 import type { ContactDetails } from "@govtech-bb/form-types";
 import type { SummarySection } from "@govtech-bb/submission-summary";
 import type { AnyFormApi } from "@tanstack/react-form";
-import type { ClientFormStep, ClientPrimitive } from "./field-mapper.type";
+import type { ClientFormStep } from "./field-mapper.type";
+import type { FieldViewModel } from "./field-view-model.type";
 import type { FormMeta } from "./renderer.type";
 import type { RepeatableStepSettings } from "./repeatable.type";
 
@@ -69,7 +70,7 @@ export interface UploadedFile {
 }
 
 export type FileUploadProps = {
-  field: ClientPrimitive;
+  field: FieldViewModel;
   sharedProps: React.InputHTMLAttributes<HTMLInputElement>;
   onFileChange: (files: UploadedFile[] | null) => void;
   /**

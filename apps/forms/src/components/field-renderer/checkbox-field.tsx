@@ -82,7 +82,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
         const isChecked = checkboxValues.includes(option.value);
         return (
           <Checkbox
-            key={option.value}
+            key={option.id}
             {...inputProps}
             label={option.label}
             value={option.value}

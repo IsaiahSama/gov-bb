@@ -1,8 +1,7 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { type AnyFormApi } from "@tanstack/react-form";
 import type { ReactNode } from "react";
-import type { ClientPrimitive } from "@forms/types";
-import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
+import type { FieldViewModel } from "@forms/types";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type {
   DatePart,
@@ -17,14 +16,13 @@ import { optionalSuffix } from "./optional-suffix";
  * change handler, shared input props and label/hint/error ids the same way.
  */
 export function buildFieldRenderContext(args: {
-  field: ClientPrimitive;
+  field: FieldViewModel;
   form: AnyFormApi;
   f: AnyFieldApi;
-  fieldArray?: FieldArrayBehaviour;
   /** Option value → the fields that option reveals when chosen. */
   insetsByOption?: Map<string, ReactNode>;
 }) {
-  const { field, form, f, fieldArray, insetsByOption } = args;
+  const { field, form, f, insetsByOption } = args;
 
   let errorMessage = "";
   // Date fields surface a structured { message, parts } error so the
@@ -57,10 +55,10 @@ export function buildFieldRenderContext(args: {
   const errorId = errorMessage ? `${field.id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
 
-  // When ui.hideLabel is set, keep the label/legend in the DOM (so the
+  // When hideLabel is set, keep the label/legend in the DOM (so the
   // accessible name is preserved) but hide it visually.
   const labelClass = (base: string) =>
-    field.ui?.hideLabel ? `${base} govbb-visually-hidden` : base;
+    field.hideLabel ? `${base} govbb-visually-hidden` : base;
 
   // Muted "(optional)" rendered inside the label/legend (null when required).
   // JSX on purpose: field.label doubles as the check-your-answers key, the
@@ -69,7 +67,7 @@ export function buildFieldRenderContext(args: {
   const labelSuffix = optionalSuffix(field);
 
   const sharedProps = {
-    type: field.htmlType,
+    type: field.type,
     name: field.name,
     id: field.id,
     disabled: field.disabled,
@@ -84,20 +82,18 @@ export function buildFieldRenderContext(args: {
 
   // Surface required state to assistive tech. Not spread onto multi-option
   // checkbox inputs — there it would force every box to be checked.
-  const isRequired = field.validations?.required?.value === true;
-  const requiredProps = isRequired
+  const requiredProps = field.required
     ? { required: true, "aria-required": true }
     : {};
 
   // GOV.UK telephone pattern: phone inputs carry autocomplete="tel" so
   // the browser can autofill a saved number (WCAG 2.2 SC 1.3.5).
-  const autoComplete = field.htmlType === "tel" ? "tel" : undefined;
+  const autoComplete = field.type === "tel" ? "tel" : undefined;
 
   return {
     field,
     form,
     f,
-    fieldArray,
     errorMessage,
     invalid,
     partInvalid,

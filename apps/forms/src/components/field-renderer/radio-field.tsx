@@ -36,7 +36,7 @@ export function renderRadioField(ctx: FieldRenderContext): JSX.Element {
         const isSelected = option.value === value;
         return (
           <Radio
-            key={option.value}
+            key={option.id}
             {...inputProps}
             {...requiredProps}
             label={option.label}

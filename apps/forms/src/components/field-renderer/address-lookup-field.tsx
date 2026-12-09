@@ -83,10 +83,6 @@ export function AddressLookupField({
     commitChange,
   } = ctx;
 
-  // Sibling field ids share this field's step prefix (id = `<prefix><fieldId>`).
-  const stepPrefix = field.id.slice(0, field.id.length - field.fieldId.length);
-  const siblingId = (fieldId: string) => `${stepPrefix}${fieldId}`;
-
   const initial = typeof f.state.value === "string" ? f.state.value : "";
   const [query, setQuery] = useState(initial);
   const [suggestions, setSuggestions] = useState<GeocodeResult[]>([]);
@@ -98,7 +94,8 @@ export function AddressLookupField({
   const [pin, setPin] = useState<[number, number] | null>(null);
   // The pin is off the island (no parish there), so it locates nothing.
   const [pinOffshore, setPinOffshore] = useState(false);
-  const coordinatesFieldId = field.geocodeTargets?.coordinatesFieldId;
+  const targets = field.addressTargets;
+  const coordinatesId = targets?.coordinates;
   // Once suggestions have failed, or the applicant has asked for the map, keep
   // it up even if a later lookup succeeds, so it does not vanish while they are
   // placing the pin.
@@ -133,9 +130,9 @@ export function AddressLookupField({
   // keeps them. (The parish is locked, set only from the location — see
   // `filledByAddressLookup`.)
   const located = useRef(
-    Boolean(coordinatesFieldId) &&
+    Boolean(coordinatesId) &&
       ROUTING_COORDINATE.test(
-        String(form.getFieldValue(siblingId(coordinatesFieldId ?? "")) ?? ""),
+        String(form.getFieldValue(coordinatesId ?? "") ?? ""),
       ),
   );
   const markLocated = () => {
@@ -148,8 +145,8 @@ export function AddressLookupField({
   const polyclinicLookup = useRef(0);
 
   const writeCoordinate = (value: string) => {
-    if (!coordinatesFieldId) return;
-    form.setFieldValue(siblingId(coordinatesFieldId), value);
+    if (!coordinatesId) return;
+    form.setFieldValue(coordinatesId, value);
     const lookup = ++polyclinicLookup.current;
     setPolyclinic(null);
     if (!value) return;
@@ -192,7 +189,7 @@ export function AddressLookupField({
           setSuggestions([]);
           setNoMatch(false);
           setLookupFailed(true);
-          if (coordinatesFieldId) setShowPinMap(true);
+          if (coordinatesId) setShowPinMap(true);
         });
     }, DEBOUNCE_MS);
 
@@ -200,17 +197,16 @@ export function AddressLookupField({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, coordinatesFieldId]);
+  }, [query, coordinatesId]);
 
   // Line 2, the parish and the coordinate (and pin) were found for one
   // address; once that address changes they go, rather than linger stale.
   const clearFoundDetails = () => {
-    const targets = field.geocodeTargets;
-    if (targets?.line2FieldId) {
-      form.setFieldValue(siblingId(targets.line2FieldId), "");
+    if (targets?.line2) {
+      form.setFieldValue(targets.line2, "");
     }
-    if (targets?.parishFieldId) {
-      form.setFieldValue(siblingId(targets.parishFieldId), "");
+    if (targets?.parish) {
+      form.setFieldValue(targets.parish, "");
     }
     setPin(null);
     writeCoordinate("");
@@ -241,11 +237,11 @@ export function AddressLookupField({
     if (located.current) {
       located.current = false;
       setPin(null);
-      if (field.geocodeTargets?.parishFieldId) {
-        form.setFieldValue(siblingId(field.geocodeTargets.parishFieldId), "");
+      if (targets?.parish) {
+        form.setFieldValue(targets.parish, "");
       }
     }
-    if (coordinatesFieldId) writeCoordinate("");
+    if (coordinatesId) writeCoordinate("");
   };
 
   const select = (result: GeocodeResult) => {
@@ -255,14 +251,13 @@ export function AddressLookupField({
     setQuery(line1);
     commitChange(line1);
 
-    const targets = field.geocodeTargets;
-    if (targets?.line2FieldId) {
-      form.setFieldValue(siblingId(targets.line2FieldId), result.line2);
+    if (targets?.line2) {
+      form.setFieldValue(targets.line2, result.line2);
     }
     // Only set the parish when resolved; otherwise the coordinate lookup below
     // brings it.
-    if (targets?.parishFieldId && result.parish) {
-      form.setFieldValue(siblingId(targets.parishFieldId), result.parish);
+    if (targets?.parish && result.parish) {
+      form.setFieldValue(targets.parish, result.parish);
     }
     writeCoordinate(
       result.lat && result.lon ? `${result.lat},${result.lon}` : "",
@@ -286,21 +281,21 @@ export function AddressLookupField({
         if (pendingPlace.current !== result) return;
         pendingPlace.current = null;
         writeCoordinate(`${place.lat},${place.lon}`);
-        if (targets?.parishFieldId && !result.parish && place.parish) {
-          form.setFieldValue(siblingId(targets.parishFieldId), place.parish);
+        if (targets?.parish && !result.parish && place.parish) {
+          form.setFieldValue(targets.parish, place.parish);
         }
       })
       .catch(() => {
         if (pendingPlace.current !== result) return;
         pendingPlace.current = null;
         // No coordinate for the pick: let the applicant place the pin instead.
-        if (coordinatesFieldId) setShowPinMap(true);
+        if (coordinatesId) setShowPinMap(true);
       });
     locatingPlace(field.id, lookup);
   };
 
   const placePin = (lat: number, lon: number) => {
-    if (!coordinatesFieldId) return;
+    if (!coordinatesId) return;
     // The pin replaces a pick still being looked up: its late answer must not
     // overwrite the pin.
     pendingPlace.current = null;
@@ -317,28 +312,27 @@ export function AddressLookupField({
       reverseGeocode(lat, lon)
         .then((found) => {
           if (lookup !== pinLookup.current) return;
-          const targets = field.geocodeTargets;
           // No parish at the pin means it is in the sea: it routes nowhere, so
           // it locates nothing until the applicant moves it onto the island.
           if (!found.parish) {
             setPinOffshore(true);
             writeCoordinate("");
-            if (targets?.parishFieldId) {
-              form.setFieldValue(siblingId(targets.parishFieldId), "");
+            if (targets?.parish) {
+              form.setFieldValue(targets.parish, "");
             }
             return;
           }
           // The parish is read-only, so the pin is the only way to set it; the
           // lines only where there is an address.
-          if (targets?.parishFieldId) {
-            form.setFieldValue(siblingId(targets.parishFieldId), found.parish);
+          if (targets?.parish) {
+            form.setFieldValue(targets.parish, found.parish);
           }
           if (!found.line1) return;
           justSelected.current = true;
           setQuery(found.line1);
           commitChange(found.line1);
-          if (targets?.line2FieldId) {
-            form.setFieldValue(siblingId(targets.line2FieldId), found.line2);
+          if (targets?.line2) {
+            form.setFieldValue(targets.line2, found.line2);
           }
         })
         // The lookup is down: the pin still locates the address.
@@ -359,9 +353,9 @@ export function AddressLookupField({
   };
 
   return (
-    <FormGroup data-field-width={field.ui?.width}>
+    <FormGroup data-field-width={field.width}>
       <Label
-        className={field.ui?.hideLabel ? "govbb-visually-hidden" : undefined}
+        className={field.hideLabel ? "govbb-visually-hidden" : undefined}
         htmlFor={field.id}
         optional={labelSuffix !== null}
       >
@@ -377,7 +371,7 @@ export function AddressLookupField({
         aria-describedby={sharedProps["aria-describedby"]}
         {...requiredProps}
         aria-invalid={invalid}
-        listLabel={field.label}
+        listLabel={field.labelText}
         value={query}
         onValueChange={update}
         onBlur={sharedProps.onBlur}
@@ -437,7 +431,7 @@ export function AddressLookupField({
       ) : (
         // A routing address must be located, so when the list cannot place it
         // — nothing found, or Continue refused it — the map is the way on.
-        coordinatesFieldId &&
+        coordinatesId &&
         (noMatch || invalid) && (
           <Hint role="status">
             {noMatch ? "We cannot find that address. " : ""}

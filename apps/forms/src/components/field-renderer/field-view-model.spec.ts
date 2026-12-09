@@ -75,3 +75,34 @@ describe("fieldViewModelFromV1", () => {
     });
   });
 });
+
+// Every field component reads the view model; only the v1 adapter (index.tsx)
+// reads the v1 field shape.
+it("leaves the v1 field shape to the adapter", () => {
+  const sources = {
+    ...import.meta.glob(["./*.{ts,tsx}", "!./index.tsx", "!./*.spec.*"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+    ...import.meta.glob("../file-upload.tsx", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  } as Record<string, string>;
+
+  expect(Object.keys(sources)).toContain("./text-field.tsx");
+  for (const [file, source] of Object.entries(sources)) {
+    expect({ file, reads: source.match(/ClientPrimitive/g) }).toEqual({
+      file,
+      reads: null,
+    });
+    expect({
+      file,
+      reads: source.match(
+        /\.(htmlType|ui|validations|behaviours|geocodeTargets)\b/g,
+      ),
+    }).toEqual({ file, reads: null });
+  }
+});

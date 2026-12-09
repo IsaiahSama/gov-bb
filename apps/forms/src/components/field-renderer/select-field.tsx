@@ -28,15 +28,10 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
       ? insetsByOption?.get(selectValue)
       : undefined;
 
-  // A parish filled from a located address: the location decides it, so the
-  // select is shown but disabled. The value stays in form state, which is what
-  // is submitted.
-  const filledByAddress = field.filledByAddressLookup === true;
-
   return (
-    <FormGroup data-field-width={field.ui?.width}>
+    <FormGroup data-field-width={field.width}>
       <Label
-        className={field.ui?.hideLabel ? "govbb-visually-hidden" : undefined}
+        className={field.hideLabel ? "govbb-visually-hidden" : undefined}
         htmlFor={field.id}
         optional={labelSuffix !== null}
       >
@@ -47,14 +42,13 @@ export function renderSelectField(ctx: FieldRenderContext): JSX.Element {
       <Select
         {...sharedProps}
         {...requiredProps}
-        {...(filledByAddress && { disabled: true })}
         value={selectValue ?? ""}
         aria-invalid={invalid}
         onChange={(e) => commitChange(e.target.value)}
       >
         <option value=""></option>
         {field.options?.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option key={option.id} value={option.value}>
             {option.label}
           </option>
         ))}

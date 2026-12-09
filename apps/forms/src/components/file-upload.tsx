@@ -128,12 +128,8 @@ export default function FileUpload({
   // presign's stepId is slug-validated, so strip any repeatable suffix
   // ("qualifications~1" → "qualifications") — the base step carries the policy.
   const presignStepId = field.stepId.split("~")[0];
-  const maxSize = field.validations?.maxSize?.value as number | undefined;
-  const itemMaxSizeRule = field.validations?.itemMaxSize;
-  const itemMaxSize =
-    typeof itemMaxSizeRule?.value === "number" && itemMaxSizeRule.value > 0
-      ? { value: itemMaxSizeRule.value, error: itemMaxSizeRule.error }
-      : undefined;
+  const maxSize = field.file?.maxSize;
+  const itemMaxSize = field.file?.itemMaxSize;
 
   // Count the file picker opening, and closing with nothing chosen (#4108).
   // The open is sent at once: if the phone closes the page while the picker is
@@ -307,21 +303,7 @@ export default function FileUpload({
   // Accepts either MIME types ("image/png" → "png") or extension values
   // (".pdf" → ".pdf"), so a recipe can list user-friendly extensions and have
   // them shown verbatim (e.g. "Attach a .pdf, .docx, or .png file").
-  //
-  // #2384: the value is declared `string[]`, but a builder-authored recipe
-  // reached production carrying a comma-separated string, so `.map` threw and
-  // the error boundary replaced the whole step with "Something went wrong".
-  // The recipe schema now rejects that shape; normalise here too — the same
-  // tolerance `fileTypesRunner` already applies on the validation side.
-  const configuredFileTypes: unknown = field.validations?.fileTypes?.value;
-  const rawFileTypes: string[] = Array.isArray(configuredFileTypes)
-    ? configuredFileTypes
-    : typeof configuredFileTypes === "string"
-      ? configuredFileTypes
-          .split(",")
-          .map((type) => type.trim())
-          .filter(Boolean)
-      : [];
+  const rawFileTypes = field.file?.types ?? [];
 
   // A file field with no `fileTypes` cannot say what it accepts. That is a
   // recipe defect — `validate-recipes` now rejects it — and it is not something
@@ -329,7 +311,6 @@ export default function FileUpload({
   // still uploads (exactly what the API's presign gate allows), and only an
   // unidentifiable one is refused. Warn once in the console for whoever is
   // reviewing the form.
-  const configuredTypes = field.validations?.fileTypes;
   const isUnconstrained = rawFileTypes.length === 0;
   React.useEffect(() => {
     if (!isUnconstrained) return;
@@ -356,7 +337,7 @@ export default function FileUpload({
     }
     const error = fileTypesRunner(
       [{ name: file.name, size: file.size, type: file.type }],
-      configuredTypes!,
+      { value: rawFileTypes, error: field.file?.typesError },
     );
     if (!error) return null;
     // A file the browser could not type is the confusing case — the applicant
@@ -465,7 +446,7 @@ export default function FileUpload({
         {...sharedProps}
         ref={inputRef}
         accept={sharedProps.accept ?? acceptAttr}
-        multiple={field.multiple ?? false}
+        multiple={field.file?.multiple ?? false}
         aria-invalid={errorMessage ? true : undefined}
         onChange={handleInputChange}
         title={
@@ -476,7 +457,7 @@ export default function FileUpload({
         }
         subtitle={
           <span id={field.hint ? `${field.id}-hint` : undefined}>
-            {field.hint?.trim()
+            {(typeof field.hint === "string" ? field.hint.trim() : field.hint)
               ? field.hint
               : readableFileTypes.length
                 ? `Attach a ${fileTypeFormatter.format(readableFileTypes)} file`
