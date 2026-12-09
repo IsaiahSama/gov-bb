@@ -79,7 +79,7 @@ export const isWithinBarbados = (lat: number, lon: number): boolean =>
 // Barbados's 11 parishes → the `components/parish` select values. Keyed by a
 // normalized name ("saint x" / "st. x" → "st x") so a provider's spelling
 // ("Saint Michael") maps regardless of form.
-const PARISH_VALUE_BY_NORMALIZED: Record<string, string> = {
+export const PARISH_VALUE_BY_NORMALIZED: Record<string, string> = {
   "christ church": "christ-church",
   "st andrew": "st-andrew",
   "st george": "st-george",
