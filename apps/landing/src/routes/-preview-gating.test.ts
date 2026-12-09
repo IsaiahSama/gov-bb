@@ -1232,4 +1232,46 @@ describe('$ route: the old /start address of a retired form (#4011)', () => {
     registryHas({ ...page(), url: '', slug: '' })
     expectNotFound(await load('start'))
   })
+
+  // api_v2 serves only what the viewer may see, so its page is not checked
+  // again against the registry's visibility.
+  it('trusts api_v2 on whether the page is visible', async () => {
+    registryHas(undefined)
+    mocks.isVisible.mockReturnValue(false)
+    v2Answers({ kind: 'page', page: { ...page(), hideStartLinks: false } })
+    expectRedirect(await load(), `/${PAGE}`)
+  })
+
+  it.each(['network', 'timeout', 'circuit_open'])(
+    'falls back to the registry when api_v2 fails (%s)',
+    async (reason) => {
+      v2Answers({ kind: 'miss', reason })
+      registryHas(page())
+      expectRedirect(await load(), `/${PAGE}`)
+      v2Answers({ kind: 'miss', reason })
+      registryHas(undefined)
+      expectNotFound(await load())
+    },
+  )
+
+  it('never asks api_v2 when VITE_API_V2_URL is unset (#3127)', async () => {
+    vi.stubEnv('VITE_API_V2_URL', '')
+    registryHas(page())
+    expectRedirect(await load(), `/${PAGE}`)
+    expect(v2Mocks.getApiV2Page).not.toHaveBeenCalled()
+  })
+
+  it('sends /start/ with a trailing slash to the page', async () => {
+    registryHas(page())
+    expectRedirect(await load(`${PAGE}/start/`), `/${PAGE}`)
+  })
+
+  // Only an address with a page at it is ever a target.
+  it.each(['\\evil.com/start', '%5Cevil.com/start', 'evil.com/start'])(
+    'stays not found for %s',
+    async (splat) => {
+      registryHas(page())
+      expectNotFound(await load(splat))
+    },
+  )
 })

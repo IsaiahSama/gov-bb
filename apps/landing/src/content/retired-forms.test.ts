@@ -23,6 +23,9 @@ const ONLINE_ONLY = [
   /reference number/i,
   /use (this|the) service/i,
   /there are 2 ways/i,
+  // What the site showed while the online option was hidden.
+  /there is 1 way/i,
+  /1 way to/i,
   /data-start-link/,
 ]
 
@@ -42,8 +45,11 @@ describe.each(RETIRED)('%s, whose form is retired (#4011)', (url) => {
     expect(findPage(`${url}/start`)).toBeUndefined()
   })
 
+  // The description is shown in search results and listings too.
   it.each(ONLINE_ONLY)('never says %s', (pattern) => {
-    expect(page().body).not.toMatch(pattern)
+    expect(`${page().frontmatter.description}\n${page().body}`).not.toMatch(
+      pattern,
+    )
   })
 
   it('is still found by searching for its title', () => {
@@ -51,6 +57,16 @@ describe.each(RETIRED)('%s, whose form is retired (#4011)', (url) => {
     expect(hrefs).toContain(`/${url}`)
   })
 })
+
+// The four still have a way to apply; only the summer camp waits for May.
+describe.each(RETIRED.filter((url) => !url.endsWith('summer-camp')))(
+  '%s (#4011)',
+  (url) => {
+    it('says how to apply on paper or in person', () => {
+      expect(findPage(url)!.body).toMatch(/paper|in person/i)
+    })
+  },
+)
 
 describe('Register for a summer camp (#4011)', () => {
   const body = () => findPage('work-employment/register-summer-camp')!.body
