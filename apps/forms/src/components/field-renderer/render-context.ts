@@ -1,10 +1,7 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { type AnyFormApi } from "@tanstack/react-form";
-import type {
-  ClientFormStep,
-  ClientPrimitive,
-  FieldValidationProperties,
-} from "@forms/types";
+import type { ReactNode } from "react";
+import type { ClientPrimitive } from "@forms/types";
 import type { FieldArrayBehaviour } from "@govtech-bb/form-types";
 import { isDateValidationError } from "@govtech-bb/form-validation";
 import type {
@@ -12,18 +9,6 @@ import type {
   DateValidationError,
 } from "@govtech-bb/form-validation";
 import { optionalSuffix } from "./optional-suffix";
-
-/** An inset field entry passed from the parent radio/select group. */
-export interface InsetFieldEntry {
-  field: ClientPrimitive;
-  validationProperties: FieldValidationProperties;
-  /**
-   * Set when this inset field is itself an option host: its own reveals, so a
-   * revealed radio/select nests its answers a level deeper rather than
-   * dropping them beside itself.
-   */
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
-}
 
 /**
  * The per-render values each field module needs. Computed once inside the
@@ -36,21 +21,10 @@ export function buildFieldRenderContext(args: {
   form: AnyFormApi;
   f: AnyFieldApi;
   fieldArray?: FieldArrayBehaviour;
-  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
-  steps: ClientFormStep[];
-  formId?: string;
-  previewToken?: string;
+  /** Option value → the fields that option reveals when chosen. */
+  insetsByOption?: Map<string, ReactNode>;
 }) {
-  const {
-    field,
-    form,
-    f,
-    fieldArray,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
-  } = args;
+  const { field, form, f, fieldArray, insetsByOption } = args;
 
   let errorMessage = "";
   // Date fields surface a structured { message, parts } error so the
@@ -136,10 +110,7 @@ export function buildFieldRenderContext(args: {
     sharedProps,
     requiredProps,
     autoComplete,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
+    insetsByOption,
   };
 }
 

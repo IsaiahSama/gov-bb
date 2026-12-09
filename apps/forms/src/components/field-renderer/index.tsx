@@ -16,7 +16,6 @@ import type {
   ValidationRule,
 } from "@govtech-bb/form-types";
 import FileUpload from "../file-upload";
-import type { InsetFieldEntry } from "./render-context";
 import { buildFieldRenderContext } from "./render-context";
 import { renderDateField } from "./date-field";
 import { renderTextField } from "./text-field";
@@ -30,7 +29,17 @@ import { AddressLookupField } from "./address-lookup-field";
 import { OpeningHoursField } from "./opening-hours-field";
 import { renderContentElement } from "./content-field";
 
-export type { InsetFieldEntry };
+/** An inset field entry passed from the parent radio/select group. */
+export interface InsetFieldEntry {
+  field: ClientPrimitive;
+  validationProperties: FieldValidationProperties;
+  /**
+   * Set when this inset field is itself an option host: its own reveals, so a
+   * revealed radio/select nests its answers a level deeper rather than
+   * dropping them beside itself.
+   */
+  insetFieldsByOption?: Map<string, InsetFieldEntry[]>;
+}
 
 const toOption = (option: Option): FieldViewOption => ({
   id: option.value,
@@ -180,6 +189,28 @@ export default function FieldRenderer({
     return null;
   }
 
+  // Each option's reveals, rendered by this component in turn, so they nest as
+  // deep as the conditions go.
+  const insetsByOption =
+    insetFieldsByOption &&
+    new Map(
+      [...insetFieldsByOption].map(([optionValue, entries]) => [
+        optionValue,
+        entries.map((entry) => (
+          <FieldRenderer
+            key={entry.field.id}
+            form={form}
+            field={entry.field}
+            steps={steps}
+            validationProperties={entry.validationProperties}
+            insetFieldsByOption={entry.insetFieldsByOption}
+            formId={formId}
+            previewToken={previewToken}
+          />
+        )),
+      ]),
+    );
+
   // Content elements carry no value — render outside the form-field wrapper so
   // they never enter form state, validation, or the submission. They still
   // respect fieldConditionalOn: the visibility check above already returned
@@ -196,10 +227,7 @@ export default function FieldRenderer({
           form,
           f,
           fieldArray,
-          insetFieldsByOption,
-          steps,
-          formId,
-          previewToken,
+          insetsByOption,
         });
 
         // A `ui.hidden` field carries a value (e.g. geocoded coordinates set by

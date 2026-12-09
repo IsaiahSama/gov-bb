@@ -4,12 +4,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import ErrorMessage from "../error-message";
 import type { FieldRenderContext } from "./render-context";
-import FieldRenderer from "./index";
 
 export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
   const {
     field,
-    form,
     f,
     sharedProps,
     requiredProps,
@@ -20,10 +18,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
     labelClass,
     labelSuffix,
     commitChange,
-    insetFieldsByOption,
-    steps,
-    formId,
-    previewToken,
+    insetsByOption,
   } = ctx;
 
   // Keep the field ID on the fieldset; let the package generate option IDs.
@@ -83,7 +78,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
       {field.hint && <Hint id={hintId}>{field.hint}</Hint>}
       <ErrorMessage id={errorId} message={errorMessage} />
       {field.options?.map((option) => {
-        const insetEntries = insetFieldsByOption?.get(option.value);
+        const insets = insetsByOption?.get(option.value);
         const isChecked = checkboxValues.includes(option.value);
         return (
           <Checkbox
@@ -94,28 +89,7 @@ export function renderCheckboxField(ctx: FieldRenderContext): JSX.Element {
             checked={isChecked}
             aria-invalid={invalid}
             onChange={() => toggle(option.value)}
-            conditional={
-              insetEntries && isChecked
-                ? insetEntries.map(
-                    ({
-                      field: insetField,
-                      validationProperties: insetValidation,
-                      insetFieldsByOption: nestedInsets,
-                    }) => (
-                      <FieldRenderer
-                        key={insetField.id}
-                        form={form}
-                        field={insetField}
-                        steps={steps}
-                        validationProperties={insetValidation}
-                        insetFieldsByOption={nestedInsets}
-                        formId={formId}
-                        previewToken={previewToken}
-                      />
-                    ),
-                  )
-                : undefined
-            }
+            conditional={isChecked ? insets : undefined}
           />
         );
       })}
