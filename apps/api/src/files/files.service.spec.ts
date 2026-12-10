@@ -18,6 +18,7 @@ import {
 } from "@nestjs/common";
 import type { ServiceContract } from "@govtech-bb/form-types";
 import { FilesService } from "./files.service";
+import { buildSubmissionKey } from "./submission-key";
 import {
   INFECTED_FILE_MESSAGE,
   UNSCANNABLE_FILE_MESSAGE,
@@ -652,6 +653,12 @@ describe("FilesService", () => {
   });
 
   describe("verifySubmissionFiles", () => {
+    // Where presign puts each question's files (#183).
+    const docKey = (name: string) =>
+      `uploads/passport-renewal/documents/policeCertificate/2026/12/${name}`;
+    const jobKey = (name: string) =>
+      `uploads/passport-renewal/jobs/proof/2026/12/${name}`;
+
     it("flags non-existing keys per step.field, supporting repeatable instances", async () => {
       const contract = makeContract();
       (contract.steps as Array<unknown>).push({
@@ -668,19 +675,20 @@ describe("FilesService", () => {
         ],
       });
 
-      s3Mock.on(HeadObjectCommand, { Key: "ok-key" }).resolves({});
+      s3Mock.on(HeadObjectCommand).resolves({});
       s3Mock
-        .on(HeadObjectCommand, { Key: "bad-key" })
+        .on(HeadObjectCommand, { Key: jobKey("bad-key") })
         .rejects({ name: "NotFound" });
       s3Mock.on(GetObjectTaggingCommand).resolves(scanTag("NO_THREATS_FOUND"));
 
       const errors = await service.verifySubmissionFiles(
+        "passport-renewal",
         FilesService.collectFileFieldsByStep(contract),
         {
           documents: {
             policeCertificate: [
               {
-                key: "ok-key",
+                key: docKey("ok-key"),
                 url: "u",
                 name: "ok.pdf",
                 size: 1,
@@ -692,7 +700,7 @@ describe("FilesService", () => {
             {
               proof: [
                 {
-                  key: "bad-key",
+                  key: jobKey("bad-key"),
                   url: "u",
                   name: "bad.pdf",
                   size: 1,
@@ -703,7 +711,7 @@ describe("FilesService", () => {
             {
               proof: [
                 {
-                  key: "ok-key",
+                  key: jobKey("ok-key"),
                   url: "u",
                   name: "ok2.pdf",
                   size: 1,
@@ -725,6 +733,7 @@ describe("FilesService", () => {
     it("returns {} when no file fields have keys", async () => {
       const contract = makeContract();
       const errors = await service.verifySubmissionFiles(
+        "passport-renewal",
         FilesService.collectFileFieldsByStep(contract),
         {
           documents: { fullName: "Jane" },
@@ -736,6 +745,7 @@ describe("FilesService", () => {
     it("rejects file entries that have no `key` (client skipped confirm-upload)", async () => {
       const contract = makeContract();
       const errors = await service.verifySubmissionFiles(
+        "passport-renewal",
         FilesService.collectFileFieldsByStep(contract),
         {
           documents: {
@@ -757,6 +767,7 @@ describe("FilesService", () => {
     it("rejects a null file entry instead of throwing", async () => {
       const contract = makeContract();
       const errors = await service.verifySubmissionFiles(
+        "passport-renewal",
         FilesService.collectFileFieldsByStep(contract),
         { documents: { policeCertificate: [null] } },
       );
@@ -786,9 +797,9 @@ describe("FilesService", () => {
         return FilesService.collectFileFieldsByStep(contract);
       };
       const submit = (single: string, ...perInstance: string[]) =>
-        service.verifySubmissionFiles(fileFields(), {
-          documents: { policeCertificate: [file(single)] },
-          jobs: perInstance.map((k) => ({ proof: [file(k)] })),
+        service.verifySubmissionFiles("passport-renewal", fileFields(), {
+          documents: { policeCertificate: [file(docKey(single))] },
+          jobs: perInstance.map((k) => ({ proof: [file(jobKey(k))] })),
         });
 
       let stdout: MockInstance<typeof process.stdout.write>;
@@ -814,13 +825,13 @@ describe("FilesService", () => {
       it("refuses an infected or unscannable file at its own location, with the upload switch off", async () => {
         expect(cfg["upload.malwareScanEnabled"]).toBeFalsy();
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "evil" })
+          .on(GetObjectTaggingCommand, { Key: jobKey("evil") })
           .resolves(scanTag("THREATS_FOUND"));
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "locked" })
+          .on(GetObjectTaggingCommand, { Key: jobKey("locked") })
           .resolves(scanTag("UNSUPPORTED"));
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "odd" })
+          .on(GetObjectTaggingCommand, { Key: docKey("odd") })
           .resolves(scanTag("no_threats_found"));
         await expect(submit("odd", "evil", "fine", "locked")).resolves.toEqual({
           documents: { policeCertificate: [UNSCANNABLE_FILE_MESSAGE] },
@@ -837,7 +848,7 @@ describe("FilesService", () => {
       it("waits for a scan still in progress, then accepts it", async () => {
         vi.useFakeTimers();
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "fresh" })
+          .on(GetObjectTaggingCommand, { Key: docKey("fresh") })
           .resolvesOnce({ TagSet: [] })
           .resolves(scanTag("NO_THREATS_FOUND"));
         const result = submit("fresh");
@@ -848,7 +859,7 @@ describe("FilesService", () => {
       it("refuses a file still unscanned after the wait (fails closed)", async () => {
         vi.useFakeTimers();
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "never" })
+          .on(GetObjectTaggingCommand, { Key: docKey("never") })
           .resolves({ TagSet: [] });
         const result = submit("never");
         await vi.advanceTimersByTimeAsync(5000);
@@ -872,7 +883,7 @@ describe("FilesService", () => {
 
       it("logs each refused file without its key", async () => {
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "evil" })
+          .on(GetObjectTaggingCommand, { Key: docKey("evil") })
           .resolves(scanTag("THREATS_FOUND"));
         await submit("evil", "fine");
         expect(logLines()).toEqual([
@@ -885,15 +896,23 @@ describe("FilesService", () => {
         expect(stdout.mock.calls.join("")).not.toContain("evil");
       });
 
+      // A key sits under one question (#183), so it can repeat only across
+      // that question's repeat instances.
       it("reads a key used in two places once, and refuses it in both", async () => {
         s3Mock
-          .on(GetObjectTaggingCommand, { Key: "evil" })
+          .on(GetObjectTaggingCommand, { Key: jobKey("evil") })
           .resolves(scanTag("THREATS_FOUND"));
-        await expect(submit("evil", "evil")).resolves.toEqual({
-          documents: { policeCertificate: [INFECTED_FILE_MESSAGE] },
-          jobs: { instances: [{ proof: [INFECTED_FILE_MESSAGE] }] },
+        await expect(submit("a", "evil", "evil")).resolves.toEqual({
+          jobs: {
+            instances: [
+              { proof: [INFECTED_FILE_MESSAGE] },
+              { proof: [INFECTED_FILE_MESSAGE] },
+            ],
+          },
         });
-        expect(s3Mock.commandCalls(GetObjectTaggingCommand)).toHaveLength(1);
+        expect(
+          s3Mock.commandCalls(GetObjectTaggingCommand, { Key: jobKey("evil") }),
+        ).toHaveLength(1);
       });
 
       it("waits one shared 4s window for many unscanned files, not one per batch", async () => {
@@ -915,7 +934,7 @@ describe("FilesService", () => {
 
       it("reports a missing file as not found without reading its tag", async () => {
         s3Mock
-          .on(HeadObjectCommand, { Key: "gone" })
+          .on(HeadObjectCommand, { Key: docKey("gone") })
           .rejects({ name: "NotFound" });
         await expect(submit("gone")).resolves.toEqual({
           documents: { policeCertificate: ["Uploaded file not found"] },
@@ -926,6 +945,84 @@ describe("FilesService", () => {
       it("re-raises S3 throttling on the tag read", async () => {
         s3Mock.on(GetObjectTaggingCommand).rejects({ name: "SlowDown" });
         await expect(submit("a")).rejects.toMatchObject({ name: "SlowDown" });
+      });
+    });
+
+    describe("only a key under its own form and question (#183)", () => {
+      // Every object exists and is clean: only where a key sits can refuse it.
+      beforeEach(() => {
+        s3Mock.on(HeadObjectCommand).resolves({});
+        s3Mock
+          .on(GetObjectTaggingCommand)
+          .resolves(scanTag("NO_THREATS_FOUND"));
+      });
+      const fileFields = () => {
+        const contract = makeContract();
+        (contract.steps as Array<unknown>).push({
+          stepId: "jobs",
+          title: "Jobs",
+          elements: [{ fieldId: "proof", htmlType: "file", label: "Proof" }],
+        });
+        return FilesService.collectFileFieldsByStep(contract);
+      };
+      const file = (key: string) => ({
+        key,
+        name: "x.pdf",
+        size: 1,
+        type: "application/pdf",
+      });
+      const name = "abcdef01-2345-6789-abcd-ef0123456789-x.pdf";
+
+      it.each([
+        [
+          "another form",
+          `uploads/other-form/documents/policeCertificate/2026/12/${name}`,
+        ],
+        [
+          "a form whose id only starts the same",
+          `uploads/passport-renewal-2/documents/policeCertificate/2026/12/${name}`,
+        ],
+        ["another question on the same form", jobKey(name)],
+        [
+          "a question whose id only starts the same",
+          `uploads/passport-renewal/documents/policeCertificateCopy/2026/12/${name}`,
+        ],
+        [
+          "no question (the pre-#284 layout)",
+          `uploads/passport-renewal/2026/05/${name}`,
+        ],
+      ])(
+        "refuses a key from %s as not found, without asking S3",
+        async (_, key) => {
+          await expect(
+            service.verifySubmissionFiles("passport-renewal", fileFields(), {
+              documents: { policeCertificate: [file(key)] },
+            }),
+          ).resolves.toEqual({
+            documents: { policeCertificate: ["Uploaded file not found"] },
+          });
+          expect(s3Mock.commandCalls(HeadObjectCommand)).toHaveLength(0);
+          expect(s3Mock.commandCalls(GetObjectTaggingCommand)).toHaveLength(0);
+        },
+      );
+
+      it("accepts the keys presign issues, in every instance of a repeating step", async () => {
+        const issued = (stepId: string, fieldId: string) =>
+          file(
+            buildSubmissionKey("passport-renewal", stepId, fieldId, "a.pdf"),
+          );
+        await expect(
+          service.verifySubmissionFiles("passport-renewal", fileFields(), {
+            documents: {
+              policeCertificate: [issued("documents", "policeCertificate")],
+            },
+            jobs: [
+              { proof: [issued("jobs", "proof")] },
+              { proof: [issued("jobs", "proof")] },
+            ],
+          }),
+        ).resolves.toEqual({});
+        expect(s3Mock.commandCalls(HeadObjectCommand)).toHaveLength(3);
       });
     });
   });

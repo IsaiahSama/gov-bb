@@ -164,6 +164,7 @@ export class SubmissionPipelineService {
     const fileFieldsByStep = FilesService.collectFileFieldsByStep(contract);
 
     const fileBundle = await this.filesService.verifySubmissionFiles(
+      dto.formId,
       fileFieldsByStep,
       dto.values,
     );
@@ -328,6 +329,7 @@ export class SubmissionPipelineService {
     }
 
     const fileBundle = await this.filesService.verifySubmissionFiles(
+      dto.formId,
       fileFields,
       dto.values,
     );

@@ -32,6 +32,18 @@ export function submissionKeyPrefix(formId: string): string {
   return `uploads/${formId}/`;
 }
 
+/**
+ * `uploads/<formId>/<stepId>/<fieldId>/`: where every upload for one question
+ * sits, so submit refuses a key from any other form or question (#183).
+ */
+export function questionKeyPrefix(
+  formId: string,
+  stepId: string,
+  fieldId: string,
+): string {
+  return `${submissionKeyPrefix(formId)}${stepId}/${fieldId}/`;
+}
+
 function sanitizeFileName(name: string): string {
   return name
     .toLowerCase()
@@ -54,7 +66,7 @@ export function buildSubmissionKey(
   const now = new Date();
   const yyyy = now.getUTCFullYear();
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  return `uploads/${formId}/${stepId}/${fieldId}/${yyyy}/${mm}/${uuid()}-${sanitizeFileName(
+  return `${questionKeyPrefix(formId, stepId, fieldId)}${yyyy}/${mm}/${uuid()}-${sanitizeFileName(
     fileName,
   )}`;
 }
