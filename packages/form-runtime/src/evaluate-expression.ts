@@ -69,7 +69,7 @@ const todayIn = (timeZone: string) => {
       month: "2-digit",
       day: "2-digit",
     })
-      .formatToParts()
+      .formatToParts(Date.now())
       .map(({ type, value }) => [type, value]),
   );
   return `${year}-${month}-${day}`;
@@ -118,13 +118,14 @@ const numbers = (args: Value[]): args is number[] =>
 const finite = (result: number) => (Number.isFinite(result) ? result : Invalid);
 
 const resolvers = (
+  id: string,
   scope: "form" | "current" | undefined,
   context: ExpressionContext,
 ): Resolvers => {
   if (scope === "form") return context;
   if (context.entry) return context.entry;
   if (scope === "current")
-    throw new Error('A reference with scope "current" is outside a repeat');
+    throw new Error(`"${id}" has scope "current" outside a repeat`);
   return context;
 };
 
@@ -135,9 +136,13 @@ export const evaluateExpression = (
 ): Parsed => {
   if (typeof expression !== "object") return expression;
   if ("answer" in expression)
-    return resolvers(expression.scope, context).answer(expression.answer);
+    return resolvers(expression.answer, expression.scope, context).answer(
+      expression.answer,
+    );
   if ("value" in expression)
-    return resolvers(expression.scope, context).value(expression.value);
+    return resolvers(expression.value, expression.scope, context).value(
+      expression.value,
+    );
   if ("context" in expression)
     return expression.context === "today"
       ? (context.today ?? todayIn(context.timeZone ?? "America/Barbados"))
@@ -170,10 +175,16 @@ export const evaluateExpression = (
       return numbers(args)
         ? finite(args.reduce(ARITHMETIC[expression.op]))
         : Invalid;
-    case "round":
-      return typeof a === "number"
-        ? finite(Math.round(a / expression.increment) * expression.increment)
-        : Invalid;
+    case "round": {
+      if (typeof a !== "number") return Invalid;
+      const steps = Math.round(a / expression.increment);
+      // 1 / 0.01 is exactly 100, and steps / 100 is the double nearest the
+      // decimal, where steps * 0.01 can be 0.35000000000000003.
+      const per = 1 / expression.increment;
+      return finite(
+        Number.isInteger(per) ? steps / per : steps * expression.increment,
+      );
+    }
     case "concat":
       return args.every((arg) => typeof arg === "string")
         ? args.join("")

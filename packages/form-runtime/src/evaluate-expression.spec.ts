@@ -131,12 +131,18 @@ describe("arithmetic", () => {
     expect(round(7.5, 5)).toBe(10);
     expect(round(0.3, 0.5)).toBe(0.5);
     expect(round("2", 1)).toBe(Invalid);
+    expect(round(1e308, 0.5)).toBe(Invalid);
+    // The decimal multiple, without float noise.
+    expect(round(0.35, 0.01)).toBe(0.35);
+    expect(round(1.15, 0.01)).toBe(1.15);
+    expect(round(0.31, 0.1)).toBe(0.3);
   });
 });
 
 describe("coalesce", () => {
   it("is the first argument unless it is Missing", () => {
     expect(op("coalesce", 3, 5)).toBe(3);
+    expect(op("coalesce", 3, invalid)).toBe(3);
     expect(op("coalesce", missing, 5)).toBe(5);
     expect(op("coalesce", missing, missing)).toBe(Missing);
   });
@@ -249,6 +255,7 @@ describe("dates", () => {
       expect(op("addMonths", "2026-05-31", 1)).toBe("2026-06-30");
       expect(op("addMonths", "2000-02-29", 12)).toBe("2001-02-28");
       expect(op("addMonths", "1900-01-29", 1)).toBe("1900-02-28");
+      expect(op("addMonths", "2000-01-31", 1)).toBe("2000-02-29");
       expect(op("addMonths", "0001-01-31", 1)).toBe("0001-02-28");
     });
 
@@ -339,10 +346,10 @@ describe("references", () => {
   it("reads the form outside a repeat, where scope current is an error", () => {
     expect(run({ answer: "five", scope: "form" })).toBe(5);
     expect(() => run({ answer: "five", scope: "current" })).toThrow(
-      /outside a repeat/,
+      '"five" has scope "current" outside a repeat',
     );
     expect(() => run({ value: "v", scope: "current" })).toThrow(
-      /outside a repeat/,
+      '"v" has scope "current" outside a repeat',
     );
   });
 });
@@ -372,7 +379,11 @@ describe("context", () => {
 
     // 02:00 on 1 March UTC is 22:00 on 28 February in Barbados (UTC-4).
     const today = (timeZone?: string) => {
-      vi.useFakeTimers({ now: new Date("2026-03-01T02:00:00Z") });
+      // Fakes Date only, so today must read the clock through Date.now.
+      vi.useFakeTimers({
+        now: new Date("2026-03-01T02:00:00Z"),
+        toFake: ["Date"],
+      });
       return run({ context: "today" }, { today: undefined, timeZone });
     };
 
