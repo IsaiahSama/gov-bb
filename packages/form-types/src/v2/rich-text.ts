@@ -144,9 +144,12 @@ const inlineSchema = z.union([
   displayReferenceSchema,
 ]);
 
+/** A link target's schemes. The renderer checks a resolved href by it too. */
+export const SAFE_LINK_PATTERN = /^(?:https?:\/\/|mailto:|tel:)\S+$/;
+
 const linkSchema = z.strictObject({
   link: z.union([
-    z.string().regex(/^(?:https?:\/\/|mailto:|tel:)\S+$/),
+    z.string().regex(SAFE_LINK_PATTERN),
     z.strictObject({
       context: z.literal("landingUrl"),
       path: z.string().startsWith("/"),
