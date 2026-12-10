@@ -18,6 +18,7 @@ import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { AbandonedPaymentCleanupService } from "./abandoned-payment-cleanup.service";
 import { FormDefinitionsModule } from "../forms/form-definitions/form-definitions.module";
 import { NotificationsModule } from "../notifications/notifications.module";
+import { CatchmentModule } from "../catchment/catchment.module";
 import sqsConfig from "../config/sqs.config";
 
 @Module({
@@ -26,6 +27,7 @@ import sqsConfig from "../config/sqs.config";
     TypeOrmModule.forFeature([PaymentEntity, PaymentTransactionEntity]),
     FormDefinitionsModule,
     NotificationsModule,
+    CatchmentModule,
     ConfigModule.forFeature(sqsConfig),
   ],
   controllers: [PaymentWebhookController, PaymentReturnController],

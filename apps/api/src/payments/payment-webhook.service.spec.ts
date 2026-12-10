@@ -22,6 +22,7 @@ import {
 } from "../database/entities/form-submission.entity";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
 import { SlackNotifierService } from "../notifications/slack-notifier.service";
+import { CatchmentRoutingService } from "../catchment/catchment-routing.service";
 import sqsConfig from "../config/sqs.config";
 import { AppError } from "../common/errors";
 
@@ -124,6 +125,9 @@ describe("PaymentWebhookService", () => {
         { provide: EventEmitter2, useValue: events },
         { provide: FormDefinitionsService, useValue: formDefs },
         { provide: SlackNotifierService, useValue: slack },
+        // No form here is catchment-routed: end-to-end.integration.spec.ts
+        // covers a routed one (#249).
+        { provide: CatchmentRoutingService, useValue: {} },
         {
           provide: sqsConfig.KEY,
           useValue: {
