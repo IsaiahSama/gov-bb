@@ -27,8 +27,9 @@ import { richTextSchema } from "./rich-text";
  *   error summary wraps each message in a link, so a link in one would nest
  *   `<a>` in `<a>`. The runtime writes no wording of its own, with two
  *   exceptions. One is the Invalid messages, in the owner's wording (#112):
- *   "Enter a number, like 1250 or 0.50" for a number, and "Check your answer"
- *   for any other kind. The other is the date kind's input errors ("{label}
+ *   "Enter a number, like 1250 or 0.50" for a number ("Enter a whole number,
+ *   like 9" when it has an `integer` rule), and "Check your answer" for any
+ *   other kind. The other is the date kind's input errors ("{label}
  *   must include a {part}", "must be a real date", "Year must include 4
  *   numbers", "Year must be 1900 or later"), which belong to reading a date
  *   (#113). Where v1 falls back to
