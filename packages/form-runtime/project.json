@@ -9,7 +9,7 @@
       "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "packages/form-runtime/dist",
-        "tsConfig": "packages/form-runtime/tsconfig.json",
+        "tsConfig": "packages/form-runtime/tsconfig.build.json",
         "main": "packages/form-runtime/src/index.ts"
       }
     }

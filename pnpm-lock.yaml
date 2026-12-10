@@ -1070,6 +1070,13 @@ importers:
       zod:
         specifier: ^4.6.6
         version: 4.6.7
+    devDependencies:
+      '@govtech-bb/form-conditions':
+        specifier: workspace:*
+        version: link:../form-conditions
+      '@govtech-bb/form-validation':
+        specifier: workspace:*
+        version: link:../form-validation
 
   packages/form-types:
     dependencies:

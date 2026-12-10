@@ -1,0 +1,10 @@
+{
+  // The build leaves out the v1 parity suite (#116), so dist never needs v1.
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "dist", "src/parity"],
+  "references": [
+    {
+      "path": "../form-types"
+    }
+  ]
+}
