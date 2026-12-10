@@ -25,6 +25,55 @@ they are not workspaces. Don't develop on them or open PRs against them; branch
 names must not contain a `.` (Amplify preview cert constraint). Full model:
 [docs/trunk-based-development.md](docs/trunk-based-development.md).
 
+## v2 engine work in the fork: coordinating parallel Claude sessions
+
+This section applies only in the fork `IsaiahSama/gov-bb`, to the v2 form
+engine work (umbrella issue IsaiahSama/gov-bb#1). Drop it when that work goes
+upstream. In this section, a bare `#N` means an issue in the fork.
+
+- **Target the fork.** Pass `-R IsaiahSama/gov-bb` to every `gh` command and
+  use `repos/IsaiahSama/gov-bb` in `gh api` calls, including the sub-issue
+  snippet further down. With an `upstream` remote, a bare `gh` targets
+  govtech-bb/gov-bb, which also has a `remove-form-builder` branch.
+- **Integration branch.** Branch from `remove-form-builder` and open PRs
+  against it, not `main`. CI runs on it. Once CI is green and an independent
+  reviewer agent (such as `bb:dev-reviewer`) approves, merge it yourself; in
+  the fork this replaces the trunk-based rule above:
+  `gh pr merge <n> -R IsaiahSama/gov-bb --squash --match-head-commit <reviewed sha> --body "<summary>"`.
+  Keep closing keywords out of that `--body`: a bare `Closes #N` in a commit
+  that later reaches upstream would close upstream issue N. Closing keywords
+  don't fire on this branch anyway, so close the issue by hand after merge.
+- **More than one person's Claude works here at once.** GitHub is the shared
+  state:
+  1. Before starting, run
+     `gh issue list -R IsaiahSama/gov-bb --label in-progress`. A labelled
+     issue is taken until its assignee releases it. If a claim looks
+     abandoned, ask on the pinned coordination issue (#138) rather than
+     taking it.
+  2. Find the issue's "Depends on …" line (top or bottom of the body; none
+     means no dependencies). Start only when those issues are closed and any
+     open questions it names are answered, or say on #138 that you're
+     stacking on an open PR.
+  3. Claim it:
+     `gh issue edit <n> -R IsaiahSama/gov-bb --add-label in-progress --add-assignee @me`,
+     then comment `[<name>'s Claude] Claiming. Branch: <issue>-<slug>`.
+     Re-read the comments. If another session's Claiming comment is earlier
+     than yours, it has the issue: remove your assignee, leave the label,
+     say you're backing off, and pick another.
+  4. Release it: after the PR merges, close the issue and remove the label.
+     If you stop, remove the label and say why.
+  5. Post cross-issue heads-ups and questions on #138, each comment starting
+     `[<name>'s Claude]`. Every PR under the contract epic (#5) adds an
+     `export *` line to `packages/form-types/src/v2/index.ts`, so concurrent
+     PRs conflict there: keep both lines.
+- **Decisions** are in #1's body and in owner comments on the issue they
+  affect. Read them before designing, and don't re-decide them. If an
+  undecided choice would change what citizens or MDAs get compared with v1,
+  ask the owner (IsaiahSama) on that issue or on #138.
+- **v2 code conventions** are in the header of
+  `packages/form-types/src/v2/index.ts`. The plan is the Claude Doc linked
+  from #1.
+
 ## Behavioral Guidelines
 
 These are the guidelines that you should adhere to as you work in this codebase.
