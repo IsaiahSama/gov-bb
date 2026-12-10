@@ -7,6 +7,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { z } from "zod";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
 import { RegistryService } from "@/registry/registry.service";
 import {
   parseDefinition,
@@ -231,11 +232,9 @@ export class ApiV2RecipesService
       }
       const parsed = parseDefinition(recipe, formId, `${formId} from api_v2`);
       // A recipe that names a component this build lacks must not replace
-      // one that works. v1 hydration can't read a v2 definition.
-      // TODO(#53): trial-hydrate a v2 definition with the v2 path here.
-      if (!("schemaVersion" in parsed)) {
-        await this.registryService.hydrateForm(parsed);
-      }
+      // one that works. Each format hydrates with its own path (#53).
+      if ("schemaVersion" in parsed) hydrateDefinition(parsed);
+      else await this.registryService.hydrateForm(parsed);
       candidate.set(formId, parsed);
     }
 

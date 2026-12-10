@@ -18,6 +18,11 @@ deep-merges `validations` and `ui` over the registry defaults. Each element is
 `structuredClone`d first, so a hydrated contract never aliases the built-in
 registry singletons.
 
+A v2 definition hydrates with `hydrateDefinition` (`hydrate-definition.ts`,
+#53): each `components/…` ref becomes its `REGISTRY_COMPONENTS_V2` component
+with the ref's overrides applied by `v2.applyOverrides`. It reads no custom
+components, and reports unknown refs with the same `UnknownRefError`.
+
 ## Usage
 
 Inject `RegistryService` into any module that needs to resolve or hydrate forms.

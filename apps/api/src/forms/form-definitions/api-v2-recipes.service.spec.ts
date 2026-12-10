@@ -8,6 +8,7 @@ import { EventEmitter2, EventEmitterModule } from "@nestjs/event-emitter";
 import { Test } from "@nestjs/testing";
 import { vi, type Mock } from "vitest";
 import { EmailBodyBuilder } from "@/email/email-body.builder";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
 import { RegistryService } from "@/registry/registry.service";
 import {
   ApiV2RecipesService,
@@ -16,6 +17,9 @@ import {
 import { FormDefinitionsService } from "./form-definitions.service";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
 import { V2_ID, v2Definition } from "./__fixtures__/v2-definition";
+
+// Spied, not replaced, to see which definitions the v2 path hydrates.
+vi.mock("@/registry/hydrate-definition", { spy: true });
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
 const REAL_RECIPES_ROOT = path.join(__dirname, "recipes");
@@ -541,10 +545,11 @@ describe("ApiV2RecipesService", () => {
   });
 
   describe("in api_v2 mode", () => {
-    it("installs a set that mixes v1 and v2 definitions, trial-hydrating only the v1 ones (#49)", async () => {
+    it("installs a set that mixes v1 and v2 definitions, trial-hydrating each with its own path (#49, #53)", async () => {
       const loader = await loaderOver({ permit: await recipeText("permit") });
       const registry = registryWithBuiltins();
       const hydrateForm = vi.spyOn(registry, "hydrateForm");
+      vi.mocked(hydrateDefinition).mockClear();
       const service = serviceOver(loader, remote("api_v2"), registry);
       const v1 = await recipeText("permit", { title: "From api_v2" });
       const definition = await v2Definition();
@@ -565,8 +570,13 @@ describe("ApiV2RecipesService", () => {
         installed: { forms: 2 },
         lastFailure: null,
       });
+      // Only v1's path reads the custom components.
       expect(hydrateForm).toHaveBeenCalledTimes(1);
       expect(hydrateForm.mock.calls[0]![0]).toMatchObject({ formId: "permit" });
+      expect(hydrateDefinition).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(hydrateDefinition).mock.calls[0]![0]).toMatchObject({
+        id: V2_ID,
+      });
     });
 
     it("serves the set from api_v2, without a form the set no longer has", async () => {

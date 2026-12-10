@@ -69,6 +69,22 @@ describe("readAnswer", () => {
       );
     });
 
+    // A ref with no id takes its component's name (#8, #53).
+    it("reads a component ref with no id by its component's name", () => {
+      const form: v2.CamsForm = {
+        steps: [
+          {
+            id: "contact",
+            elements: [{ type: "question", ref: "components/email" }],
+          },
+        ],
+      };
+      const values = { contact: { email: "ada@example.bb" } };
+      expect(readAnswer(values, { reference: { answer: "email" }, form })).toBe(
+        "ada@example.bb",
+      );
+    });
+
     it("is undefined for an unanswered question or an unknown id", () => {
       expect(readAnswer({}, at("your-email"))).toBeUndefined();
       expect(readAnswer(VALUES, at("no-such-question"))).toBeUndefined();
