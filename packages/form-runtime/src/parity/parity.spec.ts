@@ -172,6 +172,7 @@ describe("v1 and v2 agree", () => {
 
 const a = (id: string) => ({ answer: id });
 const INVALID_NUMBER = "Enter a number, like 1250 or 0.50";
+const INVALID_WHOLE_NUMBER = "Enter a whole number, like 9";
 
 describe("#116's table: each difference, and the decision behind it", () => {
   it("notEqual matches an unanswered question in v1, where `ne` or not(selected) alone is unknown, so the converter writes any(empty(a), …) (B5, Q6 from #16)", () => {
@@ -441,7 +442,7 @@ describe("#116's table: each difference, and the decision behind it", () => {
     });
   });
 
-  it("v1 reads a number with Number(); v2 reads plain decimals only, and anything else is Invalid, with one message (#106; owner decisions on #112)", () => {
+  it("v1 reads a number with Number(); v2 reads plain decimals only, and anything else is Invalid, with one message, a whole number's on a question with an integer rule (#106; owner decisions on #112)", () => {
     const row = rules["min, max n → minimum, maximum n"];
     expect(messages(row, ".5")).toEqual({ v1: [], v2: [INVALID_NUMBER] });
     expect(messages(row, "1e1")).toEqual({ v1: [], v2: [INVALID_NUMBER] });
@@ -456,7 +457,17 @@ describe("#116's table: each difference, and the decision behind it", () => {
       ];
     expect(messages(endYear, "abc", { "primary-start-year": "2010" })).toEqual({
       v1: ["Must be greater than 2010", "End year must be a valid year"],
-      v2: [INVALID_NUMBER],
+      v2: [INVALID_WHOLE_NUMBER],
+    });
+    // A question with an integer rule asks for a whole number, as v1's
+    // occupant-age did in its own words (owner decision on #112).
+    const age =
+      rules[
+        'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)'
+      ];
+    expect(messages(age, ".5")).toEqual({
+      v1: ["Enter age as a whole number, like 9"],
+      v2: [INVALID_WHOLE_NUMBER],
     });
   });
 });

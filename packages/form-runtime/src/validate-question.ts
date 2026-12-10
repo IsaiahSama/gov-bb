@@ -24,8 +24,9 @@ import {
  * - Missing: only `required`, which fails when its `value` is true. Pass the
  *   question as logic leaves it, with setRequired's `value` (#109).
  * - Invalid: one message, under rule id "invalid": "Enter a number, like 1250
- *   or 0.50" for a number and "Check your answer" for most kinds, both the
- *   owner's wording (#112), and the date input's "{label} must be a real
+ *   or 0.50" for a number ("Enter a whole number, like 9" when it has an
+ *   `integer` rule) and "Check your answer" for most kinds, all the owner's
+ *   wording (#112), and the date input's "{label} must be a real
  *   date" for a date (below). Only a number can arrive Invalid from the
  *   browser (".5", "1e3", #106); any other kind is Invalid only in a crafted
  *   request.
@@ -72,7 +73,7 @@ import {
  * | An empty answer skips every other rule | Missing skips them                  | Kept, except whitespace-only text, now Missing (#106, B5) |
  * | Other failures, in key order           | in list order, with their rule ids  | Kept |
  * | minLength, maxLength count code points (zod 4.6.7, through the root override) | the same: "😀" is 1 | Kept |
- * | A number field's text read with `Number()`; ".5" or "1e3" passes, "abc" fails each number rule | Invalid: "Enter a number, like 1250 or 0.50" | Changed (owner decisions on #112: numbers read strictly, and this wording): one message, which replaces money-bds's "Enter the amount as a number, like 1250 or 1250.50" for those typings |
+ * | A number field's text read with `Number()`; ".5" or "1e3" passes, "abc" fails each number rule | Invalid: "Enter a number, like 1250 or 0.50", or "Enter a whole number, like 9" with an `integer` rule | Changed (owner decisions on #112: numbers read strictly, and this wording): one message, which replaces money-bds's "Enter the amount as a number, like 1250 or 1250.50" for those typings |
  * | A file entry that isn't a file fails each file rule | Invalid                  | Changed for crafted requests only |
  * | pattern compiled with "u", on the trimmed text; a bad regex fails | the authored flags, trimmed; the schema refuses a bad regex | Kept: the converter writes "u" |
  * | Text rules check each item of a list, skipping blanks | each value; the parser drops blanks | Kept |
@@ -104,6 +105,8 @@ export type RuleError = { ruleId: string; message: v2.RichText };
 const MB = 1_048_576;
 // The owner's wording (#112), for plain numbers and money amounts alike.
 const INVALID_NUMBER = "Enter a number, like 1250 or 0.50";
+// On a number question with an `integer` rule (owner decision on #112).
+const INVALID_WHOLE_NUMBER = "Enter a whole number, like 9";
 const INVALID = "Check your answer";
 // The date input's own errors (#113), in v1's wording.
 const YEAR_DIGITS = "Year must include 4 numbers";
@@ -333,7 +336,9 @@ export const validateQuestion = (
         ruleId: "invalid",
         message:
           question.kind === "number"
-            ? INVALID_NUMBER
+            ? question.validation?.some((rule) => rule.type === "integer")
+              ? INVALID_WHOLE_NUMBER
+              : INVALID_NUMBER
             : question.kind === "date"
               ? realDate(question.label)
               : INVALID,

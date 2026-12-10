@@ -280,6 +280,15 @@ describe("running", () => {
     },
   );
 
+  it("asks for a whole number when the number question has an integer rule (owner decision on #112)", () => {
+    expect(check(ask("number", [rule("integer")]), ".5")).toEqual([
+      { ruleId: "invalid", message: "Enter a whole number, like 9" },
+    ]);
+    expect(
+      check(ask("number", [rule("maxDecimalPlaces", { value: 0 })]), ".5"),
+    ).toEqual([{ ruleId: "invalid", message: INVALID_NUMBER }]);
+  });
+
   it("returns one Invalid message for every other kind, in a crafted request", () => {
     const invalid = [{ ruleId: "invalid", message: "Check your answer" }];
     expect(check(question("text"), 5)).toEqual(invalid);
