@@ -1,25 +1,13 @@
 import z from "zod";
 
+// Only what the client reads (submission-outcome.ts). An idempotent replay
+// sends exactly these, never the stored answers or audit trail (#187), so
+// requiring any other field here would reject every replay. A new submission
+// still sends the whole row; the extra fields are ignored.
 export const formSubmissionResponseBodySchema = z.object({
   id: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  idempotencyKey: z.string(),
   formId: z.string(),
-  // #1196: versionless submissions return null; older rows a semver string.
-  // The client doesn't read it — tolerate any/absent shape.
-  formVersion: z.string().nullable().optional(),
   status: z.string(),
-  // `values` is the server's echo of the submitted answers. The client does
-  // not read it back here (the confirmation screen needs only id / submittedAt
-  // / formId), and its real shape is richer than a flat record — repeatable
-  // steps are `Array<FormValues>` and file fields are arrays of upload-ref
-  // objects (see FormValuesByStep). Validating it strictly here rejected those
-  // valid shapes and made postFormSubmission throw, bouncing the user off the
-  // confirmation screen (#606). Treat it as opaque; it was already validated at
-  // submit time.
-  values: z.record(z.string(), z.unknown()),
-  meta: z.unknown(),
   // Nullable: payment ("gated") forms return `status: "pending_payment"` with
   // `submittedAt: null` — the submission isn't finalised until the citizen
   // pays. A non-nullable `z.string()` here rejected those responses, making

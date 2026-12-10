@@ -143,6 +143,16 @@ const BASE_DTO: SubmitDto = {
   values: { "step-1": { field1: "value1" } },
 };
 
+// All a replay's `data` carries: what the forms client reads, never the stored
+// answers (`values`) or audit trail (`meta`) (#187).
+const replayData = (row: FormSubmissionEntity) => ({
+  id: row.id,
+  referenceCode: row.referenceCode,
+  formId: row.formId,
+  status: row.status,
+  submittedAt: row.submittedAt,
+});
+
 describe("SubmissionsService", () => {
   describe("submit", () => {
     it("throws BadRequestException when idempotencyKey is missing", async () => {
@@ -416,11 +426,42 @@ describe("SubmissionsService", () => {
 
       expect(pipeline.run).not.toHaveBeenCalled();
       expect(result.outcome).toBe("duplicate");
-      expect(result.data).toBe(existing);
+      expect(result.data).toEqual(replayData(existing));
       expect(submissionRepo.findOne).toHaveBeenCalledWith({
         where: { idempotencyKey: "key-abc", formId: "test-form" },
       });
     });
+
+    // #187: anyone holding a leaked key and the form id gets the replay,
+    // whatever body they send, so it must not carry the citizen's answers or
+    // the audit trail back. Both replay paths answer through `replay()`.
+    it.each(["pre-check", "same-key race"])(
+      "sends no values or meta back in a %s replay (#187)",
+      async (path) => {
+        const stored = makeEntity({
+          meta: AUDIT_TRAIL as unknown as Record<string, unknown>,
+        });
+        const { service, submissionRepo, txRepo } = makeMocks({
+          existingEntity: path === "pre-check" ? stored : null,
+        });
+        if (path === "same-key race") {
+          (submissionRepo.findOne as Mock)
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(stored);
+          txRepo.save.mockRejectedValueOnce({
+            code: "23505",
+            constraint: "UQ_form_submissions_idempotency_key",
+          });
+        }
+
+        const result = await service.submit(BASE_DTO);
+
+        expect(result.outcome).toBe("duplicate");
+        expect(result.data).not.toHaveProperty("values");
+        expect(result.data).not.toHaveProperty("meta");
+        expect(result.data).toEqual(replayData(stored));
+      },
+    );
 
     // A retry / refresh of an already-accepted submission used to come back with
     // no `resolvedPolyclinic`, so the confirmation page rendered the generic
@@ -484,7 +525,7 @@ describe("SubmissionsService", () => {
 
       expect(pipeline.run).not.toHaveBeenCalled();
       expect(result.outcome).toBe("in_progress");
-      expect(result.data).toBe(existing);
+      expect(result.data).toEqual(replayData(existing));
     });
 
     it('returns outcome "duplicate" for SUBMITTED status', async () => {
@@ -616,7 +657,7 @@ describe("SubmissionsService", () => {
         const result = await service.submit(BASE_DTO);
 
         expect(txRepo.save).toHaveBeenCalledTimes(1);
-        expect(result.data).toBe(winner);
+        expect(result.data).toEqual(replayData(winner));
         expect(submissionRepo.findOne).toHaveBeenLastCalledWith({
           where: { idempotencyKey: "key-abc", formId: "test-form" },
         });
@@ -637,6 +678,7 @@ describe("SubmissionsService", () => {
       const winner = makeEntity({
         id: "race-entity",
         status: FormSubmissionStatus.PENDING_PAYMENT,
+        submittedAt: null,
       });
       const payment = {
         type: "payment",
@@ -659,6 +701,14 @@ describe("SubmissionsService", () => {
 
       expect(payment.process).not.toHaveBeenCalled();
       expect(result.outcome).toBe("duplicate");
+      // The forms client keeps the citizen on its payment branch from these.
+      expect(result.data).toEqual({
+        id: "race-entity",
+        referenceCode: "TF-2606-ABCDEFG",
+        formId: "test-form",
+        status: FormSubmissionStatus.PENDING_PAYMENT,
+        submittedAt: null,
+      });
     });
 
     // #182: the key is unique on its own, so a key stored for another form

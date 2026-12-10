@@ -332,9 +332,13 @@ export class SubmissionsService {
     // from the stored values, which is why the coordinate is persisted. The
     // same holds for `trackable`: a retry must show the same receipt.
     const { resolvedCatchment, trackable } = await this.replayOutcome(existing);
+    // Only what clients read (#187): never the stored answers (`values`) or
+    // audit trail (`meta`), as anyone holding the key and the form id gets
+    // this answer, whatever body they send.
+    const { id, referenceCode, formId, status, submittedAt } = existing;
     return {
       outcome: isProcessing ? "in_progress" : "duplicate",
-      data: existing,
+      data: { id, referenceCode, formId, status, submittedAt },
       message: isProcessing
         ? "Submission is currently being processed"
         : "Submission already exists",

@@ -43,4 +43,23 @@ describe("formSubmissionResponseBodySchema", () => {
       expect(result.data.id).toBe(basePayload.id);
     }
   });
+
+  // What the API sends for an idempotent replay: no values, meta, createdAt,
+  // updatedAt or idempotencyKey (#187).
+  it.each([
+    ["a replay", "submitted", "2026-06-04T13:07:32Z"],
+    ["a replay waiting on payment", "pending_payment", null],
+  ])(
+    "parses %s, which carries only the fields the client reads (#187)",
+    (_, status, submittedAt) => {
+      const result = formSubmissionResponseBodySchema.safeParse({
+        id: basePayload.id,
+        referenceCode: "JPP-20260604-130732-9JZRZC",
+        formId: basePayload.formId,
+        status,
+        submittedAt,
+      });
+      expect(result.success).toBe(true);
+    },
+  );
 });
