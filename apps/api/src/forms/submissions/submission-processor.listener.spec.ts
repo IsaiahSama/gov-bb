@@ -1,4 +1,5 @@
 import type { Mock, Mocked } from "vitest";
+import { Logger } from "@nestjs/common";
 import { SubmissionProcessorListener } from "./submission-processor.listener";
 import { ProcessorFactory } from "./processors/processor-factory.service";
 import { CamsProcessor } from "./processors/cams.processor";
@@ -677,8 +678,19 @@ describe("SubmissionProcessorListener — v2 form", () => {
       unpaired,
     ]);
 
+    const logged = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
     const { enqueue, repo } = await dispatch(event);
 
+    // Each failure names its type and index, never a value.
+    const lines = logged.mock.calls.map(([message]) => String(message));
+    logged.mockRestore();
+    expect(lines).toEqual([
+      'Processor "webhook" index=0 could not be resolved for submission sub-1',
+      'Processor "email" index=1 could not be resolved for submission sub-1',
+      'Processor "webhook" index=3 could not be resolved for submission sub-1',
+    ]);
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -690,18 +702,26 @@ describe("SubmissionProcessorListener — v2 form", () => {
     expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1, 3]);
   });
 
-  it("dispatches nothing when the form's v2 definition is gone", async () => {
+  it("records every non-gating entry failed when the form's v2 definition is gone", async () => {
     const producer = makeProducer();
+    const repo = makeRepo();
+    const payment = {
+      type: "payment",
+      config: {},
+    } as unknown as Processor;
     await new SubmissionProcessorListener(
-      makeFactory([makeProcessor("webhook")]),
+      makeFactory([makeProcessor("webhook"), makeProcessor("payment", true)]),
       producer,
       makeSqsConfig(true) as any,
       new ExpressionsService(),
-      makeRepo() as any,
+      repo as any,
       { findV2ByFormId: async () => null } as never,
-    ).handleSubmissionCreated(await store([webhook]));
+    ).handleSubmissionCreated(
+      await store([payment, webhook, { type: "ghost", config: {} }, webhook]),
+    );
 
     expect(producer.enqueue).not.toHaveBeenCalled();
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 3]);
   });
 
   it("records no failure for a gating entry, which payment resolves at submit", async () => {

@@ -5,6 +5,7 @@ import type { Processor, ResolvedProcessor } from "@govtech-bb/form-types";
 import { resolvedProcessorSchema, v2 } from "@govtech-bb/form-types";
 import {
   type ExpressionContext,
+  Invalid,
   evaluateExpression,
 } from "@govtech-bb/form-runtime";
 import {
@@ -82,10 +83,22 @@ export class ExpressionsService {
  * Evaluates the fields processors.ts types as expressions. An email's
  * expression recipient is left as it is, so it still fails the check: an
  * answer-derived address would get the MDA summary (owner question on #218).
+ * A Missing or Invalid value fails the check, an optional `subject` too.
  */
 function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
   const value = (expression: v2.Expression) =>
     evaluateExpression(expression, context);
+  // The HTTP client strips CR and LF from a header and drops characters above
+  // U+00FF, so a value holding one would be sent altered: Invalid instead.
+  const header = (expression: v2.Expression) => {
+    const result = value(expression);
+    return typeof result === "string" &&
+      [...result].some(
+        (c) => c === "\r" || c === "\n" || (c.codePointAt(0) ?? 0) > 0xff,
+      )
+      ? Invalid
+      : result;
+  };
   switch (p.type) {
     case "webhook": {
       const { headers } = p.config;
@@ -95,7 +108,7 @@ function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
         config: {
           ...p.config,
           headers: Object.fromEntries(
-            Object.entries(headers).map(([name, e]) => [name, value(e)]),
+            Object.entries(headers).map(([name, e]) => [name, header(e)]),
           ),
         },
       };

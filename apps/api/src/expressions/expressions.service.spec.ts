@@ -369,5 +369,82 @@ describe("ExpressionsService", () => {
       expect((result as Error).message).toMatch(/config\.amount/);
       expect((result as Error).message).not.toContain("Jane");
     });
+
+    // Pending an owner decision on #218: v1's null dynamic subject failed too.
+    it("fails an email whose optional subject is missing, rather than sending the default", () => {
+      const fixed = { type: "email", config: { recipient: "a@example.com" } };
+      const [kept, failed] = resolve([
+        fixed,
+        {
+          type: "email",
+          config: { recipient: "a@example.com", subject: { answer: "absent" } },
+        },
+      ]);
+      expect(kept).toEqual(fixed);
+      expect(failed).toBeInstanceOf(Error);
+      expect((failed as Error).message).toMatch(
+        /^Processor\[1\] \(email\).*config\.subject/,
+      );
+    });
+
+    it("sends a coalesce's fallback for a missing answer", () => {
+      const [result] = resolve([
+        {
+          type: "email",
+          config: {
+            recipient: "a@example.com",
+            subject: {
+              op: "coalesce",
+              args: [{ answer: "absent" }, "Default"],
+            },
+          },
+        },
+      ]);
+      expect(result).toEqual({
+        type: "email",
+        config: { recipient: "a@example.com", subject: "Default" },
+      });
+    });
+
+    // The HTTP client would strip CR and LF and drop characters above U+00FF.
+    it.each(["a\r\nX-Injected: 1", "trail\n", "Łukasz", "日本"])(
+      "fails a header that can't carry its evaluated value (%j), naming no value",
+      (header) => {
+        const [result] = service.resolveProcessorsV2(
+          [
+            {
+              type: "webhook",
+              config: {
+                endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+                headers: { "X-Name": { answer: "name" } },
+              },
+            } as { type: string },
+          ],
+          { ...context, answer: () => header },
+        );
+        expect(result).toBeInstanceOf(Error);
+        const { message } = result as Error;
+        expect(message).toMatch(/^Processor\[0\] \(webhook\).*X-Name/);
+        expect(message).not.toContain(header.trim());
+      },
+    );
+
+    it("keeps a Latin-1 header value", () => {
+      const [result] = service.resolveProcessorsV2(
+        [
+          {
+            type: "webhook",
+            config: {
+              endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+              headers: { "X-Name": { answer: "name" } },
+            },
+          } as { type: string },
+        ],
+        { ...context, answer: () => "José" },
+      );
+      expect(result).toMatchObject({
+        config: { headers: { "X-Name": "José" } },
+      });
+    });
   });
 });

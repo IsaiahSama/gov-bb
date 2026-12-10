@@ -59,6 +59,19 @@ export class SubmissionProcessorListener {
         `Failed to resolve processors for submission ${payload.submissionId} — non-gating dispatch skipped`,
         err,
       );
+      // v2 (#218): no definition, or its logic threw, so no entry can run.
+      // Record each one that would have been dispatched. v1 records none.
+      if (formSchemaVersionOf(payload.meta) === 2) {
+        const failed = payload.processors.flatMap(({ type }, index) => {
+          const handler = this.processorFactory.resolveByType(type);
+          return handler && !handler.gatesPipeline ? [index] : [];
+        });
+        if (failed.length > 0)
+          await this.submissions.markProcessorsFailed(
+            payload.submissionId,
+            failed,
+          );
+      }
       return;
     }
 
@@ -147,7 +160,7 @@ export class SubmissionProcessorListener {
       .map((entry, index) => {
         if (!(entry instanceof Error)) return entry as unknown as Processor;
         this.logger.error(
-          `Processor index=${index} could not be resolved for submission ${payload.submissionId}`,
+          `Processor "${payload.processors[index].type}" index=${index} could not be resolved for submission ${payload.submissionId}`,
           entry,
         );
         unresolved.add(index);
