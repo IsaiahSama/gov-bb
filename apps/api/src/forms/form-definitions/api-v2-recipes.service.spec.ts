@@ -520,6 +520,24 @@ describe("ApiV2RecipesService", () => {
       expect(result.secondRequest.has("if-none-match")).toBe(false);
       expect(result.servedAfterGood).toEqual({ permit: "From api_v2" });
     });
+
+    it("installs nothing when a v2 definition fails the definition validator (#151)", async () => {
+      const good = await recipeText("permit");
+      const definition = await v2Definition();
+      definition.logic[0].when.conditions[0].question = "nobody";
+
+      const result = await afterRejected(() =>
+        answer([
+          stored("permit", good),
+          stored(V2_ID, JSON.stringify(definition)),
+        ]),
+      );
+
+      expect(result.servedAfterRejected).toEqual(FILES);
+      expect(result.statusAfterRejected.lastFailure?.message).toContain(
+        `Definition ${V2_ID} from api_v2: unknown-reference at logic.0.when.conditions.0`,
+      );
+    });
   });
 
   describe("in api_v2 mode", () => {

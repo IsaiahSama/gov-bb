@@ -546,6 +546,10 @@ describe("v2 validateDefinition", () => {
         { kind: "text", label: ["Hello ", { answer: "name" }] },
       ],
       [
+        "reads a calculated value",
+        { kind: "text", label: ["Total ", { value: "total" }] },
+      ],
+      [
         "sets an address lookup's targets, once for the ref",
         {
           kind: "address-lookup",
@@ -583,6 +587,36 @@ describe("v2 validateDefinition", () => {
           ),
         ).toEqual([["component-logic", at(0, 1, "ref")]]),
     );
+
+    // components/date-of-birth's v1 `past` rule (#154): the date names
+    // nothing in the form.
+    it("accepts a component that reads the date", () =>
+      expect(
+        issues(form([page("about", [ref("odd")])]), {
+          "components/odd": {
+            kind: "date",
+            label: "Date of birth",
+            validation: [
+              {
+                id: "past",
+                type: "dateBefore",
+                value: { context: "today" },
+                message: "Enter a date in the past",
+              },
+            ],
+          },
+        }),
+      ).toEqual([]));
+
+    it("checks the format of a date a component shows", () =>
+      expect(
+        issues(form([page("about", [ref("odd")])]), {
+          "components/odd": {
+            kind: "text",
+            label: ["Since ", { context: "today", format: { type: "number" } }],
+          },
+        }),
+      ).toEqual([["bad-format", at(0, 0, "ref")]]));
 
     it.each<[string, object, PropertyKey[]]>([
       [
