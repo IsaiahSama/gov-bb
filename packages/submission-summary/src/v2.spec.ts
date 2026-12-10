@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
-import { evaluateLogic } from "@govtech-bb/form-runtime";
+import {
+  type PlacedForm,
+  evaluateLogic,
+  placeRefs,
+} from "@govtech-bb/form-runtime";
 import {
   type FieldOverrides,
   type FormStep,
@@ -63,7 +67,7 @@ function build(
     locale: "en-GB",
     steps,
     logic,
-  } as unknown as v2.FormDefinition;
+  } as unknown as PlacedForm;
   return buildSubmissionSectionsV2({
     definition,
     logic: evaluateLogic(definition, answers),
@@ -356,8 +360,11 @@ describe("a converted recipe", () => {
   const v1Recipe = read(
     "apps/api/src/forms/form-definitions/recipes/apply-for-offensive-matter-licence.json",
   );
-  const definition: v2.FormDefinition = read(
-    "packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
+  const definition = placeRefs(
+    read(
+      "packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
+    ) as v2.FormDefinition,
+    REGISTRY_COMPONENTS_V2,
   );
 
   // Hydrated as the API hydrates a recipe: each ref is its component with the
@@ -434,11 +441,9 @@ describe("a converted recipe", () => {
       values: values as never,
       visibility: visibility(),
     });
-    const registry = REGISTRY_COMPONENTS_V2;
     const v2Sections = buildSubmissionSectionsV2({
       definition,
-      logic: evaluateLogic(definition, values, { registry }),
-      registry,
+      logic: evaluateLogic(definition, values),
     });
 
     expect(v2Sections).toEqual(v1);

@@ -4,6 +4,7 @@ import {
   evaluateLogic,
   type EntryResult,
   type FileAnswer,
+  type PlacedForm,
 } from "@govtech-bb/form-runtime";
 import { validate as validateFields } from "@govtech-bb/form-validation";
 import {
@@ -199,15 +200,14 @@ export class SubmissionPipelineService {
   private async runV2(
     dto: SubmitDto,
     draft: FormDraftEntity | null,
-    definition: v2.FormDefinition,
+    definition: PlacedForm,
   ): Promise<PipelineResult> {
-    // Hydrated, so every question is inline: no ref is left to place.
     const pages = definition.steps.map((page) => ({
       id: page.id,
       key: v2.effectiveKey(page),
       repeat: page.role === "questions" ? page.repeat : undefined,
       questions: page.elements.flatMap((element) =>
-        element.type === "question" && !("ref" in element)
+        element.type === "question"
           ? [{ question: element, key: v2.effectiveKey(element) }]
           : [],
       ),

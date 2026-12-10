@@ -34,17 +34,21 @@ import {
  *   What holds an element ANDs its visibility in: a page its elements, a
  *   question its options, parts and hint blocks, a block the blocks and items
  *   in it. A `hidden` question is never hidden (#84).
- * - A calculated value is worked out each time it is read, its setValue
- *   rules judged then. A result that isn't its `valueType` is Invalid.
- *   Calculated values that read each other in a cycle throw, naming them.
+ * - A calculated value is worked out where it is read, its setValue rules
+ *   judged then. A result that isn't its `valueType` is Invalid. Calculated
+ *   values that read each other in a cycle throw, naming them. What an answer
+ *   reads changes only when a question hides, so a value is kept until the
+ *   next one does: values that share what they read are worked out once.
  * - Answers are raw, grouped by page key then question key (#7), and parsed
  *   by kind (#106), so a question `repeat`'s answer is a list. A repeating
  *   page's answers are a list of entries under its key, each holding its
  *   questions' keys. A question's `default` is the browser's to fill in, as
  *   v1's `defaultValues`: this reads only the answers it is given.
- * - `today` is pinned once per pass (#108). Component refs are placed from
- *   `context.registry`. A ref the registry lacks, or a reference to no
- *   question or calculated value, throws: the definition is wrong (#90).
+ * - `today` is pinned once per pass (#108). The form's component refs are
+ *   placed once, by `placeRefs`, before any pass (#115): logic, the route and
+ *   the verdict read the placed form. A ref the registry lacks, or a
+ *   reference to no question or calculated value, throws: the definition is
+ *   wrong (#90).
  *
  * Repeats (#110)
  * - A rule or calculated value with a `scope` runs once per entry of the
@@ -68,10 +72,39 @@ import {
 export type LogicContext = Pick<
   ExpressionContext,
   "today" | "submissionReference" | "submittedAt"
-> & {
-  /** The registry's v2 components, which the form's refs place. */
-  registry?: v2.Registry;
+>;
+
+type Placed<P> = P extends { elements: (infer E)[] }
+  ? Omit<P, "elements"> & { elements: Exclude<E, v2.ComponentRef>[] }
+  : never;
+/** A page whose component refs are placed as questions. */
+export type PlacedPage = Placed<v2.Page>;
+/** A form whose component refs are placed as questions, by `placeRefs`. */
+export type PlacedForm = Omit<v2.FormDefinition, "steps"> & {
+  steps: PlacedPage[];
 };
+
+/**
+ * Place a form's component refs from the registry as questions. Run it once
+ * when the form loads: each ref is a zod parse (#115).
+ */
+export const placeRefs = <F extends Pick<v2.FormDefinition, "steps">>(
+  definition: F,
+  registry: v2.Registry,
+): Omit<F, "steps"> & { steps: PlacedPage[] } => ({
+  ...definition,
+  // A cast: TS can't see that a page of content only keeps content only, as
+  // content blocks pass through.
+  steps: definition.steps.map((page) => ({
+    ...page,
+    elements: page.elements.map((element) => {
+      if (!("ref" in element)) return element;
+      const component = registry[element.ref];
+      if (!component) throw new Error(`The registry has no "${element.ref}"`);
+      return v2.applyOverrides(component, element);
+    }),
+  })) as PlacedPage[],
+});
 
 type Part = "label" | "hint" | "input";
 type Hint = v2.RichText | v2.ContentBlock[];
@@ -130,20 +163,27 @@ export type EntryResult = Pick<
   | "values"
 >;
 
+// With no prototype, so an id such as "constructor" reads only what was set.
+const blank = () => Object.create(null);
+
 const records = (): EntryResult => ({
-  visible: {},
-  options: {},
-  parts: {},
-  items: {},
-  required: {},
-  labels: {},
-  hints: {},
-  errors: {},
-  answers: {},
-  values: {},
+  visible: blank(),
+  options: blank(),
+  parts: blank(),
+  items: blank(),
+  required: blank(),
+  labels: blank(),
+  hints: blank(),
+  errors: blank(),
+  answers: blank(),
+  values: blank(),
 });
 
-type Group = Record<string, unknown> | undefined;
+// A raw answer under its key: its own, never one of Object.prototype's.
+const field = (group: unknown, key: string) =>
+  typeof group === "object" && group !== null && Object.hasOwn(group, key)
+    ? (group as Record<string, unknown>)[key]
+    : undefined;
 
 // What a question may carry that the `hidden` kind doesn't.
 type Asked = {
@@ -167,25 +207,11 @@ const reads = (node: unknown): string[] => {
     : Object.values(node).flatMap(reads);
 };
 
-/** A page element, a component ref placed from the registry as its question. */
-export const placeElement = (
-  element: v2.Element,
-  registry: v2.Registry,
-): v2.Question | v2.ContentBlock => {
-  if (!("ref" in element)) return element;
-  const component = registry[element.ref];
-  if (!component) throw new Error(`The registry has no "${element.ref}"`);
-  return v2.applyOverrides(component, element);
-};
-
-/** Run a form's logic rules over its raw answers. */
+/** Run a placed form's logic rules over its raw answers. */
 export const evaluateLogic = (
-  definition: Pick<
-    v2.FormDefinition,
-    "steps" | "logic" | "calculated" | "timeZone"
-  >,
+  definition: Pick<PlacedForm, "steps" | "logic" | "calculated" | "timeZone">,
   answers: Readonly<Record<string, unknown>>,
-  { registry = {}, ...pinned }: LogicContext = {},
+  pinned: LogicContext = {},
 ): LogicResult => {
   // What the enabled rules change, by action, target and part, in order,
   // each with its rule: the scope it runs in is its repeating page, or ""
@@ -222,14 +248,11 @@ export const evaluateLogic = (
         );
   }
 
-  // Each page with its elements, refs placed as questions.
-  const pages = definition.steps.map((page) => {
-    const elements = page.elements.map((element) =>
-      placeElement(element, registry),
-    );
-    const repeat = page.role === "questions" && page.repeat;
-    return { page, elements, repeat };
-  });
+  const pages = definition.steps.map((page) => ({
+    page,
+    elements: page.elements,
+    repeat: page.role === "questions" && page.repeat,
+  }));
   // Each question with the scope it is answered in, and its page's key.
   const questions = new Map(
     pages.flatMap(({ page, elements, repeat }) =>
@@ -282,25 +305,32 @@ export const evaluateLogic = (
   };
   for (const id of calculated.keys()) check(id, []);
 
+  // Counts the questions hidden so far: what an answer reads, and so every
+  // calculated value, holds until the next one hides.
+  let hides = 0;
+
   // Judging rules in one scope, into its state: the form's (""), or, given
   // the form's context, one entry's of a repeating page. `group` gives the
   // raw answers under a page key.
   const judge = (
     scope: string,
     state: EntryResult,
-    group: (key: string) => Group,
+    group: (key: string) => unknown,
     form?: ConditionContext,
   ) => {
     const { visible } = state;
+    const known = new Map<string, { hides: number; value: Parsed }>();
     const own = {
       answer: (id: string) => {
         const { question, home, group: key } = find(questions, id, "question");
         inScope(id, home, scope);
         return visible[id] === false
           ? Missing
-          : parseAnswer(question, group(key)?.[v2.effectiveKey(question)]);
+          : parseAnswer(question, field(group(key), v2.effectiveKey(question)));
       },
       value: (id: string) => {
+        const kept = known.get(id);
+        if (kept?.hides === hides) return kept.value;
         const {
           expression,
           valueType,
@@ -313,7 +343,10 @@ export const evaluateLogic = (
         );
         const fits =
           valueType === "date" ? isDate(value) : typeof value === valueType;
-        return fits || value === Missing || value === Invalid ? value : Invalid;
+        const result =
+          fits || value === Missing || value === Invalid ? value : Invalid;
+        known.set(id, { hides, value: result });
+        return result;
       },
     };
     const context: ConditionContext = form
@@ -381,6 +414,7 @@ export const evaluateLogic = (
         question.kind === "hidden" ||
         (page && show(start, id) && part("input"));
       visible[id] = shown;
+      if (!shown) hides += 1;
       const hintShown = shown && part("hint");
       state.parts[id] = {
         label: shown && part("label"),
@@ -429,13 +463,13 @@ export const evaluateLogic = (
 
   const result: LogicResult = {
     ...records(),
-    titles: {},
-    goTo: {},
-    completion: {},
-    entries: {},
-    counts: {},
+    titles: blank(),
+    goTo: blank(),
+    completion: blank(),
+    entries: blank(),
+    counts: blank(),
   };
-  const form = judge("", result, (key) => answers[key] as Group);
+  const form = judge("", result, (key) => field(answers, key));
   // Pinned once, so rules judged around midnight agree (#108).
   form.context.today = evaluateExpression(
     { context: "today" },
@@ -453,7 +487,7 @@ export const evaluateLogic = (
     if (!repeat) form.walk(elements, shown);
     else {
       const key = v2.effectiveKey(page);
-      const raw = answers[key];
+      const raw = field(answers, key);
       const entries = (Array.isArray(raw) ? raw : []).map((group) => {
         const entry = records();
         const scope = judge(page.id, entry, () => group, form.context);

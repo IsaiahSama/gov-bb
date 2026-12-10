@@ -11,6 +11,7 @@ import { FormDefinitionsService } from "../form-definitions/form-definitions.ser
 import { FormDraftsService } from "../form-drafts/form-drafts.service";
 import { FilesService } from "@/files/files.service";
 import type { ServiceContract, v2 } from "@govtech-bb/form-types";
+import type { PlacedForm } from "@govtech-bb/form-runtime";
 import type { FormDraftEntity } from "@/database/entities/form-draft.entity";
 import type { SubmissionValues, SubmitDto } from "./submissions.types";
 import { INFECTED_FILE_MESSAGE } from "@/files/malware-scan-status";
@@ -791,7 +792,7 @@ describe("SubmissionPipelineService", () => {
   // Answers by page key, then question key; a repeating page's entries a
   // list under its key (#7).
   describe("a v2 form (#57)", () => {
-    const resolveV2 = (definition: v2.FormDefinition) => {
+    const resolveV2 = (definition: PlacedForm) => {
       definitionsService.findV2ByFormId.mockResolvedValue({
         definition,
         served: {} as v2.ServedForm,
@@ -960,7 +961,7 @@ describe("SubmissionPipelineService", () => {
           { id: "done", role: "confirmation", title: "Done", elements: [] },
         ],
         logic,
-      }) as unknown as v2.FormDefinition;
+      }) as unknown as PlacedForm;
     // Its key isn't its id, nor are its file question's and the repeating
     // page's: everything the answers are grouped by is the key (#7).
     const about = {

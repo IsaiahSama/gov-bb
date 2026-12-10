@@ -1,4 +1,5 @@
-import { v2 } from "@govtech-bb/form-types";
+import type { v2 } from "@govtech-bb/form-types";
+import { type PlacedForm, placeRefs } from "@govtech-bb/form-runtime";
 import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import { UnknownRefError, type UnknownRef } from "./hydrate-form";
 
@@ -9,31 +10,24 @@ import { UnknownRefError, type UnknownRef } from "./hydrate-form";
  * Refs resolve against REGISTRY_COMPONENTS_V2 only, never a DB-backed custom
  * component (G6). Throws `UnknownRefError` listing every ref the registry
  * lacks. `applyOverrides` parses, which builds new objects, so the result
- * shares none with the registry.
+ * shares none with the registry. The runtime's `placeRefs` places them (#115).
  */
-export function hydrateDefinition(
-  definition: v2.FormDefinition,
-): v2.FormDefinition {
-  const unknownRefs: UnknownRef[] = [];
-  // A cast: TS can't see that a page whose role holds content only maps its
-  // elements to content only, as content blocks pass through.
-  const steps = definition.steps.map((page) => ({
-    ...page,
-    elements: page.elements.map((element, index) => {
-      if (!("ref" in element)) return element;
-      const component =
-        REGISTRY_COMPONENTS_V2[element.ref as `components/${string}`];
-      if (component) return v2.applyOverrides(component, element);
-      unknownRefs.push({
-        ref: element.ref,
-        path: `steps[${page.id}].elements[${index}].ref`,
-      });
-      return element;
-    }),
-  })) as v2.Page[];
-
+export function hydrateDefinition(definition: v2.FormDefinition): PlacedForm {
+  const unknownRefs: UnknownRef[] = definition.steps.flatMap((page) =>
+    page.elements.flatMap((element, index) =>
+      "ref" in element &&
+      !REGISTRY_COMPONENTS_V2[element.ref as `components/${string}`]
+        ? [
+            {
+              ref: element.ref,
+              path: `steps[${page.id}].elements[${index}].ref`,
+            },
+          ]
+        : [],
+    ),
+  );
   if (unknownRefs.length > 0) {
     throw new UnknownRefError(unknownRefs);
   }
-  return { ...definition, steps };
+  return placeRefs(definition, REGISTRY_COMPONENTS_V2);
 }

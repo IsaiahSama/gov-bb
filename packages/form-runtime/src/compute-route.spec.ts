@@ -3,10 +3,12 @@ import {
   Missing,
   computeRoute,
   evaluateLogic,
+  placeRefs,
   reviewItems,
 } from "./index";
 
 type Definition = Parameters<typeof evaluateLogic>[0];
+type Unplaced = Parameters<typeof placeRefs>[0];
 type Form = { steps: unknown[]; logic?: unknown[] };
 
 const question = (id: string, fields: object = {}) => ({
@@ -82,11 +84,8 @@ const logicOf = (
   });
 const route = (form: Form, raw: Record<string, unknown> = {}) =>
   computeRoute(form as Definition, logicOf(form, raw));
-const review = (
-  form: Form,
-  raw: Record<string, unknown> = {},
-  context: LogicContext = {},
-) => reviewItems(form as Definition, logicOf(form, raw, context), context);
+const review = (form: Form, raw: Record<string, unknown> = {}) =>
+  reviewItems(form as Definition, logicOf(form, raw));
 
 describe("computeRoute", () => {
   it("lists the shown pages in order, each with the questions shown on it: what the audit trail records as active", () => {
@@ -122,24 +121,21 @@ describe("computeRoute", () => {
     const registry = {
       "components/email": { label: "Email", kind: "email" as const },
     };
-    const form = {
-      steps: [
-        page("p1", [{ type: "question", ref: "components/email" }]),
-        ...ENDING,
-      ],
-    };
-    const logic = logicOf(
-      form,
-      { p1: { email: "ada@example.com" } },
+    const form = placeRefs(
       {
-        registry,
-      },
+        steps: [
+          page("p1", [{ type: "question", ref: "components/email" }]),
+          ...ENDING,
+        ],
+      } as Unplaced,
+      registry,
     );
-    expect(computeRoute(form as Definition, logic)[0]).toEqual({
+    const logic = logicOf(form, { p1: { email: "ada@example.com" } });
+    expect(computeRoute(form, logic)[0]).toEqual({
       page: "p1",
       questions: ["email"],
     });
-    expect(reviewItems(form as Definition, logic, { registry })[0]).toEqual({
+    expect(reviewItems(form, logic)[0]).toEqual({
       page: "p1",
       title: "p1",
       items: [{ question: "email", label: "Email", answer: "ada@example.com" }],
@@ -440,23 +436,23 @@ describe("reviewItems", () => {
         review: false,
       },
     };
-    const form = {
-      steps: [
-        page("p1", [
-          { type: "question", ref: "components/show-hide", id: "more" },
-          question("details", { visible: false }),
-        ]),
-        ...ENDING,
-      ],
-      logic: [rule("open", eq("more", true), show("details"))],
-    };
+    const form = placeRefs(
+      {
+        steps: [
+          page("p1", [
+            { type: "question", ref: "components/show-hide", id: "more" },
+            question("details", { visible: false }),
+          ]),
+          ...ENDING,
+        ],
+        logic: [rule("open", eq("more", true), show("details"))],
+      } as Unplaced,
+      registry,
+    );
     const raw = { p1: { more: true, details: "Revealed" } };
-    expect(review(form, raw, { registry })[0].items).toEqual([
+    expect(review(form, raw)[0].items).toEqual([
       { question: "details", label: "details", answer: "Revealed" },
     ]);
-    expect(() =>
-      reviewItems(form as Definition, logicOf(form, raw, { registry })),
-    ).toThrow('The registry has no "components/show-hide"');
   });
 
   it("gives no section to a page with nothing to review: content only, as the intro, review and confirmation pages, or only questions left out", () => {
