@@ -1,16 +1,20 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { HttpService } from "@nestjs/axios";
-import type { WebhookMapping } from "@govtech-bb/form-types";
+import { v2, type WebhookMapping } from "@govtech-bb/form-types";
 import type {
   ISubmissionProcessor,
   ProcessorOutput,
 } from "./submission-processor.interface";
-import type { SubmissionCreatedEvent } from "../submissions.types";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "../submissions.types";
 import { sign } from "./webhook-signature";
-import { assertSafeUrl } from "./url-safety";
+import { assertSafeUrl, UnsafeUrlError } from "./url-safety";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import { buildMappedCasePayload } from "./webhook-mapping";
-import { idempotencyKey, timedPost } from "./http-post";
+import { HttpPostError, idempotencyKey, timedPost } from "./http-post";
+import { NonRetryableError } from "./non-retryable-error";
 import { WebhookConfigError } from "./webhook-errors";
 import { WebhookDestinationsService } from "@/forms/webhook-destinations/webhook-destinations.service";
 import { FormDefinitionsService } from "../../form-definitions/form-definitions.service";
@@ -24,6 +28,38 @@ interface WebhookEndpoint {
   env: string;
   path?: string;
 }
+
+/** A base URL plus a path on it, as an endpoint names them. */
+const endpointUrl = (base: string, path = "") => {
+  const relative = path.replace(/^\/+/, "");
+  return relative
+    ? new URL(relative, base.endsWith("/") ? base : `${base}/`).toString()
+    : base;
+};
+
+/** The generic webhook's body, for v1 and v2 forms alike. */
+const envelope = (payload: SubmissionCreatedEvent) =>
+  JSON.stringify({
+    event: "submission.created",
+    version: "1",
+    timestamp: new Date().toISOString(),
+    data: {
+      submissionId: payload.submissionId,
+      formId: payload.formId,
+      formVersion: payload.formVersion,
+      values: payload.values,
+      meta: payload.meta,
+      submittedAt: payload.meta.submittedAt,
+    },
+  });
+
+/** A failed request's code, such as ECONNREFUSED; never its message. */
+const errorCode = (err: unknown) => {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === "string") return code;
+  return err instanceof Error ? err.name : "unknown";
+};
+
 type WebhookAuth =
   | { scheme: "hmac"; secret: string; signatureHeader?: string }
   | { scheme: "apiKey"; header: string; secretEnv: string }
@@ -56,6 +92,8 @@ export class WebhookProcessor implements ISubmissionProcessor {
   ) {}
 
   async process(payload: SubmissionCreatedEvent): Promise<ProcessorOutput> {
+    if (formSchemaVersionOf(payload.meta) === 2) return this.processV2(payload);
+
     // Per-entry dispatch (issue #95): act on exactly the entry addressed by
     // processorIndex. Defaults to 0 for direct single-entry invocation.
     const index = payload.processorIndex ?? 0;
@@ -137,19 +175,7 @@ export class WebhookProcessor implements ISubmissionProcessor {
             visibility: payload.meta,
           }),
         )
-      : JSON.stringify({
-          event: "submission.created",
-          version: "1",
-          timestamp: new Date().toISOString(),
-          data: {
-            submissionId: payload.submissionId,
-            formId: payload.formId,
-            formVersion: payload.formVersion,
-            values: payload.values,
-            meta: payload.meta,
-            submittedAt: payload.meta.submittedAt,
-          },
-        });
+      : envelope(payload);
 
     // Reserved headers are applied last so author-supplied custom headers cannot
     // override Content-Type, the auth header, or the idempotency key. The key
@@ -197,6 +223,115 @@ export class WebhookProcessor implements ISubmissionProcessor {
     return { kind: "completed" };
   }
 
+  /**
+   * A v2 form's webhook (#19). It posts v1's envelope. `data.values` holds the
+   * answers as #7 stores them: by page key, then question key, a repeating
+   * page's entries as a list, and calculated values under `_calculated`.
+   * `data.meta` is the audit trail, with `formSchemaVersion: 2`.
+   *
+   * - The entry is parsed again with v2's resolved schema, so a queued
+   *   snapshot still holds an env-named endpoint and an API key paired with
+   *   its own endpoint (#206, #208). One that fails is dropped, not retried:
+   *   its snapshot can't change.
+   * - The endpoint gets the https and public-host check, as CAMS's does.
+   * - A missing endpoint or secret env var throws, so the delivery retries,
+   *   then dead-letters with an alert. v1 skips it and reports success.
+   * - Custom headers can't set a reserved header, in any letter case.
+   * - Logs and errors name the env var, never the URL, a key or an answer:
+   *   an endpoint without apiKey auth may still be named `…_KEY`.
+   */
+  private async processV2(
+    payload: SubmissionCreatedEvent,
+  ): Promise<ProcessorOutput> {
+    const index = payload.processorIndex ?? 0;
+    const id = payload.submissionId;
+    const parsed = v2.resolvedProcessorSchema.safeParse(
+      payload.processors[index],
+    );
+    if (!parsed.success || parsed.data.type !== "webhook") {
+      const detail = parsed.success
+        ? `type ${parsed.data.type}`
+        : parsed.error.issues
+            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+            .join("; ");
+      throw new NonRetryableError(
+        `[webhook] processor ${index} of submission ${id} is not a v2 webhook: ${detail}`,
+      );
+    }
+    const { endpoint, method, headers, auth, timeoutMs } = parsed.data.config;
+
+    let url: string;
+    try {
+      url = endpointUrl(this.envV2(endpoint.env, id), endpoint.path);
+      await assertSafeUrl(url);
+    } catch (err) {
+      if (err instanceof WebhookConfigError) throw err;
+      // Retryable: a DNS lookup that failed may pass next time.
+      const reason =
+        err instanceof UnsafeUrlError ? err.reason : "is not a valid URL";
+      throw new UnsafeUrlError(
+        `[webhook] ${endpoint.env} ${reason} — submission ${id} not delivered`,
+        reason,
+      );
+    }
+
+    const body = envelope(payload);
+    const reserved = ["content-type", "x-idempotency-key"];
+    const authHeaders: Record<string, string> = {};
+    if (auth && auth.scheme !== "none") {
+      const secret = this.envV2(auth.secretEnv, id);
+      const [name, value] =
+        auth.scheme === "hmac"
+          ? [
+              auth.signatureHeader ?? DEFAULT_SIGNATURE_HEADER,
+              sign(body, secret),
+            ]
+          : [auth.header, secret];
+      reserved.push(name.toLowerCase());
+      authHeaders[name] = value;
+    }
+    const sent: Record<string, string> = {
+      ...Object.fromEntries(
+        Object.entries(headers ?? {}).filter(
+          ([name]) => !reserved.includes(name.toLowerCase()),
+        ),
+      ),
+      "Content-Type": "application/json",
+      "X-Idempotency-Key": idempotencyKey(id, index),
+      ...authHeaders,
+    };
+
+    try {
+      await timedPost(this.http, url, body, {
+        headers: sent,
+        timeoutMs: timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        method,
+      });
+    } catch (err) {
+      const why =
+        err instanceof HttpPostError
+          ? `answered HTTP ${err.status}`
+          : `failed (${errorCode(err)})`;
+      // oxlint-disable-next-line preserve-caught-error -- the cause holds the URL, headers and the endpoint's reply, which may echo answers; none may reach a log.
+      throw new Error(
+        `[webhook] ${endpoint.env} ${why} — submission ${id} not delivered`,
+      );
+    }
+
+    this.logger.log(`[webhook] Delivered submission ${id} to ${endpoint.env}`);
+    return { kind: "completed" };
+  }
+
+  /** A v2 webhook's env var, which must be set. */
+  private envV2(name: string, submissionId: string): string {
+    const value = process.env[name];
+    if (!value)
+      throw new WebhookConfigError(
+        `[webhook] ${name} not set — submission ${submissionId} not delivered`,
+      );
+    return value;
+  }
+
   /** Literal `url` (recipe-supplied), or `endpoint.env` (base) + optional
    * `path` (operator deploy config). `fromRecipe` tells the caller whether the
    * url is attacker-controllable and so must pass the SSRF guard. Returns null
@@ -214,11 +349,7 @@ export class WebhookProcessor implements ISubmissionProcessor {
         );
         return null;
       }
-      const path = (endpoint.path ?? "").replace(/^\/+/, "");
-      const url = path
-        ? new URL(path, base.endsWith("/") ? base : `${base}/`).toString()
-        : base;
-      return { url, fromRecipe: false };
+      return { url: endpointUrl(base, endpoint.path), fromRecipe: false };
     }
     const url = cfg["url"] as string | undefined;
     if (!url) {

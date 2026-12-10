@@ -4,9 +4,13 @@ import { lookup } from "node:dns/promises";
 /**
  * Thrown when a processor's outbound URL is rejected as unsafe (#287). Distinct
  * type so callers/tests can tell an SSRF rejection apart from a delivery error.
+ * `reason` says what failed without the URL, for logs that must not hold it.
  */
 export class UnsafeUrlError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly reason: string,
+  ) {
     super(message);
     this.name = "UnsafeUrlError";
   }
@@ -117,12 +121,13 @@ export async function assertSafeUrl(raw: string): Promise<void> {
   try {
     url = new URL(raw);
   } catch {
-    throw new UnsafeUrlError(`Invalid URL: ${raw}`);
+    throw new UnsafeUrlError(`Invalid URL: ${raw}`, "is not a valid URL");
   }
 
   if (url.protocol !== "https:") {
     throw new UnsafeUrlError(
       `URL must use https (got "${url.protocol}"): ${raw}`,
+      "is not https",
     );
   }
 
@@ -131,7 +136,10 @@ export async function assertSafeUrl(raw: string): Promise<void> {
 
   if (isIP(host)) {
     if (isInternalIp(host)) {
-      throw new UnsafeUrlError(`URL points at a non-routable address: ${host}`);
+      throw new UnsafeUrlError(
+        `URL points at a non-routable address: ${host}`,
+        "points at a private address",
+      );
     }
     return;
   }
@@ -140,15 +148,22 @@ export async function assertSafeUrl(raw: string): Promise<void> {
   try {
     resolved = await lookup(host, { all: true });
   } catch {
-    throw new UnsafeUrlError(`Could not resolve host: ${host}`);
+    throw new UnsafeUrlError(
+      `Could not resolve host: ${host}`,
+      "could not be resolved",
+    );
   }
   if (resolved.length === 0) {
-    throw new UnsafeUrlError(`Host did not resolve: ${host}`);
+    throw new UnsafeUrlError(
+      `Host did not resolve: ${host}`,
+      "could not be resolved",
+    );
   }
   for (const { address } of resolved) {
     if (isInternalIp(address)) {
       throw new UnsafeUrlError(
         `Host ${host} resolves to a non-routable address: ${address}`,
+        "resolves to a private address",
       );
     }
   }
