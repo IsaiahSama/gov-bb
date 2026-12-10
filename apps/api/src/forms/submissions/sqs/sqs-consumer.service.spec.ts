@@ -245,6 +245,24 @@ describe("SqsConsumerService", () => {
       ).toHaveLength(0);
     });
 
+    // A missing MDA destination retries, then dead-letters: staff hear of it.
+    it("Slack-alerts when a v2 form's CAMS connector hits the terminal attempt (#77)", async () => {
+      factory.resolveByType.mockReturnValue(
+        makeProcessor(
+          "cams",
+          vi.fn().mockRejectedValue(new Error("no MDA destination")),
+        ),
+      );
+
+      await service.processMessage(
+        QUEUE_URL,
+        sqsMessage({ processorType: "cams" }, "3"),
+      );
+
+      expect(slackNotify).toHaveBeenCalledTimes(1);
+      expect(slackNotify.mock.calls[0][0]).toContain("processor=cams");
+    });
+
     it("does NOT alert on a non-final retryable attempt", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(

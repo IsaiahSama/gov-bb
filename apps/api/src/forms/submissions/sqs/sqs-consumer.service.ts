@@ -20,7 +20,7 @@ import {
   mrkdwnEscape,
 } from "@/notifications/slack-notifier.service";
 import { classifyRecipientField } from "@govtech-bb/form-types";
-import type { Processor, RecipientKind } from "@govtech-bb/form-types";
+import type { Processor, RecipientKind, v2 } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
 import { recipientKindV2 } from "../processors/email.processor";
@@ -31,14 +31,15 @@ import {
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
 /** Operator Slack alerts cover the dispatches whose failure means staff never
- *  hear about an application: the CaMS webhook (#2168) and email (#2302).
- *  Emails are further narrowed in alertTerminalFailure to skip the citizen's
- *  own confirmation. Typed as Processor["type"] so a rename of the processor
- *  union breaks the build here rather than silently disabling an alert. */
-const ALERTED_PROCESSOR_TYPES: readonly Processor["type"][] = [
-  "webhook",
-  "email",
-];
+ *  hear about an application: the CaMS webhook (#2168), a v2 form's CAMS
+ *  connector (#77) and email (#2302). Emails are further narrowed in
+ *  alertTerminalFailure to skip the citizen's own confirmation. Typed as the
+ *  processor unions' types so a rename breaks the build here rather than
+ *  silently disabling an alert. */
+const ALERTED_PROCESSOR_TYPES: readonly (
+  | Processor["type"]
+  | v2.Processor["type"]
+)[] = ["webhook", "cams", "email"];
 
 @Injectable()
 export class SqsConsumerService
