@@ -167,6 +167,17 @@ const reads = (node: unknown): string[] => {
     : Object.values(node).flatMap(reads);
 };
 
+/** A page element, a component ref placed from the registry as its question. */
+export const placeElement = (
+  element: v2.Element,
+  registry: v2.Registry,
+): v2.Question | v2.ContentBlock => {
+  if (!("ref" in element)) return element;
+  const component = registry[element.ref];
+  if (!component) throw new Error(`The registry has no "${element.ref}"`);
+  return v2.applyOverrides(component, element);
+};
+
 /** Run a form's logic rules over its raw answers. */
 export const evaluateLogic = (
   definition: Pick<
@@ -213,12 +224,9 @@ export const evaluateLogic = (
 
   // Each page with its elements, refs placed as questions.
   const pages = definition.steps.map((page) => {
-    const elements = page.elements.map((element) => {
-      if (!("ref" in element)) return element;
-      const component = registry[element.ref];
-      if (!component) throw new Error(`The registry has no "${element.ref}"`);
-      return v2.applyOverrides(component, element);
-    });
+    const elements = page.elements.map((element) =>
+      placeElement(element, registry),
+    );
     const repeat = page.role === "questions" && page.repeat;
     return { page, elements, repeat };
   });
