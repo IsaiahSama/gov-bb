@@ -335,8 +335,11 @@ function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const issue = (message: string, path: NativePath, code = "unsupported") =>
     diagnostics.push(nativeDiagnostic(code, message, path));
 
+  const kept: v2.Processor[] = [];
+
   form.processors?.forEach((processor, index) => {
-    if (!nativeNotifications(form.processors!.slice(0, index + 1)))
+    if (nativeNotifications([...kept, processor])) kept.push(processor);
+    else
       issue(
         `The canvas keeps only the applicant's and the department's notification emails, not this ${processor.type} processor (#69).`,
         ["processors", index],
@@ -706,7 +709,19 @@ function validateSemantics(
           blockId,
         );
 
-      // An ordered comparison of text or a boolean is the contract's `ordered-type` (#153)
+      // The contract's `ordered-type` types a read (#153); a literal or an operation is the canvas's
+      if (
+        ["gt", "gte", "lt", "lte"].includes(condition.op) &&
+        (typeof condition.left !== "object" || "op" in condition.left) &&
+        !["number", "date", "time", "unknown"].includes(left)
+      )
+        issue(
+          "condition-type",
+          "Ordered comparisons require numbers, dates or times.",
+          path,
+          blockId,
+        );
+
       if (["contains", "startsWith", "endsWith"].includes(condition.op) && left !== "string")
         issue("condition-type", "Text comparisons require text operands.", path, blockId);
     }
@@ -752,6 +767,14 @@ function validateSemantics(
         "config",
         "recipient",
         "answer",
+      ]);
+
+    if (typeof recipient === "object" && "contact" in recipient && !form.settings.contact?.email)
+      issue("contact-recipient", "The department notification needs a contact email address.", [
+        "processors",
+        index,
+        "config",
+        "recipient",
       ]);
   });
 

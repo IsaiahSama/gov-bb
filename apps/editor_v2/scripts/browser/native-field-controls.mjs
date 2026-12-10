@@ -89,6 +89,7 @@ const form = {
               unit: "MB",
               message: "Use a file under five megabytes",
             },
+            { id: "types", type: "fileTypes", value: ["application/pdf"], message: "Use a PDF" },
           ],
         },
         {
@@ -97,7 +98,7 @@ const form = {
           kind: "choice",
           key: "numeric",
           label: "Choose amount",
-          config: { selection: "multiple" },
+          config: { selection: "multiple", presentation: "checkboxes" },
           validation: [
             { id: "pick-two", type: "minSelections", value: 2, message: "Choose two amounts" },
           ],
@@ -112,7 +113,7 @@ const form = {
           kind: "choice",
           key: "boolean",
           label: "Choose flag",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [{ id: "flag", value: false, label: "Flag" }],
         },
         {
@@ -121,7 +122,7 @@ const form = {
           kind: "choice",
           key: "text",
           label: "Choose code",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [
             { id: "first", value: "0", label: "First" },
             { id: "second", value: "5", label: "Second" },
@@ -129,6 +130,8 @@ const form = {
         },
       ],
     },
+    { id: "review", role: "review", title: "Check your answers", elements: [] },
+    { id: "confirmation", role: "confirmation", title: "Submitted", elements: [] },
   ],
 };
 

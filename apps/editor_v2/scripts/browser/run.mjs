@@ -31,7 +31,6 @@ const suites = requested.length
       "source-editing.mjs",
       "unified-logic.mjs",
       "registry-insertion.mjs",
-      "external-extensions.mjs",
       "persistence-isolation.mjs",
       "confirmation-page.mjs",
       "service-workspace.mjs",

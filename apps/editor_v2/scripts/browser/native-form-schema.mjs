@@ -305,7 +305,6 @@ try {
     calculated: [
       {
         id: "total",
-        name: "Payment total",
         valueType: "number",
         key: "total",
         expression: { op: "add", args: [{ answer: "amount" }, 10] },

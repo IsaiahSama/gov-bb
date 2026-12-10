@@ -477,7 +477,9 @@ export function $instantiateRegistryEntry(
     // A fragment's elements join the target page; a page entry's pages follow it
     combined.splice(nextPage < 0 ? combined.length : nextPage, 0, ...blocks);
 
-    // An unfinished draft may not export yet: refuse only what the insertion adds to it (#65)
+    // An unfinished draft may not export yet: refuse only what the insertion adds to it (#65, #120). A draft that
+    // fails the contract's shape parse isn't checked here, as that parse hides every other check; the problem
+    // surfaces at export.
     const issues = (blocks: readonly AnyFormBlock[]) =>
       validateFormDefinition(
         closedForm(nativeFormFromBlocks(destination!, blocks)),

@@ -10,7 +10,7 @@ To install it, add its module to `formFields` in [`fields/index.ts`](../src/form
 
 ## A field from outside the app
 
-The complete public-API example is [ReferenceFieldModule](../tests/extensions/reference-field.ts). Its [integration tests](../tests/extensions/external-extensions.test.ts) exercise insertion, conversion, copying and capability removal. [The extension browser fixture](../tests/browser/external-extensions.tsx) installs it next to built-in fields without editing a central kind switch. It is a test extension; the [basic embedding example](examples/editor-system.tsx) uses the app's installed page and form presets.
+The complete public-API example is [ReferenceFieldModule](../tests/extensions/reference-field.ts). Its [integration tests](../tests/extensions/external-extensions.test.ts) install it next to built-in fields without editing a central kind switch. Its `reference-code` kind is its own, so a form holding it is refused on export. It is a test extension; the [basic embedding example](examples/editor-system.tsx) uses the app's installed page and form presets.
 
 ## Define the answer contract
 
@@ -71,7 +71,7 @@ The Reference example maps `peer` as a field reference. It leaves an opaque `lit
 
 `Controls` receives `{ m: BlockMenuModel, a: BlockMenuActions }`; use `a.onSettings` for edits. The common form controls are exported, but there is no settings-form DSL. Without a `Preview`, the insert dialog shows the field as the canvas draws it: the box its `draw` makes, or its `choice` options, so the two cannot disagree. Draw with the GovBB kit in `src/ui/govbb.ts`. A field the canvas draws in React, or not at all, brings its own `Preview`, which receives optional width, mask and option samples; decorator `Renderer` receives `WidgetProps`. Keep renderers editor-scoped and do not install another history owner.
 
-A built-in field is installed through `formFields`; a field from outside the app is installed through `defineFormEditor({ modules: [...] })`. The same resolved definition must be used by the live editor, headless operations and converters. In the [extension browser fixture](../tests/browser/external-extensions.tsx), `ReferenceFieldModule()` is appended to `govbbFormModules` and the developer's registry can then use `kind: "reference-code"`.
+A built-in field is installed through `formFields`; a field from outside the app is installed through `defineFormEditor({ modules: [...] })`. The same resolved definition must be used by the live editor, headless operations and converters. In the [extension tests](../tests/extensions/external-extensions.test.ts), `ReferenceFieldModule()` is appended to `govbbFormModules`.
 
 ## Verification
 

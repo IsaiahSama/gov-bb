@@ -317,6 +317,14 @@ describe("native definition structural validation", () => {
         (issue) => issue.code === "notification-recipient",
       ),
     ).toBe(true);
+    Object.assign(value.processors[0]!.config, { recipient: { answer: "email" } });
+    Object.assign(value.processors[1]!.config, { recipient: { contact: "email" } });
+    expect(
+      validateFormDefinition(value).diagnostics.find((issue) => issue.code === "contact-recipient")
+        ?.path,
+    ).toEqual(["processors", 1, "config", "recipient"]);
+    value.settings.contact = { email: "office@example.gov.bb" };
+    expect(validateFormDefinition(value).status).toBe("ready");
     // Moved: a closing time with its seconds and offset is the contract's
     rejects((value) => {
       value.settings.closingDateTime = "2026-10-04T14:00";
@@ -342,6 +350,8 @@ describe("native definition structural validation", () => {
               applicant: { name: ["name"], email: "name", phone: "name" },
             },
           },
+          // The canvas keeps a notification email after one it can't keep
+          { type: "email", config: { recipient: { context: "departmentEmail" } } },
         ];
       }),
     ).toEqual([["processors", 0]]);
@@ -609,6 +619,18 @@ describe("native reference, type and dependency validation", () => {
         args: ["Value ", { op: "toText", args: [{ answer: "amount" }] }],
       },
     });
+    expect(validateFormDefinition(valid).status).toBe("ready");
+  });
+  test("orders only numbers, dates and times, on a literal or an operation too", () => {
+    // The contract's `ordered-type` types only a read
+    for (const when of [
+      { op: "gt", left: "a", right: "b" },
+      { op: "lt", left: { op: "concat", args: ["a", "b"] }, right: "b" },
+      { op: "gte", left: true, right: false },
+    ])
+      rejects((value) => Object.assign(rule(value), { when }), "condition-type");
+    const valid = form();
+    rule(valid).when = { op: "gt", left: { op: "add", args: [1, 2] }, right: 0 };
     expect(validateFormDefinition(valid).status).toBe("ready");
   });
   test("lookup validates keys and every potential branch", () => {

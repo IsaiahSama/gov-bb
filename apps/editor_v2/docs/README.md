@@ -34,7 +34,7 @@ Run `pnpm dev:editor_v2` and open `http://localhost:3000`. Sign in to open the A
 | [Page and form composition](examples/editor-system.tsx) | Public imports, the app's presets, separate codecs, source-only pages and in-memory source binding |
 | [Native demo definition](../src/presets/form-registry/demo.ts) | Question kinds, submitted keys, option values, logic, repetition and page roles |
 | [Demo Markdown](examples/demo-form.md) | Converter output checked against the native demo, including its retained bindings |
-| [Custom extension composition](../tests/browser/external-extensions.tsx) | Test modules for a Notice, Reference field and Applicant registry entry |
+| [Custom extension composition](../tests/extensions/external-extensions.test.ts) | Test modules for a Notice, Reference field and Applicant registry entry |
 
 The exported React examples use the app's [stylesheet](../index.css). To refresh the documented Markdown after changing the native demo, run from `apps/editor_v2`:
 

@@ -24,7 +24,7 @@ const total = (document) => nativeBlocks(document).find((block) => block.id === 
 
 const originalExpression = { op: "multiply", args: [{ answer: "amount", scope: "form" }, 0.05] };
 
-const unnamedId = "63c6eaf1-4f49-4a22-990e-c69286f65f14";
+const unnamedId = "value-63c6eaf1-4f49-4a22-990e-c69286f65f14";
 
 const fixture = {
   schemaVersion: 2,
@@ -60,7 +60,6 @@ const fixture = {
   calculated: [
     {
       id: "total",
-      name: "Total",
       key: "total",
       valueType: "number",
       expression: originalExpression,

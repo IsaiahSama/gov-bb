@@ -149,6 +149,21 @@ test("the rest of the worked example imports and exports unchanged in meaning, a
   ]);
 });
 
+test("the department's notification email may come before the applicant's (#65)", () => {
+  const form = keepable();
+  form.processors!.unshift({
+    type: "email",
+    config: { recipient: { context: "departmentEmail" } },
+  });
+
+  expect(formSchemaToLexical(form, govbbFormEditor).status).toBe("ready");
+  expect(prepareNativeImport(JSON.stringify(form), govbbFormEditor, govbbFormCodec).status).toBe(
+    "ready",
+  );
+  // Each email sends on its own, so export writes the applicant's first
+  expect(roundTrip(form).schema!.processors).toEqual([form.processors![1], form.processors![0]]);
+});
+
 test("a definition the contract refuses is refused at the place it names (#65)", () => {
   const form = keepable();
   // A key v2 refuses, and a review page out of order

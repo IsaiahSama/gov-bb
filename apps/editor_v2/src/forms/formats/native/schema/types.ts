@@ -120,20 +120,15 @@ export type LogicRule = Omit<FormLogicRule, "actions" | "scope"> & { actions: Lo
 /** A repeating page's settings in the editing document, which keeps the page's key in `key` (v2: the page's own). */
 export type PageRepeat = v2.PageRepeat & { key: string };
 
-/** The page boundary in the editing document: a v2 page's own properties, with no elements. */
-export type PageBlock = {
-  id: string;
-  type: "page";
-  role: PageRole;
-  key?: string;
-  title: RichText;
-  description?: RichText;
-  visible?: boolean;
-  repeat?: PageRepeat;
-  navigation?: { nextLabel?: string; backLabel?: string };
-  review?: { questions: "preceding"; emptyAnswers: "omit" | "show"; changeLinks: boolean };
-  hideReferenceNumber?: boolean;
-};
+type PageOf<R extends PageRole> = Extract<v2.Page, { role: R }>;
+
+/** The page boundary in the editing document: a v2 page's own properties, any role's, with no elements. */
+export type PageBlock = Pick<v2.Page, "id" | "key" | "title" | "description" | "navigation"> &
+  Partial<
+    Pick<PageOf<"questions">, "visible"> &
+      Pick<PageOf<"review">, "review"> &
+      Pick<PageOf<"confirmation">, "hideReferenceNumber">
+  > & { type: "page"; role: PageRole; repeat?: PageRepeat };
 
 /** A calculated value as the canvas places it on a page. `name` and `visible` stay in the editing document (#65). */
 export type CalculatedBlock = Omit<FormCalculated, "expression" | "scope"> & {
