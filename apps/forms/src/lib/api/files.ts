@@ -10,15 +10,22 @@ export interface PresignUploadRequest {
   size: number;
 }
 
-export interface PresignUploadResponse {
-  uploadUrl: string;
+/**
+ * A file sent to storage. Confirm needs the token presign returned with the
+ * key, so knowing a key alone gets no one the file (#194).
+ */
+export interface SentFile {
   key: string;
+  confirmToken: string;
+}
+
+export interface PresignUploadResponse extends SentFile {
+  uploadUrl: string;
   expiresIn: number;
   maxSize: number;
 }
 
-export interface ConfirmUploadRequest {
-  key: string;
+export interface ConfirmUploadRequest extends SentFile {
   formId: string;
   stepId: string;
   fieldId: string;
@@ -207,9 +214,10 @@ export interface UploadFileParams {
 }
 
 /**
- * Sends one file to storage: presign → PUT to S3. Returns the object key,
- * which `checkFile` then confirms. Kept apart from the check so Retry after a
- * scan that took too long only re-checks, without uploading again.
+ * Sends one file to storage: presign → PUT to S3. Returns the object key and
+ * its confirm token, which `checkFile` then confirms. Kept apart from the
+ * check so Retry after a scan that took too long only re-checks, without
+ * uploading again.
  */
 export const sendFile = async ({
   file,
@@ -219,7 +227,7 @@ export const sendFile = async ({
   previewToken,
   onProgress,
   signal,
-}: UploadFileParams): Promise<string> => {
+}: UploadFileParams): Promise<SentFile> => {
   const presign = await presignUpload(
     {
       formId,
@@ -234,7 +242,7 @@ export const sendFile = async ({
   );
 
   await putFileToS3(presign.uploadUrl, file, onProgress, signal);
-  return presign.key;
+  return { key: presign.key, confirmToken: presign.confirmToken };
 };
 
 /** How long to wait between asking again about a file still being scanned. */
@@ -246,9 +254,8 @@ export const SCAN_RECHECK_INTERVAL_MS = 3_000;
  */
 export const SCAN_RECHECK_BUDGET_MS = 20_000;
 
-export type CheckFileParams = Omit<UploadFileParams, "file" | "onProgress"> & {
-  key: string;
-};
+export type CheckFileParams = Omit<UploadFileParams, "file" | "onProgress"> &
+  SentFile;
 
 /** Waits `ms`, or less when the caller cancels in the meantime. */
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -271,6 +278,7 @@ const wait = (ms: number, signal?: AbortSignal) =>
  */
 export const checkFile = async ({
   key,
+  confirmToken,
   formId,
   stepId,
   fieldId,
@@ -280,7 +288,7 @@ export const checkFile = async ({
   const deadline = Date.now() + SCAN_RECHECK_BUDGET_MS;
   for (;;) {
     const file = await confirmUpload(
-      { key, formId, stepId, fieldId },
+      { key, confirmToken, formId, stepId, fieldId },
       previewToken,
       signal,
     );

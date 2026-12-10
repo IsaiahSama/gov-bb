@@ -14,6 +14,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createHash, randomBytes } from "node:crypto";
 import {
   v2,
   type Primitive,
@@ -40,6 +41,7 @@ import {
   buildSubmissionKey,
   parseSubmissionKey,
   questionKeyPrefix,
+  SUBMISSION_KEY_PATTERN,
 } from "./submission-key";
 import type {
   SubmissionValues,
@@ -83,6 +85,16 @@ const SCAN_POLL_INTERVAL_MS = 400;
  * revisit this if UPLOAD_MAX_SIZE_BYTES goes above ~15MB.
  */
 const SCAN_WAIT_MS = 4000;
+
+/**
+ * The object metadata that holds the hash of the token presign hands out, so
+ * confirm can tell the caller who presigned a key from one who only knows it
+ * (#194). Only the hash is stored: the presigned URL carries it in its query.
+ */
+export const CONFIRM_TOKEN_META = "confirm-token-sha256";
+
+const sha256 = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 /** v2's `maxFileSize` is in MB of 1,048,576 bytes (form-types v2 validation). */
 const MB = 1_048_576;
@@ -189,11 +201,16 @@ export class FilesService {
       dto.fieldId,
       dto.fileName,
     );
+    // Only this response carries the token; the object keeps its hash. The
+    // presigner signs the metadata into the URL's query, so the client sends
+    // nothing extra and can't change it.
+    const confirmToken = randomBytes(32).toString("base64url");
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: key,
       ContentType: dto.contentType,
       ContentLength: dto.size,
+      Metadata: { [CONFIRM_TOKEN_META]: sha256(confirmToken) },
       // Write only if nothing is at the key yet, so the URL can't replace a
       // file after the submit-time scan passed it (#3332). The forms client
       // has sent this header since #3421; signing it makes S3 enforce it.
@@ -203,7 +220,13 @@ export class FilesService {
       expiresIn: this.presignTtl,
     });
 
-    return { uploadUrl, key, expiresIn: this.presignTtl, maxSize };
+    return {
+      uploadUrl,
+      key,
+      confirmToken,
+      expiresIn: this.presignTtl,
+      maxSize,
+    };
   }
 
   async confirmUpload(
@@ -245,6 +268,12 @@ export class FilesService {
         new HeadObjectCommand({ Bucket: this.bucket, Key: dto.key }),
       );
     } catch {
+      throw new NotFoundException("Upload not found");
+    }
+    // Knowing a key is not enough to confirm it and get a read URL (#194):
+    // the caller must hold the token presign gave out for it. Refused like a
+    // miss, so the reply doesn't say whether the key exists.
+    if (head.Metadata?.[CONFIRM_TOKEN_META] !== sha256(dto.confirmToken)) {
       throw new NotFoundException("Upload not found");
     }
 
@@ -520,7 +549,13 @@ export class FilesService {
       values,
     )) {
       const prefix = questionKeyPrefix(formId, loc.stepId, loc.fieldId);
-      if (typeof item?.key === "string" && item.key.startsWith(prefix)) {
+      // The pattern refuses `..`, `//` and `%2e` segments under the prefix
+      // without asking S3 (#194).
+      if (
+        typeof item?.key === "string" &&
+        item.key.startsWith(prefix) &&
+        SUBMISSION_KEY_PATTERN.test(item.key)
+      ) {
         locations.push({ key: item.key, loc });
       } else {
         unusable.push(loc);

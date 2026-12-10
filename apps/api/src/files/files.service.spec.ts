@@ -17,7 +17,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { ServiceContract, v2 } from "@govtech-bb/form-types";
-import { FilesService } from "./files.service";
+import { createHash } from "node:crypto";
+import { CONFIRM_TOKEN_META, FilesService } from "./files.service";
 import {
   buildSubmissionKey,
   questionKeyPrefix,
@@ -35,6 +36,12 @@ const s3Mock = mockClient(S3Client);
 const scanTag = (value: string) => ({
   TagSet: [{ Key: "GuardDutyMalwareScanStatus", Value: value }],
 });
+
+const sha256 = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+/** The token a test confirms with, and the metadata its object carries (#194). */
+const CONFIRM_TOKEN = "test-confirm-token";
+const TOKEN_META = { [CONFIRM_TOKEN_META]: sha256(CONFIRM_TOKEN) };
 
 function makeContract(): ServiceContract {
   return {
@@ -152,6 +159,17 @@ describe("FilesService", () => {
       await expect(service.presignUpload(dto)).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it("signs the hash of a fresh confirm token into the URL, never the token (#194)", async () => {
+      const a = await service.presignUpload(dto);
+      const b = await service.presignUpload(dto);
+      expect(a.confirmToken).not.toBe(b.confirmToken);
+      const url = new URL(a.uploadUrl);
+      const param = `x-amz-meta-${CONFIRM_TOKEN_META}`;
+      expect(url.searchParams.get(param)).toBe(sha256(a.confirmToken));
+      expect(url.searchParams.get("X-Amz-SignedHeaders")).not.toContain(param);
+      expect(a.uploadUrl).not.toContain(a.confirmToken);
     });
 
     it("rejects unknown step", async () => {
@@ -272,10 +290,70 @@ describe("FilesService", () => {
       formVersion: "1.0.0",
       stepId: "documents",
       fieldId: "policeCertificate",
+      confirmToken: CONFIRM_TOKEN,
     };
+
+    describe("a key this caller did not presign (#194)", () => {
+      const presignDto = {
+        formId: "passport-renewal",
+        stepId: "documents",
+        fieldId: "policeCertificate",
+        fileName: "cert.pdf",
+        contentType: "application/pdf",
+        size: 1024,
+      };
+      // What S3 stores from the presigned PUT: the metadata in its query.
+      const storedHead = (uploadUrl: string) => ({
+        Metadata: {
+          [CONFIRM_TOKEN_META]: new URL(uploadUrl).searchParams.get(
+            `x-amz-meta-${CONFIRM_TOKEN_META}`,
+          )!,
+        },
+        ContentLength: 1024,
+        ContentType: "application/pdf",
+      });
+
+      it("gives the presigning caller a read URL", async () => {
+        const { key, uploadUrl, confirmToken } =
+          await service.presignUpload(presignDto);
+        s3Mock.on(HeadObjectCommand).resolves(storedHead(uploadUrl));
+
+        const r = await service.confirmUpload({
+          ...confirmDto,
+          key,
+          confirmToken,
+        });
+        expect(r.url).toMatch(/^https?:\/\//);
+      });
+
+      it("refuses another caller who knows only the key, as a miss, before any scan", async () => {
+        const { key, uploadUrl } = await service.presignUpload(presignDto);
+        s3Mock.on(HeadObjectCommand).resolves(storedHead(uploadUrl));
+        // The other caller's own presign gives it a token, but for its key.
+        const { confirmToken: theirs } =
+          await service.presignUpload(presignDto);
+
+        await expect(
+          service.confirmUpload({ ...confirmDto, key, confirmToken: theirs }),
+        ).rejects.toThrow(new NotFoundException("Upload not found"));
+        expect(s3Mock.commandCalls(GetObjectTaggingCommand)).toHaveLength(0);
+        expect(s3Mock.commandCalls(PutObjectTaggingCommand)).toHaveLength(0);
+      });
+
+      it("refuses an object stored without a token hash (presigned before #194)", async () => {
+        s3Mock.on(HeadObjectCommand).resolves({
+          ContentLength: 1234,
+          ContentType: "application/pdf",
+        });
+        await expect(service.confirmUpload(confirmDto)).rejects.toThrow(
+          new NotFoundException("Upload not found"),
+        );
+      });
+    });
 
     it("returns FileAttachmentDto on hit", async () => {
       s3Mock.on(HeadObjectCommand).resolves({
+        Metadata: TOKEN_META,
         ContentLength: 1234,
         ContentType: "application/pdf",
       });
@@ -310,6 +388,7 @@ describe("FilesService", () => {
       beforeEach(() => {
         stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -420,6 +499,7 @@ describe("FilesService", () => {
 
     it("rejects when uploaded blob exceeds field maxSize", async () => {
       s3Mock.on(HeadObjectCommand).resolves({
+        Metadata: TOKEN_META,
         ContentLength: 5 * 1024 * 1024,
         ContentType: "application/pdf",
       });
@@ -430,6 +510,7 @@ describe("FilesService", () => {
 
     it("rejects when neither extension nor MIME matches the allowlist", async () => {
       s3Mock.on(HeadObjectCommand).resolves({
+        Metadata: TOKEN_META,
         ContentLength: 100,
         ContentType: "image/png",
       });
@@ -447,6 +528,7 @@ describe("FilesService", () => {
 
       it("confirms a new-format key whose embedded tuple matches the field", async () => {
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -457,6 +539,7 @@ describe("FilesService", () => {
 
       it("rejects when the confirmed field differs from the key's embedded tuple", async () => {
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -474,6 +557,7 @@ describe("FilesService", () => {
 
       it("falls back to the client tuple for a legacy (tuple-less) key", async () => {
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -487,6 +571,7 @@ describe("FilesService", () => {
     describe("recipe tokens", () => {
       beforeEach(() => {
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -573,6 +658,7 @@ describe("FilesService", () => {
       formId: "small-form",
       stepId: "applicant",
       fieldId: "proof",
+      confirmToken: CONFIRM_TOKEN,
     });
 
     beforeEach(() => {
@@ -700,6 +786,7 @@ describe("FilesService", () => {
           expect(maxSize).toBe(2 * MB);
 
           s3Mock.on(HeadObjectCommand).resolves({
+            Metadata: TOKEN_META,
             ContentLength: 3 * MB,
             ContentType: "application/pdf",
           });
@@ -743,6 +830,7 @@ describe("FilesService", () => {
     describe("recipe tokens", () => {
       beforeEach(() => {
         s3Mock.on(HeadObjectCommand).resolves({
+          Metadata: TOKEN_META,
           ContentLength: 1234,
           ContentType: "application/pdf",
         });
@@ -770,6 +858,7 @@ describe("FilesService", () => {
     it("confirms a key under the question it was presigned for, against the v2 rules", async () => {
       const { key } = await service.presignUpload(dto);
       s3Mock.on(HeadObjectCommand).resolves({
+        Metadata: TOKEN_META,
         ContentLength: 1234,
         ContentType: "application/pdf",
       });
@@ -779,6 +868,7 @@ describe("FilesService", () => {
       ).resolves.toMatchObject({ key, name: "id.pdf", size: 1234 });
 
       s3Mock.on(HeadObjectCommand).resolves({
+        Metadata: TOKEN_META,
         ContentLength: 2 * MB + 1,
         ContentType: "application/pdf",
       });
@@ -986,11 +1076,13 @@ describe("FilesService", () => {
   });
 
   describe("verifySubmissionFiles", () => {
-    // Where presign puts each question's files (#183).
+    // Where presign puts each question's files (#183), named as presign
+    // names them (#194).
+    const uuid = "abcdef01-2345-6789-abcd-ef0123456789";
     const docKey = (name: string) =>
-      `uploads/passport-renewal/documents/policeCertificate/2026/12/${name}`;
+      `uploads/passport-renewal/documents/policeCertificate/2026/12/${uuid}-${name}`;
     const jobKey = (name: string) =>
-      `uploads/passport-renewal/jobs/proof/2026/12/${name}`;
+      `uploads/passport-renewal/jobs/proof/2026/12/${uuid}-${name}`;
 
     it("flags non-existing keys per step.field, supporting repeatable instances", async () => {
       const contract = makeContract();
@@ -1323,6 +1415,23 @@ describe("FilesService", () => {
         [
           "no question (the pre-#284 layout)",
           `uploads/passport-renewal/2026/05/${name}`,
+        ],
+        // Under the right prefix, but not a key presign makes (#194).
+        [
+          "a dot segment",
+          `uploads/passport-renewal/documents/policeCertificate/../../other-form/x/2026/12/${name}`,
+        ],
+        [
+          "an encoded dot segment",
+          `uploads/passport-renewal/documents/policeCertificate/%2e%2e/2026/12/${name}`,
+        ],
+        [
+          "an empty segment",
+          `uploads/passport-renewal/documents/policeCertificate//2026/12/${name}`,
+        ],
+        [
+          "the bare prefix",
+          "uploads/passport-renewal/documents/policeCertificate/",
         ],
       ])(
         "refuses a key from %s as not found, without asking S3",

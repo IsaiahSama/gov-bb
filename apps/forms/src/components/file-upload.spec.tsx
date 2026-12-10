@@ -26,6 +26,7 @@ import {
   UPLOAD_NOT_ADDED_MESSAGE,
   UPLOAD_REFUSED_MESSAGE,
   uploadBlock,
+  type SentFile,
 } from "../lib/api/files";
 import {
   INFECTED_FILE_MESSAGE,
@@ -42,6 +43,8 @@ const mockSendFile = sendFile as Mock;
 const mockCheckFile = checkFile as Mock;
 const mockTrackEvent = trackEvent as Mock;
 const mockFlushJourney = flushJourney as Mock;
+/** What sendFile hands back: the key and the token that confirms it. */
+const SENT: SentFile = { key: "uploads/k", confirmToken: "ct" };
 
 function makeFile(name: string, type: string, sizeBytes: number): File {
   return new File(["x".repeat(sizeBytes)], name, { type });
@@ -150,7 +153,7 @@ let harnessOnFileChange: Mock;
 describe("FileUpload", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSendFile.mockResolvedValue("uploads/k");
+    mockSendFile.mockResolvedValue(SENT);
     mockCheckFile.mockResolvedValue(makeUploaded("default.pdf"));
   });
 
@@ -241,13 +244,13 @@ describe("FileUpload", () => {
 
   it("goes uploading → checking → added for a clean file", async () => {
     const user = userEvent.setup();
-    let finishSend: (key: string) => void = () => {};
+    let finishSend: (sent: SentFile) => void = () => {};
     let finishCheck: (f: UploadedFile) => void = () => {};
     let reportProgress: (fraction: number) => void = () => {};
     mockSendFile.mockImplementation(
       ({ onProgress }: { onProgress: (f: number) => void }) => {
         reportProgress = onProgress;
-        return new Promise<string>((resolve) => {
+        return new Promise<SentFile>((resolve) => {
           finishSend = resolve;
         });
       },
@@ -274,7 +277,7 @@ describe("FileUpload", () => {
     ).toBeNull();
     expect(liveRegion()).toHaveTextContent("Uploading slow.pdf");
 
-    await act(async () => finishSend("uploads/k"));
+    await act(async () => finishSend(SENT));
     expect(
       screen.getByRole("progressbar", { name: "Checking slow.pdf" }),
     ).not.toHaveAttribute("value");
@@ -299,7 +302,7 @@ describe("FileUpload", () => {
     mockSendFile.mockImplementation(
       ({ onProgress }: { onProgress: (f: number) => void }) => {
         reportProgress = onProgress;
-        return new Promise<string>(() => {});
+        return new Promise<SentFile>(() => {});
       },
     );
     const fileInput = renderHarness();
@@ -964,7 +967,7 @@ describe("FileUpload", () => {
       expect(mockSendFile).toHaveBeenCalledTimes(1);
       expect(mockCheckFile).toHaveBeenCalledTimes(2);
       expect(mockCheckFile).toHaveBeenLastCalledWith(
-        expect.objectContaining({ key: "uploads/k" }),
+        expect.objectContaining(SENT),
       );
       expect(fileInput).toHaveFocus();
     });
@@ -975,7 +978,7 @@ describe("FileUpload", () => {
         .mockRejectedValueOnce(
           new FileUploadError(UPLOAD_PROBLEM_MESSAGE, "put"),
         )
-        .mockResolvedValueOnce("uploads/k2");
+        .mockResolvedValueOnce({ key: "uploads/k2", confirmToken: "ct2" });
       const fileInput = renderHarness();
       const file = pdf();
 
@@ -988,7 +991,7 @@ describe("FileUpload", () => {
       expect(mockSendFile).toHaveBeenCalledTimes(2);
       expect(mockSendFile.mock.calls[1][0].file).toBe(file);
       expect(mockCheckFile).toHaveBeenCalledWith(
-        expect.objectContaining({ key: "uploads/k2" }),
+        expect.objectContaining({ key: "uploads/k2", confirmToken: "ct2" }),
       );
     });
 
@@ -1139,10 +1142,10 @@ describe("FileUpload", () => {
     it("Cancel on an uploading row cancels it, unblocks Continue, and never adds the file", async () => {
       const user = userEvent.setup();
       let signal: AbortSignal | undefined;
-      let finishSend: (key: string) => void = () => {};
+      let finishSend: (sent: SentFile) => void = () => {};
       mockSendFile.mockImplementation((params: { signal: AbortSignal }) => {
         signal = params.signal;
-        return new Promise<string>((resolve) => (finishSend = resolve));
+        return new Promise<SentFile>((resolve) => (finishSend = resolve));
       });
       const fileInput = renderHarness();
 
@@ -1154,7 +1157,7 @@ describe("FileUpload", () => {
       expect(signal?.aborted).toBe(true);
       expect(uploadBlock(baseField.id)).toBeUndefined();
       expect(fileInput).toHaveFocus();
-      await act(async () => finishSend("uploads/k"));
+      await act(async () => finishSend(SENT));
       expect(mockCheckFile).not.toHaveBeenCalled();
       expect(harnessOnFileChange).not.toHaveBeenCalled();
     });
@@ -1324,7 +1327,7 @@ describe("FileUpload", () => {
       const user = userEvent.setup();
       let failSend: (err: Error) => void = () => {};
       mockSendFile.mockImplementation(
-        () => new Promise<string>((_resolve, reject) => (failSend = reject)),
+        () => new Promise<SentFile>((_resolve, reject) => (failSend = reject)),
       );
       const { fileInput } = renderComponent({ formId: "f1" });
 

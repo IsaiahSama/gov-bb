@@ -54,6 +54,7 @@ describe("FilesController", () => {
       formVersion: "1.0.0",
       stepId: "s",
       fieldId: "fi",
+      confirmToken: "ct",
     });
     expect(r.status).toBe("success");
     expect(r.data.key).toBe("k");
@@ -118,6 +119,7 @@ describe("FilesController", () => {
       formVersion: "1.0.0",
       stepId: "s",
       fieldId: "fi",
+      confirmToken: "ct",
     };
     await controller.confirmUpload(dto, "tok");
     expect(svc.confirmUpload).toHaveBeenCalledWith(dto, "tok", false);
@@ -137,6 +139,7 @@ describe("FilesController", () => {
       formVersion: "1.0.0",
       stepId: "s",
       fieldId: "fi",
+      confirmToken: "ct",
     };
     await controller.confirmUpload(dto, undefined, "preview=draft");
     expect(svc.confirmUpload).toHaveBeenCalledWith(dto, undefined, true);

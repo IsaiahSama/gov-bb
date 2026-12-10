@@ -17,11 +17,12 @@ const API_URL = "http://localhost:3001";
 // The widget's full flow: send, then check. Lets the end-to-end cases below
 // assert the order and headers of every request.
 const uploadFile = async (params: Parameters<typeof sendFile>[0]) =>
-  checkFile({ ...params, key: await sendFile(params) });
+  checkFile({ ...params, ...(await sendFile(params)) });
 
 const presignOk = {
   uploadUrl: "https://s3/put?sig=1",
   key: "uploads/k",
+  confirmToken: "ct",
   expiresIn: 900,
   maxSize: 10485760,
 };
@@ -360,6 +361,7 @@ describe("files API client", () => {
     const presign = {
       uploadUrl: "https://s3/put?sig=1",
       key: "uploads/k",
+      confirmToken: "ct",
       expiresIn: 900,
       maxSize: 10485760,
     };
@@ -398,6 +400,16 @@ describe("files API client", () => {
       `${API_URL}/files/confirm-upload`,
       expect.anything(),
     );
+    // Confirm proves it presigned the key with presign's token (#194).
+    expect(
+      JSON.parse((fetchMock.mock.calls[1][1] as { body: string }).body),
+    ).toEqual({
+      key: "uploads/k",
+      confirmToken: "ct",
+      formId: "f",
+      stepId: "s",
+      fieldId: "fld",
+    });
     expect(result).toEqual(attachment);
   });
 
@@ -449,7 +461,7 @@ describe("files API client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("sendFile presigns and PUTs, and returns the key without confirming", async () => {
+  it("sendFile presigns and PUTs, and returns the key and its token without confirming", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(presignOk));
     const onProgress = vi.fn();
     FakeXhr.respond = (xhr) => {
@@ -457,7 +469,7 @@ describe("files API client", () => {
       xhr.finish(200);
     };
 
-    const key = await sendFile({
+    const sent = await sendFile({
       file: new File(["x"], "a.pdf", { type: "application/pdf" }),
       formId: "f",
       stepId: "s",
@@ -465,13 +477,19 @@ describe("files API client", () => {
       onProgress,
     });
 
-    expect(key).toBe("uploads/k");
+    expect(sent).toEqual({ key: "uploads/k", confirmToken: "ct" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onProgress).toHaveBeenCalledWith(0.5);
   });
 
   describe("checkFile", () => {
-    const ref = { key: "uploads/k", formId: "f", stepId: "s", fieldId: "fld" };
+    const ref = {
+      key: "uploads/k",
+      confirmToken: "ct",
+      formId: "f",
+      stepId: "s",
+      fieldId: "fld",
+    };
     const confirmed = (scanStatus?: string) =>
       jsonResponse({
         key: "uploads/k",
@@ -575,7 +593,13 @@ describe("files API client", () => {
       vi.useRealTimers();
     });
 
-    const ref = { key: "uploads/k", formId: "f", stepId: "s", fieldId: "fld" };
+    const ref = {
+      key: "uploads/k",
+      confirmToken: "ct",
+      formId: "f",
+      stepId: "s",
+      fieldId: "fld",
+    };
 
     it("gives up on a confirm that doesn't answer within the request timeout", async () => {
       fetchMock.mockImplementation(hangingFetch);
