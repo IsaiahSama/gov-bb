@@ -229,3 +229,89 @@ test("validation reads a rule's scope and pages from the rule, not from where it
     ["steps", 0, "elements", 1],
   );
 });
+
+test("import refuses an order the canvas can't show page by page, at the rule or value (#43)", () => {
+  const refuses = (mutate: (value: AnyFormDefinition) => void, path: unknown[]) => {
+    const value = form();
+    mutate(value);
+    const imported = formSchemaToLexical(value, govbbFormEditor);
+    expect(imported.status).toBe("blocked");
+    expect(imported.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "native-binding",
+        message: "The canvas can't place this in its order: list rules and values in page order.",
+        path,
+      }),
+    ]);
+  };
+
+  const pets = {
+    id: "pets",
+    type: "page" as const,
+    role: "questions" as const,
+    title: "Pet",
+    repeat: { key: "pets", min: 1, addLabel: "Add another pet" },
+    elements: [question("pet-name")],
+  };
+
+  // Two goTo rules, the later page's first
+  refuses(
+    (value) => {
+      value.logic = [
+        { id: "late", when: true, actions: [{ type: "goTo", from: "middle", target: "end" }] },
+        { id: "early", when: true, actions: [{ type: "goTo", from: "start", target: "middle" }] },
+      ];
+    },
+    ["logic", 0],
+  );
+  // A rule for the form between rules for two repeating pages in a row
+  refuses(
+    (value) => {
+      value.steps.splice(2, 0, pets);
+      value.logic = [
+        value.logic![1]!,
+        {
+          id: "form-wide",
+          when: true,
+          actions: [{ type: "setRequired", target: "a", value: false }],
+        },
+        {
+          id: "per-pet",
+          when: true,
+          actions: [{ type: "setRequired", target: "pet-name", value: false }],
+          scope: "pets",
+        },
+      ];
+    },
+    ["logic", 1],
+  );
+  // Scoped calculated values, the later page's first
+  refuses(
+    (value) => {
+      value.steps.splice(2, 0, pets);
+      value.calculated = [
+        { id: "pet-label", valueType: "string", expression: { answer: "pet-name" }, scope: "pets" },
+        value.calculated![1]!,
+      ];
+    },
+    ["calculated", 0],
+  );
+  // A value for the form after one for a repeating page that ends the form: it would run per entry
+  refuses(
+    (value) => {
+      value.steps.splice(2);
+      value.logic = [value.logic![1]!];
+      value.calculated = value.calculated!.toReversed();
+    },
+    ["calculated", 1],
+  );
+});
+
+test("a form with an empty logic or calculated list imports, as v2 allows (#43)", () => {
+  for (const empty of [{ logic: [] }, { calculated: [] }]) {
+    const imported = formSchemaToLexical({ ...form(), ...empty }, govbbFormEditor);
+
+    expect(imported.diagnostics).toEqual([]);
+    expect(imported.status).toBe("ready");
+  }
+});

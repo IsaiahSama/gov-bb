@@ -10,14 +10,14 @@ import { richTextSchema } from "./rich-text";
  * `behaviours[]` conditions and every `conditional*` property. A rule has a
  * kebab-case id (#64) unique among the form's rules, a `when` condition (#68)
  * and its actions in order. `enabled: false` turns it off. These are the
- * canvas's shapes (apps/editor_v2/src/forms/formats/native/schema/types.ts)
- * with four changes: a `setHint` action, a rule `scope`, `goTo` names the
- * page it leaves (`from`), and `setCompletionEnabled` names its page. The
- * canvas knew both pages from where its logic block sat. It is also narrower
- * than the canvas, so a canvas export can fail here: rule ids are kebab-case
- * (#64), an `error` message must hold text, and no rule sets Continue on a
- * repeating page. The canvas's logic blocks, which group rules and place them
- * on a page, have no v2 shape: the editor places rules itself (#43). This
+ * canvas's form-level shapes (`FormLogicRule` in
+ * apps/editor_v2/src/forms/formats/native/schema/types.ts, #43), with a rule
+ * `scope`, `goTo` naming the page it leaves (`from`) and
+ * `setCompletionEnabled` naming its page, plus one change: a `setHint`
+ * action. It is also narrower than the canvas, so a canvas export can fail
+ * here: rule ids are kebab-case (#64), which the canvas doesn't check yet. The
+ * canvas's logic blocks, which group rules and place them on a page, have no
+ * v2 shape: the editor places rules itself (#43). This
  * module defines the shapes and what they mean; the runtime evaluates them
  * (#109, #110). It checks shapes only: whether each target exists, suits its
  * action and sits in the rule's scope is checked against the whole form (#90).

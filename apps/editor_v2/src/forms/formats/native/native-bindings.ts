@@ -543,9 +543,28 @@ export function nativeFormToSerialized(
 ): SerializedEditorState {
   const { title: formTitle, steps: _, logic: __, calculated: ___, ...formMetadata } = form;
 
+  const placed = nativePlacedSteps(form),
+    back = nativeFormFromBlocks(
+      form,
+      placed.flatMap(({ elements, ...page }) => [page, ...elements]),
+    );
+
+  // The canvas shows rules and values in page order: refuse one it can't place in order, where it is (#43)
+  for (const key of ["logic", "calculated"] as const)
+    form[key]?.forEach((item, index) => {
+      const again = back[key]?.[index];
+
+      if (again?.id !== item.id || again.scope !== item.scope)
+        fail(
+          "The canvas can't place this in its order: list rules and values in page order.",
+          item.id,
+          [key, index],
+        );
+    });
+
   // Each page lowers to a page boundary followed by its elements, so the editing document stays flat (#42), and
   // form-level logic and calculated values follow the page the canvas places them on (#43)
-  const [firstPage, ...body] = nativePlacedSteps(form).flatMap(({ elements, ...page }) =>
+  const [firstPage, ...body] = placed.flatMap(({ elements, ...page }) =>
     nativeBlocksToSerialized([page, ...elements], definition),
   );
 
@@ -944,8 +963,13 @@ export function $withDefaultFormMessages(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): AnyFormDefinition {
+  // Export leaves out an empty logic or calculated list, which v2 allows (#43)
+  const { logic, calculated, ...rest } = form;
+
   return {
-    ...form,
+    ...rest,
+    ...(!!logic?.length && { logic }),
+    ...(!!calculated?.length && { calculated }),
     steps: form.steps.map((step) => ({
       ...step,
       elements: step.elements.map((block) => {
