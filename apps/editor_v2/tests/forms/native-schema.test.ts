@@ -340,6 +340,7 @@ describe("native definition structural validation", () => {
         .map((issue) => issue.path);
     };
 
+    // The canvas keeps every processor as it is (#69)
     expect(
       at((value) => {
         value.processors = [
@@ -350,11 +351,10 @@ describe("native definition structural validation", () => {
               applicant: { name: ["name"], email: "name", phone: "name" },
             },
           },
-          // The canvas keeps a notification email after one it can't keep
           { type: "email", config: { recipient: { context: "departmentEmail" } } },
         ];
       }),
-    ).toEqual([["processors", 0]]);
+    ).toEqual([]);
     expect(
       at((value) => {
         // SAFETY: a component ref is the contract's element, which the canvas's types leave out until #74

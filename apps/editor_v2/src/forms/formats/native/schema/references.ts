@@ -306,20 +306,18 @@ function placedStep<S extends AnyStep>(step: S): S & AnyPlacedStep {
   } as S & AnyPlacedStep;
 }
 
-/** A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. */
-export function nativePlacedForm({
-  steps,
-  processors,
-  settings,
-  ...form
-}: AnyFormDefinition): AnyPlacedForm {
-  const notifications = nativeNotifications(processors);
+/**
+ * A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. Its
+ * processors stay as they are, the notification emails among them, so export writes each back where it was (#69).
+ */
+export function nativePlacedForm({ steps, settings, ...form }: AnyFormDefinition): AnyPlacedForm {
+  const { notifications } = nativeNotifications(form.processors);
 
   return {
     ...form,
     settings: {
       ...settings,
-      ...(notifications && Object.keys(notifications).length > 0 && { notifications }),
+      ...(Object.keys(notifications).length > 0 && { notifications }),
     },
     steps: steps.map((step) => ({ ...placedStep(step), elements: [...step.elements] })),
   };
@@ -512,16 +510,15 @@ export const nativeNotificationProcessors = (
   );
 
 /**
- * The canvas's notification settings for a definition's processors (C5): an email to an answer is the applicant's,
- * and one to the department or the contact address the department's. Undefined when the canvas can't keep one of
- * them yet (#69); validation reports which.
+ * The canvas's notification settings for a definition's processors (C5): the first email to an answer is the
+ * applicant's, and the first to the department or the contact address the department's, each without a label and
+ * with a plain-text subject. `at` is each one's index. Every other processor is kept as it is (#69).
  */
-export function nativeNotifications(
-  processors: readonly v2.Processor[] = [],
-): FormNotifications | undefined {
-  const notifications: FormNotifications = {};
+export function nativeNotifications(processors: readonly v2.Processor[] = []) {
+  const notifications: FormNotifications = {},
+    at: { [Role in keyof FormNotifications]?: number } = {};
 
-  for (const { type, config } of processors) {
+  processors.forEach(({ type, config }, index) => {
     if (type !== "email" || config.label !== undefined) return;
     const { recipient, subject } = config;
 
@@ -531,6 +528,7 @@ export function nativeNotifications(
     if (typeof recipient === "object" && "answer" in recipient && !("scope" in recipient)) {
       if (notifications.applicant) return;
       notifications.applicant = { enabled: true, recipient, ...extra };
+      at.applicant = index;
     } else if (
       typeof recipient === "object" &&
       (("context" in recipient && recipient.context === "departmentEmail") ||
@@ -538,10 +536,37 @@ export function nativeNotifications(
     ) {
       if (notifications.department) return;
       notifications.department = { enabled: true, recipient, ...extra };
-    } else return;
-  }
+      at.department = index;
+    }
+  });
 
-  return notifications;
+  return { notifications, at };
+}
+
+/**
+ * The processors export writes (#69): the definition's own, each where it was and as it was, but the two notification
+ * emails written from the canvas's settings, and left out when turned off. One turned on that the definition didn't
+ * send goes last, so no other processor moves: the API addresses each by its index.
+ */
+export function nativeProcessors(
+  processors: readonly v2.Processor[] = [],
+  notifications: FormNotifications = {},
+): v2.Processor[] {
+  const { at } = nativeNotifications(processors),
+    email = (role: keyof FormNotifications) =>
+      nativeNotificationProcessors({ [role]: notifications[role] });
+
+  return [
+    ...processors.flatMap((processor, index) =>
+      index === at.applicant
+        ? email("applicant")
+        : index === at.department
+          ? email("department")
+          : [processor],
+    ),
+    ...(at.applicant === undefined ? email("applicant") : []),
+    ...(at.department === undefined ? email("department") : []),
+  ];
 }
 
 /**
@@ -552,15 +577,22 @@ export function nativeNotifications(
  *
  * What only the editing document holds stays there (#65): a page boundary's `type`, a repeat's `key` (in v2 the
  * page's own key, left out when it is the page id), a calculated value's `name` and `visible`, and the notification
- * settings, which become email processors.
+ * settings, which become email processors among the definition's own (#69).
  */
 export function nativeFormFromBlocks(
   form: Omit<AnyPlacedForm, "steps"> & { steps: readonly AnyStep[] },
   blocks: readonly AnyFormBlock[],
 ): AnyFormDefinition {
-  const { steps: _, logic: __, calculated: ___, settings: editorSettings, ...rest } = form,
+  const {
+      steps: _,
+      logic: __,
+      calculated: ___,
+      settings: editorSettings,
+      processors: kept,
+      ...rest
+    } = form,
     { notifications, ...settings } = editorSettings,
-    processors = nativeNotificationProcessors(notifications);
+    processors = nativeProcessors(kept, notifications);
 
   const steps: AnyFormStep[] = [],
     logic: FormLogicRule[] = [],

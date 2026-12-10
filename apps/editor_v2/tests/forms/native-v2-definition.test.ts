@@ -25,9 +25,9 @@ import pension from "../fixtures/forms/v2/pension.json";
 
 /*
  * The canvas imports and exports the engine's v2 definition (#65), checked with the contract. The #88 worked example
- * is a real form: the canvas refuses, where they are, the parts it can't keep yet (component refs, #74; the CAMS
- * processor, #69; the hidden coordinates no installed module shows, and the polyclinic contact list), and keeps the
- * rest unchanged in meaning.
+ * is a real form: the canvas refuses, where they are, the parts it can't keep yet (component refs, #74; the hidden
+ * coordinates no installed module shows, and the polyclinic contact list), and keeps the rest unchanged in meaning,
+ * its processors included (#69).
  */
 
 const registry: v2.Registry = REGISTRY_COMPONENTS_V2;
@@ -74,7 +74,10 @@ function keepable(declaration = false): v2.FormDefinition {
         ? []
         : [element];
     });
-  form.processors = form.processors!.filter(({ type }) => type !== "cams");
+
+  // The CAMS processor's catchment routing reads the hidden coordinates, so it goes with them
+  for (const processor of form.processors!)
+    if (processor.type === "cams") delete processor.config.catchmentRouting;
 
   return form;
 }
@@ -99,7 +102,6 @@ test("the worked example is refused at each part the canvas can't keep yet, and 
   expect(imported.status).toBe("blocked");
   expect(imported.diagnostics.map(({ code, path }) => `${code} ${path.join(".")}`).sort()).toEqual(
     [
-      "unsupported processors.1",
       ...[
         "1.elements.0",
         "1.elements.1",
@@ -136,17 +138,9 @@ test("the rest of the worked example imports and exports unchanged in meaning, a
   expect(exported.status).toBe("ready");
   expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
   expect(v2.validateDefinition(exported.schema, REGISTRY_COMPONENTS_V2)).toEqual([]);
-  // The applicant's notification email, the polyclinic reference and the vehicle repeat come back as written
-  expect(exported.schema!.processors).toEqual([
-    {
-      type: "email",
-      config: {
-        recipient: { answer: "applicant-email" },
-        subject:
-          "Your application for an offensive matter licence to move sewage and other harmful waste has been received",
-      },
-    },
-  ]);
+  // The applicant's notification email and the CAMS processor come back as written, in their order (#69)
+  expect(exported.schema!.processors).toEqual(form.processors);
+  expect(exported.schema!.processors!.map(({ type }) => type)).toEqual(["email", "cams"]);
 });
 
 test("the department's notification email may come before the applicant's (#65)", () => {
@@ -160,8 +154,8 @@ test("the department's notification email may come before the applicant's (#65)"
   expect(prepareNativeImport(JSON.stringify(form), govbbFormEditor, govbbFormCodec).status).toBe(
     "ready",
   );
-  // Each email sends on its own, so export writes the applicant's first
-  expect(roundTrip(form).schema!.processors).toEqual([form.processors![1], form.processors![0]]);
+  // Export writes each processor back where it was: the API addresses each by its index (#69)
+  expect(roundTrip(form).schema!.processors).toEqual(form.processors);
 });
 
 test("a definition the contract refuses is refused at the place it names (#65)", () => {
