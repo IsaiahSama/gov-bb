@@ -141,6 +141,94 @@ describe("buildSubmissionSectionsV2", () => {
     expect(section.fields[0].value).toBe("555-0100, 555-0101");
   });
 
+  it("shows a number with its step's decimal places (#202)", () => {
+    const amount = { kind: "number", config: { step: 0.01 } };
+    const [section] = build(
+      [
+        page("money", [
+          question("typed-with-cents", amount),
+          question("whole", amount),
+          question("one-digit", amount),
+          question("more-digits", amount),
+          question("each", { ...amount, repeat: { min: 1 } }),
+          question("age", { kind: "number", config: { step: 1 } }),
+          question("count", { kind: "number" }),
+        ]),
+      ],
+      {
+        money: {
+          "typed-with-cents": "1250.50",
+          whole: "2400",
+          "one-digit": "0.5",
+          "more-digits": "1.234",
+          each: ["5", "2.5"],
+          age: "07",
+          count: "3.0",
+        },
+      },
+    );
+
+    expect(section.fields.map((f) => f.value)).toEqual([
+      "1250.50",
+      "2400.00",
+      "0.50",
+      // Never fewer digits than the answer has.
+      "1.234",
+      "5.00, 2.50",
+      // A whole step, or none, shows the number as today.
+      "7",
+      "3",
+    ]);
+  });
+
+  it("pads the digits as typed, at any step", () => {
+    const [section] = build(
+      [
+        page("money", [
+          question("large", { kind: "number", config: { step: 1e-7 } }),
+          // toFixed throws past 100 places.
+          question("tiny", { kind: "number", config: { step: 1e-101 } }),
+          // String() writes an exponent, which takes no padding.
+          question("huge", { kind: "number", config: { step: 0.01 } }),
+        ]),
+      ],
+      {
+        money: {
+          large: "1234567890.1",
+          tiny: "2400",
+          huge: "1000000000000000000000",
+        },
+      },
+    );
+
+    expect(section.fields.map((f) => f.value)).toEqual([
+      "1234567890.1000000",
+      `2400.${"0".repeat(101)}`,
+      "1e+21",
+    ]);
+  });
+
+  it("shows the money component's amounts with cents", () => {
+    const definition = placeRefs(
+      {
+        timeZone: "America/Barbados",
+        locale: "en-GB",
+        steps: [
+          page("income", [
+            { type: "question", id: "amount", ref: "components/money-bds" },
+          ]),
+        ],
+      } as unknown as v2.FormDefinition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const [section] = buildSubmissionSectionsV2({
+      definition,
+      logic: evaluateLogic(definition, { income: { amount: "900" } }),
+    });
+
+    expect(section.fields[0].value).toBe("900.00");
+  });
+
   it("lists each entry of a repeating page, numbered when there are several", () => {
     const vehicles = page("vehicles", [question("reg")], {
       repeat: { min: 1, addLabel: "Add another?" },

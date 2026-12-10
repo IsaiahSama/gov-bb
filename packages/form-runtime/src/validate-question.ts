@@ -213,7 +213,7 @@ export const isAllowedFileType = (
 
 // Digits after the point in the shortest plain decimal, where String() may
 // write an exponent: 1e-7 has 7.
-const decimalPlaces = (n: number) => {
+export const decimalPlaces = (n: number) => {
   const [digits, exponent = "0"] = String(n).split("e");
   return Math.max(0, (digits.split(".")[1]?.length ?? 0) - Number(exponent));
 };
