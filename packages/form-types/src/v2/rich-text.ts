@@ -79,7 +79,7 @@ import { idSchema } from "./ids";
  * | content revealed by one option of a sibling radio, select or multi-option checkbox (30) | `layout.under` that question and option, shown by setVisible (#72) |
  * | content `ui.indent` (6, all also revealed) | dropped: content ignores it today                           |
  * | a body that becomes several blocks         | the first keeps the element's id; one rule shows them all (#72) |
- * | show-hide holding only notices (3)         | expandable (decided on #84). Today they open to nothing; converted, the notices show (deliberate change, pending owner confirmation on #84) |
+ * | show-hide holding only notices (3)         | expandable (decided on #84). Today they open to nothing; converted, the notices show (owner decision on #84, 9 Dec 2026) |
  * | paragraph                                  | paragraph                                                   |
  * | text just before a list                    | a paragraph; the list's `content` is ""                     |
  * | `#` to `###` (13, 76)                      | heading, level 1 to 3                                       |
@@ -163,13 +163,14 @@ export type RichText = z.infer<typeof richTextSchema>;
 
 /**
  * Where an element sits: under a block, or under one option of a question,
- * where v1 reveals content today. Stored and served (D8, for content).
+ * where v1 reveals content today. Stored and served (D8; questions.ts says
+ * how questions use it).
  */
 export const layoutSchema = z.strictObject({
   under: z.union([
     z.strictObject({ block: idSchema }),
-    // An option id. #84 sets the rules for option ids.
-    z.strictObject({ question: idSchema, option: z.string().min(1) }),
+    // An option id, unique within its question (#84).
+    z.strictObject({ question: idSchema, option: idSchema }),
   ]),
 });
 

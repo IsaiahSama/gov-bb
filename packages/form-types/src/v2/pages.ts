@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idSchema, keySchema } from "./ids";
+import { elementSchema } from "./questions";
 import { contentBlockSchema, richTextSchema } from "./rich-text";
 
 /*
@@ -119,14 +120,8 @@ export const pageRepeatSchema = z
   .refine(({ min, max = min }) => min <= max, "min must not exceed max");
 export type PageRepeat = z.infer<typeof pageRepeatSchema>;
 
-// ponytail: a stand-in that checks only a question's id; #84 replaces it with
-// the question and component-ref schemas.
-const questionSchema = z.looseObject({
-  id: idSchema,
-  type: z.literal("question"),
-});
 const contentOnly = z.array(contentBlockSchema);
-const withQuestions = z.array(z.union([contentBlockSchema, questionSchema]));
+const withQuestions = z.array(elementSchema);
 
 const page = {
   id: idSchema,

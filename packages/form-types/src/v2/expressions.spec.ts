@@ -130,6 +130,7 @@ describe("v2 conditionSchema", () => {
     { op: "in", left: answer("a"), right: ["x"] },
     { op: "selected", question: "child-details.services", option: "x" },
     { op: "selected", question: "services", option: "" },
+    { op: "selected", question: "services", option: "Nursing" },
     { op: "empty", value: answer("a"), negate: true },
   ])("rejects %j", bad(v2.conditionSchema));
 });

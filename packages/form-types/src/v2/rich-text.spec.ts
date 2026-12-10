@@ -198,6 +198,7 @@ describe("v2 contentBlockSchema", () => {
     }),
     block("paragraph", { layout: { under: { block: "step.block" } } }),
     block("paragraph", { layout: { under: { question: "q", option: "" } } }),
+    block("paragraph", { layout: { under: { question: "q", option: "Yes" } } }),
     block("paragraph", { layout: { indent: true } }),
     list([]),
     block("list", { content: "" }),

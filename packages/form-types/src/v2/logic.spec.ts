@@ -117,6 +117,12 @@ describe("v2 logicActionSchema", () => {
       targets: [{ question: "services.type", option: "nursing" }],
       value: true,
     },
+    // Option ids are kebab-case too (#84).
+    {
+      type: "setVisible",
+      targets: [{ question: "services", option: "Nursing" }],
+      value: true,
+    },
     {
       type: "setVisible",
       targets: [{ list: "documents_you_need", item: "birth-certificate" }],

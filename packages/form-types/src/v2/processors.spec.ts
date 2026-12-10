@@ -443,6 +443,42 @@ describe("v2 checkCamsFormData", () => {
     ).toEqual([]);
   });
 
+  it("skips a question that isn't submitted (#84)", () => {
+    expect(
+      check({
+        steps: [
+          applicant,
+          {
+            id: "business",
+            elements: [{ ...q("business-parish", "parish"), submit: false }],
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  // A ref with no id takes its component's name (#8, #84).
+  it("names a component ref by its effective id", () => {
+    const ref = { type: "question", ref: "components/parish" };
+    expect(
+      check({ steps: [applicant, { id: "home", elements: [ref] }] }),
+    ).toEqual([
+      'CAMS form_data would hold "parish" twice; group it by step or give one question another key',
+    ]);
+    // Lifted into `applicant` by that id, so form_data leaves it out.
+    expect(
+      check(
+        {
+          steps: [
+            { id: "you", elements: [ref] },
+            { id: "home", elements: [q("home-parish", "parish")] },
+          ],
+        },
+        { ...flat, applicant: { ...flat.applicant, phone: "parish" } },
+      ),
+    ).toEqual([]);
+  });
+
   it("checks nothing on a form with no CAMS connector", () => {
     expect(v2.checkCamsFormData({ steps: [applicant, applicant] }, [])).toEqual(
       [],
