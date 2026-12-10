@@ -125,4 +125,18 @@ describe("PaymentReturnController", () => {
 
     expect(result.url).toBe("https://forms.example.gov");
   });
+  it("redirects to a v2 form's confirmation page, by the id the service found by role (#21)", async () => {
+    service.confirmReturn.mockResolvedValue({
+      outcome: "success",
+      formId: "school-fees",
+      confirmationStep: "all-done",
+    });
+    const ctl = makeController({ FORMS_BASE_URL: "https://forms.example.gov" });
+
+    const result = await ctl.ezpayReturn("ref-uuid", "TXN-9", "Success");
+
+    expect(result.url).toBe(
+      "https://forms.example.gov/forms/school-fees/?step=all-done&payment=success",
+    );
+  });
 });

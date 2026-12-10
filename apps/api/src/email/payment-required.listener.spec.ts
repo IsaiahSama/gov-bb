@@ -30,6 +30,7 @@ function makeFormDefs(
     findByFormId: vi
       .fn()
       .mockResolvedValue({ title } as unknown as ServiceContract),
+    findV2ByFormId: vi.fn().mockResolvedValue(null),
   } as unknown as Mocked<FormDefinitionsService>;
 }
 
@@ -177,5 +178,36 @@ describe("PaymentRequiredListener", () => {
         }),
       );
     });
+  });
+  it("titles the email with a v2 form's definition title (#21)", async () => {
+    const templateSvc = makeTemplateService();
+    const mailer = makeMailer();
+    const formDefs = makeFormDefs();
+    formDefs.findV2ByFormId.mockResolvedValue({
+      definition: { title: "School fees" },
+    } as never);
+    const listener = new PaymentRequiredListener(
+      formDefs,
+      templateSvc,
+      mailer,
+      makeNotificationLog(),
+    );
+
+    await listener.handlePaymentRequired(makeEvent({ formId: "school-fees" }));
+
+    expect(formDefs.findV2ByFormId).toHaveBeenCalledWith({
+      formId: "school-fees",
+      bypassVisibility: true,
+    });
+    expect(formDefs.findByFormId).not.toHaveBeenCalled();
+    expect(templateSvc.render).toHaveBeenCalledWith(
+      "payment-required",
+      expect.objectContaining({ formTitle: "School fees" }),
+    );
+    expect(mailer.sendSimple).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: "Payment required to complete your School fees request",
+      }),
+    );
   });
 });

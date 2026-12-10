@@ -17,7 +17,11 @@ import {
   FormSubmissionStatus,
 } from "../database/entities/form-submission.entity";
 import { FormDefinitionsService } from "../forms/form-definitions/form-definitions.service";
-import type { SubmissionCreatedEvent } from "../forms/submissions/submissions.types";
+import type { Processor } from "@govtech-bb/form-types";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "../forms/submissions/submissions.types";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
 
 export interface EzpayCallbackBody {
@@ -49,6 +53,8 @@ export interface PaymentReturnResult {
   outcome: PaymentConfirmationOutcome;
   /** The form the payment belongs to, for building the confirmation redirect. */
   formId?: string;
+  /** A v2 form's confirmation page id, found by role (#21). */
+  confirmationStep?: string;
 }
 
 @Injectable()
@@ -92,7 +98,22 @@ export class PaymentWebhookService {
       args.reference,
       args.transactionNumber,
     );
-    return { outcome, formId: payment?.formId };
+    // The page the forms app shows is the form's as it is now, so a v1
+    // form's stays `submission-confirmation`.
+    const form =
+      payment &&
+      (await this.formDefs.findV2ByFormId({
+        formId: payment.formId,
+        bypassVisibility: true,
+      }));
+    const confirmationStep = form?.definition.steps.find(
+      ({ role }) => role === "confirmation",
+    )?.id;
+    return {
+      outcome,
+      formId: payment?.formId,
+      ...(confirmationStep && { confirmationStep }),
+    };
   }
 
   /**
@@ -239,12 +260,21 @@ export class PaymentWebhookService {
         // Bypass visibility (#2125): an inbound payment webhook finalizes an
         // existing submission, so the published contract (with processors)
         // must resolve regardless of the form's current visibility.
-        const contract = await this.formDefs.findByFormId({
-          formId: payment.formId,
-          includeProcessors: true,
-          bypassVisibility: true,
-        });
-        const downstreamProcessors = (contract.processors ?? []).filter(
+        // A v2 submission's processors come from its form's v2 definition
+        // (#21): `findByFormId` 404s a v2 form.
+        const processors =
+          formSchemaVersionOf(
+            submission.meta as unknown as SubmissionCreatedEvent["meta"],
+          ) === 2
+            ? await this.v2Processors(payment.formId)
+            : ((
+                await this.formDefs.findByFormId({
+                  formId: payment.formId,
+                  includeProcessors: true,
+                  bypassVisibility: true,
+                })
+              ).processors ?? []);
+        const downstreamProcessors = processors.filter(
           (p) => p.type !== "payment",
         );
 
@@ -277,5 +307,17 @@ export class PaymentWebhookService {
     );
 
     if (event) this.events.emit("submission.created", event);
+  }
+
+  /** A v2 form's processors, on the event's field as the listener reads them
+   *  (#218). With no v2 definition the submission stays PENDING_PAYMENT, as
+   *  a v1 submission whose recipe is gone does. */
+  private async v2Processors(formId: string): Promise<Processor[]> {
+    const form = await this.formDefs.findV2ByFormId({
+      formId,
+      bypassVisibility: true,
+    });
+    if (!form) throw new Error(`No v2 definition for form ${formId}`);
+    return (form.definition.processors ?? []) as unknown as Processor[];
   }
 }
