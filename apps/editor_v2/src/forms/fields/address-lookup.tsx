@@ -10,6 +10,11 @@ import { $createDrawnInput } from "../canvas/field-nodes";
 import { fieldModule, type FieldInsertion } from "../canvas/field-module";
 import { AddressLookupControls } from "./address-lookup-controls";
 import { characterLimits } from "./field-rule-settings";
+import type { v2 } from "../formats/native/schema/engine";
+
+export type AddressLookupConfig = NonNullable<
+  Extract<v2.Question, { kind: "address-lookup" }>["config"]
+>;
 
 export type AddressLookupSettings = { required: boolean; width?: string };
 
@@ -19,7 +24,24 @@ export const readAddressLookupSettings = (raw: Settings): AddressLookupSettings 
 });
 
 export const addressLookupField = defineField({
-  native: nativeField("address-lookup", { kind: "address-lookup", valueType: "string" }),
+  native: nativeField("address-lookup", {
+    kind: "address-lookup",
+    valueType: "string",
+    // The questions a chosen address fills (#84) follow a rename or copy, as every reference does (#41)
+    references: (block, visit) => {
+      // SAFETY: this module claims address-lookup questions, whose config the contract checked.
+      const config = block.config as AddressLookupConfig | undefined;
+
+      if (!config?.targets) return block;
+
+      const targets = Object.entries(config.targets).map(([slot, id]) => [
+        slot,
+        visit({ kind: "question", id, path: ["config", "targets", slot] }),
+      ]);
+
+      return { ...block, config: { ...config, targets: Object.fromEntries(targets) } };
+    },
+  }),
   kind: "address-lookup",
   label: "Address lookup",
   untitled: "Unlabelled address lookup",

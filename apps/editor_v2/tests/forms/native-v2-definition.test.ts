@@ -26,13 +26,18 @@ import { $native, type NativeNodeData } from "../../src/forms/formats/native/nat
 import { $setSettings, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $createChoiceInput, $createFieldLabel } from "../../src/forms/canvas/field-nodes";
 import { declarationInsertion } from "../../src/forms/fields/declaration";
+import { $fillingLookup } from "../../src/forms/fields/hidden";
+import { $canHide } from "../../src/forms/canvas/form-nodes";
+import { $setFieldId } from "../../src/forms/canvas/form-gutter";
+import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
+import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import pension from "../fixtures/forms/v2/pension.json";
 
 /*
  * The canvas imports and exports the engine's v2 definition (#65), checked with the contract. The #88 worked example
- * is a real form: the canvas refuses, where they are, the parts it can't keep yet (component refs, #74; the hidden
- * coordinates no installed module shows, and the polyclinic contact list), and keeps the rest unchanged in meaning,
- * its processors included (#69).
+ * is a real form: the canvas refuses, where they are, the parts it can't keep yet (component refs, #74, and the
+ * polyclinic contact list), and keeps the rest unchanged in meaning, its hidden coordinates and processors included
+ * (#69, #191).
  */
 
 const registry: v2.Registry = REGISTRY_COMPONENTS_V2;
@@ -54,16 +59,8 @@ function keepable(): v2.FormDefinition {
 
   for (const step of form.steps)
     step.elements = step.elements.flatMap((element): v2.Element[] => {
-      if (element.type === "question" && "ref" in element) {
-        const question = v2.applyOverrides(registry[element.ref]!, element);
-
-        // An address lookup's targets name the hidden coordinates, which go too
-        if (question.kind === "address-lookup") delete question.config?.targets;
-
-        return [question];
-      }
-
-      if (element.type === "question" && element.kind === "hidden") return [];
+      if (element.type === "question" && "ref" in element)
+        return [v2.applyOverrides(registry[element.ref]!, element)];
 
       return element.type === "content" &&
         element.kind === "list" &&
@@ -71,10 +68,6 @@ function keepable(): v2.FormDefinition {
         ? []
         : [element];
     });
-
-  // The CAMS processor's catchment routing reads the hidden coordinates, so it goes with them
-  for (const processor of form.processors!)
-    if (processor.type === "cams") delete processor.config.catchmentRouting;
 
   return form;
 }
@@ -120,7 +113,6 @@ test("the worked example is refused at each part the canvas can't keep yet, and 
         "7.elements.0",
       ].map((at) => `unsupported steps.${at}`),
       "unsupported steps.8.elements.9.config.items",
-      "missing-module steps.4.elements.3",
     ].sort(),
   );
   // The contract itself accepts it: each refusal is the canvas's
@@ -326,6 +318,139 @@ test("a declaration given a second option is refused at export: only one checkbo
     expect.objectContaining({ code: "schema", path: ["steps", 7, "elements", 0] }),
   ]);
 });
+
+/** The worked example's hidden question: the coordinates its operator address lookup fills (#84). */
+const coordinates = (form: { steps: readonly { elements: readonly object[] }[] } | null) =>
+  form!.steps
+    .flatMap(({ elements }) => elements)
+    .find((element) => "id" in element && element.id === "operator-address-coordinates");
+
+/** The worked example's operator address lookup, which names the hidden coordinates as its target. */
+const lookup = (form: { steps: readonly { elements: readonly object[] }[] } | null) =>
+  // SAFETY: the operator address page's first question is its address lookup (#88).
+  form!.steps
+    .flatMap(({ elements }) => elements)
+    .find((element) => "kind" in element && element.kind === "address-lookup") as Extract<
+    v2.Question,
+    { kind: "address-lookup" }
+  >;
+
+test("the hidden coordinates and the lookup's targets import and export unchanged (#191)", () => {
+  const form = keepable();
+  expect(coordinates(form)).toEqual({
+    type: "question",
+    id: "operator-address-coordinates",
+    kind: "hidden",
+    label: "Business or operator location coordinates",
+  });
+
+  const exported = roundTrip(form);
+  expect(exported.diagnostics).toEqual([]);
+  expect(coordinates(exported.schema)).toEqual(coordinates(form));
+  expect(lookup(exported.schema).config).toEqual(lookup(form).config);
+});
+
+test("the canvas edits a hidden question's label and id, and the lookup and CAMS follow the id (#191)", () => {
+  const imported = formSchemaToLexical(keepable(), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+  let exported;
+
+  try {
+    editor.update(
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).owner === "operator-address-coordinates" && $isElementNode(node)) {
+            if ($native(node).part === "label")
+              node.clear().append($createTextNode("Operator location"));
+            else if ($native(node).part === "input") $setFieldId(node, "operator-location");
+          }
+      },
+      { discrete: true },
+    );
+    exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  } finally {
+    editor.dispose();
+  }
+
+  expect(exported.diagnostics).toEqual([]);
+  const form = keepable();
+  Object.assign(coordinates(form)!, { id: "operator-location", label: "Operator location" });
+  lookup(form).config!.targets!.coordinates = "operator-location";
+
+  for (const processor of form.processors!)
+    if (processor.type === "cams")
+      processor.config.catchmentRouting!.coordinates = "operator-location";
+  expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
+});
+
+test("a hidden question can't be hidden, isn't optional and isn't inserted: it is never shown (#191)", () => {
+  const imported = formSchemaToLexical(keepable(), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    editor.read(() => {
+      const members = $getRoot()
+        .getChildren()
+        .filter((node) => $native(node).owner === "operator-address-coordinates");
+
+      expect(members.map((node) => $native(node).part)).toEqual(["label", "input"]);
+      expect(members.map($canHide)).toEqual([false, false]);
+
+      // Nor does logic offer to show or hide it, though a condition may still read it
+      const offered = $nativeTargets();
+
+      expect(JSON.stringify(offered.visibility)).not.toContain("operator-address-coordinates");
+      expect(offered.questions.map(({ value }) => value)).toContain("operator-address-coordinates");
+      // The question before it still can
+      expect($canHide(members[0]!.getPreviousSibling()!)).toBe(true);
+      // Which lookup fills it, as the menu tells the author
+      expect($fillingLookup("operator-address-coordinates")).toBe("Address line 1");
+    });
+  } finally {
+    editor.dispose();
+  }
+
+  expect(govbbFormEditor.actions.filter(({ id }) => /hidden/i.test(id))).toEqual([]);
+});
+
+test.each([
+  ["alone", ["operator-address-line-1"]],
+  ["with its hidden coordinates", ["operator-address-line-1", "operator-address-coordinates"]],
+])(
+  "a copied address lookup, %s, still fills the original's questions, so export refuses it (#191)",
+  (_, owners) => {
+    const imported = formSchemaToLexical(keepable(), govbbFormEditor);
+
+    if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+    const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+    let exported;
+
+    try {
+      editor.update(
+        () =>
+          $duplicateBlocks(
+            $getRoot()
+              .getChildren()
+              .filter((node) => owners.includes($native(node).owner!)),
+          ),
+        { discrete: true },
+      );
+      exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    } finally {
+      editor.dispose();
+    }
+
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics.map(({ code }) => code)).toContain("address-target");
+  },
+);
 
 test("the JSON dialog round-trips the worked example (#65)", async () => {
   const start = formSchemaToLexical(pension, govbbFormEditor);

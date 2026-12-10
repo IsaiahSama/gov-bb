@@ -1055,7 +1055,7 @@ export function NativeExpressionEditor({
                 <NativeExpressionEditor
                   value={argument}
                   targets={targets}
-                  label={`${["monthsBetween", "wholeYearsBetween", "daysBetween"].includes(operation.op) ? (index === 0 ? "Start date" : "End date") : `Value ${index + 1}`}`}
+                  label={`${["monthsBetween", "wholeYearsBetween", "daysBetween"].includes(operation.op) ? (index === 0 ? "Start date" : "End date") : operation.op === "addMonths" ? (index === 0 ? "Date" : "Months to add") : `Value ${index + 1}`}`}
                   onChange={(next) => {
                     const changed = structuredClone(operation);
                     changed.args[index] = next;

@@ -93,12 +93,13 @@ export function fieldModule({
 }: {
   key?: string;
   field: ResolvedField;
-  insertion: FieldInsertion;
+  /** Without one, the field is never inserted, only imported (a hidden question, #191). */
+  insertion?: FieldInsertion;
   Controls: ComponentType<{ m: BlockMenuModel; a: BlockMenuActions }>;
   Preview?: ComponentType<FieldPreviewProps>;
   Renderer?: ComponentType<import("./widget-settings").WidgetProps>;
 }): FormModule {
-  const preview = (titled: boolean): ReactNode =>
+  const preview = (insertion: FieldInsertion, titled: boolean): ReactNode =>
     titled ? (
       <PreviewQuestion label={insertion.question.label} hint={insertion.question.hint}>
         <Preview options={insertion.question.options} />
@@ -114,22 +115,24 @@ export function fieldModule({
   return {
     key,
     fields: [field],
-    actions: [true, false].map((titled) =>
-      formInsertionAction(
-        {
-          id: `${titled ? "question_" : ""}${insertion.id}`,
-          title: field.label,
-          kind: field.kind,
-          icon: field.icon,
-          description: titled ? insertion.question.description : insertion.answer.description,
-          keywords: `${insertion.keywords ?? ""} ${titled ? "Question" : ""}`,
-          create: () => [...(titled ? [$createFieldLabel()] : []), ...insertion.create()],
-        },
-        titled ? "Questions" : "Answer inputs",
-        (titled ? 0 : 1000) + insertion.order,
-        preview(titled),
-      ),
-    ),
+    actions: insertion
+      ? [true, false].map((titled) =>
+          formInsertionAction(
+            {
+              id: `${titled ? "question_" : ""}${insertion.id}`,
+              title: field.label,
+              kind: field.kind,
+              icon: field.icon,
+              description: titled ? insertion.question.description : insertion.answer.description,
+              keywords: `${insertion.keywords ?? ""} ${titled ? "Question" : ""}`,
+              create: () => [...(titled ? [$createFieldLabel()] : []), ...insertion.create()],
+            },
+            titled ? "Questions" : "Answer inputs",
+            (titled ? 0 : 1000) + insertion.order,
+            preview(insertion, titled),
+          ),
+        )
+      : [],
     renderers: [
       defineRenderer(`field-preview:${field.kind}`, Preview),
       ...(Renderer ? [defineRenderer(`widget:${field.kind}`, Renderer)] : []),

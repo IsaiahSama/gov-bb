@@ -32,7 +32,9 @@ import type {
   Condition,
   LogicAction,
   RichText,
+  ValidationRule,
 } from "../../src/forms/formats/native/schema/types";
+import { $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const targets: NativeTargets = {
@@ -425,5 +427,140 @@ test("unfinished native controls remain in the editable state while runnable exp
     });
   } finally {
     editor.dispose();
+  }
+});
+
+test("addMonths is authored, the date first, in a calculated value and a condition, and exports (#191)", () => {
+  const added = newExpression("addMonths");
+
+  // The contract's order: the date, then the months to add
+  expect(added).toEqual({ op: "addMonths", args: [{ context: "today" }, 1] });
+
+  const html = renderToStaticMarkup(
+    <NativeExpressionEditor value={added} targets={targets} onChange={() => {}} />,
+  );
+
+  expect(html).toContain(">Date</legend>");
+  expect(html.indexOf(">Date</legend>")).toBeLessThan(html.indexOf(">Months to add</legend>"));
+
+  const imported = draftImport(form, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  const renewal: Expression = {
+    op: "addMonths",
+    args: [{ context: "today" }, { answer: "amount" }],
+  };
+
+  try {
+    editor.update(
+      () => {
+        const nodes = $getRoot().getChildren();
+        const calculated = nodes.find((node) => $native(node).calculated?.id === "total")!;
+        $setNativeWidget(calculated.getKey(), {
+          ...$native(calculated).calculated!,
+          valueType: "date",
+          expression: renewal,
+        });
+        const logic = nodes.find((node) => $native(node).logic?.id === "page-logic")!;
+        $setNativeWidget(logic.getKey(), {
+          ...$native(logic).logic!,
+          rules: [
+            {
+              id: "optional",
+              when: { op: "lte", left: { context: "today" }, right: added },
+              actions: [{ type: "setRequired", target: "amount", value: false }],
+            },
+          ],
+        });
+      },
+      { discrete: true },
+    );
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "total")).toMatchObject({
+      valueType: "date",
+      expression: renewal,
+    });
+    expect(exported.schema!.logic![0]!.when).toEqual({
+      op: "lte",
+      left: { context: "today" },
+      right: added,
+    });
+    // And it opens again
+    expect(draftImport(exported.schema!, govbbFormEditor).diagnostics).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("Before date, After date and a range leave an end date's addMonths and answer bounds as they are (#191)", () => {
+  // The post-office-redirection end date: within 6 months of the start, and after it
+  const kept: ValidationRule[] = [
+    {
+      id: "onOrBefore",
+      type: "dateBefore",
+      inclusive: true,
+      value: { op: "addMonths", args: [{ answer: "start" }, 6] },
+      message: "Enter an end date within 6 months of the start date.",
+    },
+    {
+      id: "after",
+      type: "dateAfter",
+      value: { answer: "start" },
+      message: "Enter an end date after the start date.",
+    },
+  ];
+
+  const dates: AnyFormDefinition = {
+    ...form,
+    steps: [
+      {
+        id: "page",
+        role: "questions",
+        title: "Dates",
+        elements: [
+          { id: "start", type: "question", kind: "date", label: "Start date" },
+          { id: "end", type: "question", kind: "date", label: "End date", validation: kept },
+        ],
+      },
+    ],
+    logic: [],
+    calculated: [],
+  };
+
+  for (const patch of [
+    { afterDate: "2026-01-01" },
+    { beforeDate: "2027-01-01" },
+    { dateRange: { from: "2026-01-01", to: "2027-01-01" } },
+  ]) {
+    const imported = draftImport(dates, govbbFormEditor);
+
+    if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+    const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+    try {
+      editor.update(
+        () => {
+          const end = $getRoot()
+            .getChildren()
+            .find((node) => $native(node).owner === "end" && $native(node).part === "input")!;
+
+          $updateSettings(end, patch);
+        },
+        { discrete: true },
+      );
+
+      const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
+      const end = nativeBlocks(exported.schema!).find((block) => block.id === "end");
+
+      expect(end).toMatchObject({ validation: expect.arrayContaining(kept) });
+      // And the day set is added beside them
+      expect(JSON.stringify(end)).toMatch(/"20(26-01-01|27-01-01)"/);
+    } finally {
+      editor.dispose();
+    }
   }
 });

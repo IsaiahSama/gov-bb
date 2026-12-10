@@ -804,7 +804,10 @@ export function $normalizePages(root: ElementNode) {
 const unhideable = new Set(["page-break", "conditional-logic", "calculated-fields"]);
 
 export const $canHide = (node: LexicalNode) =>
-  !$isFormTitleNode(node) && !unhideable.has($blockKind(node));
+  !$isFormTitleNode(node) &&
+  !unhideable.has($blockKind(node)) &&
+  // A hidden question is never shown, so logic never hides it either (#84)
+  $native($settingsHolder(node)).question?.kind !== "hidden";
 
 /** Hide/Show: a title takes its question, and a show/hide takes its content; other blocks go alone. */
 export function $toggleHidden(node: LexicalNode) {

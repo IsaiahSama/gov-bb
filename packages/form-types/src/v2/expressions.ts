@@ -48,8 +48,8 @@ import { idSchema, keySchema } from "./ids";
  *   end is earlier.
  * - addMonths(date, months): the date `months` whole months later (earlier
  *   when negative), as a date. A day past the end of that month becomes its
- *   last day: 31 August plus 6 is 28 or 29 February. Not in the canvas set:
- *   it replaces `offsetMonths` on date rules (3 recipes).
+ *   last day: 31 August plus 6 is 28 or 29 February. It replaces
+ *   `offsetMonths` on date rules (3 recipes).
  * - monthsBetween(start, end): the largest whole n where addMonths(start, n)
  *   is on or before end. 31 January to 28 February is 1. When end is before
  *   start, minus the smallest n where addMonths(end, n) is on or after start:

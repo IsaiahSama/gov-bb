@@ -164,6 +164,23 @@
     },
     {
       "category": "field",
+      "name": "hidden-answer",
+      "native": {
+        "kind": "hidden",
+        "valueType": "string"
+      },
+      "owner": "src/forms/fields/hidden.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-v2-definition.test.ts",
+        "tests/forms/native-capability-fixtures.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/bindings.json"
+      ]
+    },
+    {
+      "category": "field",
       "name": "opening-hours",
       "native": {
         "kind": "opening-hours",
@@ -934,6 +951,22 @@
       "status": "complete",
       "tests": [
         "tests/forms/native-form-fixtures.test.ts",
+        "tests/forms/native-capability-fixtures.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/features.json"
+      ]
+    },
+    {
+      "category": "operator",
+      "name": "addMonths",
+      "native": {
+        "op": "addMonths"
+      },
+      "owner": "src/forms/calculated-fields/calculated-fields-module.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-schema.test.ts",
         "tests/forms/native-capability-fixtures.test.ts"
       ],
       "fixtures": [

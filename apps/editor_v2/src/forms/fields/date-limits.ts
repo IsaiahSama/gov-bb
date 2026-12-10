@@ -18,8 +18,10 @@ function setDateRule(
 ) {
   const { validation } = draft;
 
+  // Only a rule read() shows: a bound on another answer or an expression (addMonths, #191) is kept as it is
   const index = validation.findIndex(
-    (rule) => rule.type === type && isTodayContext(rule.value) === today,
+    (rule) =>
+      rule.type === type && (today ? isTodayContext(rule.value) : typeof rule.value === "string"),
   );
 
   const previous = index < 0 ? undefined : validation[index];
