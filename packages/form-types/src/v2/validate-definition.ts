@@ -650,14 +650,21 @@ export function validateDefinition(
       );
     checkFormat(format, found?.valueType, id, path);
   };
-  // The type of what a comparison's side reads. ponytail: a literal or an op
-  // is left untyped; type ops when a check needs them.
-  const typeOf = (side: Expression) =>
-    typeof side !== "object" || "op" in side
-      ? undefined
-      : "context" in side
-        ? contextTypes[side.context]
-        : index.get("answer" in side ? side.answer : side.value)?.valueType;
+  // The type of what a comparison's side reads. A choice compares as its
+  // option values: a single choice of numbers as a number, any other as
+  // text. ponytail: a literal or an op is left untyped; type ops when a
+  // check needs them.
+  const typeOf = (side: Expression): ValueType | undefined => {
+    if (typeof side !== "object" || "op" in side) return undefined;
+    if ("context" in side) return contextTypes[side.context];
+    const found = index.get("answer" in side ? side.answer : side.value);
+    if (found?.node?.kind !== "choice") return found?.valueType;
+    const { config, options } = found.node;
+    return config.selection === "single" &&
+      options.every(({ value }) => typeof value === "number")
+      ? "number"
+      : "string";
+  };
 
   // Elements: what they read, where they sit, and address lookups' targets.
   for (const r of reads(form.description, ["description"])) read(r, "");

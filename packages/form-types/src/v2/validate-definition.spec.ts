@@ -1494,6 +1494,7 @@ describe("v2 validateDefinition", () => {
   // Answers carry no type at runtime, so a comparison is checked by the
   // types of what it reads (#155's review).
   describe("comparisons", () => {
+    const rooms = [1, 2].map((n) => ({ id: `r${n}`, label: `${n}`, value: n }));
     const when = (condition: unknown) =>
       issues(
         form(
@@ -1504,6 +1505,12 @@ describe("v2 validateDefinition", () => {
               text("born", { kind: "date" }),
               text("opens", { kind: "time" }),
               text("agree", { kind: "boolean" }),
+              choice("colour"),
+              choice("rooms", { options: rooms }),
+              choice("all-rooms", {
+                options: rooms,
+                config: { selection: "multiple", presentation: "checkboxes" },
+              }),
             ]),
           ],
           {
@@ -1518,8 +1525,18 @@ describe("v2 validateDefinition", () => {
       ["a number", { answer: "count" }, 1],
       ["a date", { answer: "born" }, { context: "today" }],
       ["a time", { answer: "opens" }, "09:00"],
+      ["a single choice of numbers", { answer: "rooms" }, 1],
     ])("accepts an ordered op on %s", (_, left, right) =>
       expect(when({ op: "gte", left, right })).toEqual([]),
+    );
+
+    // The runtime orders only numbers, or two dates or two times.
+    it.each(["colour", "all-rooms"])(
+      "reports an ordered op on the choice %s",
+      (id) =>
+        expect(when({ op: "gt", left: { answer: id }, right: 1 })).toEqual([
+          ["ordered-type", side("left")],
+        ]),
     );
 
     it("reports an ordered op on text or a boolean", () =>
