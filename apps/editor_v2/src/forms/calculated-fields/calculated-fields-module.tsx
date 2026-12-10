@@ -26,6 +26,7 @@ export function CalculationsModule(): FormModule {
         "monthsBetween",
         "wholeYearsBetween",
         "daysBetween",
+        "addMonths",
         "concat",
         "toText",
         "lookup",

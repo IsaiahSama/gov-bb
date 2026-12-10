@@ -320,9 +320,8 @@ export function validateFormDefinition(
 /**
  * What the contract accepts but the canvas can't keep yet, each where it is: component refs (#74), rich-text
  * validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum, maximum or
- * equals, list items read from a context or nested in another item, a callout's further paragraphs, a link to a
- * context, and an address lookup's targets, which the canvas would not rename. No installed module claims a hidden
- * question, so its import reports a missing module.
+ * equals, list items read from a context or nested in another item, a callout's further paragraphs, and a link to a
+ * context.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];
@@ -364,14 +363,6 @@ function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
         if (["minimum", "maximum", "equals"].includes(String(rule.type)) && object(rule.value))
           issue("The canvas keeps only a literal bound here yet.", [...at, "value"]);
       });
-
-    if (item.type === "question" && item.kind === "address-lookup" && object(item.config))
-      if (own(item.config, "targets"))
-        issue("The canvas can't keep an address lookup's targets yet.", [
-          ...path,
-          "config",
-          "targets",
-        ]);
 
     if (item.type === "content" && object(item.config)) {
       const { items, blocks } = item.config;

@@ -5,6 +5,7 @@ import { DateInputModule } from "./date-input";
 import { EmailAddressModule } from "./email-address";
 import { FileUploadModule } from "./file-upload";
 import { GroupedCheckboxesModule } from "./grouped-checkboxes";
+import { HiddenModule } from "./hidden";
 import { NumberModule } from "./number";
 import { OpeningHoursModule } from "./opening-hours";
 import { PhoneNumberModule } from "./phone-number";
@@ -36,4 +37,5 @@ export const formFields = [
   AddressLookupModule(),
   OpeningHoursModule(),
   GroupedCheckboxesModule(),
+  HiddenModule(),
 ];

@@ -186,6 +186,17 @@
       }
     },
     {
+      "id": "renewal",
+      "valueType": "date",
+      "expression": {
+        "op": "addMonths",
+        "args": [
+          "2026-01-31",
+          6
+        ]
+      }
+    },
+    {
       "id": "days",
       "valueType": "number",
       "expression": {

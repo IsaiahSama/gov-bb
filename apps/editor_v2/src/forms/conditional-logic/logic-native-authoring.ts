@@ -137,6 +137,7 @@ export const expressionKinds = [
   ["monthsBetween", "Months between dates"],
   ["wholeYearsBetween", "Complete years between dates"],
   ["daysBetween", "Days between dates"],
+  ["addMonths", "Add months to a date"],
   ["concat", "Join text"],
   ["toText", "Convert to text"],
 ] as const;
@@ -156,7 +157,7 @@ export function expressionKind(value: Expression): ExpressionKind {
 
   if ("context" in value) return "context";
 
-  // SAFETY: an op no installed module offers (v2's addMonths) is refused on import, so a canvas expression has none.
+  // SAFETY: an op no installed module offers is refused on import, so a canvas expression has none.
   return value.op as ExpressionKind;
 }
 
@@ -177,6 +178,8 @@ export function newExpression(kind: ExpressionKind): Expression {
     return { op: kind, args: [0], increment: 1, ties: "towardPositiveInfinity" };
 
   if (kind === "lookup") return { op: kind, args: [""], entries: [], fallback: "" };
+
+  if (kind === "addMonths") return { op: kind, args: [{ context: "today" }, 1] };
 
   // SAFETY: year and toText take one argument, and every other op here two or more.
   return {

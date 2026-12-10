@@ -427,3 +427,68 @@ test("unfinished native controls remain in the editable state while runnable exp
     editor.dispose();
   }
 });
+
+test("addMonths is authored, the date first, in a calculated value and a condition, and exports (#191)", () => {
+  const added = newExpression("addMonths");
+
+  // The contract's order: the date, then the months to add
+  expect(added).toEqual({ op: "addMonths", args: [{ context: "today" }, 1] });
+
+  const html = renderToStaticMarkup(
+    <NativeExpressionEditor value={added} targets={targets} onChange={() => {}} />,
+  );
+
+  expect(html).toContain(">Date</legend>");
+  expect(html.indexOf(">Date</legend>")).toBeLessThan(html.indexOf(">Months to add</legend>"));
+
+  const imported = draftImport(form, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  const renewal: Expression = {
+    op: "addMonths",
+    args: [{ context: "today" }, { answer: "amount" }],
+  };
+
+  try {
+    editor.update(
+      () => {
+        const nodes = $getRoot().getChildren();
+        const calculated = nodes.find((node) => $native(node).calculated?.id === "total")!;
+        $setNativeWidget(calculated.getKey(), {
+          ...$native(calculated).calculated!,
+          valueType: "date",
+          expression: renewal,
+        });
+        const logic = nodes.find((node) => $native(node).logic?.id === "page-logic")!;
+        $setNativeWidget(logic.getKey(), {
+          ...$native(logic).logic!,
+          rules: [
+            {
+              id: "optional",
+              when: { op: "lte", left: { context: "today" }, right: added },
+              actions: [{ type: "setRequired", target: "amount", value: false }],
+            },
+          ],
+        });
+      },
+      { discrete: true },
+    );
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "total")).toMatchObject({
+      valueType: "date",
+      expression: renewal,
+    });
+    expect(exported.schema!.logic![0]!.when).toEqual({
+      op: "lte",
+      left: { context: "today" },
+      right: added,
+    });
+    // And it opens again
+    expect(draftImport(exported.schema!, govbbFormEditor).diagnostics).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});

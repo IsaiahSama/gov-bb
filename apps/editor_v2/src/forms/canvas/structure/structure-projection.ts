@@ -21,6 +21,7 @@ import {
   $nested,
   $settings,
 } from "../form-nodes";
+import { $native } from "../../formats/native/native-state";
 import { fieldWidthOf } from "../preset-settings";
 import type { FieldWidth } from "../../model/field-settings";
 
@@ -125,7 +126,13 @@ export function markBlocks(editor: LexicalEditor) {
           if (!optional) continue;
           const group = $blockGroup(block);
           const input = group.find($isInput);
-          optional.hidden = !(input && !$settings(input).required && block.is(group[0]));
+          // A hidden question isn't asked, so it isn't optional either (#84)
+          optional.hidden = !(
+            input &&
+            !$settings(input).required &&
+            block.is(group[0]) &&
+            $native(input).question?.kind !== "hidden"
+          );
         }
       },
       { editor },

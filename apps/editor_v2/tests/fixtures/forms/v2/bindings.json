@@ -59,7 +59,18 @@
           "id": "address-lookup",
           "type": "question",
           "kind": "address-lookup",
-          "label": "address-lookup"
+          "label": "address-lookup",
+          "config": {
+            "targets": {
+              "coordinates": "coordinates"
+            }
+          }
+        },
+        {
+          "id": "coordinates",
+          "type": "question",
+          "kind": "hidden",
+          "label": "coordinates"
         },
         {
           "id": "opening-hours",
