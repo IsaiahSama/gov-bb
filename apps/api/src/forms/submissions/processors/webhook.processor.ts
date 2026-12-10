@@ -54,7 +54,7 @@ const envelope = (payload: SubmissionCreatedEvent) =>
   });
 
 /** A failed request's code, such as ECONNREFUSED; never its message. */
-const errorCode = (err: unknown) => {
+export const errorCode = (err: unknown) => {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code === "string") return code;
   return err instanceof Error ? err.name : "unknown";

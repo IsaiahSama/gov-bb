@@ -141,6 +141,13 @@ const DEFINITION = {
         question("fee", { kind: "number", config: { step: 0.01 } }),
         question("count", { kind: "number" }),
         question("dob", { kind: "date" }),
+        // Repeated questions: a list of answers, each converted (#7, #202).
+        question("fees", {
+          kind: "number",
+          config: { step: 0.01 },
+          repeat: { min: 1, max: 3 },
+        }),
+        question("dates", { kind: "date", repeat: { min: 1, max: 3 } }),
         question("food-served", {
           kind: "choice",
           options: FOOD,
@@ -202,6 +209,8 @@ const CONTRACT = {
         v1Field("fee", "number"),
         v1Field("count", "number"),
         v1Field("dob", "date"),
+        v1Field("fees", "number"),
+        v1Field("dates", "date"),
         v1Field("food-served", "checkbox-accordion", {
           groups: [
             {
@@ -230,6 +239,8 @@ const answers = (dob: unknown) => ({
     fee: "1250.50",
     count: "3",
     dob,
+    fees: ["1250.50"],
+    dates: [dob],
     "food-served": ["chicken"],
   },
   declaration: { agree: "yes" },
@@ -361,14 +372,31 @@ describe("CamsProcessor: the same request as the v1 twin's mapped webhook", () =
     await webhook.process(v1Event);
     await cams.process(v2Event);
 
-    expect(received(1)).toEqual(received(0));
-    expect(received(1).data).toMatchObject({
+    // No v1 recipe repeats a date. v1's summary leaves one out of `sections`;
+    // v2's shows it. Everything else matches.
+    const v2 = received(1);
+    const rows = v2.data.sections.flatMap(
+      (s: { fields: object[] }) => s.fields,
+    );
+    expect(rows).toContainEqual({
+      fieldId: "dates",
+      label: "Label dates",
+      value: "5 June 2015",
+    });
+    for (const s of v2.data.sections)
+      s.fields = s.fields.filter(
+        (f: { fieldId: string }) => f.fieldId !== "dates",
+      );
+    expect(v2).toEqual(received(0));
+    expect(v2.data).toMatchObject({
       higher_risk: true,
       applicant: { name: ANSWER, email: "ada@example.bb", phone: "421-1234" },
       form_data: {
         fee: "1250.50",
         count: "3",
         dob: { day: "05", month: "06", year: "2015" },
+        fees: ["1250.50"],
+        dates: [{ day: "05", month: "06", year: "2015" }],
         "food-served": ["Chicken"],
       },
     });
@@ -402,14 +430,16 @@ describe("CamsProcessor: destination, retries and the delivery stamp", () => {
     expect(markCamsDelivered).not.toHaveBeenCalled();
   });
 
-  it("refuses a destination on a private address, with no request", async () => {
+  it("refuses a destination on a private address, with no request, and retries", async () => {
     (lookup as unknown as Mock).mockResolvedValue([
       { address: "10.0.0.5", family: 4 },
     ]);
 
-    await expect(cams.process(await feeFormV2())).rejects.toThrow(
-      "failed the URL check",
-    );
+    const err = await cams.process(await feeFormV2()).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain("resolves to a private address");
+    // Retryable: a DNS answer that fails may pass next time.
+    expect(err).not.toBeInstanceOf(NonRetryableError);
     expect(request).not.toHaveBeenCalled();
   });
 

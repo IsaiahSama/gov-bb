@@ -6,12 +6,13 @@ import type {
   ProcessorOutput,
 } from "./submission-processor.interface";
 import type { SubmissionCreatedEvent } from "../submissions.types";
-import { assertSafeUrl } from "./url-safety";
+import { assertSafeUrl, UnsafeUrlError } from "./url-safety";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import { buildMappedCasePayload, camsMapping } from "./webhook-mapping";
 import { HttpPostError, idempotencyKey, timedPost } from "./http-post";
 import { NonRetryableError } from "./non-retryable-error";
 import { WebhookConfigError } from "./webhook-errors";
+import { errorCode } from "./webhook.processor";
 import { WebhookDestinationsService } from "@/forms/webhook-destinations/webhook-destinations.service";
 import { FormDefinitionsService } from "../../form-definitions/form-definitions.service";
 import { deriveHigherRiskSelectionV2 } from "../derive-higher-risk";
@@ -73,10 +74,14 @@ export class CamsProcessor implements ISubmissionProcessor {
       );
     try {
       await assertSafeUrl(dest.url);
-    } catch {
-      // Retryable: a DNS lookup that failed may pass next time.
-      throw new Error(
-        `[cams] the MDA destination for form "${form}" failed the URL check — submission ${id} not delivered`,
+    } catch (err) {
+      // Retryable: a DNS lookup that failed may pass next time. The reason
+      // never names the URL.
+      const reason =
+        err instanceof UnsafeUrlError ? err.reason : "failed the URL check";
+      throw new UnsafeUrlError(
+        `[cams] the MDA destination for form "${form}" ${reason} — submission ${id} not delivered`,
+        reason,
       );
     }
 
@@ -117,7 +122,7 @@ export class CamsProcessor implements ISubmissionProcessor {
       const why =
         err instanceof HttpPostError
           ? `answered HTTP ${err.status}`
-          : `failed (${(err as { code?: string } | null)?.code ?? "no reply"})`;
+          : `failed (${errorCode(err)})`;
       // oxlint-disable-next-line preserve-caught-error -- the cause holds the URL, the key and the endpoint's reply, which may echo answers; none may reach a log.
       throw new Error(
         `[cams] the MDA destination for form "${form}" ${why} — submission ${id} not delivered`,
