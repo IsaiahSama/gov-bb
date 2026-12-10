@@ -86,7 +86,7 @@ describe("REGISTRY_COMPONENTS_V2", () => {
       ).toThrow("Each rule id must be unique within its question"));
 
     it.each([
-      ["behaviours", { behaviours: [{ type: "fieldArray" }] }],
+      ["behaviours", { behaviours: [{ type: "fieldConditionalOn" }] }],
       ["conditional copy", { conditionalLabel: [] }],
       ["conditional copy", { conditionalHint: [] }],
       ["logic rules", { logic: [] }],
@@ -110,9 +110,12 @@ describe("REGISTRY_COMPONENTS_V2", () => {
 // v1's rules as v2 writes them (form-types v2/validation.ts's table).
 const toRule = (
   id: string,
-  { value, error: message }: ValidationConfig,
+  { value, error: message, ...unread }: ValidationConfig,
   kind: string,
 ) => {
+  // Any other rule key (offsetMonths, transform, …) would be lost.
+  if (Object.keys(unread).length)
+    throw new Error(`Not converted: ${id}.${Object.keys(unread).join(", ")}`);
   switch (id) {
     case "minLength":
     case "maxLength":
