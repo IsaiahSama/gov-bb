@@ -276,7 +276,7 @@ export class WebhookProcessor implements ISubmissionProcessor {
     }
 
     const body = envelope(payload);
-    const reserved = ["content-type", "x-idempotency-key"];
+    const reserved = [...v2.reservedWebhookHeaders];
     const authHeaders: Record<string, string> = {};
     if (auth && auth.scheme !== "none") {
       const secret = this.envV2(auth.secretEnv, id);

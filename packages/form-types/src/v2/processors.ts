@@ -112,6 +112,22 @@ const formWebhookEnv = z
   .string()
   .regex(/^FORM_WEBHOOK_[A-Z0-9_]+$/, "Must name a FORM_WEBHOOK_ env var");
 
+/**
+ * Headers the API sets on every webhook, lower-cased. An auth header is sent
+ * after them, so it can't take one of these names (#221): a signature in
+ * `X-Idempotency-Key` changes on every retry, and the receiver could no
+ * longer de-duplicate. Custom headers with these names are dropped.
+ */
+export const reservedWebhookHeaders = ["content-type", "x-idempotency-key"];
+
+const authHeader = z
+  .string()
+  .min(1)
+  .refine(
+    (name) => !reservedWebhookHeaders.includes(name.toLowerCase()),
+    "An auth header can't be Content-Type or X-Idempotency-Key: the API sets those",
+  );
+
 // An expression whose literal, if it is one, already passes `literal`.
 const expression = (literal: z.ZodType, message: string) =>
   expressionSchema.refine(
@@ -198,11 +214,11 @@ const processorSchemas = <
               z.strictObject({
                 scheme: z.literal("hmac"),
                 secretEnv: formWebhookEnv,
-                signatureHeader: z.string().min(1).optional(),
+                signatureHeader: authHeader.optional(),
               }),
               z.strictObject({
                 scheme: z.literal("apiKey"),
-                header: z.string().min(1),
+                header: authHeader,
                 secretEnv: formWebhookEnv,
               }),
               z.strictObject({ scheme: z.literal("none") }),
