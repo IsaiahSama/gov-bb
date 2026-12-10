@@ -5,6 +5,8 @@ import { ExpressionsService } from "@/expressions/expressions.service";
 import { ProcessorFactory } from "./processors/processor-factory.service";
 import { SqsProducerService } from "./sqs/sqs-producer.service";
 import { FormSubmissionRepository } from "./form-submission.repository";
+import { readBackV2 } from "./read-back-v2";
+import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
 import sqsConfig from "@/config/sqs.config";
 import type { Processor } from "@govtech-bb/form-types";
 import {
@@ -23,6 +25,7 @@ export class SubmissionProcessorListener {
     private readonly sqsConf: ConfigType<typeof sqsConfig>,
     private readonly expressions: ExpressionsService,
     private readonly submissions: FormSubmissionRepository,
+    private readonly definitions: FormDefinitionsService,
   ) {}
 
   @OnEvent("submission.created", { async: true })
@@ -30,17 +33,17 @@ export class SubmissionProcessorListener {
     payload: SubmissionCreatedEvent,
   ): Promise<void> {
     let resolvedPayload: SubmissionCreatedEvent;
+    // v2 entries that failed evaluation or the schema check (#218).
+    const unresolved = new Set<number>();
     try {
       resolvedPayload = {
         ...payload,
         // A v2 snapshot rides the same field and queue message. The webhook
-        // handler reads it as v2 by `formSchemaVersionOf(meta)` and parses it
-        // again; email (#22) and payment (#21) are still to do the same.
+        // and email handlers read it as v2 by `formSchemaVersionOf(meta)` and
+        // parse their own entry again; payment (#21) is still to do the same.
         processors:
           formSchemaVersionOf(payload.meta) === 2
-            ? (this.expressions.resolveProcessorsV2(
-                payload.processors,
-              ) as unknown as Processor[])
+            ? await this.resolveV2(payload, unresolved)
             : this.expressions.resolveProcessors(payload.processors, {
                 values: payload.values,
                 meta: payload.meta as unknown as Record<string, unknown>,
@@ -84,6 +87,11 @@ export class SubmissionProcessorListener {
 
       if (handler.gatesPipeline) continue;
 
+      if (unresolved.has(index)) {
+        failures.push(index);
+        continue;
+      }
+
       if (this.sqsConf.enabled) {
         /* SQS path — enqueue for durable async processing with automatic retry and DLQ. */
         try {
@@ -115,5 +123,35 @@ export class SubmissionProcessorListener {
         failures,
       );
     }
+  }
+
+  /**
+   * A v2 snapshot (#218): each entry's expressions evaluated over the stored
+   * answers, with `today` and `submittedAt` the submission's (`readBackV2`).
+   * An entry that fails keeps its index, as given, and is added to
+   * `unresolved`, so only it is skipped. The log names the entry, never a
+   * value: they can hold answers.
+   */
+  private async resolveV2(
+    payload: SubmissionCreatedEvent,
+    unresolved: Set<number>,
+  ): Promise<Processor[]> {
+    const form = await this.definitions.findV2ByFormId({
+      formId: payload.formId,
+      bypassVisibility: true,
+    });
+    if (!form) throw new Error(`No v2 definition for form ${payload.formId}`);
+    const { context } = readBackV2(form.definition, payload);
+    return this.expressions
+      .resolveProcessorsV2(payload.processors, context)
+      .map((entry, index) => {
+        if (!(entry instanceof Error)) return entry as unknown as Processor;
+        this.logger.error(
+          `Processor index=${index} could not be resolved for submission ${payload.submissionId}`,
+          entry,
+        );
+        unresolved.add(index);
+        return payload.processors[index];
+      });
   }
 }

@@ -5,8 +5,11 @@ import { CamsProcessor } from "./processors/cams.processor";
 import type { ISubmissionProcessor } from "./processors/submission-processor.interface";
 import type { SqsProducerService } from "./sqs/sqs-producer.service";
 import type { SubmissionCreatedEvent } from "./submissions.types";
-import type { Processor } from "@govtech-bb/form-types";
+import { type Processor, v2 } from "@govtech-bb/form-types";
+import type { PlacedForm } from "@govtech-bb/form-runtime";
 import { ExpressionsService } from "@/expressions/expressions.service";
+import type { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
+import { submitV2 } from "@/forms/form-definitions/__fixtures__/v2-submission";
 
 /* Default expressions stub — resolveProcessors is a pass-through */
 const expressions = {
@@ -98,8 +101,67 @@ function makeListener(
     makeSqsConfig(sqsEnabled) as any,
     exprs,
     repo as any,
+    definitions,
   );
 }
+
+/** A v2 form whose processors read an answer, a hidden answer and a fee. */
+const feeForm = {
+  schemaVersion: 2,
+  id: "fees",
+  title: "Fees",
+  mode: "application",
+  locale: "en-GB",
+  timeZone: "America/Barbados",
+  settings: { visibility: "public", hiddenAnswers: "retain" },
+  steps: [
+    {
+      id: "about",
+      role: "questions",
+      title: "About",
+      elements: [
+        { type: "question", id: "name", label: "Name", kind: "text" },
+        {
+          type: "question",
+          id: "band",
+          label: "Band",
+          kind: "choice",
+          options: ["a", "b"].map((value) => ({
+            id: value,
+            label: value,
+            value,
+          })),
+          config: { selection: "single", presentation: "radio" },
+        },
+        {
+          type: "question",
+          id: "hidden",
+          label: "Hidden",
+          kind: "text",
+          visible: false,
+        },
+      ],
+    },
+    { id: "check-your-answers", role: "review", title: "Check", elements: [] },
+  ],
+  logic: [],
+  calculated: [
+    {
+      id: "fee",
+      valueType: "number",
+      expression: {
+        op: "lookup",
+        args: [{ answer: "band" }],
+        entries: [{ key: "a", value: 10 }],
+        fallback: 25,
+      },
+    },
+  ],
+} as unknown as PlacedForm;
+
+const definitions = {
+  findV2ByFormId: async () => ({ definition: feeForm }),
+} as unknown as FormDefinitionsService;
 
 /* Tests — SQS disabled (direct execution path) */
 
@@ -325,6 +387,7 @@ describe("SubmissionProcessorListener — expressions resolution", () => {
       makeSqsConfig(false) as any,
       transformingExpressions,
       makeRepo() as any,
+      definitions,
     );
 
     await l.handleSubmissionCreated({
@@ -367,6 +430,7 @@ describe("SubmissionProcessorListener — expressions resolution", () => {
       makeSqsConfig(false) as any,
       failingExpressions,
       repo as any,
+      definitions,
     );
 
     await expect(
@@ -459,42 +523,207 @@ describe("SubmissionProcessorListener — v2 form", () => {
       auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_SIGNING" },
     },
   } as unknown as Processor;
-  const v2Event = (processor: Processor): SubmissionCreatedEvent => ({
-    ...eventWith([processor]),
-    meta: { ...EVENT.meta, schemaVersion: 2, formSchemaVersion: 2 },
-  });
-  const queued = async (processor: Processor) => {
+  const unpaired = {
+    type: "webhook",
+    config: {
+      endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+      auth: {
+        scheme: "apiKey",
+        header: "X-API-Key",
+        secretEnv: "FORM_WEBHOOK_OTHER_KEY",
+      },
+    },
+  } as unknown as Processor;
+  const store = (processors: unknown[]) =>
+    submitV2(
+      feeForm,
+      {
+        about: { name: "Jane", band: "a", hidden: "Never shown" },
+      },
+      { processors: processors as Processor[] },
+    );
+  const dispatch = async (event: SubmissionCreatedEvent) => {
     const producer = makeProducer();
+    const repo = makeRepo();
     await makeListener(
-      makeFactory([makeProcessor("webhook"), makeProcessor("cams")]),
+      makeFactory([
+        makeProcessor("webhook"),
+        makeProcessor("cams"),
+        makeProcessor("email"),
+        makeProcessor("payment", true),
+      ]),
       producer,
       true,
       new ExpressionsService(),
-    ).handleSubmissionCreated(v2Event(processor));
-    return producer.enqueue;
+      repo,
+    ).handleSubmissionCreated(event);
+    return { enqueue: producer.enqueue, repo };
   };
 
+  afterEach(() => vi.useRealTimers());
+
   it("queues each entry checked with v2's schema, not v1's", async () => {
-    expect(await queued(webhook)).toHaveBeenCalledWith(
+    const { enqueue } = await dispatch(await store([webhook]));
+    expect(enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ processors: [webhook] }),
       "webhook",
       0,
     );
   });
 
-  it("queues nothing when an entry fails v2's schema", async () => {
-    const unpaired = {
+  // #218: every expression field in processors.ts, over the stored answers.
+  it("queues every entry with its expressions evaluated, on the day it was submitted", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2 January, 01:00 UTC: still 1 January in Barbados.
+    vi.setSystemTime(new Date("2026-01-02T01:00:00.000Z"));
+    const event = await store([
+      {
+        type: "email",
+        config: {
+          recipient: "mda@example.gov.bb",
+          subject: { op: "concat", args: ["From ", { answer: "name" }] },
+        },
+      },
+      {
+        type: "payment",
+        config: {
+          provider: "ezpay",
+          department: "test-department",
+          paymentCode: {
+            op: "lookup",
+            args: [{ answer: "band" }],
+            entries: [{ key: "a", value: "CODE-A" }],
+            fallback: "CODE-B",
+          },
+          amount: { value: "fee" },
+          description: {
+            op: "concat",
+            args: ["Submitted ", { context: "submittedAt" }],
+          },
+          customerEmail: "jane@example.com",
+          customerName: { answer: "name" },
+        },
+      },
+      {
+        type: "webhook",
+        config: {
+          endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+          headers: { "X-Day": { context: "today" }, "X-Fixed": "1" },
+        },
+      },
+    ]);
+    vi.setSystemTime(new Date("2026-03-15T12:00:00.000Z"));
+
+    const { enqueue, repo } = await dispatch(event);
+
+    const processors = [
+      {
+        type: "email",
+        config: { recipient: "mda@example.gov.bb", subject: "From Jane" },
+      },
+      {
+        type: "payment",
+        config: {
+          provider: "ezpay",
+          department: "test-department",
+          paymentCode: "CODE-A",
+          amount: 10,
+          description: "Submitted 2026-01-01",
+          customerEmail: "jane@example.com",
+          customerName: "Jane",
+        },
+      },
+      {
+        type: "webhook",
+        config: {
+          endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+          headers: { "X-Day": "2026-01-01", "X-Fixed": "1" },
+        },
+      },
+    ];
+    expect(enqueue.mock.calls).toEqual([
+      [expect.objectContaining({ processors }), "email", 0],
+      [expect.objectContaining({ processors }), "webhook", 2],
+    ]);
+    processors.forEach((p) =>
+      expect(v2.resolvedProcessorSchema.parse(p)).toEqual(p),
+    );
+    expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
+  });
+
+  it("fails only an entry that can't be resolved, recording its index and keeping every index", async () => {
+    const missing = {
       type: "webhook",
       config: {
         endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
-        auth: {
-          scheme: "apiKey",
-          header: "X-API-Key",
-          secretEnv: "FORM_WEBHOOK_OTHER_KEY",
+        // Hidden on submit, so Missing.
+        headers: { "X-Hidden": { answer: "hidden" } },
+      },
+    };
+    // Refused until the owner answers on #218: an answer-derived address
+    // would get the MDA summary.
+    const expressionRecipient = {
+      type: "email",
+      config: { recipient: { op: "toText", args: [{ answer: "name" }] } },
+    };
+    const receipt = {
+      type: "email",
+      config: { recipient: { answer: "name" } },
+    };
+    const event = await store([
+      missing,
+      expressionRecipient,
+      receipt,
+      unpaired,
+    ]);
+
+    const { enqueue, repo } = await dispatch(event);
+
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        processors: [missing, expressionRecipient, receipt, unpaired],
+      }),
+      "email",
+      2,
+    );
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1, 3]);
+  });
+
+  it("dispatches nothing when the form's v2 definition is gone", async () => {
+    const producer = makeProducer();
+    await new SubmissionProcessorListener(
+      makeFactory([makeProcessor("webhook")]),
+      producer,
+      makeSqsConfig(true) as any,
+      new ExpressionsService(),
+      makeRepo() as any,
+      { findV2ByFormId: async () => null } as never,
+    ).handleSubmissionCreated(await store([webhook]));
+
+    expect(producer.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("records no failure for a gating entry, which payment resolves at submit", async () => {
+    const event = await store([
+      {
+        type: "payment",
+        config: {
+          provider: "ezpay",
+          department: "test-department",
+          paymentCode: "CODE",
+          amount: { answer: "hidden" },
+          description: "Fee",
+          customerEmail: "jane@example.com",
+          customerName: "Jane",
         },
       },
-    } as unknown as Processor;
-    expect(await queued(unpaired)).not.toHaveBeenCalled();
+    ]);
+
+    const { enqueue, repo } = await dispatch(event);
+
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
   });
 
   // v1's schema has no `cams` type, so this entry only passes v2's check.
@@ -507,7 +736,8 @@ describe("SubmissionProcessorListener — v2 form", () => {
   } as unknown as Processor;
 
   it("queues a CAMS connector under its own type (#77)", async () => {
-    expect(await queued(cams)).toHaveBeenCalledWith(
+    const { enqueue } = await dispatch(await store([cams]));
+    expect(enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ processors: [cams] }),
       "cams",
       0,
@@ -529,7 +759,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
       makeProducer(),
       false,
       new ExpressionsService(),
-    ).handleSubmissionCreated(v2Event(cams));
+    ).handleSubmissionCreated(await store([cams]));
     expect(process).toHaveBeenCalledWith(
       expect.objectContaining({ processors: [cams], processorIndex: 0 }),
     );

@@ -395,7 +395,8 @@ describe("v2 email entries", () => {
     expect(sent).not.toContain("Unit one");
   });
 
-  // Expressions are evaluated by #218, for every processor type at once.
+  // The listener evaluates expressions (#218), but not a recipient's: an
+  // entry that reaches the handler still holding one is refused.
   it.each([
     [
       "an answer-dependent subject",

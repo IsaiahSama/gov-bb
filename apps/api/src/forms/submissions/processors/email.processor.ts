@@ -215,10 +215,10 @@ export class EmailProcessor implements ISubmissionProcessor {
 
   /**
    * A v2 entry (#22), checked again with v2's `resolvedProcessorSchema`, as
-   * the listener checks the snapshot. v2 expressions aren't evaluated yet
-   * (#218), so an answer-dependent subject or recipient fails here; the
-   * snapshot can't change, so it fails non-retryably. The audience follows
-   * the recipient's kind, as in v1.
+   * the listener checks the snapshot. The listener evaluates the subject
+   * (#218) but not an expression recipient, so an entry still holding an
+   * expression fails here; the snapshot can't change, so it fails
+   * non-retryably. The audience follows the recipient's kind, as in v1.
    */
   private recipientV2(
     payload: SubmissionCreatedEvent,
