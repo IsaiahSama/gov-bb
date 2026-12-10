@@ -1,4 +1,5 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { ConfigType } from "@nestjs/config";
 import { DataSource, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
@@ -23,6 +24,13 @@ import {
   type SubmissionCreatedEvent,
 } from "../forms/submissions/submissions.types";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
+import { environmentLabel } from "../forms/submissions/terminal-failure-alert";
+import sqsConfig from "../config/sqs.config";
+import { sanitizeForLog } from "../common/log-sanitize";
+import {
+  SlackNotifierService,
+  mrkdwnEscape,
+} from "../notifications/slack-notifier.service";
 
 export interface EzpayCallbackBody {
   _reference: string;
@@ -57,6 +65,37 @@ export interface PaymentReturnResult {
   confirmationStep?: string;
 }
 
+/**
+ * Operator alert for paid submissions not sent on (#229): the payment is
+ * SUCCESS but the submission is still PENDING_PAYMENT. Non-PII only: form,
+ * payment reference, payment id and status, never answers, amounts, emails
+ * or URLs. One Slack message for the whole list.
+ */
+export async function alertPaidNotSent(
+  slack: SlackNotifierService,
+  queueUrl: string,
+  payments: Pick<
+    PaymentEntity,
+    "id" | "formId" | "referenceNumber" | "status"
+  >[],
+  { reason }: { reason: string },
+): Promise<void> {
+  // ponytail: one line per payment, uncapped; cap it if a backlog ever
+  // outgrows a Slack message.
+  const lines = payments.map(
+    (p) =>
+      `form=${sanitizeForLog(p.formId)} reference=${sanitizeForLog(p.referenceNumber)} ` +
+      `payment=${p.id} status=${p.status}`,
+  );
+  // SlackNotifierService never throws, so the caller's own error survives.
+  await slack.notify(
+    mrkdwnEscape(
+      `:rotating_light: Paid submission not sent on — ${reason}. The payment is SUCCESS and the ` +
+        `submission is still PENDING_PAYMENT. env=${environmentLabel(queueUrl)}\n${lines.join("\n")}`,
+    ),
+  );
+}
+
 @Injectable()
 export class PaymentWebhookService {
   private readonly logger = new Logger(PaymentWebhookService.name);
@@ -68,6 +107,9 @@ export class PaymentWebhookService {
     private readonly dataSource: DataSource,
     private readonly events: EventEmitter2,
     private readonly formDefs: FormDefinitionsService,
+    private readonly slack: SlackNotifierService,
+    @Inject(sqsConfig.KEY)
+    private readonly sqsConf: ConfigType<typeof sqsConfig>,
   ) {}
 
   /**
@@ -165,7 +207,18 @@ export class PaymentWebhookService {
     payment.status = PaymentStatus.SUCCESS;
     await this.paymentRepo.save(payment);
 
-    await this.fireDownstream(payment, verified);
+    try {
+      await this.fireDownstream(payment, verified);
+    } catch (err) {
+      // Paid, but the submission stays PENDING_PAYMENT (#229). Not retried
+      // here: an EzPay webhook retry or the citizen's return redirect runs
+      // this again, and the daily cleanup sweep reports it while it waits.
+      // A smoke submission never opens a payment, so there is no smoke skip.
+      await alertPaidNotSent(this.slack, this.sqsConf.queueUrl, [payment], {
+        reason: `this attempt failed, error=${err instanceof Error ? err.name : "unknown"}`,
+      });
+      throw err;
+    }
     return { payment, outcome: "success" };
   }
 

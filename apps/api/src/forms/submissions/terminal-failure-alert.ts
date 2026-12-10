@@ -84,7 +84,7 @@ export async function sendTerminalFailureAlert(
  *  URL (…/modular-forms-submissions-<env>) so sandbox/staging/prod alerts that
  *  share one Slack channel are distinguishable — without introducing another
  *  env var that must be provisioned per environment. Falls back to NODE_ENV. */
-function environmentLabel(queueUrl: string): string {
+export function environmentLabel(queueUrl: string): string {
   const queueName = queueUrl.split("/").pop() ?? "";
   const env = queueName.replace(/^modular-forms-submissions-/, "");
   return env || process.env.NODE_ENV || "unknown";

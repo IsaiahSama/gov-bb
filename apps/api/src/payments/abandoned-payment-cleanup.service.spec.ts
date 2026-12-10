@@ -5,11 +5,28 @@ import {
   PaymentEntity,
   PaymentStatus,
 } from "../database/entities/payment.entity";
+import {
+  FormSubmissionEntity,
+  FormSubmissionStatus,
+} from "../database/entities/form-submission.entity";
+import { SlackNotifierService } from "../notifications/slack-notifier.service";
+import sqsConfig from "../config/sqs.config";
 
 describe("AbandonedPaymentCleanupService.runOnce", () => {
   let service: AbandonedPaymentCleanupService;
   let module: TestingModule;
-  const paymentsRepo = { find: vi.fn(), save: vi.fn() };
+  const qb = {
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    getMany: vi.fn(),
+  };
+  const paymentsRepo = {
+    find: vi.fn(),
+    save: vi.fn(),
+    createQueryBuilder: vi.fn(() => qb),
+  };
+  const slack = { notify: vi.fn() };
   const dataSource = {
     getRepository: vi.fn().mockReturnValue(paymentsRepo),
   } as unknown as DataSource;
@@ -20,6 +37,13 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
       providers: [
         AbandonedPaymentCleanupService,
         { provide: DataSource, useValue: dataSource },
+        { provide: SlackNotifierService, useValue: slack },
+        {
+          provide: sqsConfig.KEY,
+          useValue: {
+            queueUrl: "https://sqs/123/modular-forms-submissions-prod",
+          },
+        },
       ],
     }).compile();
     service = module.get(AbandonedPaymentCleanupService);
@@ -87,5 +111,75 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
 
     // scheduled() catches and logs — should not propagate
     await expect(service.scheduled()).resolves.toBeUndefined();
+  });
+
+  describe("reportPaidNotSent (#229)", () => {
+    it("alerts, in one message, every SUCCESS payment whose submission still waits an hour on", async () => {
+      qb.getMany.mockResolvedValue([
+        {
+          id: "p-1",
+          formId: "passport-renewal",
+          referenceNumber: "ref-1",
+          status: PaymentStatus.SUCCESS,
+          expectedAmount: "50.00",
+        },
+        {
+          id: "p-2",
+          formId: "fishing-licence",
+          referenceNumber: "ref-2",
+          status: PaymentStatus.SUCCESS,
+          expectedAmount: "50.00",
+        },
+      ]);
+
+      const before = Date.now();
+      const result = await service.reportPaidNotSent();
+
+      expect(result).toEqual({ alerted: 2 });
+      expect(dataSource.getRepository).toHaveBeenCalledWith(PaymentEntity);
+      expect(qb.innerJoin).toHaveBeenCalledWith(
+        FormSubmissionEntity,
+        "submission",
+        "submission.id = payment.submissionId",
+      );
+      expect(qb.where).toHaveBeenCalledWith("payment.status = :paid", {
+        paid: PaymentStatus.SUCCESS,
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith("submission.status = :waiting", {
+        waiting: FormSubmissionStatus.PENDING_PAYMENT,
+      });
+      const [, { cutoff }] = qb.andWhere.mock.calls[1];
+      expect(cutoff.getTime()).toBeLessThanOrEqual(before - 60 * 60 * 1000);
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      expect(slack.notify).toHaveBeenCalledWith(
+        ":rotating_light: Paid submission not sent on — 2 still waiting over an hour after payment. " +
+          "The payment is SUCCESS and the submission is still PENDING_PAYMENT. env=prod\n" +
+          "form=passport-renewal reference=ref-1 payment=p-1 status=success\n" +
+          "form=fishing-licence reference=ref-2 payment=p-2 status=success",
+      );
+    });
+
+    it("doesn't alert when nothing is waiting", async () => {
+      qb.getMany.mockResolvedValue([]);
+
+      expect(await service.reportPaidNotSent()).toEqual({ alerted: 0 });
+      expect(slack.notify).not.toHaveBeenCalled();
+    });
+
+    it("runs from scheduled() even when the cleanup fails", async () => {
+      paymentsRepo.find.mockRejectedValue(new Error("DB unavailable"));
+      qb.getMany.mockResolvedValue([
+        {
+          id: "p-1",
+          formId: "f",
+          referenceNumber: "r",
+          status: PaymentStatus.SUCCESS,
+        },
+      ]);
+
+      await service.scheduled();
+
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+    });
   });
 });
