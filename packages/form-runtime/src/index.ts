@@ -4,3 +4,4 @@ export * from "./evaluate-condition";
 export * from "./evaluate-logic";
 export * from "./resolve-rich-text";
 export * from "./validate-question";
+export * from "./compute-route";
