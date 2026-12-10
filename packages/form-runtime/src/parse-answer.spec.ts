@@ -132,7 +132,15 @@ describe("time", () => {
   });
 
   it("rejects anything else", () => {
-    for (const raw of ["24:00", "12:60", "9:30", "09:30:00", "9.30am", 930])
+    for (const raw of [
+      "24:00",
+      "12:60",
+      "9:30",
+      "09:30:00",
+      "9.30am",
+      930,
+      ["09:30"],
+    ])
       expect(ask("time", raw)).toBe(Invalid);
   });
 
@@ -226,6 +234,12 @@ describe("file", () => {
       expect(ask("file", [scan, entry])).toBe(Invalid);
   });
 
+  // Changed: v1 took any number, which size rules would then have to distrust.
+  it("rejects a size that isn't a finite number of 0 or more", () => {
+    for (const size of [Number.NaN, -1, Number.POSITIVE_INFINITY])
+      expect(ask("file", [{ ...scan, size }])).toBe(Invalid);
+  });
+
   it("rejects a file that isn't in a list", () => {
     expect(ask("file", scan)).toBe(Invalid);
   });
@@ -279,12 +293,12 @@ describe("ported from parse-date-value.spec.ts", () => {
   const date = (raw: unknown) => ask("date", raw);
 
   describe("object shape { day, month, year }", () => {
-    it("parses a valid object (digit-string parts, as the date field stores)", () => {
+    it("parses a valid object (digit-string parts, as the date field stores) (v2: Invalid, #113 reads the parts; the ISO form parses)", () => {
       expect(date({ day: "5", month: "3", year: "1990" })).toBe(Invalid);
       expect(date("1990-03-05")).toBe("1990-03-05");
     });
 
-    it("parses numeric parts too", () => {
+    it("parses numeric parts too (v2: Invalid, #113 reads the parts; the ISO form parses)", () => {
       expect(date({ day: 15, month: 1, year: 2020 })).toBe(Invalid);
       expect(date("2020-01-15")).toBe("2020-01-15");
     });
@@ -302,7 +316,7 @@ describe("ported from parse-date-value.spec.ts", () => {
   });
 
   describe("Barbados DD/MM/YYYY string", () => {
-    it("parses a valid DD/MM/YYYY", () => {
+    it("parses a valid DD/MM/YYYY (v2: Invalid, not #7's ISO shape)", () => {
       expect(date("05/03/1990")).toBe(Invalid);
     });
 
@@ -322,8 +336,7 @@ describe("ported from parse-date-value.spec.ts", () => {
       expect(date("2020-01-15")).toBe("2020-01-15");
     });
 
-    // Changed: an answer is a date, not a date-time (#7).
-    it("reduces a full ISO datetime to its calendar day", () => {
+    it("reduces a full ISO datetime to its calendar day (v2: Invalid, an answer is a date, not a date-time, #7)", () => {
       expect(date("2020-01-15T10:30:00")).toBe(Invalid);
     });
 
@@ -333,7 +346,7 @@ describe("ported from parse-date-value.spec.ts", () => {
     });
   });
 
-  it("returns null for absent / wrong-typed input", () => {
+  it("returns null for absent / wrong-typed input (v2: Missing when absent, Invalid when wrong-typed)", () => {
     expect(date(null)).toBe(Missing);
     expect(date(undefined)).toBe(Missing);
     expect(date("")).toBe(Missing);
@@ -368,10 +381,10 @@ describe("ported from value-empty.spec.ts", () => {
       expect(ask("text", ["", "a"], repeat)).toEqual(["a"]);
     });
 
-    // Changed for `false`: v1 counted it empty for `required` on a checkbox.
-    // A v2 checkbox is a choice, unticked is "", and `false` is a closed
-    // show-hide, which v1's `exists` already counted as an answer.
-    it("treats `false` as empty and `true` as non-empty", () => {
+    // v1 counted `false` empty for `required` on a checkbox. A v2 checkbox is
+    // a choice, unticked is "", and `false` is a closed show-hide, which v1's
+    // `exists` already counted as an answer.
+    it('treats `false` as empty and `true` as non-empty (v2: an unticked checkbox, "", is Missing; false is an answer)', () => {
       const declaration = {
         options: options("yes"),
         config: { selection: "single", presentation: "checkboxes" },
@@ -385,13 +398,12 @@ describe("ported from value-empty.spec.ts", () => {
       expect(ask("number", 42)).toBe(42);
     });
 
-    // Changed: the answer is an ISO date (#7); the parts are #113's.
-    it("delegates date objects to isDateComplete", () => {
+    it("delegates date objects to isDateComplete (v2: Invalid, the answer is an ISO date, #7, and #113 reads the parts)", () => {
       expect(ask("date", { day: "1", month: "1" })).toBe(Invalid);
       expect(ask("date", "2024-01-01")).toBe("2024-01-01");
     });
 
-    it("returns undefined for an unrecognised object shape", () => {
+    it("returns undefined for an unrecognised object shape (v2: Invalid)", () => {
       expect(ask("text", { some: "object" })).toBe(Invalid);
     });
   });
@@ -404,7 +416,7 @@ describe("ported from value-empty.spec.ts", () => {
       expect(ask("date", "-01-01")).toBe(Invalid);
     });
 
-    it("treats an empty-string part as missing (#815)", () => {
+    it("treats an empty-string part as missing (#815) (v2: an empty answer is Missing; an object is Invalid)", () => {
       expect(ask("date", "")).toBe(Missing);
       expect(ask("date", {})).toBe(Invalid);
     });
@@ -413,8 +425,16 @@ describe("ported from value-empty.spec.ts", () => {
 
 it("imports nothing from the v1 runtime packages, so #35 can delete them", () => {
   const v1 = /@govtech-bb\/(form-conditions|expressions|form-validation)/;
-  const sources = readdirSync(__dirname).filter((f) => !f.endsWith(".spec.ts"));
+  const sources = readdirSync(__dirname, {
+    recursive: true,
+    encoding: "utf8",
+  }).filter((f) => f.endsWith(".ts") && !f.endsWith(".spec.ts"));
   expect(sources).toContain("parse-answer.ts");
   for (const file of sources)
     expect(readFileSync(path.join(__dirname, file), "utf8")).not.toMatch(v1);
+  const manifest = readFileSync(
+    path.join(__dirname, "../package.json"),
+    "utf8",
+  );
+  expect(manifest).not.toMatch(v1);
 });
