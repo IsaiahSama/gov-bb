@@ -74,8 +74,8 @@ export type LogicContext = Pick<
   "today" | "submissionReference" | "submittedAt"
 >;
 
-type Placed<P> = P extends unknown
-  ? Omit<P, "elements"> & { elements: (v2.Question | v2.ContentBlock)[] }
+type Placed<P> = P extends { elements: (infer E)[] }
+  ? Omit<P, "elements"> & { elements: Exclude<E, v2.ComponentRef>[] }
   : never;
 /** A page whose component refs are placed as questions. */
 export type PlacedPage = Placed<v2.Page>;
@@ -93,6 +93,8 @@ export const placeRefs = <F extends Pick<v2.FormDefinition, "steps">>(
   registry: v2.Registry,
 ): Omit<F, "steps"> & { steps: PlacedPage[] } => ({
   ...definition,
+  // A cast: TS can't see that a page of content only keeps content only, as
+  // content blocks pass through.
   steps: definition.steps.map((page) => ({
     ...page,
     elements: page.elements.map((element) => {
@@ -101,7 +103,7 @@ export const placeRefs = <F extends Pick<v2.FormDefinition, "steps">>(
       if (!component) throw new Error(`The registry has no "${element.ref}"`);
       return v2.applyOverrides(component, element);
     }),
-  })),
+  })) as PlacedPage[],
 });
 
 type Part = "label" | "hint" | "input";
@@ -161,20 +163,27 @@ export type EntryResult = Pick<
   | "values"
 >;
 
+// With no prototype, so an id such as "constructor" reads only what was set.
+const blank = () => Object.create(null);
+
 const records = (): EntryResult => ({
-  visible: {},
-  options: {},
-  parts: {},
-  items: {},
-  required: {},
-  labels: {},
-  hints: {},
-  errors: {},
-  answers: {},
-  values: {},
+  visible: blank(),
+  options: blank(),
+  parts: blank(),
+  items: blank(),
+  required: blank(),
+  labels: blank(),
+  hints: blank(),
+  errors: blank(),
+  answers: blank(),
+  values: blank(),
 });
 
-type Group = Record<string, unknown> | undefined;
+// A raw answer under its key: its own, never one of Object.prototype's.
+const field = (group: unknown, key: string) =>
+  typeof group === "object" && group !== null && Object.hasOwn(group, key)
+    ? (group as Record<string, unknown>)[key]
+    : undefined;
 
 // What a question may carry that the `hidden` kind doesn't.
 type Asked = {
@@ -306,7 +315,7 @@ export const evaluateLogic = (
   const judge = (
     scope: string,
     state: EntryResult,
-    group: (key: string) => Group,
+    group: (key: string) => unknown,
     form?: ConditionContext,
   ) => {
     const { visible } = state;
@@ -317,7 +326,7 @@ export const evaluateLogic = (
         inScope(id, home, scope);
         return visible[id] === false
           ? Missing
-          : parseAnswer(question, group(key)?.[v2.effectiveKey(question)]);
+          : parseAnswer(question, field(group(key), v2.effectiveKey(question)));
       },
       value: (id: string) => {
         const kept = known.get(id);
@@ -454,13 +463,13 @@ export const evaluateLogic = (
 
   const result: LogicResult = {
     ...records(),
-    titles: {},
-    goTo: {},
-    completion: {},
-    entries: {},
-    counts: {},
+    titles: blank(),
+    goTo: blank(),
+    completion: blank(),
+    entries: blank(),
+    counts: blank(),
   };
-  const form = judge("", result, (key) => answers[key] as Group);
+  const form = judge("", result, (key) => field(answers, key));
   // Pinned once, so rules judged around midnight agree (#108).
   form.context.today = evaluateExpression(
     { context: "today" },
@@ -478,7 +487,7 @@ export const evaluateLogic = (
     if (!repeat) form.walk(elements, shown);
     else {
       const key = v2.effectiveKey(page);
-      const raw = answers[key];
+      const raw = field(answers, key);
       const entries = (Array.isArray(raw) ? raw : []).map((group) => {
         const entry = records();
         const scope = judge(page.id, entry, () => group, form.context);

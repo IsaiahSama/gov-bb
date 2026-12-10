@@ -1111,6 +1111,36 @@ describe("repeats (#110)", () => {
     expect(result.entries.kids[0].values.nickname).toBe(Missing);
   });
 
+  it("works an entry's value out again once a question in the entry hides", () => {
+    const steps = [
+      repeating("kids", [
+        question("gate"),
+        question("named", { visible: false }),
+        question("nick"),
+      ]),
+    ];
+    const calculated = [
+      {
+        id: "nickname",
+        valueType: "string",
+        scope: "kids",
+        expression: a("nick"),
+      },
+    ];
+    const logic = scoped(
+      "kids",
+      rule("named", not(empty({ value: "nickname" })), show("named")),
+      rule("hide-nick", eq(a("gate"), "hide"), hide("nick")),
+    );
+    const result = run(
+      { steps, calculated, logic },
+      { kids: [{ gate: "hide", nick: "Bo" }] },
+    );
+    // Read while `nick` still showed; settled once it hid.
+    expect(result.entries.kids[0].visible.named).toBe(true);
+    expect(result.entries.kids[0].values.nickname).toBe(Missing);
+  });
+
   it("reads a repeated question's answer as its list, in an entry too (#106)", () => {
     const phones = question("phones", { repeat: { min: 1 } });
     expect(

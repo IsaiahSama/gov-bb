@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { v2 } from "@govtech-bb/form-types";
-import { evaluateSubmission, placeRefs } from "./index";
+import { type SubmissionVerdict, evaluateSubmission, placeRefs } from "./index";
 
 const TODAY = "2026-10-04";
 
@@ -165,6 +165,7 @@ const FORM: v2.FormDefinition = {
     },
     {
       id: "crew",
+      key: "crew-members",
       title: "Your crew",
       role: "questions",
       repeat: { min: 1, max: 3, addLabel: "Add another crew member?" },
@@ -194,6 +195,7 @@ const FORM: v2.FormDefinition = {
         {
           type: "question",
           id: "guardian",
+          key: "guardian-name",
           kind: "text",
           label: "Guardian's name",
           required: {
@@ -304,9 +306,9 @@ const COMPLETE = {
   },
   boat: { "boat-name": "Sea Breeze", "registered-on": "2020-01-15" },
   licence: { "start-date": "2026-11-01", "end-date": "2027-10-31" },
-  crew: [
+  "crew-members": [
     { "crew-name": "Bo", "crew-age": "34", "licence-number": "AB1234" },
-    { "crew-name": "Cy", "crew-age": 17, guardian: "Di" },
+    { "crew-name": "Cy", "crew-age": 17, "guardian-name": "Di" },
   ],
   declaration: { confirm: "confirmed" },
 };
@@ -331,9 +333,9 @@ describe("evaluateSubmission", () => {
       errors: {},
       answers: {
         ...COMPLETE,
-        crew: [
+        "crew-members": [
           { "crew-name": "Bo", "crew-age": 34, "licence-number": "AB1234" },
-          { "crew-name": "Cy", "crew-age": 17, guardian: "Di" },
+          { "crew-name": "Cy", "crew-age": 17, "guardian-name": "Di" },
         ],
       },
       route: [
@@ -388,10 +390,10 @@ describe("evaluateSubmission", () => {
           "start-date": ["Enter the start date"],
           "end-date": ["Enter the end date"],
         },
-        crew: { _step: ["Provide at least 1 entry"], instances: [] },
+        "crew-members": { _step: ["Provide at least 1 entry"], instances: [] },
         declaration: { confirm: ["Confirm the information is correct"] },
       },
-      answers: { crew: [] },
+      answers: { "crew-members": [] },
       route: expect.any(Array),
       review: expect.any(Array),
     });
@@ -403,11 +405,11 @@ describe("evaluateSubmission", () => {
     const answers = {
       ...COMPLETE,
       boat: { "boat-name": "Sea Breeze", "registered-on": "2026-12-01" },
-      crew: [
+      "crew-members": [
         {
           "crew-name": "Cy",
           "crew-age": 17,
-          guardian: "Di",
+          "guardian-name": "Di",
           "licence-number": "bad",
         },
       ],
@@ -417,8 +419,8 @@ describe("evaluateSubmission", () => {
     const hidden = judge({ ...answers, applicant: noBoat });
     expect(hidden.valid).toBe(true);
     expect(hidden.answers).not.toHaveProperty("boat");
-    expect(hidden.answers.crew).toEqual([
-      { "crew-name": "Cy", "crew-age": 17, guardian: "Di" },
+    expect(hidden.answers["crew-members"]).toEqual([
+      { "crew-name": "Cy", "crew-age": 17, "guardian-name": "Di" },
     ]);
 
     // Shown, the same answers fail its own rule and the licence's.
@@ -440,10 +442,10 @@ describe("evaluateSubmission", () => {
         email: undefined,
         "date-of-birth": "1990-02-30",
       },
-      crew: [
+      "crew-members": [
         { "crew-name": "Bo", "crew-age": 34 },
         { "crew-name": "Cy", "crew-age": 17 },
-        { "crew-name": "Ed", "crew-age": 15, guardian: "Fay" },
+        { "crew-name": "Ed", "crew-age": 15, "guardian-name": "Fay" },
       ],
     });
     expect(verdict.errors).toEqual({
@@ -451,10 +453,10 @@ describe("evaluateSubmission", () => {
         "date-of-birth": ["Skipper's date of birth must be a real date"],
         email: ["Enter your email address"],
       },
-      crew: {
+      "crew-members": {
         instances: [
           { "licence-number": ["Enter their licence number"] },
-          { guardian: ["Enter a guardian for Cy"] },
+          { "guardian-name": ["Enter a guardian for Cy"] },
           { "crew-age": ["Crew members must be 16 or older"] },
         ],
       },
@@ -476,13 +478,15 @@ describe("evaluateSubmission", () => {
   });
 
   it("drops an Invalid answer, failing it with its kind's message", () => {
-    const verdict = changed("crew", [{ "crew-name": "Bo", "crew-age": "1e3" }]);
+    const verdict = changed("crew-members", [
+      { "crew-name": "Bo", "crew-age": "1e3" },
+    ]);
     expect(verdict.errors).toEqual({
-      crew: {
+      "crew-members": {
         instances: [{ "crew-age": ["Enter a number, like 1250 or 0.50"] }],
       },
     });
-    expect(verdict.answers.crew).toEqual([{ "crew-name": "Bo" }]);
+    expect(verdict.answers["crew-members"]).toEqual([{ "crew-name": "Bo" }]);
   });
 
   it("words entry counts on the repeat, as the API words `min` today", () => {
@@ -491,8 +495,10 @@ describe("evaluateSubmission", () => {
       "crew-age": 30,
       "licence-number": "AB1234",
     };
-    expect(changed("crew", [adult, adult, adult, adult]).errors).toEqual({
-      crew: {
+    expect(
+      changed("crew-members", [adult, adult, adult, adult]).errors,
+    ).toEqual({
+      "crew-members": {
         _step: ["Provide at most 3 entries"],
         instances: [{}, {}, {}, {}],
       },
@@ -508,17 +514,25 @@ describe("evaluateSubmission", () => {
       },
       registry,
     );
-    expect(judge({ ...COMPLETE, crew: [adult] }, pairs).errors).toEqual({
-      crew: { _step: ["Provide at least 2 entries"], instances: [{}] },
+    expect(
+      judge({ ...COMPLETE, "crew-members": [adult] }, pairs).errors,
+    ).toEqual({
+      "crew-members": {
+        _step: ["Provide at least 2 entries"],
+        instances: [{}],
+      },
     });
   });
 
   it("reads a lone object under a repeating page as no entries, below its `min`", () => {
-    const verdict = changed("crew", { "crew-name": "Bo", "crew-age": 30 });
-    expect(verdict.errors).toEqual({
-      crew: { _step: ["Provide at least 1 entry"], instances: [] },
+    const verdict = changed("crew-members", {
+      "crew-name": "Bo",
+      "crew-age": 30,
     });
-    expect(verdict.answers.crew).toEqual([]);
+    expect(verdict.errors).toEqual({
+      "crew-members": { _step: ["Provide at least 1 entry"], instances: [] },
+    });
+    expect(verdict.answers["crew-members"]).toEqual([]);
   });
 
   it("reads no clock: `today` is the caller's", () => {
@@ -701,6 +715,27 @@ describe("evaluateSubmission on a small form", () => {
       p1: { kept: "a", coordinates: "13.1,-59.6" },
     });
   });
+
+  it('judges a page and a question with the id "constructor" as any other', () => {
+    const required = { required: { value: true, message: "Answer it" } };
+    const form = small({
+      steps: [
+        page("constructor", [question("name", required)]),
+        page("people", [question("constructor", required)], {
+          repeat: { min: 0, addLabel: "Another?" },
+        }),
+      ],
+    });
+    const verdict = judge({ people: [{}, { constructor: "Bo" }] }, form);
+    // Typed, or TS reads `{}`'s own `constructor` against the other entry's.
+    expect(verdict.errors).toEqual<SubmissionVerdict["errors"]>({
+      constructor: { name: ["Answer it"] },
+      people: { instances: [{ constructor: ["Answer it"] }, {}] },
+    });
+    expect(verdict.answers).toEqual<SubmissionVerdict["answers"]>({
+      people: [{}, { constructor: "Bo" }],
+    });
+  });
 });
 
 it("imports nothing that needs Node or a browser, so the browser and the API run the same code (#115)", () => {
@@ -715,7 +750,7 @@ it("imports nothing that needs Node or a browser, so the browser and the API run
         /^(\.\/[\w-]+|@govtech-bb\/form-types|zod|libphonenumber-js\/max)$/,
       );
     expect(code).not.toMatch(
-      /\b(process|Buffer|window|document|navigator|globalThis)\.|\brequire\(|\bimport\(/,
+      /\b(process|Buffer|window|document|navigator|globalThis|self|location|localStorage|sessionStorage|indexedDB|crypto|performance)\.|\b(require|import|fetch|setTimeout|setInterval)\(|\b(XMLHttpRequest|WebSocket)\b/,
     );
   }
   const manifest = JSON.parse(

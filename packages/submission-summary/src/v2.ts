@@ -3,9 +3,9 @@ import { formatDateValue } from "@govtech-bb/form-validation";
 import {
   type LogicResult,
   Missing,
+  type PlacedForm,
   type RichTextContext,
   type Value,
-  placeElement,
   resolveRichText,
   reviewItems,
   segmentsToText,
@@ -99,26 +99,24 @@ function formatValue(
 /**
  * Render a v2 submission as ordered, labelled sections, as
  * `buildSubmissionSections` does a v1 one. `logic` is `evaluateLogic`'s
- * result for the definition and its answers; `registry` places any refs.
+ * result for the definition and its answers. Place its refs first
+ * (`placeRefs`).
  */
 export function buildSubmissionSectionsV2({
   definition,
   logic,
-  registry = {},
 }: {
-  definition: Pick<v2.FormDefinition, "steps" | "locale" | "timeZone">;
+  definition: Pick<PlacedForm, "steps" | "locale" | "timeZone">;
   logic: LogicResult;
-  registry?: v2.Registry;
 }): SummarySection[] {
   const keys = new Map(
     definition.steps.map((page) => [page.id, v2.effectiveKey(page)]),
   );
   const questions = new Map(
     definition.steps.flatMap((page) =>
-      page.elements.flatMap((element) => {
-        const placed = placeElement(element, registry);
-        return placed.type === "question" ? [[placed.id, placed] as const] : [];
-      }),
+      page.elements.flatMap((element) =>
+        element.type === "question" ? [[element.id, element] as const] : [],
+      ),
     ),
   );
   const question = (id: string) => questions.get(id) as v2.Question;
@@ -130,7 +128,7 @@ export function buildSubmissionSectionsV2({
     timeZone: definition.timeZone,
   };
 
-  return reviewItems(definition, logic, { registry }).flatMap(
+  return reviewItems(definition, logic).flatMap(
     ({ page, entry, title, items }) => {
       const key = keys.get(page) as string;
       const entries = logic.entries[key] ?? [];

@@ -7,6 +7,7 @@ import { ServiceStatusService } from "@/services/service-status.service";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
 import { AppError } from "@/common/errors";
 import { getRecipeVisibility, isFormClosed, v2 } from "@govtech-bb/form-types";
+import type { PlacedForm } from "@govtech-bb/form-runtime";
 import type {
   Processor,
   PublicFormSummary,
@@ -48,7 +49,7 @@ export function effectiveVisibility(
  * either: copy what you add to, as the controller does with `category`.
  */
 export interface V2Form {
-  definition: v2.FormDefinition;
+  definition: PlacedForm;
   served: v2.ServedForm;
 }
 

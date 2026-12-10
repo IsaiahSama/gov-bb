@@ -46,6 +46,8 @@ import { validateQuestion } from "./validate-question";
  *   messages on it, then a repeating page's entry count, worded on the
  *   repeat as the API words `min` today. A shown repeating page whose answers
  *   are missing, or not a list, has no entries, so it fails its `min`.
+ *   setCompletionEnabled is not judged: a page whose Continue logic turns
+ *   off (`logic.completion`) has no message to give, so it passes here.
  * - errors: #7's 422 body (B7). Page key, question key, messages; a repeating
  *   page's per entry under `instances`, one for every entry. A page with
  *   nothing wrong is left out, and the verdict is `valid` when every page is.
@@ -53,7 +55,8 @@ import { validateQuestion } from "./validate-question";
  *   page's shown questions' parsed answers (#106), by page key and question
  *   key; a repeating page's as a list, entry i of the answers at i. Left out:
  *   a hidden page or question, an unanswered or Invalid answer, one with
- *   `submit: false`, and a page with nothing left.
+ *   `submit: false`, and a page that doesn't repeat, with nothing left. A
+ *   `submit: false` answer is still judged, so the browser must send it.
  * - route and review: computeRoute's and reviewItems' (#111). The route is
  *   the audit trail's record of the pages and questions that were active.
  *
