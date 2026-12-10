@@ -647,6 +647,126 @@ describe("FilesService", () => {
       ).rejects.toThrow(`File exceeds max size (${2 * MB} bytes)`);
     });
 
+    describe("as v2 validation runs them, every rule (#63 review)", () => {
+      // The file question with these rules alone.
+      const withRules = (...validation: object[]) =>
+        formDefs.findV2ByFormId.mockResolvedValue({
+          definition: {
+            ...definition,
+            steps: [
+              {
+                id: "about",
+                key: "applicant",
+                role: "questions",
+                title: "About you",
+                elements: [
+                  question("documents", {
+                    key: "proof",
+                    kind: "file",
+                    validation,
+                  }),
+                ],
+              },
+            ],
+          },
+          served: {},
+        });
+      const types = (id: string, value: string[], message: unknown) => ({
+        id,
+        type: "fileTypes",
+        value,
+        message,
+      });
+      const size = (id: string, value: number) => ({
+        id,
+        type: "maxFileSize",
+        value,
+        unit: "MB",
+        message: "Too big",
+      });
+
+      it.each([
+        [2, 5],
+        [5, 2],
+      ])(
+        "limits a file to the smallest maxFileSize (%i MB, then %i MB)",
+        async (first, second) => {
+          withRules(size("max-a", first), size("max-b", second));
+
+          await expect(
+            service.presignUpload({ ...dto, size: 3 * MB }),
+          ).rejects.toThrow(`File exceeds max size (${2 * MB} bytes)`);
+          const { key, maxSize } = await service.presignUpload(dto);
+          expect(maxSize).toBe(2 * MB);
+
+          s3Mock.on(HeadObjectCommand).resolves({
+            ContentLength: 3 * MB,
+            ContentType: "application/pdf",
+          });
+          await expect(service.confirmUpload(confirmFor(key))).rejects.toThrow(
+            `Uploaded file exceeds max size (${2 * MB} bytes)`,
+          );
+        },
+      );
+
+      it("requires a file to pass every fileTypes rule", async () => {
+        withRules(
+          types("types-a", [".pdf"], "Upload a PDF"),
+          types("types-b", [".png"], "Upload a PNG"),
+        );
+
+        await expect(
+          service.presignUpload({
+            ...dto,
+            fileName: "a.png",
+            contentType: "image/png",
+          }),
+        ).rejects.toThrow(new BadRequestException("Upload a PDF"));
+        await expect(
+          service.presignUpload({ ...dto, fileName: "a.pdf" }),
+        ).rejects.toThrow(new BadRequestException("Upload a PNG"));
+      });
+
+      it("refuses with the runner's own message when the rule's is rich text", async () => {
+        withRules(types("types-a", [".pdf"], [{ text: "Upload a PDF" }]));
+
+        await expect(
+          service.presignUpload({
+            ...dto,
+            fileName: "a.png",
+            contentType: "image/png",
+          }),
+        ).rejects.toThrow(new BadRequestException("Allowed file types: .pdf"));
+      });
+    });
+
+    describe("recipe tokens", () => {
+      beforeEach(() => {
+        s3Mock.on(HeadObjectCommand).resolves({
+          ContentLength: 1234,
+          ContentType: "application/pdf",
+        });
+      });
+
+      it.each([
+        ["a valid preview token", "secret-preview-token", false],
+        ["the preview-cookie grant (#2116)", undefined, true],
+      ])(
+        "presigns and confirms past the visibility gate with %s",
+        async (_, token, cookie) => {
+          const { key } = await service.presignUpload(dto, token, cookie);
+          await service.confirmUpload(confirmFor(key), token, cookie);
+
+          expect(formDefs.findV2ByFormId).toHaveBeenCalledTimes(2);
+          for (const [args] of formDefs.findV2ByFormId.mock.calls)
+            expect(args).toEqual({
+              formId: "small-form",
+              bypassVisibility: true,
+            });
+        },
+      );
+    });
+
     it("confirms a key under the question it was presigned for, against the v2 rules", async () => {
       const { key } = await service.presignUpload(dto);
       s3Mock.on(HeadObjectCommand).resolves({

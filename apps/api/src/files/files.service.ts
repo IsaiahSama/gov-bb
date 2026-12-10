@@ -18,6 +18,7 @@ import {
   v2,
   type Primitive,
   type ServiceContract,
+  type ValidationConfig,
 } from "@govtech-bb/form-types";
 import type { PlacedForm, PlacedPage } from "@govtech-bb/form-runtime";
 import {
@@ -50,6 +51,12 @@ import type {
   PresignUploadDto,
   PresignUploadResponseDto,
 } from "./dto";
+
+/** What an upload must pass: every fileTypes rule, and the size limit. */
+interface UploadRules {
+  fileTypes: ValidationConfig[];
+  maxSize: number;
+}
 
 /** A durable uploaded-file reference collected from submitted values. */
 export interface SubmissionFileEntry {
@@ -159,15 +166,19 @@ export class FilesService {
     previewCookieBypass = false,
   ): Promise<PresignUploadResponseDto> {
     this.assertConfigured();
-    const field = await this.resolveFileField(
+    const rules = await this.resolveFileField(
       dto.formId,
       dto.stepId,
       dto.fieldId,
       this.isValidRecipeToken(previewToken) || previewCookieBypass,
     );
 
-    this.assertContentTypeAllowed(field, dto.contentType, dto.fileName);
-    const maxSize = this.resolveMaxSize(field);
+    this.assertContentTypeAllowed(
+      rules.fileTypes,
+      dto.contentType,
+      dto.fileName,
+    );
+    const maxSize = rules.maxSize;
     if (dto.size > maxSize) {
       throw new BadRequestException(`File exceeds max size (${maxSize} bytes)`);
     }
@@ -221,7 +232,7 @@ export class FilesService {
         "Upload key does not match the confirmed field",
       );
     }
-    const field = await this.resolveFileField(
+    const rules = await this.resolveFileField(
       dto.formId,
       dto.stepId,
       dto.fieldId,
@@ -243,13 +254,13 @@ export class FilesService {
 
     // S3 echoes the PUT's Content-Type/Length headers without enforcing or
     // sniffing — re-check against the field's policy here.
-    const maxSize = this.resolveMaxSize(field);
+    const maxSize = rules.maxSize;
     if (size > maxSize) {
       throw new BadRequestException(
         `Uploaded file exceeds max size (${maxSize} bytes)`,
       );
     }
-    this.assertContentTypeAllowed(field, type, name);
+    this.assertContentTypeAllowed(rules.fileTypes, type, name);
 
     const scanStatus = await this.uploadScanVerdict(dto.key, name);
     // No preview link to a file we haven't cleared.
@@ -645,7 +656,7 @@ export class FilesService {
     // the citizen/reviewer loaded: bypassVisibility serves a non-public
     // published recipe (#1682).
     bypassVisibility = false,
-  ): Promise<Pick<Primitive, "validations">> {
+  ): Promise<UploadRules> {
     // A v2 form, which findByFormId 404s (#63).
     const v2Form = await this.formDefs.findV2ByFormId({
       formId,
@@ -678,21 +689,25 @@ export class FilesService {
         `Field is not a file field: ${stepId}.${fieldId}`,
       );
     }
-    return field;
+    const rule = field.validations?.fileTypes;
+    return {
+      fileTypes: rule ? [rule] : [],
+      maxSize: this.resolveMaxSize(field),
+    };
   }
 
   /**
    * A v2 form's file question (#63). The wire format is v1's: `stepId` and
    * `fieldId` carry the page key and question key, as the answers do, never
    * their ids (#7, B7). So a repeating page's question resolves the same way,
-   * and the upload key keeps today's layout. Its `fileTypes` and
-   * `maxFileSize` rules come back as the v1 rules the checks below read.
+   * and the upload key keeps today's layout. As in v2's own validation, a
+   * file must pass every `fileTypes` rule and the smallest `maxFileSize`.
    */
   private findFileQuestion(
     definition: PlacedForm,
     pageKey: string,
     questionKey: string,
-  ): Pick<Primitive, "validations"> {
+  ): UploadRules {
     const page = definition.steps.find((p) => v2.effectiveKey(p) === pageKey);
     if (!page) {
       throw new BadRequestException(`Unknown step: ${pageKey}`);
@@ -713,35 +728,39 @@ export class FilesService {
         `Field is not a file field: ${pageKey}.${questionKey}`,
       );
     }
-    const validations: Primitive["validations"] = {};
+    const fileTypes: ValidationConfig[] = [];
+    let maxSize = Infinity;
     for (const rule of question.validation ?? []) {
       if (rule.type === "fileTypes")
-        validations.fileTypes = {
+        fileTypes.push({
           value: rule.value,
+          // A rich-text message falls back to the runner's own.
           error: typeof rule.message === "string" ? rule.message : undefined,
-        };
+        });
       if (rule.type === "maxFileSize")
-        validations.itemMaxSize = { value: rule.value * MB };
+        maxSize = Math.min(maxSize, rule.value * MB);
     }
-    return { validations };
+    return {
+      fileTypes,
+      maxSize: maxSize === Infinity ? this.globalMaxSize : maxSize,
+    };
   }
 
   private assertContentTypeAllowed(
-    field: Pick<Primitive, "validations">,
+    rules: ValidationConfig[],
     contentType: string,
     fileName: string,
   ): void {
-    const rule = field.validations?.fileTypes;
-    const allowed = Array.isArray(rule?.value)
-      ? (rule.value as string[])
-      : undefined;
+    const lists = rules.filter(
+      (rule) => Array.isArray(rule.value) && rule.value.length > 0,
+    );
 
     // `application/octet-stream` is what the client sends when the browser
     // could not type the file at all (an extensionless scan, an unrecognised
     // document) — "unknown binary", not a claim about content.
     const unverified = contentType.toLowerCase() === UNVERIFIED_CONTENT_TYPE;
 
-    if (!allowed || allowed.length === 0) {
+    if (lists.length === 0) {
       // Fail closed. With no allowlist there is nothing to check an unverified
       // file against, so accepting it would mean storing something we cannot
       // identify by type OR extension. A field that genuinely wants to take
@@ -762,14 +781,16 @@ export class FilesService {
     // client validated as fine was still refused here.
     // contentType is client-supplied (S3 does not sniff bytes), so this stays
     // policy enforcement, not malware defence.
-    const error = fileTypesRunner(
-      [{ name: fileName, size: 0, type: contentType }],
-      { ...rule, value: allowed },
-    );
-    if (error) throw new BadRequestException(error);
+    for (const rule of lists) {
+      const error = fileTypesRunner(
+        [{ name: fileName, size: 0, type: contentType }],
+        rule,
+      );
+      if (error) throw new BadRequestException(error);
+    }
   }
 
-  private resolveMaxSize(field: Pick<Primitive, "validations">): number {
+  private resolveMaxSize(field: Primitive): number {
     const fromValidation = field.validations?.itemMaxSize?.value as
       | number
       | undefined;

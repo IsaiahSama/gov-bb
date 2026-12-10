@@ -324,7 +324,7 @@ describe("collectReferencedUploadKeys", () => {
     const rows = [
       {
         applicant: { age: 42, proof: [file(k1)] },
-        persons: [{ name: "Ann", photo: [file(k2)] }, { name: "Bo" }],
+        persons: [{ name: "Ann" }, { name: "Bo", photo: [file(k2)] }],
       },
     ];
 
