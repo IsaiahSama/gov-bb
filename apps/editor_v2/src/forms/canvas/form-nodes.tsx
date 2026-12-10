@@ -14,6 +14,7 @@ import {
   $setState,
   ElementNode,
   type LexicalNode,
+  type NodeKey,
   type RangeSelection,
 } from "lexical";
 import { cn } from "../../cn";
@@ -548,21 +549,24 @@ export function $questionKey(answer: LexicalNode) {
 /**
  * Every question gets its field id: its first answer block's id, the key logic and mentions already use. A copy
  * arrives with the original's; the question whose first answer that id came from keeps it, the copy gets its own.
- * Runs after $ensureBlockIds.
- * ponytail: once the original's first option is gone, the first of the two in the form keeps the id, so a copy
- * pasted above that original takes it. Comparing against the previous editor state would settle it.
+ * When the caller knows which blocks are copies (`copies`, their keys), every other question owns its field, so a
+ * copy never keeps one wherever it lands. Runs after $ensureBlockIds.
+ * ponytail: without `copies` (the transform), once the original's first option is gone the first of the two in the
+ * form keeps the id. Copy and paste pass `copies`; comparing against the previous editor state would settle the rest.
  */
-export function $ensureQuestionFields(root: ElementNode) {
+export function $ensureQuestionFields(root: ElementNode, copies: ReadonlySet<NodeKey> = new Set()) {
   const runs = $formBlocks(root)
     .filter((block) => $isInput(block) && $run(block)[0]!.is(block))
     .map($run);
 
   const field = (run: LexicalNode[]) => $settings(run[0]!).field;
 
+  const owns = (run: LexicalNode[]) =>
+    typeof field(run) === "string" &&
+    (field(run) === $blockId(run[0]!) || (copies.size > 0 && !copies.has(run[0]!.getKey())));
+
   // Owners first, so a copy pasted above its original doesn't take the original's id
-  const taken = new Set(
-    runs.flatMap((run) => (field(run) === $blockId(run[0]!) ? [String(field(run))] : [])),
-  );
+  const taken = new Set(runs.flatMap((run) => (owns(run) ? [String(field(run))] : [])));
 
   const kept = new Set<string>();
 
@@ -574,9 +578,8 @@ export function $ensureQuestionFields(root: ElementNode) {
 
   for (const run of runs) {
     const current = field(run);
-    const owner = typeof current === "string" && current === $blockId(run[0]!);
 
-    if (typeof current === "string" && (owner || (!taken.has(current) && !kept.has(current)))) {
+    if (typeof current === "string" && (owns(run) || (!taken.has(current) && !kept.has(current)))) {
       kept.add(current);
 
       if (run.some((b) => $settings(b).field !== current))

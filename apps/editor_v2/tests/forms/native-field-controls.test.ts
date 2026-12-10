@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { $getRoot } from "lexical";
+import { $getRoot, UNDO_COMMAND } from "lexical";
+import { registerEditorHistory } from "../../src/editor/core/history";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -13,7 +14,10 @@ import {
   parseOptionValue,
 } from "../../src/forms/formats/native/native-field-controls";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { $describe } from "../../src/forms/canvas/form-gutter";
+import { $describe, $setFieldId } from "../../src/forms/canvas/form-gutter";
+import { $isInput, $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $pageButtons, $setPageId } from "../../src/forms/form-pages/form-page-buttons";
+import { remapNativeForm } from "../../src/forms/formats/native/schema";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
 
@@ -373,5 +377,199 @@ test("email and phone retain editable format messages before an explicit native 
     } finally {
       editor.dispose();
     }
+  }
+});
+
+/** Field ID and Page ID on native blocks (#41). */
+function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft") {
+  const imported = formSchemaToLexical(
+    {
+      schemaVersion: 2,
+      id: "ids",
+      title: "Ids",
+      mode: "application",
+      locale: "en-BB",
+      timeZone: "America/Barbados",
+      settings: { visibility, hiddenAnswers: "retain" },
+      blocks: [
+        { id: "details", type: "page", role: "questions", title: "Details" },
+        { id: "price", type: "question", kind: "number", label: "Price" },
+        { id: "colour", type: "question", kind: "text", key: "favourite-colour", label: "Colour" },
+        {
+          id: "total-cost",
+          type: "calculated",
+          valueType: "number",
+          key: "total",
+          submit: true,
+          expression: { answer: "price" },
+        },
+        {
+          id: "rules",
+          type: "logic",
+          rules: [
+            {
+              id: "skip",
+              when: { op: "gt", left: { answer: "price" }, right: 5 },
+              actions: [{ type: "goTo", target: "more" }],
+            },
+          ],
+        },
+        { id: "more", type: "page", role: "questions", title: "More" },
+        { id: "notes", type: "question", kind: "text", label: "Notes" },
+      ],
+    },
+    govbbFormEditor,
+  );
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  return createHeadlessEditor(govbbFormEditor, imported.state);
+}
+
+function definition(editor: ReturnType<typeof idForm>) {
+  const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  expect(result.diagnostics).toEqual([]);
+
+  if (result.status !== "ready") throw Error("Export failed");
+
+  return result.schema;
+}
+
+const idsAndKeys = (editor: ReturnType<typeof idForm>) =>
+  definition(editor).blocks.flatMap((block) =>
+    block.type === "question" ? [[block.id, block.key]] : [],
+  );
+
+const $input = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $isInput(node) && $native(node).question?.id === id)!;
+
+test("Field ID renames a native question in one undo step and refuses another id or a key its own would meet (#41)", async () => {
+  const editor = idForm(),
+    unregister = registerEditorHistory(editor),
+    before = definition(editor);
+
+  try {
+    editor.read(() => {
+      const price = $describe($input("price").getKey())!.menu.fieldId!;
+      expect(price).toMatchObject({ id: "price", pinned: true });
+      expect(price).not.toHaveProperty("key");
+      // Its key moves with its id, so the calculated value's key "total" is refused as well as every id
+      expect([...price.taken].sort()).toEqual(
+        [
+          "colour",
+          "details",
+          "favourite-colour",
+          "more",
+          "notes",
+          "rules",
+          "total",
+          "total-cost",
+        ].sort(),
+      );
+      expect($describe($input("colour").getKey())!.menu.fieldId).toMatchObject({
+        id: "colour",
+        key: "favourite-colour",
+      });
+    });
+
+    editor.update(() => $setFieldId($input("price"), "cost"), { discrete: true });
+    expect(definition(editor)).toEqual(
+      remapNativeForm(before, { blocks: new Map([["price", "cost"]]) }),
+    );
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(definition(editor)).toEqual(before);
+  } finally {
+    unregister();
+    editor.dispose();
+  }
+});
+
+test("Field ID moves an implicit key on a draft, keeps the submitted name on a published form, and never moves an explicit key (#41)", () => {
+  for (const [visibility, price] of [
+    ["draft", ["cost", undefined]],
+    ["preview", ["cost", undefined]],
+    ["public", ["cost", "price"]],
+    ["maintenance", ["cost", "price"]],
+  ] as const) {
+    const editor = idForm(visibility);
+
+    try {
+      // A published question's key stays put, so only ids are refused
+      if (visibility === "public")
+        editor.read(() =>
+          expect($describe($input("price").getKey())!.menu.fieldId!.taken).not.toContain("total"),
+        );
+      editor.update(
+        () => {
+          $setFieldId($input("price"), "cost");
+          $setFieldId($input("colour"), "hue");
+        },
+        { discrete: true },
+      );
+      expect(idsAndKeys(editor), visibility).toEqual([
+        price,
+        ["hue", "favourite-colour"],
+        ["notes", undefined],
+      ]);
+    } finally {
+      editor.dispose();
+    }
+  }
+});
+
+test("a key that comes to equal its id is dropped, so it moves with the next rename on a draft (#41)", () => {
+  const editor = idForm();
+
+  try {
+    // Renamed to its own key
+    editor.update(() => $setFieldId($input("colour"), "favourite-colour"), { discrete: true });
+    editor.update(() => $setFieldId($input("favourite-colour"), "hue"), { discrete: true });
+    // Its key set to its id, as a Markdown source's fieldId can
+    editor.update(() => $updateSettings($input("price"), { fieldId: "amount" }), {
+      discrete: true,
+    });
+    editor.update(() => $updateSettings($input("price"), { fieldId: "price" }), {
+      discrete: true,
+    });
+    editor.update(() => $setFieldId($input("price"), "cost"), { discrete: true });
+    expect(idsAndKeys(editor)).toEqual([
+      ["cost", undefined],
+      ["hue", undefined],
+      ["notes", undefined],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("Page ID renames a native page with the logic that goes to it (#41)", () => {
+  const editor = idForm();
+
+  try {
+    editor.read(() => {
+      const button = $pageButtons().find((button) => button.pageId.id === "more")!;
+      expect(button.pageId).toMatchObject({ id: "more", pinned: true });
+      expect(button.takenIds).toContain("price");
+    });
+    editor.update(
+      () =>
+        $setPageId(
+          $getRoot()
+            .getChildren()
+            .find((node) => $native(node).page?.id === "more")!,
+          "extra",
+        ),
+      { discrete: true },
+    );
+    const blocks = definition(editor).blocks;
+    expect(blocks.some((block) => block.type === "page" && block.id === "extra")).toBe(true);
+    expect(blocks.find((block) => block.type === "logic")).toMatchObject({
+      rules: [{ actions: [{ type: "goTo", target: "extra" }] }],
+    });
+  } finally {
+    editor.dispose();
   }
 });

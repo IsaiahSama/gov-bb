@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { $getRoot, UNDO_COMMAND, REDO_COMMAND } from "lexical";
+import {
+  $createTextNode,
+  $getRoot,
+  RootNode,
+  UNDO_COMMAND,
+  REDO_COMMAND,
+  type LexicalNode,
+} from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
@@ -14,8 +21,14 @@ import {
   $restoreCopiedOptionValues,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { $deepCopy, $isQuestionNode, $setSettings } from "../../src/forms/canvas/form-nodes";
-import { $remapCopies } from "../../src/forms/mentions/mention-editor";
+import {
+  $blockGroup,
+  $deepCopy,
+  $isQuestionNode,
+  $setSettings,
+} from "../../src/forms/canvas/form-nodes";
+import { $remapCopies, $updateMentions } from "../../src/forms/mentions/mention-editor";
+import { $mentionField, $mentionsIn } from "../../src/forms/mentions/mention-node";
 import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import {
@@ -154,14 +167,17 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
         },
       ],
     },
+    { id: "email", type: "question", kind: "email", label: "Email" },
     { id: "next", type: "page", role: "questions", title: "Next" },
   );
+  form.settings.notifications = { applicant: { enabled: true, recipient: { answer: "email" } } };
 
   const renamed = new Map([
     ["choice", "colour"],
     ["name", "full-name"],
     ["greeting", "hello"],
     ["shout", "loud-name"],
+    ["email", "contact-email"],
     ["next", "more"],
   ]);
 
@@ -193,8 +209,64 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
     } finally {
       reloaded.dispose();
     }
+
+    // A mention keeps its text in step with its question's label, found by its field
+    editor.registerNodeTransform(RootNode, (root) => $updateMentions(root, new Set()));
+    editor.update(
+      () => {
+        const label = $getRoot()
+          .getChildren()
+          .find((node) => $isQuestionNode(node) && $native(node).owner === "full-name")!;
+
+        if ($isQuestionNode(label)) label.clear().append($createTextNode("Your full name"));
+      },
+      { discrete: true },
+    );
+    editor.read(() => {
+      const [mention] = $mentionsIn($getRoot());
+      expect($mentionField(mention!)).toBe("full-name");
+      expect(mention!.getTextContent()).toContain("Your full name");
+    });
   } finally {
     unregister();
+    editor.dispose();
+  }
+});
+
+test("a copy pasted above its original takes the next id, and a cut question pasted back keeps its own (#41)", () => {
+  const editor = setup();
+
+  const paste = (cut: boolean) =>
+    editor.update(
+      () => {
+        const label = $getRoot()
+          .getChildren()
+          .find((node) => $isQuestionNode(node) && $native(node).owner === "choice")!;
+
+        const group = $blockGroup(label),
+          pairs = group.map((node): [LexicalNode, LexicalNode] => [node, $deepCopy(node)]);
+
+        for (const [, copy] of pairs) label.insertBefore(copy);
+
+        if (cut) for (const node of group) node.remove();
+        $restoreCopiedOptionValues(pairs);
+        $remapCopies(pairs);
+      },
+      { discrete: true },
+    );
+
+  try {
+    paste(false);
+    expect(questions(exported(editor)).map((question) => question.id)).toEqual([
+      "choice-2",
+      "choice",
+    ]);
+    paste(true);
+    expect(questions(exported(editor)).map((question) => question.id)).toEqual([
+      "choice-2",
+      "choice",
+    ]);
+  } finally {
     editor.dispose();
   }
 });

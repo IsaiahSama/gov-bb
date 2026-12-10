@@ -80,6 +80,13 @@ export function BlockMenu({
               inline
             />
           )}
+          {m.fieldId?.key !== undefined && (
+            <div className={cn(row, "cursor-default")}>
+              <RowContent detail={<span className="font-mono">{m.fieldId.key}</span>}>
+                Submitted as
+              </RowContent>
+            </div>
+          )}
           <TeamField settings={m.settings} />
         </div>
       )}

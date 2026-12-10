@@ -51,6 +51,15 @@ type PageButtonAt = {
   top?: number;
 };
 
+/** The page button's Page ID: a native page's id is renamed with every reference to it (#41), a legacy one's is a setting. */
+export function $setPageId(start: LexicalNode, pageId: string | undefined) {
+  const page = $native(start).page;
+
+  // A native id has no automatic value to go back to
+  if (!page) $setSettings(start, { pageId });
+  else if (pageId) $renameNativeIds(new Map([[page.id, pageId]]));
+}
+
 /**
  * Button text belongs to each page's first node: the form title on page 1, otherwise its page break.
  * The last question page defaults to Submit; earlier pages use Continue.
@@ -210,14 +219,9 @@ function PageButton({ editor, button }: { editor: LexicalEditor; button: PageBut
     editor.update(
       () => {
         if (!editor.isEditable()) return;
+        const node = $getNodeByKey(button.key);
 
-        const node = $getNodeByKey(button.key),
-          page = node && $native(node).page;
-
-        // A native page's id is renamed with every reference to it (#41); it cannot go back to automatic
-        if (page) {
-          if (pageId) $renameNativeIds(new Map([[page.id, pageId]]));
-        } else if (node) $setSettings(node, { pageId });
+        if (node) $setPageId(node, pageId);
       },
       { tag: SKIP_DOM_SELECTION_TAG },
     );

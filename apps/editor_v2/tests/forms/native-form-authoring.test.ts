@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { $createTextNode, $getRoot, $isElementNode } from "lexical";
+import { $createParagraphNode, $createTextNode, $getRoot, $isElementNode } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -8,6 +8,8 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { $native } from "../../src/forms/formats/native/native-state";
 import {
+  $isPageBreak,
+  $isPageTitleNode,
   $createQuestionNode,
   $createPageTitleNode,
   $isQuestionNode,
@@ -141,6 +143,64 @@ test("a new page takes a readable id from its title, in one namespace with quest
       { discrete: true },
     );
     expect(pageIds()).toEqual(["page", "score-2"]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a page made with --- is named from its title once the author leaves it, then keeps it (#41)", () => {
+  const editor = setup();
+
+  const pageIds = () =>
+    editor.read(() =>
+      $getRoot()
+        .getChildren()
+        .flatMap((node) =>
+          $isPageBreak(node) && $native(node).page ? [$native(node).page!.id] : [],
+        ),
+    );
+
+  const $title = () => $getRoot().getChildren().filter($isPageTitleNode).at(-1)!;
+
+  try {
+    editor.update(
+      () => {
+        const title = $createPageTitleNode();
+        $getRoot().append($createWidgetNode("page-break"), title);
+        title.select();
+      },
+      { discrete: true },
+    );
+    expect(pageIds()).toEqual(["page-2"]);
+
+    for (const text of ["C", "Contact details"])
+      editor.update(
+        () => {
+          $title().clear().append($createTextNode(text));
+          $title().selectEnd();
+        },
+        { discrete: true },
+      );
+    // Still typing it
+    expect(pageIds()).toEqual(["page-2"]);
+
+    // The next edit outside the title names the page
+    editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
+      discrete: true,
+    });
+    expect(pageIds()).toEqual(["contact-details"]);
+
+    editor.update(
+      () => {
+        $title().clear().append($createTextNode("Your contact details"));
+        $title().selectEnd();
+      },
+      { discrete: true },
+    );
+    editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
+      discrete: true,
+    });
+    expect(pageIds()).toEqual(["contact-details"]);
   } finally {
     editor.dispose();
   }

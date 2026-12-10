@@ -42,7 +42,7 @@ import type { DisplayReference } from "../formats/native/schema/types";
  */
 export function $remapCopies(pairs: [original: LexicalNode, copy: LexicalNode][]) {
   $ensureBlockIds($getRoot());
-  $ensureQuestionFields($getRoot());
+  $ensureQuestionFields($getRoot(), new Set(pairs.map(([, copy]) => copy.getKey())));
   const ids = new Map(pairs.map(([original, copy]) => [$blockId(original), $blockId(copy)]));
 
   for (const [original, copy] of pairs) {

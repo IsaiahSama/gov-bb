@@ -1,5 +1,15 @@
-import { $getRoot, $setState, RootNode, type LexicalEditor } from "lexical";
-import { $native, $setNative, nativeBlockId, type NativeNodeData } from "./native-state";
+import {
+  $getEditor,
+  $getNodeByKey,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  $setState,
+  RootNode,
+  type LexicalEditor,
+  type NodeKey,
+} from "lexical";
+import { $native, $setNative, type NativeNodeData } from "./native-state";
 import {
   applyNativeQuestionSettings,
   nativeQuestionSettings,
@@ -32,6 +42,18 @@ import { compileGroups, groupedChoices } from "../../fields/grouped-checkboxes-g
 import { $renameNativeIds, unusedOptionValue } from "./native-copy";
 import { v2 } from "./schema/engine";
 
+// Pages bound before they had a title, by editor: in memory only, so nothing a draft saves
+const untitledPages = new WeakMap<LexicalEditor, Set<NodeKey>>();
+
+function $untitledPages() {
+  const editor = $getEditor(),
+    pages = untitledPages.get(editor) ?? new Set<NodeKey>();
+
+  untitledPages.set(editor, pages);
+
+  return pages;
+}
+
 /**
  * Authoring assigns identities once: a readable id from the label or title, unique across the form, that later
  * edits leave alone (#41). Export remains a pure read, including unfinished new blocks.
@@ -40,19 +62,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
   if (!root.getFirstChild() || !$native(root.getFirstChild()!).form) return;
 
   const nodes = $formBlocks(root),
-    taken = $takenIds(),
-    invalid = new Map<string, string>();
-
-  // A draft from before #41, or an upgraded legacy one, can hold ids v2 refuses (a UUID, "total:staff"): rename them
-  for (const node of nodes) {
-    const native = $native(node),
-      id = native.logic ? undefined : nativeBlockId(native);
-
-    if (id && !invalid.has(id) && !v2.idSchema.safeParse(id).success)
-      invalid.set(id, claimId(autoId(id, "block", "block-"), taken));
-  }
-
-  if (invalid.size) $renameNativeIds(invalid);
+    taken = $takenIds();
 
   // Bind page ownership before questions so new repeated pages get their own submitted-key namespace.
   for (const node of nodes)
@@ -86,7 +96,30 @@ export function $bindNativeAuthoring(root = $getRoot()) {
       $setFormSettings(node, settings);
 
       for (const head of $pageHead(node)) $setNative(head, { owner: $native(node).page!.id });
+
+      if (!$typedPageTitle(node)) $untitledPages().add(node.getKey());
     }
+
+  // A page made with "---" is bound before it has a title, as "page-2". Once the author has typed a title and left
+  // it, the page is named from it, once. A loaded draft's pages were bound before, so loading renames nothing.
+  const selection = $getSelection(),
+    typing = $isRangeSelection(selection) ? selection.anchor.getNode().getTopLevelElement() : null,
+    untitled = $untitledPages();
+
+  for (const key of untitled) {
+    const node = $getNodeByKey(key),
+      page = node && $native(node).page,
+      text = node ? $typedPageTitle(node) : "";
+
+    if (!node || !page) untitled.delete(key);
+
+    if (!node || !page || !text || $pageHead(node)[0]?.is(typing)) continue;
+    untitled.delete(key);
+    taken.delete(page.id);
+    const id = claimId(autoId(text, "page", "page-"), taken);
+
+    if (id !== page.id) $renameNativeIds(new Map([[page.id, id]]));
+  }
 
   const scopes = new Map<string, string>(),
     usedKeys = new Map<string, Set<string>>();

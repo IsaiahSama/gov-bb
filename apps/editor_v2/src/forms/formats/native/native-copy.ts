@@ -12,7 +12,7 @@ import {
   type NativeReference,
 } from "./schema/references";
 import { v2 } from "./schema/engine";
-import { claimId } from "../../model/identities";
+import { autoId, claimId } from "../../model/identities";
 import { normalizeNativeRichText } from "./schema/semantics";
 import { resolveNativeContent, resolveNativeField } from "../../native";
 import { $formDefinition } from "../../canvas/form-context";
@@ -27,8 +27,11 @@ import {
   settingsState,
 } from "../../canvas/form-nodes";
 import { nativeQuestionSettings } from "./native-settings";
-import { nativeFormSettings } from "./native-form-settings";
-import { $mentionsIn, nativeReferenceState } from "../../mentions/mention-node";
+import {
+  $mentionsIn,
+  $setNativeMentionReference,
+  nativeReferenceState,
+} from "../../mentions/mention-node";
 
 /** A new option preserves the question's scalar type; existing option values never change. */
 export function unusedOptionValue(
@@ -199,6 +202,86 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   $rewriteNative(pairs, { blocks, keys, options, listItems }, questionDestinations, partialValues);
 }
 
+/** The id v2 refuses on this block, if any: a page, question, content or calculated id that isn't kebab-case. */
+export function refusedId(native: NativeNodeData) {
+  const id = native.logic ? undefined : nativeBlockId(native);
+
+  return id !== undefined && !v2.idSchema.safeParse(id).success ? id : undefined;
+}
+
+/**
+ * A draft from before #41, or an upgraded legacy one, can hold ids v2 refuses (a UUID, "total:staff"). Each gets a
+ * readable one: a question its submitted key, which drafts kept readable, anything else a slug of its id.
+ */
+export function $renameRefusedIds() {
+  const taken = $takenIds(),
+    renamed = new Map<string, string>();
+
+  for (const node of $getRoot().getChildren()) {
+    const native = $native(node),
+      id = refusedId(native);
+
+    if (id && !renamed.has(id))
+      renamed.set(
+        id,
+        claimId(
+          autoId(native.question ? v2.effectiveKey(native.question) : id, "block", "block-"),
+          taken,
+        ),
+      );
+  }
+
+  $renameNativeIds(renamed);
+}
+
+/** A published form's submitted names are what MDAs and CAMS read. */
+const $published = () =>
+  ["public", "maintenance"].includes(
+    $native($getRoot().getFirstChild()!).form?.settings.visibility ?? "",
+  );
+
+/**
+ * A question's Field ID: its id is renamed with every reference to it (#41). On a draft an implicit key moves with
+ * the id; on a published form the old submitted name stays, written as the key (owner's decision on #137). A key
+ * that already differs from the id always stays.
+ */
+export function $renameQuestion(id: string, next: string) {
+  if ($published())
+    for (const node of $getRoot().getChildren()) {
+      const question = $native(node).question;
+
+      if (question?.id === id && question.key === undefined)
+        $setNative(node, { question: { ...question, key: id } });
+    }
+
+  $renameNativeIds(new Map([[id, next]]));
+}
+
+/**
+ * What a question's new id must not be: another block's id and, while its key moves with the id, another key.
+ * ponytail: keys are compared across the form, not per repeat scope, so a name another repeating page submits is
+ * refused too.
+ */
+export function $takenFieldIds(question: { id: string; key?: string }) {
+  const taken = $takenIds();
+
+  if (question.key === undefined && !$published())
+    for (const node of $getRoot().getChildren()) {
+      const native = $native(node);
+
+      for (const key of [
+        native.question?.id !== question.id && native.question && v2.effectiveKey(native.question),
+        native.calculated?.key,
+        native.page?.repeat?.key,
+      ])
+        if (key) taken.add(key);
+    }
+
+  taken.delete(question.id);
+
+  return [...taken];
+}
+
 /** Renames native ids across the form, with every reference, owner and projection that names them (#41). */
 export function $renameNativeIds(blocks: ReadonlyMap<string, string>) {
   $rewriteNative(
@@ -363,18 +446,11 @@ function $rewriteNative(
 
     if (Object.keys(next).length) $setNative(copy, next);
 
-    // The editable projections of what changed, so a Markdown reload does not put the old ids back
-    const own = $settings(copy),
-      widget = next.logic ?? next.calculated;
+    // A Markdown reload reads a logic or calculated block back from its settings copy, so it follows too
+    const widget = next.logic ?? next.calculated;
 
-    const projected = {
-      ...(next.form &&
-        own.formSettings !== undefined && { formSettings: nativeFormSettings(next.form) }),
-      ...(next.page && own.pageId !== undefined && { pageId: next.page.id }),
-      ...(widget && own.native !== undefined && { native: widget }),
-    };
-
-    if (Object.keys(projected).length) $setState(copy, settingsState, { ...own, ...projected });
+    if (widget && $settings(copy).native !== undefined)
+      $setState(copy, settingsState, { ...$settings(copy), native: widget });
 
     if (next.question)
       $setState(copy, settingsState, {
@@ -458,7 +534,7 @@ function $rewriteNative(
           typeof reference === "object" &&
           ("answer" in reference || "value" in reference || "context" in reference)
         )
-          $setState(mention, nativeReferenceState, reference);
+          $setNativeMentionReference(mention, reference);
       }
     }
   }
