@@ -776,7 +776,7 @@ describe("RecipeFileLoaderService", () => {
       expect(errorSpy).not.toHaveBeenCalled();
     });
 
-    it("resolves no recipe for a v2 form, so nothing reads it as v1 until #55", async () => {
+    it("resolves no recipe for a v2 form, so nothing reads it as v1 until #57", async () => {
       const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
       await writeV2(root, V2_ID);
       const loader = new RecipeFileLoaderService(root);

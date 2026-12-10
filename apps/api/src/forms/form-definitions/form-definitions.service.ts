@@ -43,8 +43,9 @@ export function effectiveVisibility(
 /**
  * A loaded v2 form (#55). `definition` is hydrated and keeps its processors,
  * for the API's own use. It shares its inline elements with the loader's
- * stored definition (#53), so never change it. `served` is what
- * `GET /form-definitions/:formId` sends (#10).
+ * stored definition (#53). `served` is what `GET /form-definitions/:formId`
+ * sends (#10). Every request gets the same two objects, so never change
+ * either: copy what you add to, as the controller does with `category`.
  */
 export interface V2Form {
   definition: v2.FormDefinition;

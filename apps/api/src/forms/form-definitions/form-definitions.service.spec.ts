@@ -874,7 +874,7 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
       formConfig,
       serviceStatus,
     );
-    return { title: definition.title as string, registry, service };
+    return { title: definition.title as string, registry, loader, service };
   }
 
   it("lists a public v2 form from its settings, and a preview one only with a token", async () => {
@@ -997,6 +997,35 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
     ).toEqual([]);
     expect(form?.served).not.toHaveProperty("processors");
     expect(await service.findV2ByFormId({ formId: "public-form" })).toBe(form);
+  });
+
+  it("builds a v2 form afresh once a reload or api_v2 install replaces its definition (#55)", async () => {
+    const { loader, service } = await serviceOver({
+      "public-form": { visibility: "public" },
+    });
+    const first = await service.findV2ByFormId({ formId: "public-form" });
+    const fixture = await v2Definition();
+
+    loader.replaceAll(
+      new Map([
+        [
+          "public-form",
+          parseDefinition(
+            {
+              ...fixture,
+              id: "public-form",
+              title: "Renamed",
+              settings: { ...fixture.settings, visibility: "public" },
+            },
+            "public-form",
+          ),
+        ],
+      ]),
+    );
+    const next = await service.findV2ByFormId({ formId: "public-form" });
+
+    expect(next).not.toBe(first);
+    expect(next?.served.title).toBe("Renamed");
   });
 
   it("gates a v2 form on its settings.visibility: a service_status row overrides it, bypassVisibility passes it (#55)", async () => {
