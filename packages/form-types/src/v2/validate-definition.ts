@@ -92,7 +92,8 @@ export type DefinitionIssue = {
     | "file-types-missing"
     | "rule-kind"
     | "layout-cycle"
-    | "fixed-page-hidden";
+    | "fixed-page-hidden"
+    | "hidden-on-hideable-page";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -693,6 +694,14 @@ export function validateDefinition(
     }
   }
 
+  // The pages that can hide (logic.ts), by their place: one that starts
+  // hidden, one a rule hides, and those a goTo skips.
+  const hideable = new Set(
+    form.steps.flatMap((page, at) =>
+      "visible" in page && page.visible === false ? [at] : [],
+    ),
+  );
+
   // Logic: what each rule reads and changes (logic.ts).
   form.logic?.forEach((rule, i) => {
     const path = ["logic", i];
@@ -713,6 +722,7 @@ export function validateDefinition(
             );
             if (found?.what === "page" && found.at === 0)
               report("first-page-hidden", where, "The first page always shows");
+            if (found?.page && !action.value) hideable.add(found.at);
             if (
               found?.page?.role === "review" ||
               found?.page?.role === "confirmation"
@@ -821,8 +831,21 @@ export function validateDefinition(
           where,
           "goTo leads to a later page, never a confirmation or repeating page",
         );
+      if (from && found)
+        for (let skipped = from.at + 1; skipped < found.at; skipped++)
+          hideable.add(skipped);
     });
   });
+
+  // A hidden question is always submitted (questions.ts), so it sits on a
+  // page that always shows: its source may sit on a hidden one.
+  for (const { node, path, at } of index.values())
+    if (node?.kind === "hidden" && hideable.has(at))
+      report(
+        "hidden-on-hideable-page",
+        path,
+        "A hidden question is always submitted, so it sits on a page that always shows",
+      );
 
   form.calculated?.forEach((value, i) => {
     checkScope(value.scope, ["calculated", i, "scope"]);

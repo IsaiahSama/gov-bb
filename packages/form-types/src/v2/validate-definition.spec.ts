@@ -1396,6 +1396,47 @@ describe("v2 validateDefinition", () => {
         ["hidden-without-source", at(0, 0)],
       ]));
 
+    // A hidden question is always submitted (questions.ts); a page logic
+    // hides takes its answers with it.
+    const onSite = (rest: object, logic: unknown[] = []) =>
+      issues(
+        form(
+          [
+            page("about", [text("name")]),
+            page(
+              "site",
+              [
+                lookup("address", { coordinates: "coordinates" }),
+                hidden("coordinates"),
+              ],
+              rest,
+            ),
+          ],
+          { logic },
+        ),
+      );
+
+    it.each<[string, object, unknown[]]>([
+      ["starts hidden", { visible: false }, []],
+      ["a rule hides", {}, [rule("a", [{ ...show("site"), value: false }])]],
+      [
+        "a goTo skips",
+        {},
+        [
+          rule("a", [
+            { type: "goTo", from: "about", target: "check-your-answers" },
+          ]),
+        ],
+      ],
+    ])("reports a hidden question on a page that %s", (_, rest, logic) =>
+      expect(onSite(rest, logic)).toEqual([
+        ["hidden-on-hideable-page", at(1, 1)],
+      ]),
+    );
+
+    it("accepts a hidden question on a page a rule only shows", () =>
+      expect(onSite({}, [rule("a", [show("site")])])).toEqual([]));
+
     // Only `coordinates` fills a hidden question.
     it.each(["line2", "parish"])(
       "reports a hidden question named only as %s",
