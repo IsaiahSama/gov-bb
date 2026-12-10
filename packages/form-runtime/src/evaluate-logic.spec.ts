@@ -852,9 +852,12 @@ describe("repeats (#110)", () => {
     expect(result.answers).toEqual({});
   });
 
-  it("keys the entries by the page's key, as its answers are (#7)", () => {
+  it("keys the entries and their count by the page's key, as its answers are (#7)", () => {
     const steps = [
-      repeating("jobs-page", [question("has-job")], { key: "jobs" }),
+      repeating("jobs-page", [question("has-job")], {
+        key: "jobs",
+        repeat: { min: 3, addLabel: "Add another?" },
+      }),
     ];
     const result = run(
       { steps },
@@ -864,6 +867,7 @@ describe("repeats (#110)", () => {
       { "has-job": "a" },
       { "has-job": "b" },
     ]);
+    expect(result.counts).toEqual({ jobs: "below-min" });
     expect(result.visible).toEqual({ "jobs-page": true });
   });
 
@@ -1697,6 +1701,8 @@ describe("ported from v1 evaluateFormConditions: repeatable steps", () => {
         people: [
           { trigger: "show", f: "yes", g: "kept" },
           { trigger: "hide", f: "yes", g: "stale" },
+          // A later entry doesn't see an earlier entry's hidden state.
+          { trigger: "show", f: "yes", g: "again" },
         ],
         t: { f: "yes" },
       },
@@ -1704,10 +1710,12 @@ describe("ported from v1 evaluateFormConditions: repeatable steps", () => {
     expect(result.entries.people.map((entry) => entry.visible)).toEqual([
       { trigger: true, f: true, g: true },
       { trigger: true, f: false, g: false },
+      { trigger: true, f: true, g: true },
     ]);
     expect(result.entries.people.map((entry) => entry.answers)).toEqual([
       { trigger: "show", f: "yes", g: "kept" },
       { trigger: "hide", f: Missing, g: Missing },
+      { trigger: "show", f: "yes", g: "again" },
     ]);
     expect(result.answers).toEqual({ "t-f": "yes" });
   });
