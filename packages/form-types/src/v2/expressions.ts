@@ -87,7 +87,7 @@ import { idSchema, keySchema } from "./ids";
  * | equal v                     | eq(a, v); on a choice, selected(q, v's option)        | Kept; typed answers replace String() |
  * | notEqual v                  | any(empty(a), ne(a, v)); on a choice, any(empty(a), not(selected(q, v's option))) | Kept: an unanswered question still matches |
  * | in [v, …]                   | any(selected(q, v's option), …); off a choice, any(eq(a, v), …) | Kept: any selected option in the list matches; a bare v is a list of one |
- * | exists                      | not(empty(a))                                         | Kept |
+ * | exists                      | not(empty(a))                                         | Kept, except for whitespace-only text, which v1 counts as an answer and the runtime reads as missing (#106): a `career` of only spaces in apply-to-the-barbados-youthadvance-corps no longer shows `alternative-careers` |
  * | gte, lte, gt, lt v          | gte, lte, gt, lt(a, v)                                | Kept in every recipe. v1 reads "" as 0, but its one use off a date is `gte 1` |
  * | transform yearsSince        | wholeYearsBetween(a, today)                           | Kept, 29 February included |
  * | transform monthsSince       | monthsBetween(a, today)                               | Kept (no recipe uses it) |

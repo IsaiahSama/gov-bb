@@ -47,6 +47,7 @@
       "@govtech-bb/form-validation": [
         "./packages/form-validation/src/index.ts"
       ],
+      "@govtech-bb/form-runtime": ["./packages/form-runtime/src/index.ts"],
       "@govtech-bb/registry": ["./packages/registry/src/index.ts"],
       "@govtech-bb/submission-summary": [
         "./packages/submission-summary/src/index.ts"

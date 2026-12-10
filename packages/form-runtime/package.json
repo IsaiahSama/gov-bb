@@ -1,0 +1,16 @@
+{
+  "name": "@govtech-bb/form-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "scripts": {
+    "test": "vitest run",
+    "lint:fix": "oxlint --fix",
+    "test:oxlint": "oxlint",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@govtech-bb/form-types": "workspace:*"
+  }
+}

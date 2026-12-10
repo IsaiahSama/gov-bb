@@ -36,7 +36,9 @@ import { richTextSchema } from "./rich-text";
  * Running
  * - `required` with `value: true` fails an unanswered question with its
  *   message. Logic's `setRequired` changes `value` (#72). The other rules run
- *   only on an answered question, as today.
+ *   only on an answered question, as today, except that whitespace-only text
+ *   is now unanswered (#106): v1 ran an optional question's other rules on
+ *   it, and could fail it.
  * - Rules run in list order, and each failure reports its message. The order
  *   matters: a date question shows only its first failure today (#113), and
  *   14 recipes depend on their rule order (ADR 0142).

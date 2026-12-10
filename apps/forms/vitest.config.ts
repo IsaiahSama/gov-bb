@@ -37,6 +37,10 @@ export default defineConfig({
         replacement: r("../../packages/expressions/src/index.ts"),
       },
       {
+        find: "@govtech-bb/form-runtime",
+        replacement: r("../../packages/form-runtime/src/index.ts"),
+      },
+      {
         find: "@govtech-bb/registry",
         replacement: r("../../packages/registry/src/index.ts"),
       },

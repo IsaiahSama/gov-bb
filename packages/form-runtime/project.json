@@ -1,0 +1,18 @@
+{
+  "name": "form-runtime",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/form-runtime/src",
+  "projectType": "library",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "packages/form-runtime/dist",
+        "tsConfig": "packages/form-runtime/tsconfig.json",
+        "main": "packages/form-runtime/src/index.ts"
+      }
+    }
+  },
+  "tags": []
+}
