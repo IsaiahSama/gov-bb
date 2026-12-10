@@ -196,4 +196,39 @@ describe("ExpressionsService", () => {
       }),
     ).toThrow(/post-resolution validation/);
   });
+
+  describe("resolveProcessorsV2", () => {
+    const webhook = (auth: Record<string, unknown>) => ({
+      type: "webhook",
+      config: { endpoint: { env: "FORM_WEBHOOK_MDA_URL" }, auth },
+    });
+
+    it("keeps v2 processors v1's schema would refuse", () => {
+      const processors = [
+        webhook({ scheme: "hmac", secretEnv: "FORM_WEBHOOK_SIGNING" }),
+        {
+          type: "cams",
+          config: {
+            programmeCode: "P",
+            applicant: { name: ["n"], email: "e", phone: "p" },
+          },
+        },
+      ];
+      expect(service.resolveProcessorsV2(processors)).toEqual(processors);
+    });
+
+    it("refuses an API key that isn't its endpoint's (#208)", () => {
+      expect(() =>
+        service.resolveProcessorsV2([
+          webhook({
+            scheme: "apiKey",
+            header: "X-API-Key",
+            secretEnv: "FORM_WEBHOOK_OTHER_KEY",
+          }),
+        ]),
+      ).toThrow(
+        /Processor\[0\] \(webhook\).*secretEnv must be FORM_WEBHOOK_MDA_KEY/,
+      );
+    });
+  });
 });

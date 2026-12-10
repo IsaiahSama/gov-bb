@@ -6,7 +6,11 @@ import { ProcessorFactory } from "./processors/processor-factory.service";
 import { SqsProducerService } from "./sqs/sqs-producer.service";
 import { FormSubmissionRepository } from "./form-submission.repository";
 import sqsConfig from "@/config/sqs.config";
-import type { SubmissionCreatedEvent } from "./submissions.types";
+import type { Processor } from "@govtech-bb/form-types";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "./submissions.types";
 
 @Injectable()
 export class SubmissionProcessorListener {
@@ -29,15 +33,22 @@ export class SubmissionProcessorListener {
     try {
       resolvedPayload = {
         ...payload,
-        processors: this.expressions.resolveProcessors(payload.processors, {
-          values: payload.values,
-          meta: payload.meta as unknown as Record<string, unknown>,
-          submission: {
-            id: payload.submissionId,
-            formId: payload.formId,
-            idempotencyKey: payload.idempotencyKey,
-          },
-        }),
+        // A v2 snapshot rides the same field and queue message. Each handler
+        // reads it as v2 by `formSchemaVersionOf(meta)` and parses it again.
+        processors:
+          formSchemaVersionOf(payload.meta) === 2
+            ? (this.expressions.resolveProcessorsV2(
+                payload.processors,
+              ) as unknown as Processor[])
+            : this.expressions.resolveProcessors(payload.processors, {
+                values: payload.values,
+                meta: payload.meta as unknown as Record<string, unknown>,
+                submission: {
+                  id: payload.submissionId,
+                  formId: payload.formId,
+                  idempotencyKey: payload.idempotencyKey,
+                },
+              }),
       };
     } catch (err) {
       this.logger.error(

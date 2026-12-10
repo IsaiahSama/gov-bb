@@ -5,7 +5,7 @@ import type { ISubmissionProcessor } from "./processors/submission-processor.int
 import type { SqsProducerService } from "./sqs/sqs-producer.service";
 import type { SubmissionCreatedEvent } from "./submissions.types";
 import type { Processor } from "@govtech-bb/form-types";
-import type { ExpressionsService } from "@/expressions/expressions.service";
+import { ExpressionsService } from "@/expressions/expressions.service";
 
 /* Default expressions stub — resolveProcessors is a pass-through */
 const expressions = {
@@ -444,5 +444,55 @@ describe("SubmissionProcessorListener — dispatch failure signal", () => {
     );
 
     expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
+  });
+});
+
+/* Tests — a v2 form's processors (#19) */
+
+describe("SubmissionProcessorListener — v2 form", () => {
+  // v1's resolved schema refuses this webhook: its hmac secret is an env var.
+  const webhook = {
+    type: "webhook",
+    config: {
+      endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+      auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_SIGNING" },
+    },
+  } as unknown as Processor;
+  const v2Event = (processor: Processor): SubmissionCreatedEvent => ({
+    ...eventWith([processor]),
+    meta: { ...EVENT.meta, schemaVersion: 2, formSchemaVersion: 2 },
+  });
+  const queued = async (processor: Processor) => {
+    const producer = makeProducer();
+    await makeListener(
+      makeFactory([makeProcessor("webhook")]),
+      producer,
+      true,
+      new ExpressionsService(),
+    ).handleSubmissionCreated(v2Event(processor));
+    return producer.enqueue;
+  };
+
+  it("queues each entry checked with v2's schema, not v1's", async () => {
+    expect(await queued(webhook)).toHaveBeenCalledWith(
+      expect.objectContaining({ processors: [webhook] }),
+      "webhook",
+      0,
+    );
+  });
+
+  it("queues nothing when an entry fails v2's schema", async () => {
+    const unpaired = {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+        auth: {
+          scheme: "apiKey",
+          header: "X-API-Key",
+          secretEnv: "FORM_WEBHOOK_OTHER_KEY",
+        },
+      },
+    } as unknown as Processor;
+    expect(await queued(unpaired)).not.toHaveBeenCalled();
   });
 });
