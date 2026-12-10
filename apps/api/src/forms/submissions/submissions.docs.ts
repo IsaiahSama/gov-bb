@@ -27,7 +27,7 @@ const V2_EXAMPLE = {
           name: "bill.pdf",
           size: 48213,
           type: "application/pdf",
-          confirmToken: "q3mVt0n2Jx8yZ7bC4kLw1sHfR6uPdE9aGiQoNcXvBzM",
+          confirmToken: "<confirmToken from presign-upload>",
         },
       ],
     },
