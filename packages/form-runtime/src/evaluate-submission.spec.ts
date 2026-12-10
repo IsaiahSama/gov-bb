@@ -723,6 +723,7 @@ describe("evaluateSubmission on a small form", () => {
         steps: [
           page("fees", [question("base", number), question("unused", number)]),
           page("crew", [question("days", number), question("shown")], {
+            key: "crew-key",
             repeat: { min: 0, addLabel: "Another?" },
           }),
         ],
@@ -777,12 +778,20 @@ describe("evaluateSubmission on a small form", () => {
           submit: true,
           expression: { op: "multiply", args: [{ answer: "days" }, 10] },
         },
+        // Per entry, whatever is shown on it.
+        {
+          id: "flat",
+          scope: "crew",
+          valueType: "number",
+          submit: true,
+          expression: 5,
+        },
       ],
     } as Parameters<typeof evaluateSubmission>[0];
     const verdict = judge(
       {
         fees: { base: 0.1 },
-        crew: [
+        "crew-key": [
           { days: 2, shown: "yes" },
           { days: 5, shown: "no" },
         ],
@@ -792,18 +801,18 @@ describe("evaluateSubmission on a small form", () => {
     );
     expect(verdict.answers).toEqual({
       fees: { base: 0.1 },
-      crew: [{ days: 2, shown: "yes" }, { shown: "no" }],
+      "crew-key": [{ days: 2, shown: "yes" }, { shown: "no" }],
       _calculated: {
         "total-fee": 0.30000000000000004,
-        crew: [{ fee: 20 }, {}],
+        "crew-key": [{ fee: 20, flat: 5 }, { flat: 5 }],
       },
     });
     // A hidden repeating page's values go with its answers.
     expect(
-      judge({ fees: { base: 0 }, crew: [{ days: 2 }] }, form).answers,
+      judge({ fees: { base: 0 }, "crew-key": [{ days: 2 }] }, form).answers,
     ).toEqual({ fees: { base: 0 }, _calculated: { "total-fee": 0 } });
     // Nothing worked out, nothing added.
-    expect(judge({}, form).answers).toEqual({ crew: [] });
+    expect(judge({}, form).answers).toEqual({ "crew-key": [] });
   });
 
   it('judges a page and a question with the id "constructor" as any other', () => {
