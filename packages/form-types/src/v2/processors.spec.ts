@@ -406,6 +406,50 @@ describe("v2 resolvedProcessorSchema", () => {
       },
     },
   ])("rejects %j", bad(v2.resolvedProcessorSchema));
+
+  // An auth header is sent after the reserved ones, so it would replace
+  // them: a signature in X-Idempotency-Key changes on every retry (#221).
+  // axios trims and lower-cases a header's name, so padding doesn't help.
+  describe.each([
+    "Content-Type",
+    "X-Idempotency-Key",
+    "x-IDEMPOTENCY-key",
+    "X-Idempotency-Key ",
+    " Content-Type",
+    "x-idempotency-key\t",
+  ])("an auth header named %s", (name) => {
+    const webhook = (auth: object) => ({
+      type: "webhook",
+      config: { endpoint: { env: "FORM_WEBHOOK_A_URL" }, auth },
+    });
+    // Authors get the same error from the definition's schema.
+    const refused = (auth: object, path: string[]) => {
+      for (const schema of [v2.resolvedProcessorSchema, v2.processorSchema])
+        expect(schema.safeParse(webhook(auth)).error?.issues).toEqual([
+          expect.objectContaining({
+            path: ["config", "auth", ...path],
+            message:
+              "An auth header can't be Content-Type or X-Idempotency-Key: the API sets those",
+          }),
+        ]);
+    };
+
+    it("is refused as an hmac signatureHeader", () =>
+      refused(
+        {
+          scheme: "hmac",
+          secretEnv: "FORM_WEBHOOK_A_SECRET",
+          signatureHeader: name,
+        },
+        ["signatureHeader"],
+      ));
+
+    it("is refused as an apiKey header", () =>
+      refused(
+        { scheme: "apiKey", header: name, secretEnv: "FORM_WEBHOOK_A_KEY" },
+        ["header"],
+      ));
+  });
 });
 
 describe("v2 checkCamsFormData", () => {

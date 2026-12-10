@@ -276,7 +276,7 @@ export class WebhookProcessor implements ISubmissionProcessor {
     }
 
     const body = envelope(payload);
-    const reserved = ["content-type", "x-idempotency-key"];
+    const reserved = [...v2.reservedWebhookHeaders];
     const authHeaders: Record<string, string> = {};
     if (auth && auth.scheme !== "none") {
       const secret = this.envV2(auth.secretEnv, id);
@@ -287,13 +287,13 @@ export class WebhookProcessor implements ISubmissionProcessor {
               sign(body, secret),
             ]
           : [auth.header, secret];
-      reserved.push(name.toLowerCase());
+      reserved.push(name.trim().toLowerCase());
       authHeaders[name] = value;
     }
     const sent: Record<string, string> = {
       ...Object.fromEntries(
         Object.entries(headers ?? {}).filter(
-          ([name]) => !reserved.includes(name.toLowerCase()),
+          ([name]) => !reserved.includes(name.trim().toLowerCase()),
         ),
       ),
       "Content-Type": "application/json",

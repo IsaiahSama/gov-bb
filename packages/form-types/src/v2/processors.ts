@@ -84,7 +84,7 @@ import type { PageRepeat } from "./pages";
  * | form-level `catchmentRouting` paths           | the connector's `catchmentRouting` question ids | Kept |
  * | `method`, `signatureHeader`, `timeoutMs`, `headers` on a mapped webhook | none: the connector fixes them | Kept where they are v1's defaults, as in the 13 recipes that set them |
  * | `url`, `endpoint`, `auth` on a mapped webhook | none                                            | Kept: v1 ignores them there |
- * | webhook without `mapping`                     | `webhook`                                       | Kept |
+ * | webhook without `mapping`                     | `webhook`                                       | Kept, except an auth header named `Content-Type` or `X-Idempotency-Key` (any case, padded or not), which replaces that header in v1 and has no v2 form (#221) |
  * | webhook `url`                                 | an `endpoint` whose env var holds its base URL  | Kept once ops set the env var per environment (#170) |
  * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
  * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`; with `apiKey` auth, `FORM_WEBHOOK_<NAME>_URL` and `FORM_WEBHOOK_<NAME>_KEY` (#208) | Kept once ops rename the env var |
@@ -100,9 +100,10 @@ import type { PageRepeat } from "./pages";
  * `form_config` rows can't be seen from the repo. Conversion (#118) checks
  * each environment's rows for the v1 shapes with no v2 form: `opencrvs`,
  * `spreadsheet`, a json-logic `url`, `catchment.mdaEmail`, an
- * `endpoint.path` that leaves its base URL, and a mapped webhook with
- * delivery settings or headers other than v1's defaults. Generic webhooks'
- * env vars are renamed `FORM_WEBHOOK_…`, inline secrets move into one, and
+ * `endpoint.path` that leaves its base URL, a mapped webhook with delivery
+ * settings or headers other than v1's defaults, and a webhook whose auth
+ * header is named Content-Type or X-Idempotency-Key. Generic webhooks' env
+ * vars are renamed `FORM_WEBHOOK_…`, inline secrets move into one, and
  * every `url` becomes an `endpoint`. None of the 95 recipes has a generic
  * webhook: their 36 mapped webhooks become `cams`, which has no URL.
  */
@@ -111,6 +112,26 @@ import type { PageRepeat } from "./pages";
 const formWebhookEnv = z
   .string()
   .regex(/^FORM_WEBHOOK_[A-Z0-9_]+$/, "Must name a FORM_WEBHOOK_ env var");
+
+/**
+ * Headers the API sets on every webhook, lower-cased. An auth header is sent
+ * after them, so it can't take one of these names (#221): a signature in
+ * `X-Idempotency-Key` changes on every retry, and the receiver could no
+ * longer de-duplicate. Custom headers with these names are dropped. Compare
+ * a name trimmed and lower-cased, as axios sets it.
+ */
+export const reservedWebhookHeaders: readonly string[] = [
+  "content-type",
+  "x-idempotency-key",
+];
+
+const authHeader = z
+  .string()
+  .min(1)
+  .refine(
+    (name) => !reservedWebhookHeaders.includes(name.trim().toLowerCase()),
+    "An auth header can't be Content-Type or X-Idempotency-Key: the API sets those",
+  );
 
 // An expression whose literal, if it is one, already passes `literal`.
 const expression = (literal: z.ZodType, message: string) =>
@@ -198,11 +219,11 @@ const processorSchemas = <
               z.strictObject({
                 scheme: z.literal("hmac"),
                 secretEnv: formWebhookEnv,
-                signatureHeader: z.string().min(1).optional(),
+                signatureHeader: authHeader.optional(),
               }),
               z.strictObject({
                 scheme: z.literal("apiKey"),
-                header: z.string().min(1),
+                header: authHeader,
                 secretEnv: formWebhookEnv,
               }),
               z.strictObject({ scheme: z.literal("none") }),

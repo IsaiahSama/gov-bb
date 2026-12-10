@@ -221,6 +221,9 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
           "X-Idempotency-KEY": "spoofed",
           "x-api-key": "spoofed",
           "X-Api-Key": "spoofed",
+          " Content-Type": "text/plain",
+          "X-Idempotency-Key ": "spoofed",
+          "X-API-Key\t": "spoofed",
         },
       }),
     );
