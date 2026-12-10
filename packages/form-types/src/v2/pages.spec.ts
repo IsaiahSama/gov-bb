@@ -9,7 +9,12 @@ const bad =
   (value: unknown) =>
     expect(schema.safeParse(value).success).toBe(false);
 
-const question = (id: string) => ({ id, type: "question" as const });
+const question = (id: string) => ({
+  id,
+  type: "question" as const,
+  kind: "text" as const,
+  label: "A question",
+});
 const paragraph = (id: string, content = "Some text") => ({
   id,
   type: "content" as const,
@@ -165,6 +170,13 @@ describe("v2 pageSchema", () => {
     { id: "Check_Your_Answers", role: "review", title: "A", elements: [] },
     { id: "a", key: "a.b", role: "questions", title: "A", elements: [] },
     { id: "a", role: "questions", title: "A", elements: [question("A b")] },
+    // #86's stand-in: a question needs its kind and label now (#84).
+    {
+      id: "a",
+      role: "questions",
+      title: "A",
+      elements: [{ id: "a-question", type: "question" }],
+    },
     // Only a questions page repeats or starts hidden.
     ...(["review", "declaration", "confirmation", "result"] as const).flatMap(
       (role) => [

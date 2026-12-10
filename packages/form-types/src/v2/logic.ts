@@ -112,8 +112,8 @@ import { richTextSchema } from "./rich-text";
 
 const visibilityTargetSchema = z.union([
   idSchema,
-  // An option id. #84 sets the rules for option ids.
-  z.strictObject({ question: idSchema, option: z.string().min(1) }),
+  // An option id, unique within its question (#84).
+  z.strictObject({ question: idSchema, option: idSchema }),
   z.strictObject({
     question: idSchema,
     part: z.enum(["label", "hint", "input"]),

@@ -19,5 +19,6 @@ export * from "./expressions";
 export * from "./rich-text";
 export * from "./logic";
 export * from "./validation";
+export * from "./questions";
 export * from "./pages";
 export * from "./processors";
