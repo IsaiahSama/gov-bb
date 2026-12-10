@@ -1995,6 +1995,143 @@ describe("v2 validateDefinition", () => {
         ),
       ).toEqual([["unknown-reference", config("recipient")]]));
 
+    // #240: an address other than the bare receipt gets every answer and
+    // file, so an applicant can't choose it.
+    const emailTo = (
+      recipient: unknown,
+      calculated: unknown[] = [],
+      logic?: unknown[],
+    ) =>
+      issues(
+        form([page("about", [text("email"), choice("school")])], {
+          calculated,
+          logic,
+          processors: [{ type: "email", config: { recipient } }],
+        }),
+      );
+    const toText = (arg: unknown) => ({ op: "toText", args: [arg] });
+    const calc = (id: string, expression: unknown) => ({
+      id,
+      valueType: "string",
+      expression,
+    });
+    // The textbook grant's `schoolEmail`, as the conversion writes it.
+    const schoolEmail = (key: unknown) => ({
+      op: "lookup",
+      args: [key],
+      entries: [{ key: "yes", value: "office@example.invalid" }],
+      fallback: "textbooks@example.invalid",
+    });
+    // A fixed value that a rule sets from an answer.
+    const office = [calc("office", "office@example.invalid")];
+    const setOffice = [
+      rule("set-office", [
+        { type: "setValue", target: "office", value: { answer: "email" } },
+      ]),
+    ];
+
+    it.each<[string, unknown, unknown[]?, unknown[]?]>([
+      ["the applicant's receipt", { answer: "email" }],
+      ["the department", { context: "departmentEmail" }],
+      ["the form's contact", { contact: "email" }],
+      ["a fixed address", "office@example.invalid"],
+      [
+        "a context value in an expression",
+        {
+          op: "concat",
+          args: [{ context: "submissionReference" }, "@example.invalid"],
+        },
+      ],
+      ["a fixed lookup on an answer", schoolEmail({ answer: "school" })],
+      [
+        "a fixed lookup on a value that reads an answer",
+        schoolEmail({ value: "school-copy" }),
+        [calc("school-copy", { answer: "school" })],
+      ],
+      [
+        "a value that reads no answer",
+        { value: "office" },
+        [calc("office", toText(schoolEmail({ answer: "school" })))],
+      ],
+      [
+        "values that read each other but no answer",
+        { value: "a" },
+        [calc("a", toText({ value: "b" })), calc("b", toText({ value: "a" }))],
+      ],
+      [
+        "a value beside one a rule sets from an answer",
+        { value: "office" },
+        [...office, calc("other", "other@example.invalid")],
+        [
+          rule("set-other", [
+            { type: "setValue", target: "other", value: { answer: "email" } },
+          ]),
+        ],
+      ],
+    ])("accepts an email to %s", (_, recipient, calculated, logic) =>
+      expect(emailTo(recipient, calculated, logic)).toEqual([]),
+    );
+
+    it.each<[string, unknown, unknown[]?, unknown[]?]>([
+      ["an answer as text", toText({ answer: "email" })],
+      [
+        "an answer with a fallback",
+        { op: "coalesce", args: [{ answer: "email" }, "a@example.invalid"] },
+      ],
+      [
+        "an answer with a domain",
+        { op: "concat", args: [{ answer: "email" }, "@example.invalid"] },
+      ],
+      [
+        "a value that reads an answer",
+        { value: "copy" },
+        [calc("copy", toText({ answer: "email" }))],
+      ],
+      [
+        "a value that reads one that reads an answer",
+        { value: "outer" },
+        [calc("outer", { value: "inner" }), calc("inner", { answer: "email" })],
+      ],
+      [
+        "a lookup that gives an answer",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: { answer: "email" } }],
+        },
+      ],
+      [
+        "a lookup that falls back to an answer",
+        { ...schoolEmail({ answer: "school" }), fallback: { answer: "email" } },
+      ],
+      [
+        "a value a rule sets from an answer",
+        { value: "office" },
+        office,
+        setOffice,
+      ],
+      [
+        "a value a disabled rule sets from an answer",
+        { value: "office" },
+        office,
+        setOffice.map((r) => ({ ...r, enabled: false })),
+      ],
+      [
+        "a lookup that gives a value a rule sets from an answer",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: { value: "office" } }],
+        },
+        office,
+        setOffice,
+      ],
+    ])(
+      "refuses an email to %s, at its recipient",
+      (_, recipient, calculated, logic) =>
+        expect(emailTo(recipient, calculated, logic)).toEqual([
+          ["answer-recipient", config("recipient")],
+        ]),
+    );
+
     const webhook = (rest: object) =>
       issues(
         form([page("about", [text("name")])], {

@@ -873,17 +873,6 @@ describe("v1 processors convert to v2 processors", () => {
       },
     ],
     [
-      "a json-logic recipient reading an answer: still the MDA notification",
-      {
-        type: "email",
-        config: { recipientField: { var: "values.school.school-email" } },
-      },
-      {
-        type: "email",
-        config: { recipient: { op: "toText", args: [answer("school-email")] } },
-      },
-    ],
-    [
       "a form_config payment, fixed amount (allowDebit and allowCredit are stripped by v1 too)",
       {
         type: "payment",

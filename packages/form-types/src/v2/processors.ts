@@ -62,7 +62,10 @@ import type { PageRepeat } from "./pages";
  *
  * An email to a bare `{ answer }` recipient (no scope) is the applicant's
  * receipt. Any other recipient gets the MDA notification, with uploads. This
- * is v1's rule by recipient kind.
+ * is v1's rule by recipient kind. So no other recipient's value holds an
+ * answer, directly or through a calculated value's expression or setValue
+ * rules (#240, `validateDefinition`): the applicant would choose who gets
+ * every answer and file. A lookup keyed by an answer picks a fixed address.
  *
  * From v1 (`processor.type.ts`; `form_config.config.processors` takes the
  * same schema). Paths become ids, and `dynamic()` values become expressions
@@ -76,7 +79,7 @@ import type { PageRepeat } from "./pages";
  * | `contactDetails.email`                        | `{ contact: "email" }` (the canvas's)           | Kept |
  * | a fixed address                               | the address                                     | Kept |
  * | `{ schoolEmail: { var } }`                    | a lookup on the school (#68)                    | Kept |
- * | another json-logic recipient, e.g. `{ var: "values.step.field" }` | `{ op: "toText", args: [{ answer }] }` | Kept: v1 treats the resolved address as fixed, so sends the MDA notification. A bare `{ answer }` would make it the receipt |
+ * | another json-logic recipient that reads an answer, e.g. `{ var: "values.step.field" }` | none                                            | Refused by owner decision (#240): v1 sends the resolved address the MDA notification, so the applicant chooses who gets it. No recipe has one |
  * | `catchment.mdaEmail`                          | none                                            | No recipe uses it since #3962 |
  * | webhook with `mapping`                        | `cams`                                          | Kept |
  * | `mapping.applicant` paths                     | question ids; `name` always a list              | Kept |
