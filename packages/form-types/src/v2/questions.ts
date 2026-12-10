@@ -608,7 +608,9 @@ const patchById = <T extends { id: string }>(
 /**
  * `applyOverrides`' merge, before it is parsed. The definition validator
  * (#90) reads a failed parse's paths against it to find the override at
- * fault.
+ * fault. It is unchecked, and shares objects with the component and the ref,
+ * so a change to it changes the registry: place a question with
+ * `applyOverrides`.
  */
 export function mergeOverrides(
   component: Component,
