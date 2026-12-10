@@ -25,7 +25,7 @@ const check = (ref: string, component: v2.Component) => {
 };
 
 describe("REGISTRY_COMPONENTS_V2", () => {
-  it("holds the 39 named components (#61, #71)", () =>
+  it("holds the 40 named components (#61, #71, #75)", () =>
     expect(Object.keys(registry).sort()).toEqual(
       [
         "first-name",
@@ -67,15 +67,17 @@ describe("REGISTRY_COMPONENTS_V2", () => {
         "secondary-school",
         "sex",
         "confirmation",
+        "show-hide",
       ]
         .map((name) => `components/${name}`)
         .sort(),
     ));
 
-  it("has no generic, block, content or show-hide entry", () =>
+  // Retired: a form writes content inline, as content blocks (#75).
+  it("has no generic, block or content entry", () =>
     expect(
       Object.keys(registry).filter((ref) =>
-        /^blocks\/|^components\/(generic-|content$|show-hide$)/.test(ref),
+        /^blocks\/|^components\/(generic-|content$)/.test(ref),
       ),
     ).toEqual([]));
 
@@ -125,6 +127,7 @@ describe("REGISTRY_COMPONENTS_V2", () => {
     "components/secondary-school":
       "options: alexandra-school alleyne-school christ-church-foundation-school coleridge-parry-school combermere-school daryll-jordan-secondary-school deighton-griffith-secondary-school ellerslie-secondary-school grantley-adams-memorial-school graydon-sealy-secondary-school harrison-college parkinson-memorial-secondary-school princess-margaret-secondary-school queens-college springer-memorial-secondary-school frederick-smith-secondary-school lester-vaughan-school lodge-school st-george-secondary-school st-leonards-boys-secondary-school st-michael-school",
     "components/sex": "options: male female",
+    "components/show-hide": "",
     "components/tamis-number": "rules: pattern minLength maxLength",
     "components/telephone": "rules: phone",
     "components/title": "options: mr miss ms mrs dr",
@@ -303,7 +306,11 @@ const toOption = ({ label, value, ...unread }: Option) => {
   return { id: value, label, value };
 };
 
-const KINDS: Record<string, string> = { textarea: "long-text", tel: "phone" };
+const KINDS: Record<string, string> = {
+  textarea: "long-text",
+  tel: "phone",
+  "show-hide": "boolean",
+};
 const PRESENTATIONS: Record<string, string> = {
   select: "dropdown",
   radio: "radio",
@@ -361,6 +368,8 @@ const fromV1 = (field: Primitive) => {
         : "single";
     config.presentation = presentation;
   }
+  // A show-hide is a disclosure with no review row, as v1 shows none.
+  if (kind === "boolean") config.presentation = "disclosure";
   return {
     label: field.label,
     hint: field.hint,
@@ -369,6 +378,7 @@ const fromV1 = (field: Primitive) => {
     kind,
     options,
     config: Object.keys(config).length ? config : undefined,
+    review: kind === "boolean" ? false : undefined,
   };
 };
 
