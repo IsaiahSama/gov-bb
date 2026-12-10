@@ -140,7 +140,7 @@ describe("ReferencePrefixAuditService", () => {
         await formSet("MHO", [
           {
             type: "webhook",
-            config: { url: "https://hooks.example.com/x" },
+            config: { endpoint: { env: "FORM_WEBHOOK_X" } },
           },
         ]),
       );

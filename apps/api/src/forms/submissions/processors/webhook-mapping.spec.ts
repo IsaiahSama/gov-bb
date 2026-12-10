@@ -711,7 +711,7 @@ describe("webhook-mapping", () => {
     it("never treats a v2 generic webhook as CAMS, and always drops it for a smoke submission", async () => {
       const webhook = v2.processorSchema.parse({
         type: "webhook",
-        config: { url: "https://hooks.example.com/permits" },
+        config: { endpoint: { env: "FORM_WEBHOOK_PERMITS", path: "permits" } },
       });
       // A v2 webhook can't carry a CAMS mapping.
       expect(
