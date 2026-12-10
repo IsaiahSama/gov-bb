@@ -1,6 +1,6 @@
 import { nativeDiagnostic, type NativeDiagnostic, type NativePath } from "./diagnostics";
 import { isDateOnly, isTimeOnly } from "./semantics";
-import { visitNativeReferences, type NativeReference } from "./references";
+import { nativeFormEntries, visitNativeReferences, type NativeReference } from "./references";
 import { v2 } from "./engine";
 import type {
   AnyFormBlock,
@@ -847,7 +847,12 @@ export function validateFormDefinition(
     }
   };
 
-  const block = (input: unknown, path: NativePath, nested = false): void => {
+  // A form holds pages, a page holds the other blocks, and a hint or expandable holds content (#42)
+  const block = (
+    input: unknown,
+    path: NativePath,
+    types: readonly string[] = ["question", "content", "calculated", "logic"],
+  ): void => {
     const previousBlock = blockId;
     blockId = object(input) && typeof input.id === "string" ? input.id : undefined;
 
@@ -871,6 +876,7 @@ export function validateFormDefinition(
         "repeat",
         "review",
         "navigation",
+        "elements",
       ],
       question: [
         "id",
@@ -905,7 +911,7 @@ export function validateFormDefinition(
     const id = type !== "logic" && typeof input.id === "string" && v2.idSchema.safeParse(input.id);
 
     if (id && id.error) issue("id", id.error.issues[0]!.message, [...path, "id"]);
-    enumeration(type, [...path, "type"], nested ? ["content"] : Object.keys(keys));
+    enumeration(type, [...path, "type"], types);
     optional(input, "visible", path, bool);
     optional(input, "layout", path, layout);
 
@@ -958,6 +964,10 @@ export function validateFormDefinition(
             "review",
           ]);
       }
+
+      array(input.elements, [...path, "elements"]).forEach((item, index) =>
+        block(item, [...path, "elements", index]),
+      );
     } else if (type === "question") {
       text(input.kind, [...path, "kind"], true);
       optional(input, "key", path, (key, at) => text(key, at, true));
@@ -968,7 +978,7 @@ export function validateFormDefinition(
           Array.isArray(input.hint) &&
           input.hint.some((item) => object(item) && own(item, "type"))
         )
-          input.hint.forEach((item, index) => block(item, [...path, "hint", index], true));
+          input.hint.forEach((item, index) => block(item, [...path, "hint", index], ["content"]));
         else richText(input.hint, [...path, "hint"]);
       }
 
@@ -1242,7 +1252,7 @@ export function validateFormDefinition(
           );
         } else if (kind === "expandable")
           array(config.blocks, [...path, "config", "blocks"]).forEach((child, index) =>
-            block(child, [...path, "config", "blocks", index], true),
+            block(child, [...path, "config", "blocks", index], ["content"]),
           );
       }
 
@@ -1305,9 +1315,9 @@ export function validateFormDefinition(
       "locale",
       "timeZone",
       "settings",
-      "blocks",
+      "steps",
     ],
-    ["schemaVersion", "id", "title", "mode", "locale", "timeZone", "settings", "blocks"],
+    ["schemaVersion", "id", "title", "mode", "locale", "timeZone", "settings", "steps"],
   );
 
   if (!form) return { status: "blocked", schema: null, diagnostics };
@@ -1452,7 +1462,7 @@ export function validateFormDefinition(
     }
   }
 
-  array(form.blocks, ["blocks"], 1).forEach((item, index) => block(item, ["blocks", index]));
+  array(form.steps, ["steps"], 1).forEach((item, index) => block(item, ["steps", index], ["page"]));
 
   if (diagnostics.length) return { status: "blocked", schema: null, diagnostics };
   // SAFETY: every owned form/block property passed the non-coercing checks above; extension configs remain opaque until their module validators run.
@@ -1535,7 +1545,7 @@ export function validateFormDefinition(
       nestedBlocks(entry).forEach((child) => check(child.block, [...path, ...child.path]));
     };
 
-    schema.blocks.forEach((entry, index) => check(entry, ["blocks", index]));
+    for (const { block, path } of nativeFormEntries(schema)) check(block, path);
   }
 
   diagnostics.push(...validateReferencesAndSemantics(schema, capabilities, invalidModules));
@@ -1593,27 +1603,33 @@ function validateReferencesAndSemantics(
     const scope = currentPage?.repeat ? currentPage.id : "form";
     entries.set(block.id, { block, path, page: currentPage, scope, order, parent });
 
+    // v2's key scopes (checkIdsAndKeys): a page's key, its repeat key or else its id, is unique in the form; a
+    // question's on its page; a calculated value's, its key or else its id, on its repeating page or else in the form
     const key =
       block.type === "page"
-        ? block.repeat?.key
-        : block.type === "question"
+        ? (block.repeat?.key ?? block.id)
+        : block.type === "question" || block.type === "calculated"
           ? v2.effectiveKey(block)
-          : block.type === "calculated"
-            ? block.key
-            : undefined;
+          : undefined;
 
     if (key !== undefined) {
-      const keyScope = block.type === "page" ? "form" : scope,
+      const keyScope =
+          block.type === "question" || (block.type === "calculated" && currentPage?.repeat)
+            ? currentPage!.id
+            : "",
         seen = answerKeys.get(keyScope) ?? new Set<string>();
 
       if (seen.has(key))
         issue(
           "duplicate-key",
-          `Duplicate submitted key in ${keyScope}: ${key}.`,
+          `Duplicate submitted key ${keyScope ? `on page ${keyScope}` : "in the form"}: ${key}.`,
           [
             ...path,
-            block.type === "page" ? "repeat" : "key",
-            ...(block.type === "page" ? ["key"] : []),
+            ...(block.type === "page" && block.repeat
+              ? ["repeat", "key"]
+              : "key" in block && block.key !== undefined
+                ? ["key"]
+                : ["id"]),
           ],
           block.id,
         );
@@ -1626,26 +1642,25 @@ function validateReferencesAndSemantics(
     );
   };
 
-  form.blocks.forEach((block, index) => {
+  // Every block belongs to the page that holds it
+  nativeFormEntries(form).forEach(({ block, path }, order) => {
     if (block.type === "page") currentPage = block;
-    add(block, ["blocks", index], index);
+    add(block, path, order);
   });
-  const first = form.blocks[0];
+  const first = form.steps[0];
 
-  if (first?.type !== "page" || first.role !== "questions")
-    issue("first-page", "The first block must be an unconditional questions page.", ["blocks", 0]);
+  if (first?.role !== "questions")
+    issue("first-page", "The first block must be an unconditional questions page.", ["steps", 0]);
   else if (first.visible === false)
     issue(
       "first-page",
       "The first questions page cannot be hidden.",
-      ["blocks", 0, "visible"],
+      ["steps", 0, "visible"],
       first.id,
     );
 
   for (const entry of entries.values()) {
     const { block, path } = entry;
-
-    if (!entry.page) issue("page-owner", "Every block must belong to a page.", path, block.id);
 
     if (block.type === "question" && entry.page?.role === "confirmation")
       issue(

@@ -31,7 +31,7 @@ export const demoForm: AnyFormDefinition = {
       email: "permits@example.gov.bb",
     },
   },
-  blocks: [
+  steps: [
     {
       id: "event",
       type: "page",
@@ -39,100 +39,113 @@ export const demoForm: AnyFormDefinition = {
       title: "Tell us about the event",
       description:
         "We use this to check that amplified music is allowed where and when you plan it.",
-    },
-    content({
-      id: "intro",
-      kind: "paragraph",
-      content: "Use this form to apply for a permit for an event with amplified music.",
-    }),
-    content({ id: "need", kind: "paragraph", content: "You will need:" }),
-    content({
-      id: "need-list",
-      kind: "list",
-      content: "",
-      config: {
-        ordered: false,
-        items: [
-          { id: "date-address", content: "the date and address of the event" },
-          { id: "site-plan", content: "a site plan if you need to close a road" },
-        ],
-      },
-    }),
-    field("event-name", "text", "Event name"),
-    field("event-parish", "choice", "Which parish is the event in?", {
-      config: { selection: "single", presentation: "dropdown" },
-      options: [
-        option({ id: "christ-church", label: "Christ Church", value: "Christ Church" }),
-        option({ id: "saint-michael", label: "Saint Michael", value: "Saint Michael" }),
-      ],
-    }),
-    field("event-date", "date", "Event date", {
-      hint: "For example, 27 3 2026",
-      validation: [
-        {
-          id: "future-or-today",
-          type: "dateAfter",
-          value: { context: "today" },
-          inclusive: true,
-          message: "Enter today or a future date",
-        },
-      ],
-    }),
-    componentQuestion("components/national-id-number", "national-id-number"),
-    content({
-      id: "passport-help",
-      kind: "expandable",
-      content: "Use passport number instead",
-      config: {
-        blocks: [
-          content({
-            id: "passport-intro",
-            kind: "paragraph",
-            content:
-              "If you don’t have a National ID number, you can use your passport number instead.",
-          }),
-        ],
-      },
-    }),
-    componentQuestion("components/passport-number", "passport-number", {
-      layout: { under: { block: "passport-help" } },
-    }),
-    { id: "road-closure", type: "page", role: "questions", title: "Road closure" },
-    field("close-road", "choice", "Do you need to close a road?", {
-      config: { selection: "single", presentation: "radio" },
-      options: [
-        option({ id: "yes", label: "Yes", value: "Yes" }),
-        option({ id: "no", label: "No", value: "No" }),
-      ],
-    }),
-    field("closure-duration", "text", "How long will the road be closed?", {
-      visible: false,
-      layout: { under: { question: "close-road", option: "yes" } },
-    }),
-    content({
-      id: "closure-warning",
-      kind: "callout",
-      content: "Apply at least 14 days before the event if you need to close a road.",
-      config: { tone: "warning" },
-      visible: false,
-      layout: { under: { question: "close-road", option: "yes" } },
-    }),
-    rule({
-      id: "closure-follow-up",
-      rules: [
-        {
-          id: "show-closure",
-          when: { op: "selected", question: "close-road", option: "yes" },
-          actions: [
-            { type: "setVisible", targets: ["closure-duration", "closure-warning"], value: true },
+      elements: [
+        content({
+          id: "intro",
+          kind: "paragraph",
+          content: "Use this form to apply for a permit for an event with amplified music.",
+        }),
+        content({ id: "need", kind: "paragraph", content: "You will need:" }),
+        content({
+          id: "need-list",
+          kind: "list",
+          content: "",
+          config: {
+            ordered: false,
+            items: [
+              { id: "date-address", content: "the date and address of the event" },
+              { id: "site-plan", content: "a site plan if you need to close a road" },
+            ],
+          },
+        }),
+        field("event-name", "text", "Event name"),
+        field("event-parish", "choice", "Which parish is the event in?", {
+          config: { selection: "single", presentation: "dropdown" },
+          options: [
+            option({ id: "christ-church", label: "Christ Church", value: "Christ Church" }),
+            option({ id: "saint-michael", label: "Saint Michael", value: "Saint Michael" }),
           ],
-        },
+        }),
+        field("event-date", "date", "Event date", {
+          hint: "For example, 27 3 2026",
+          validation: [
+            {
+              id: "future-or-today",
+              type: "dateAfter",
+              value: { context: "today" },
+              inclusive: true,
+              message: "Enter today or a future date",
+            },
+          ],
+        }),
+        componentQuestion("components/national-id-number", "national-id-number"),
+        content({
+          id: "passport-help",
+          kind: "expandable",
+          content: "Use passport number instead",
+          config: {
+            blocks: [
+              content({
+                id: "passport-intro",
+                kind: "paragraph",
+                content:
+                  "If you don’t have a National ID number, you can use your passport number instead.",
+              }),
+            ],
+          },
+        }),
+        componentQuestion("components/passport-number", "passport-number", {
+          layout: { under: { block: "passport-help" } },
+        }),
       ],
-    }),
-    field("roads", "long-text", "Which roads?", {
-      required: { value: false, message: "Enter the roads" },
-    }),
-    field("site-plan", "file", "Upload a site plan"),
+    },
+    {
+      id: "road-closure",
+      type: "page",
+      role: "questions",
+      title: "Road closure",
+      elements: [
+        field("close-road", "choice", "Do you need to close a road?", {
+          config: { selection: "single", presentation: "radio" },
+          options: [
+            option({ id: "yes", label: "Yes", value: "Yes" }),
+            option({ id: "no", label: "No", value: "No" }),
+          ],
+        }),
+        field("closure-duration", "text", "How long will the road be closed?", {
+          visible: false,
+          layout: { under: { question: "close-road", option: "yes" } },
+        }),
+        content({
+          id: "closure-warning",
+          kind: "callout",
+          content: "Apply at least 14 days before the event if you need to close a road.",
+          config: { tone: "warning" },
+          visible: false,
+          layout: { under: { question: "close-road", option: "yes" } },
+        }),
+        rule({
+          id: "closure-follow-up",
+          rules: [
+            {
+              id: "show-closure",
+              when: { op: "selected", question: "close-road", option: "yes" },
+              actions: [
+                {
+                  type: "setVisible",
+                  targets: ["closure-duration", "closure-warning"],
+                  value: true,
+                },
+              ],
+            },
+          ],
+        }),
+        field("roads", "long-text", "Which roads?", {
+          required: { value: false, message: "Enter the roads" },
+        }),
+        field("site-plan", "file", "Upload a site plan"),
+      ],
+    },
     {
       id: "sound-systems",
       type: "page",
@@ -145,57 +158,74 @@ export const demoForm: AnyFormDefinition = {
         itemLabel: "Sound system",
         addLabel: "Add another sound system",
       },
+      elements: [
+        field("sound-type", "text", "Type of sound system"),
+        field("speakers", "number", "Number of speakers"),
+        field("speaker-brand", "text", "Speaker brand", {
+          repeat: { min: 1, max: 4, addLabel: "Add another speaker brand" },
+        }),
+      ],
     },
-    field("sound-type", "text", "Type of sound system"),
-    field("speakers", "number", "Number of speakers"),
-    field("speaker-brand", "text", "Speaker brand", {
-      repeat: { min: 1, max: 4, addLabel: "Add another speaker brand" },
-    }),
     {
       id: "review",
       type: "page",
       role: "review",
       title: "Check your answers",
       review: { questions: "preceding", emptyAnswers: "omit", changeLinks: true },
+      elements: [],
     },
-    { id: "declaration", type: "page", role: "declaration", title: "Declaration" },
-    field("declaration-confirmation", "choice", "Declaration", {
-      config: { selection: "multiple", presentation: "checkboxes" },
-      required: { value: true, message: "You must confirm the declaration to continue" },
-      options: [
-        option({
-          id: "confirm",
-          label: "I confirm the information I have given is correct",
-          value: "confirmed",
+    {
+      id: "declaration",
+      type: "page",
+      role: "declaration",
+      title: "Declaration",
+      elements: [
+        field("declaration-confirmation", "choice", "Declaration", {
+          config: { selection: "multiple", presentation: "checkboxes" },
+          required: { value: true, message: "You must confirm the declaration to continue" },
+          options: [
+            option({
+              id: "confirm",
+              label: "I confirm the information I have given is correct",
+              value: "confirmed",
+            }),
+          ],
         }),
       ],
-    }),
-    { id: "confirmation", type: "page", role: "confirmation", title: "Application sent" },
-    content({ id: "sent-title", kind: "question-label", content: "Application sent" }),
-    content({
-      id: "sent-message",
-      kind: "paragraph",
-      content: "We will email you within 5 working days.",
-    }),
-    content({
-      id: "next-title",
-      kind: "heading",
-      content: "What happens next",
-      config: { level: 2 },
-    }),
-    content({
-      id: "next-steps",
-      kind: "list",
-      content: "",
-      config: {
-        ordered: true,
-        items: [
-          { id: "check", content: "We check your application." },
-          { id: "call", content: "We may call you to ask about the event." },
-          { id: "email", content: "We email you your permit." },
-        ],
-      },
-    }),
+    },
+    {
+      id: "confirmation",
+      type: "page",
+      role: "confirmation",
+      title: "Application sent",
+      elements: [
+        content({ id: "sent-title", kind: "question-label", content: "Application sent" }),
+        content({
+          id: "sent-message",
+          kind: "paragraph",
+          content: "We will email you within 5 working days.",
+        }),
+        content({
+          id: "next-title",
+          kind: "heading",
+          content: "What happens next",
+          config: { level: 2 },
+        }),
+        content({
+          id: "next-steps",
+          kind: "list",
+          content: "",
+          config: {
+            ordered: true,
+            items: [
+              { id: "check", content: "We check your application." },
+              { id: "call", content: "We may call you to ask about the event." },
+              { id: "email", content: "We email you your permit." },
+            ],
+          },
+        }),
+      ],
+    },
   ],
 };
 

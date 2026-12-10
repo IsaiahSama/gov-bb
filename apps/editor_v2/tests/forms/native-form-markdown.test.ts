@@ -10,6 +10,7 @@ import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/seman
 import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import pension from "../fixtures/forms/v2/pension.json";
 import identity from "../fixtures/forms/v2/examples/passport-example.json";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 for (const [name, form] of Object.entries({ pension, identity }))
   test(`${name}: native bindings survive the Markdown codec`, () => {
@@ -59,10 +60,12 @@ test("existing Markdown v2 upgrades once with stable bindings and retains the ex
     expect(reloaded.source).toBe(prepared.source);
     expect(reloaded.state).toEqual(prepared.state);
     // The key equals the id, so export leaves it out (#41)
-    expect(exported.schema?.blocks.find((block) => block.id === "name")).toMatchObject({
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "name")).toMatchObject({
       label: "Name",
     });
-    expect(exported.schema?.blocks.find((block) => block.id === "name")).not.toHaveProperty("key");
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "name")).not.toHaveProperty(
+      "key",
+    );
     expect(JSON.stringify(exported.schema)).toContain('"op":"add"');
   } finally {
     editor.dispose();
@@ -115,23 +118,30 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
       locale: "en-BB",
       timeZone: "America/Barbados",
       settings: { visibility: "draft", hiddenAnswers: "retain" },
-      blocks: [
-        { id: "details", type: "page", role: "questions", title: "Details" },
-        { id: "first", type: "question", kind: "number", key: "staff", label: "Staff" },
+      steps: [
         {
-          id: "total",
-          type: "calculated",
-          valueType: "number",
-          expression: { op: "add", args: [{ answer: "first" }, 1] },
-        },
-        {
-          id: "rules",
-          type: "logic",
-          rules: [
+          id: "details",
+          type: "page",
+          role: "questions",
+          title: "Details",
+          elements: [
+            { id: "first", type: "question", kind: "number", key: "staff", label: "Staff" },
             {
-              id: "require",
-              when: { op: "gt", left: { value: "total" }, right: 5 },
-              actions: [{ type: "setRequired", target: "first", value: true }],
+              id: "total",
+              type: "calculated",
+              valueType: "number",
+              expression: { op: "add", args: [{ answer: "first" }, 1] },
+            },
+            {
+              id: "rules",
+              type: "logic",
+              rules: [
+                {
+                  id: "require",
+                  when: { op: "gt", left: { value: "total" }, right: 5 },
+                  actions: [{ type: "setRequired", target: "first", value: true }],
+                },
+              ],
             },
           ],
         },
@@ -168,8 +178,8 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
       const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
       expect(exported.diagnostics).toEqual([]);
       // The page takes its title; the question its submitted key, so the key it submits doesn't change
-      expect(exported.schema?.blocks[0]).toMatchObject({ id: "details", type: "page" });
-      expect(exported.schema?.blocks.slice(1, 4)).toMatchObject([
+      expect(nativeBlocks(exported.schema!)[0]).toMatchObject({ id: "details", type: "page" });
+      expect(nativeBlocks(exported.schema!).slice(1, 4)).toMatchObject([
         { id: "staff", type: "question" },
         { id: "total-staff", expression: { args: [{ answer: "staff" }, 1] } },
         {
@@ -181,7 +191,7 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
           ],
         },
       ]);
-      expect(exported.schema?.blocks[1]).not.toHaveProperty("key");
+      expect(nativeBlocks(exported.schema!)[1]).not.toHaveProperty("key");
       expect(govbbFormCodec.prepare(prepared.source).migrated).toBeUndefined();
     } finally {
       opened.dispose();

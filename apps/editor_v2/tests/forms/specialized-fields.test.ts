@@ -23,6 +23,7 @@ import { $native } from "../../src/forms/formats/native/native-state";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
 import { serializedToNativeForm } from "../../src/forms/formats/native/native-bindings";
 import type { ChoiceConfig, QuestionOption } from "../../src/forms/formats/native/schema/types";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const emptySource =
   '---\nformat: govbb-form\nformatVersion: 2\ntitle: Apply\n---\n\n# Application\n\n::page{#application}\n\n::empty\n\n---\n\n# Declaration\n\n::page{#declaration type="declaration"}\n\n::checkboxes[Declaration]{#legal required}\n- I confirm the information I have given is correct\n\n---\n\n# Complete\n\n::page{#complete type="confirmation"}\n';
@@ -361,18 +362,20 @@ test("fresh native grouped choices retain defaults and edits through Markdown an
 
     expect(loaded.source).toBe(source);
     const form = serializedToNativeForm(loaded.state, govbbFormEditor);
-    expect(form.blocks.find((block) => block.type === "question" && block.id === id)).toMatchObject(
-      {
-        kind: "choice",
-        id,
-        options,
-        config: { selection: "multiple", presentation: "accordion", groups },
-        disabled: true,
-        validation: [expect.objectContaining({ type: "minSelections", value: 1 })],
-      },
-    );
     expect(
-      form.blocks.find((block) => block.type === "question" && block.kind === "opening-hours"),
+      nativeBlocks(form).find((block) => block.type === "question" && block.id === id),
+    ).toMatchObject({
+      kind: "choice",
+      id,
+      options,
+      config: { selection: "multiple", presentation: "accordion", groups },
+      disabled: true,
+      validation: [expect.objectContaining({ type: "minSelections", value: 1 })],
+    });
+    expect(
+      nativeBlocks(form).find(
+        (block) => block.type === "question" && block.kind === "opening-hours",
+      ),
     ).toMatchObject({ id: "opening-hours" });
   } finally {
     editor.dispose();

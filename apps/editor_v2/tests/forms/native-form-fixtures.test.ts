@@ -9,6 +9,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import {
+  nativeBlocks,
   nativeSemanticEqual,
   validateFormDefinition,
   type FormDefinitionV2,
@@ -28,7 +29,7 @@ const fixture = (name: string): FormDefinitionV2 => read(`tests/fixtures/forms/v
 const source = (name: string) => read(`tests/fixtures/forms/source/${name}.expanded.json`);
 
 const questions = (form: FormDefinitionV2) =>
-  form.blocks.filter((block): block is QuestionBlock => block.type === "question");
+  nativeBlocks(form).filter((block): block is QuestionBlock => block.type === "question");
 
 const applications = [
   "reserve-society-name",
@@ -52,9 +53,9 @@ describe("seven full native form fixtures", () => {
         ).toBe(evidence.sha256);
       const form = fixture(entry.name);
       expect(questions(form)).toHaveLength(entry.nativeQuestionCount);
-      expect(form.blocks.filter((block) => block.type === "page")).toHaveLength(entry.pageCount);
+      expect(form.steps).toHaveLength(entry.pageCount);
       expect(
-        form.blocks.reduce(
+        nativeBlocks(form).reduce(
           (total, block) => total + (block.type === "logic" ? block.rules.length : 0),
           0,
         ),
@@ -116,7 +117,10 @@ describe("seven full native form fixtures", () => {
         );
         const edited = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
         expect(edited.diagnostics).toEqual([]);
-        const question = edited.schema?.blocks.find((block) => block.id === first.id);
+
+        const question =
+          edited.schema && nativeBlocks(edited.schema).find((block) => block.id === first.id);
+
         expect(question).toMatchObject({ label: "Edited fixture question" });
         expect(question && "key" in question ? question.key : undefined).toBe(first.key);
       } finally {
@@ -140,20 +144,23 @@ describe("seven full native form fixtures", () => {
         const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
 
         if (exported.status !== "ready") throw Error(`${name}: export failed`);
-        // v2 groups a page's blocks under its step (#42) and lifts calculated values to form level (#43)
+        // v2 lifts calculated values to form level (#43)
         const form: Required<v2.FormIds> = { steps: [], calculated: [] };
 
-        for (const block of exported.schema.blocks)
-          if (block.type === "page") form.steps.push({ id: block.id, elements: [] });
-          else if (block.type === "calculated") form.calculated.push(block);
-          else if (block.type !== "logic") {
-            // The check reads a config only for the content blocks it nests, so it takes an object (#84)
-            const { config, ...element } = block;
+        for (const step of exported.schema.steps) {
+          form.steps.push({ id: step.id, elements: [] });
 
-            form.steps
-              .at(-1)!
-              .elements.push({ ...element, ...(config instanceof Object && { config }) });
-          }
+          for (const block of step.elements)
+            if (block.type === "calculated") form.calculated.push(block);
+            else if (block.type !== "logic") {
+              // The check reads a config only for the content blocks it nests, so it takes an object (#84)
+              const { config, ...element } = block;
+
+              form.steps
+                .at(-1)!
+                .elements.push({ ...element, ...(config instanceof Object && { config }) });
+            }
+        }
 
         expect(v2.checkIdsAndKeys(form), name).toEqual([]);
 
@@ -229,14 +236,10 @@ describe("seven full native form fixtures", () => {
           }
         }
 
+      expect(form.steps.filter((step) => step.role === "review")).toHaveLength(1);
+      expect(form.steps.filter((step) => step.role === "confirmation")).toHaveLength(1);
       expect(
-        form.blocks.filter((block) => block.type === "page" && block.role === "review"),
-      ).toHaveLength(1);
-      expect(
-        form.blocks.filter((block) => block.type === "page" && block.role === "confirmation"),
-      ).toHaveLength(1);
-      expect(
-        form.blocks.some(
+        nativeBlocks(form).some(
           (block) =>
             block.type === "content" && JSON.stringify(block.content).includes('"context":"today"'),
         ),
@@ -650,15 +653,22 @@ test("test interpreter injects date default today only for initial creation; cle
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "page", type: "page", role: "questions", title: "Date" },
+    steps: [
       {
-        id: "date",
-        type: "question",
-        kind: "date",
-        key: "date",
-        label: "Date",
-        default: { context: "today" },
+        id: "page",
+        type: "page",
+        role: "questions",
+        title: "Date",
+        elements: [
+          {
+            id: "date",
+            type: "question",
+            kind: "date",
+            key: "date",
+            label: "Date",
+            default: { context: "today" },
+          },
+        ],
       },
     ],
   };

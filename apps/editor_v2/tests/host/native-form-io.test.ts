@@ -49,9 +49,21 @@ test("native upload preparation retains exact bytes for parse/version/reference 
       JSON.stringify({ ...form, schemaVersion: 3 }),
       JSON.stringify({
         ...form,
-        blocks: [
-          { id: "p", type: "page", role: "questions", title: "Bad" },
-          { id: "c", type: "calculated", valueType: "number", expression: { answer: "missing" } },
+        steps: [
+          {
+            id: "p",
+            type: "page",
+            role: "questions",
+            title: "Bad",
+            elements: [
+              {
+                id: "c",
+                type: "calculated",
+                valueType: "number",
+                expression: { answer: "missing" },
+              },
+            ],
+          },
         ],
       }),
     ]) {

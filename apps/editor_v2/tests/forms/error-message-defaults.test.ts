@@ -14,9 +14,10 @@ import { $isQuestionNode } from "../../src/forms/canvas/form-nodes";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { emptyNativeForm, nativeHost, nativeOutput } from "../helpers/native-form";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const exportedQuestions = (editor: LexicalEditor) =>
-  nativeOutput(editor).blocks.filter((block) => block.type === "question");
+  nativeBlocks(nativeOutput(editor)).filter((block) => block.type === "question");
 
 const $answer = () =>
   $getRoot()
@@ -95,7 +96,7 @@ test("turning on a limit or a date rule stores no message for it either", () => 
 
 const form = (questions: QuestionBase[]): AnyFormDefinition => ({
   ...emptyNativeForm,
-  blocks: [...emptyNativeForm.blocks, ...questions],
+  steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
 });
 
 test("a saved “Enter an answer” counts as no message, while a message the author wrote is kept", () => {

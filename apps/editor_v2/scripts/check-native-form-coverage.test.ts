@@ -76,7 +76,7 @@ test("a proof inventory or a fixture without the claimed capability cannot satis
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [{ id: "page", type: "page", role: "questions", title: "Page" }],
+    steps: [{ id: "page", type: "page", role: "questions", title: "Page", elements: [] }],
   };
 
   expect(checkNativeCoverageEvidence(govbbFormEditor, claimed, () => form, false)).toContain(

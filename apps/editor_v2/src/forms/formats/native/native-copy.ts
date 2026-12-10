@@ -122,18 +122,25 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   }
 
   for (const id of [...partialQuestions, ...partialLists]) blocks.delete(id);
-  const scopeAt = new Map<string, string>();
-  let scope = "form";
+
+  // v2's key scopes, as validateFormDefinition reads them: a question's key is unique on its page, a calculated
+  // value's on its repeating page or else in the form ("")
+  const formScope = { question: "", calculated: "" },
+    scopeAt = new Map<string, typeof formScope>();
+
+  let scope = formScope;
 
   for (const node of nodes) {
     const native = $native(node);
 
-    if (native.page)
-      scope = native.page.repeat
-        ? copies.has(node.getKey())
-          ? (blocks.get(native.page.id) ?? native.page.id)
-          : native.page.id
-        : "form";
+    if (native.page) {
+      const id = copies.has(node.getKey())
+        ? (blocks.get(native.page.id) ?? native.page.id)
+        : native.page.id;
+
+      scope = { question: id, calculated: native.page.repeat ? id : "" };
+    }
+
     scopeAt.set(node.getKey(), scope);
   }
 
@@ -149,13 +156,13 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   for (const node of nodes)
     if (!copies.has(node.getKey())) {
       const state = $native(node),
-        scope = scopeAt.get(node.getKey()) ?? "form";
+        scope = scopeAt.get(node.getKey()) ?? formScope;
 
-      if (state.question) keySet(scope).add(v2.effectiveKey(state.question));
+      if (state.question) keySet(scope.question).add(v2.effectiveKey(state.question));
 
-      if (state.calculated?.key !== undefined) keySet(scope).add(state.calculated.key);
+      if (state.calculated) keySet(scope.calculated).add(v2.effectiveKey(state.calculated));
 
-      if (state.page?.repeat) keySet("form").add(state.page.repeat.key);
+      if (state.page) keySet("").add(state.page.repeat?.key ?? state.page.id);
     }
 
   const allocateKey = (id: string, key: string, scope: string) => {
@@ -172,15 +179,15 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
 
   for (const [original, copy] of pairs) {
     const state = $native(original),
-      scope = scopeAt.get(copy.getKey()) ?? "form";
+      scope = scopeAt.get(copy.getKey()) ?? formScope;
 
     if (state.question && !partialQuestions.has(state.question.id))
-      allocateKey(state.question.id, v2.effectiveKey(state.question), scope);
+      allocateKey(state.question.id, v2.effectiveKey(state.question), scope.question);
 
-    if (state.page?.repeat) allocateKey(state.page.id, state.page.repeat.key, "form");
+    if (state.page?.repeat) allocateKey(state.page.id, state.page.repeat.key, "");
 
     if (state.calculated?.key !== undefined)
-      allocateKey(state.calculated.id, state.calculated.key, scope);
+      allocateKey(state.calculated.id, state.calculated.key, scope.calculated);
   }
 
   const partialValues = new Map<string, NativeScalar[]>();
@@ -320,6 +327,9 @@ function $rewriteNative(
           : (blocks.get(reference.id) ?? reference.id);
 
   const remap = (block: AnyFormBlock): AnyFormBlock => {
+    // A page is the envelope's page; anything else sits on a placeholder page
+    const page = block.type === "page";
+
     const envelope: AnyFormDefinition = {
       schemaVersion: 2,
       id: "copy",
@@ -328,10 +338,15 @@ function $rewriteNative(
       locale: "en-BB",
       timeZone: "America/Barbados",
       settings: { visibility: "draft", hiddenAnswers: "retain" },
-      blocks: [block],
+      steps: [
+        page
+          ? { ...block, elements: [] }
+          : { id: "copy", type: "page", role: "questions", title: "", elements: [block] },
+      ],
     };
 
-    const remapped = remapNativeForm(envelope, maps).blocks[0]!;
+    const { elements, ...step } = remapNativeForm(envelope, maps).steps[0]!;
+    const remapped = page ? step : elements[0]!;
 
     if (remapped.type === "question")
       return (
@@ -422,9 +437,9 @@ function $rewriteNative(
     if (state.form) {
       const {
         title: _,
-        blocks: __,
+        steps: __,
         ...form
-      } = remapNativeForm({ ...state.form, title: "", blocks: [] }, maps);
+      } = remapNativeForm({ ...state.form, title: "", steps: [] }, maps);
 
       next.form = form;
     }

@@ -9,180 +9,182 @@
     "visibility": "draft",
     "hiddenAnswers": "retain"
   },
-  "blocks": [
+  "steps": [
     {
       "id": "questions",
       "type": "page",
       "role": "questions",
-      "title": "Questions"
-    },
-    {
-      "id": "name",
-      "type": "question",
-      "kind": "text",
-      "label": "name"
-    },
-    {
-      "id": "amount",
-      "type": "question",
-      "kind": "number",
-      "label": "amount"
-    },
-    {
-      "id": "enabled",
-      "type": "question",
-      "kind": "boolean",
-      "label": "enabled"
-    },
-    {
-      "id": "choice",
-      "type": "question",
-      "kind": "choice",
-      "label": "choice",
-      "config": {
-        "selection": "single",
-        "presentation": "radio"
-      },
-      "options": [
+      "title": "Questions",
+      "elements": [
         {
-          "id": "first",
-          "label": "First",
-          "value": "first"
+          "id": "name",
+          "type": "question",
+          "kind": "text",
+          "label": "name"
         },
         {
-          "id": "second",
-          "label": "Second",
-          "value": "second"
-        }
-      ]
-    },
-    {
-      "id": "months",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "monthsBetween",
-        "args": [
-          "2026-01-01",
-          "2026-03-01"
-        ]
-      }
-    },
-    {
-      "id": "days",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "daysBetween",
-        "args": [
-          "2026-01-01",
-          "2026-03-01"
-        ]
-      }
-    },
-    {
-      "id": "label",
-      "type": "calculated",
-      "valueType": "string",
-      "expression": {
-        "op": "concat",
-        "args": [
-          "Amount: ",
-          {
-            "op": "toText",
-            "args": [
-              {
-                "answer": "amount"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "rules",
-      "type": "logic",
-      "rules": [
+          "id": "amount",
+          "type": "question",
+          "kind": "number",
+          "label": "amount"
+        },
         {
-          "id": "branch",
-          "when": {
-            "op": "any",
-            "conditions": [
-              {
-                "op": "ne",
-                "left": {
-                  "answer": "name"
-                },
-                "right": "name"
-              },
-              {
-                "op": "contains",
-                "left": {
-                  "answer": "name"
-                },
-                "right": "a"
-              },
-              {
-                "op": "startsWith",
-                "left": {
-                  "answer": "name"
-                },
-                "right": "a"
-              },
-              {
-                "op": "endsWith",
-                "left": {
-                  "answer": "name"
-                },
-                "right": "z"
-              }
-            ]
+          "id": "enabled",
+          "type": "question",
+          "kind": "boolean",
+          "label": "enabled"
+        },
+        {
+          "id": "choice",
+          "type": "question",
+          "kind": "choice",
+          "label": "choice",
+          "config": {
+            "selection": "single",
+            "presentation": "radio"
           },
-          "actions": [
+          "options": [
             {
-              "type": "setLabel",
-              "target": "name",
-              "value": "Updated label"
+              "id": "first",
+              "label": "First",
+              "value": "first"
             },
             {
-              "type": "setCompletionEnabled",
-              "value": false
-            },
-            {
-              "type": "goTo",
-              "target": "result"
+              "id": "second",
+              "label": "Second",
+              "value": "second"
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "formats",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
+        },
         {
-          "answer": "amount",
-          "format": {
-            "type": "number",
-            "fractionDigits": 2
+          "id": "months",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "monthsBetween",
+            "args": [
+              "2026-01-01",
+              "2026-03-01"
+            ]
           }
         },
-        " ",
         {
-          "answer": "choice",
-          "format": {
-            "type": "choice-label"
+          "id": "days",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "daysBetween",
+            "args": [
+              "2026-01-01",
+              "2026-03-01"
+            ]
           }
         },
-        " ",
         {
-          "answer": "enabled",
-          "format": {
-            "type": "boolean-label",
-            "trueLabel": "Enabled",
-            "falseLabel": "Disabled"
+          "id": "label",
+          "type": "calculated",
+          "valueType": "string",
+          "expression": {
+            "op": "concat",
+            "args": [
+              "Amount: ",
+              {
+                "op": "toText",
+                "args": [
+                  {
+                    "answer": "amount"
+                  }
+                ]
+              }
+            ]
           }
+        },
+        {
+          "id": "rules",
+          "type": "logic",
+          "rules": [
+            {
+              "id": "branch",
+              "when": {
+                "op": "any",
+                "conditions": [
+                  {
+                    "op": "ne",
+                    "left": {
+                      "answer": "name"
+                    },
+                    "right": "name"
+                  },
+                  {
+                    "op": "contains",
+                    "left": {
+                      "answer": "name"
+                    },
+                    "right": "a"
+                  },
+                  {
+                    "op": "startsWith",
+                    "left": {
+                      "answer": "name"
+                    },
+                    "right": "a"
+                  },
+                  {
+                    "op": "endsWith",
+                    "left": {
+                      "answer": "name"
+                    },
+                    "right": "z"
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "setLabel",
+                  "target": "name",
+                  "value": "Updated label"
+                },
+                {
+                  "type": "setCompletionEnabled",
+                  "value": false
+                },
+                {
+                  "type": "goTo",
+                  "target": "result"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "formats",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            {
+              "answer": "amount",
+              "format": {
+                "type": "number",
+                "fractionDigits": 2
+              }
+            },
+            " ",
+            {
+              "answer": "choice",
+              "format": {
+                "type": "choice-label"
+              }
+            },
+            " ",
+            {
+              "answer": "enabled",
+              "format": {
+                "type": "boolean-label",
+                "trueLabel": "Enabled",
+                "falseLabel": "Disabled"
+              }
+            }
+          ]
         }
       ]
     },
@@ -190,23 +192,25 @@
       "id": "result",
       "type": "page",
       "role": "result",
-      "title": "Result"
-    },
-    {
-      "id": "summary",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
+      "title": "Result",
+      "elements": [
         {
-          "value": "months"
-        },
-        " ",
-        {
-          "value": "days"
-        },
-        " ",
-        {
-          "value": "label"
+          "id": "summary",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            {
+              "value": "months"
+            },
+            " ",
+            {
+              "value": "days"
+            },
+            " ",
+            {
+              "value": "label"
+            }
+          ]
         }
       ]
     }

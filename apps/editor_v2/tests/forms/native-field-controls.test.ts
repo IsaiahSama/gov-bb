@@ -20,6 +20,7 @@ import { $pageButtons, $setPageId } from "../../src/forms/form-pages/form-page-b
 import { remapNativeForm } from "../../src/forms/formats/native/schema";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 function setup(question: QuestionBase) {
   const form: AnyFormDefinition = {
@@ -30,7 +31,9 @@ function setup(question: QuestionBase) {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [{ id: "page", type: "page", role: "questions", title: "Details" }, question],
+    steps: [
+      { id: "page", type: "page", role: "questions", title: "Details", elements: [question] },
+    ],
   };
 
   const imported = formSchemaToLexical(form, govbbFormEditor);
@@ -46,7 +49,7 @@ function exported(editor: ReturnType<typeof setup>) {
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Export failed");
-  const question = result.schema.blocks.find((block) => block.type === "question");
+  const question = nativeBlocks(result.schema).find((block) => block.type === "question");
 
   if (!question || question.type !== "question") throw Error("Missing question");
 
@@ -391,31 +394,49 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
       locale: "en-BB",
       timeZone: "America/Barbados",
       settings: { visibility, hiddenAnswers: "retain" },
-      blocks: [
-        { id: "details", type: "page", role: "questions", title: "Details" },
-        { id: "price", type: "question", kind: "number", label: "Price" },
-        { id: "colour", type: "question", kind: "text", key: "favourite-colour", label: "Colour" },
+      steps: [
         {
-          id: "total-cost",
-          type: "calculated",
-          valueType: "number",
-          key: "total",
-          submit: true,
-          expression: { answer: "price" },
-        },
-        {
-          id: "rules",
-          type: "logic",
-          rules: [
+          id: "details",
+          type: "page",
+          role: "questions",
+          title: "Details",
+          elements: [
+            { id: "price", type: "question", kind: "number", label: "Price" },
             {
-              id: "skip",
-              when: { op: "gt", left: { answer: "price" }, right: 5 },
-              actions: [{ type: "goTo", target: "more" }],
+              id: "colour",
+              type: "question",
+              kind: "text",
+              key: "favourite-colour",
+              label: "Colour",
+            },
+            {
+              id: "total-cost",
+              type: "calculated",
+              valueType: "number",
+              key: "total",
+              submit: true,
+              expression: { answer: "price" },
+            },
+            {
+              id: "rules",
+              type: "logic",
+              rules: [
+                {
+                  id: "skip",
+                  when: { op: "gt", left: { answer: "price" }, right: 5 },
+                  actions: [{ type: "goTo", target: "more" }],
+                },
+              ],
             },
           ],
         },
-        { id: "more", type: "page", role: "questions", title: "More" },
-        { id: "notes", type: "question", kind: "text", label: "Notes" },
+        {
+          id: "more",
+          type: "page",
+          role: "questions",
+          title: "More",
+          elements: [{ id: "notes", type: "question", kind: "text", label: "Notes" }],
+        },
       ],
     },
     govbbFormEditor,
@@ -436,7 +457,7 @@ function definition(editor: ReturnType<typeof idForm>) {
 }
 
 const idsAndKeys = (editor: ReturnType<typeof idForm>) =>
-  definition(editor).blocks.flatMap((block) =>
+  nativeBlocks(definition(editor)).flatMap((block) =>
     block.type === "question" ? [[block.id, block.key]] : [],
   );
 
@@ -564,7 +585,7 @@ test("Page ID renames a native page with the logic that goes to it (#41)", () =>
         ),
       { discrete: true },
     );
-    const blocks = definition(editor).blocks;
+    const blocks = nativeBlocks(definition(editor));
     expect(blocks.some((block) => block.type === "page" && block.id === "extra")).toBe(true);
     expect(blocks.find((block) => block.type === "logic")).toMatchObject({
       rules: [{ actions: [{ type: "goTo", target: "extra" }] }],

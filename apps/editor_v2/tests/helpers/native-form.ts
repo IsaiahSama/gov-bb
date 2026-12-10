@@ -15,7 +15,7 @@ export const emptyNativeForm: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "draft", hiddenAnswers: "retain" },
-  blocks: [{ id: "details", type: "page", role: "questions", title: "Details" }],
+  steps: [{ id: "details", type: "page", role: "questions", title: "Details", elements: [] }],
 };
 
 export function nativeHost(definition = govbbFormEditor, form = emptyNativeForm) {

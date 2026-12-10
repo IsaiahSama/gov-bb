@@ -25,10 +25,21 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "draft", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "details", type: "page", role: "questions", title: "Details" },
-    { id: "name", type: "question", kind: "text", label: "Your name" },
-    { id: "confirmation", type: "page", role: "confirmation", title: "Application submitted" },
+  steps: [
+    {
+      id: "details",
+      type: "page",
+      role: "questions",
+      title: "Details",
+      elements: [{ id: "name", type: "question", kind: "text", label: "Your name" }],
+    },
+    {
+      id: "confirmation",
+      type: "page",
+      role: "confirmation",
+      title: "Application submitted",
+      elements: [],
+    },
   ],
 };
 
@@ -56,7 +67,7 @@ test("confirmation uses one editable flag and can be turned off", () => {
       { discrete: true },
     );
     expect(
-      serializedToNativeForm(editor.getEditorState().toJSON(), govbbFormEditor).blocks.at(-1),
+      serializedToNativeForm(editor.getEditorState().toJSON(), govbbFormEditor).steps.at(-1),
     ).toMatchObject({ id: "confirmation", role: "questions" });
   } finally {
     editor.dispose();

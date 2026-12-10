@@ -1,11 +1,14 @@
 import { nativeDefinition } from "../helpers/native-definition";
 import { describe, expect, test } from "vitest";
+import { v2 } from "@govtech-bb/form-types";
 import {
   calendarDaysBetween,
   calendarMonthsBetween,
   isDateOnly,
   nativeDiagnostic,
+  nativeBlocks,
   nativeDiagnosticPath,
+  nativeFormEntries,
   nativeSemanticEqual,
   normalizeNativeRichText,
   remapNativeForm,
@@ -36,59 +39,69 @@ function form(): AnyFormDefinition {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "preview", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "page", type: "page", role: "questions", title: "Your details" },
-      { id: "name", type: "question", kind: "text", key: "name", label: "Your name" },
+    steps: [
       {
-        id: "amount",
-        type: "question",
-        kind: "number",
-        key: "amount",
-        label: "Amount",
-        default: 0,
-      },
-      {
-        id: "choice",
-        type: "question",
-        kind: "choice",
-        key: "choice",
-        label: "Choose",
-        config: { selection: "single" },
-        options: [
-          { id: "yes", label: "Yes", value: "name" },
-          { id: "no", label: "No", value: "no" },
-        ],
-      },
-      {
-        id: "copy",
-        type: "content",
-        kind: "paragraph",
-        content: ["Hello ", { answer: "name", fallback: "person" }],
-      },
-      {
-        id: "total",
-        type: "calculated",
-        valueType: "number",
-        expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
-      },
-      {
-        id: "logic",
-        type: "logic",
-        rules: [
+        id: "page",
+        type: "page",
+        role: "questions",
+        title: "Your details",
+        elements: [
+          { id: "name", type: "question", kind: "text", key: "name", label: "Your name" },
           {
-            id: "show",
-            when: { op: "selected", question: "choice", option: "yes" },
-            actions: [{ type: "setVisible", targets: ["copy"], value: true }],
+            id: "amount",
+            type: "question",
+            kind: "number",
+            key: "amount",
+            label: "Amount",
+            default: 0,
+          },
+          {
+            id: "choice",
+            type: "question",
+            kind: "choice",
+            key: "choice",
+            label: "Choose",
+            config: { selection: "single" },
+            options: [
+              { id: "yes", label: "Yes", value: "name" },
+              { id: "no", label: "No", value: "no" },
+            ],
+          },
+          {
+            id: "copy",
+            type: "content",
+            kind: "paragraph",
+            content: ["Hello ", { answer: "name", fallback: "person" }],
+          },
+          {
+            id: "total",
+            type: "calculated",
+            valueType: "number",
+            expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
+          },
+          {
+            id: "logic",
+            type: "logic",
+            rules: [
+              {
+                id: "show",
+                when: { op: "selected", question: "choice", option: "yes" },
+                actions: [{ type: "setVisible", targets: ["copy"], value: true }],
+              },
+            ],
           },
         ],
       },
-      { id: "confirmation", type: "page", role: "confirmation", title: "Submitted" },
+      { id: "confirmation", type: "page", role: "confirmation", title: "Submitted", elements: [] },
     ],
   };
 }
 
+/** The form's pages and elements in document order, the objects themselves, so a test can change one. */
+const blocks = (value: AnyFormDefinition) => nativeFormEntries(value).map(({ block }) => block);
+
 function question(value: AnyFormDefinition, id: string): QuestionBase {
-  const block = value.blocks.find((block) => block.id === id);
+  const block = blocks(value).find((block) => block.id === id);
 
   if (block?.type !== "question") throw Error(`Missing question ${id}`);
 
@@ -186,7 +199,7 @@ describe("native definition structural validation", () => {
     expect(validateFormDefinition(getter).status).toBe("blocked");
     expect(read).toBe(false);
     expect(
-      validateFormDefinition({ ...form(), blocks: Object.assign([], { length: 2 }) }).status,
+      validateFormDefinition({ ...form(), steps: Object.assign([], { length: 2 }) }).status,
     ).toBe("blocked");
   });
   test("reports JSON paths and owning blocks", () => {
@@ -196,7 +209,7 @@ describe("native definition structural validation", () => {
       code: "step",
       severity: "error",
       message: "The input increment must be positive.",
-      path: ["blocks", 2, "config", "step"],
+      path: ["steps", 0, "elements", 1, "config", "step"],
       blockId: "amount",
     });
     expect(nativeDiagnosticPath(["key/with~", 2])).toBe("/key~1with~0/2");
@@ -265,14 +278,14 @@ describe("native definition structural validation", () => {
       question(value, "name").repeat = { min: 3, max: 2, addLabel: "Add" };
     }, "repeat-bounds");
     rejects((value) => {
-      Object.assign(value.blocks.at(-1)!, {
+      Object.assign(value.steps.at(-1)!, {
         repeat: { key: "entries", min: 1, max: 2, addLabel: "Add" },
       });
     }, "page-repeat");
   });
   test("validates settings without executing notification delivery", () => {
     const value = form();
-    value.blocks.splice(1, 0, {
+    value.steps[0]!.elements.unshift({
       id: "email",
       type: "question",
       kind: "email",
@@ -299,13 +312,13 @@ describe("native definition structural validation", () => {
 describe("native reference, type and dependency validation", () => {
   test("identities and submitted keys are unique at their own scope", () => {
     rejects((value) => {
-      value.blocks.push(structuredClone(value.blocks[1]!));
+      value.steps.at(-1)!.elements.push(structuredClone(value.steps[0]!.elements[0]!));
     }, "duplicate-id");
     rejects((value) => {
       question(value, "amount").key = "name";
     }, "duplicate-key");
     const value = structuredClone(nativeDefinition(repeats));
-    value.blocks.splice(3, 0, {
+    value.steps[0]!.elements.push({
       id: "same-key",
       type: "question",
       kind: "text",
@@ -318,17 +331,17 @@ describe("native reference, type and dependency validation", () => {
     for (const id of ["firstName", "first_name", "3f2a1b9c-0000-4000-8000-000000000000", "Page"])
       for (const index of [0, 1, 4, 5])
         rejects((value) => {
-          value.blocks[index]!.id = id;
+          blocks(value)[index]!.id = id;
         }, "id");
 
     for (const index of [0, 4, 5])
       rejects((value) => {
-        value.blocks[index]!.id = "name";
+        blocks(value)[index]!.id = "name";
       }, "duplicate-id");
 
     const value = form();
     delete question(value, "name").key;
-    value.blocks[6]!.id = "3f2a1b9c-0000-4000-8000-000000000000";
+    blocks(value)[6]!.id = "3f2a1b9c-0000-4000-8000-000000000000";
     // A key defaults to the id, and a logic block's id is the canvas's own until #43
     expect(validateFormDefinition(value)).toMatchObject({ status: "ready", diagnostics: [] });
     rejects((value) => {
@@ -336,9 +349,85 @@ describe("native reference, type and dependency validation", () => {
       question(value, "amount").key = "name";
     }, "duplicate-key");
   });
+  test("a form holds pages and a page holds its elements (#42)", () => {
+    rejects((value) => {
+      Object.assign(value.steps[0]!.elements[0]!, { type: "page" });
+    }, "enum");
+    rejects((value) => {
+      Reflect.deleteProperty(value.steps[1]!, "elements");
+    }, "array");
+    rejects((value) => {
+      Object.assign(value, { blocks: nativeBlocks(value) });
+      Reflect.deleteProperty(value, "steps");
+    }, "missing-property");
+  });
+  test("submitted keys follow v2's scopes, as checkIdsAndKeys reads them (#42)", () => {
+    // The canvas's own scopes: a repeating page's key is its repeat key, and a calculated value is scoped to the
+    // repeating page it sits on
+    const contract = (value: AnyFormDefinition) =>
+      v2.checkIdsAndKeys({
+        steps: value.steps.map((step) => ({
+          id: step.id,
+          ...(step.repeat && { key: step.repeat.key }),
+          elements: step.elements.flatMap((block) =>
+            block.type === "question" || block.type === "content"
+              ? [{ id: block.id, type: block.type, ...("key" in block && { key: block.key }) }]
+              : [],
+          ),
+        })),
+        calculated: value.steps.flatMap((step) =>
+          step.elements.flatMap((block) =>
+            block.type === "calculated"
+              ? [{ ...block, ...(step.repeat && { scope: step.id }) }]
+              : [],
+          ),
+        ),
+      });
+
+    const agree = (mutate: (value: AnyFormDefinition) => void, accepted: boolean) => {
+      const value = form();
+      mutate(value);
+      expect(validateFormDefinition(value).status).toBe(accepted ? "ready" : "blocked");
+      expect(contract(value)).toHaveLength(accepted ? 0 : 1);
+    };
+
+    const total = (value: AnyFormDefinition, key: string) =>
+      Object.assign(
+        blocks(value).find((block) => block.id === "total")!,
+        { key },
+      );
+
+    // The same question key on two pages, or a calculated value's beside a question's: the canvas refused these
+    // before #42
+    agree((value) => {
+      value.steps.splice(1, 0, {
+        id: "later",
+        type: "page",
+        role: "questions",
+        title: "Later",
+        elements: [
+          { id: "later-name", type: "question", kind: "text", key: "name", label: "Name" },
+        ],
+      });
+    }, true);
+    agree((value) => total(value, "name"), true);
+    agree((value) => {
+      question(value, "amount").key = "name";
+    }, false);
+    // A calculated value's key beside a page's id, or another calculated value's id: the canvas accepted these
+    agree((value) => total(value, "page"), false);
+    agree((value) => {
+      value.steps[0]!.elements.push({
+        id: "double",
+        type: "calculated",
+        valueType: "number",
+        key: "total",
+      });
+    }, false);
+  });
   test("validates references in disabled rules", () => {
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic") {
         logic.rules[0]!.enabled = false;
@@ -348,12 +437,12 @@ describe("native reference, type and dependency validation", () => {
   });
   test("rejects references to the wrong block kind and wrong local option", () => {
     rejects((value) => {
-      const block = value.blocks.find((block) => block.type === "calculated")!;
+      const block = blocks(value).find((block) => block.type === "calculated")!;
 
       if (block.type === "calculated") block.expression = { answer: "copy" };
     }, "reference-kind");
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic")
         logic.rules[0]!.when = { op: "selected", question: "choice", option: "missing" };
@@ -361,7 +450,7 @@ describe("native reference, type and dependency validation", () => {
   });
   test("rejects scalar reads across repeat scopes and implicit form reads", () => {
     const value = structuredClone(nativeDefinition(repeats));
-    question(value, value.blocks[1]!.id).label = [{ answer: "member-name" }];
+    question(value, blocks(value)[1]!.id).label = [{ answer: "member-name" }];
     expect(
       validateFormDefinition(value).diagnostics.some((issue) => issue.code === "reference-scope"),
     ).toBe(true);
@@ -376,7 +465,7 @@ describe("native reference, type and dependency validation", () => {
   });
   test("rejects implicit fan-out writes into repeated entries", () => {
     const value = structuredClone(nativeDefinition(repeats));
-    value.blocks.push({
+    value.steps.at(-1)!.elements.push({
       id: "global-logic",
       type: "logic",
       rules: [
@@ -394,7 +483,7 @@ describe("native reference, type and dependency validation", () => {
   test("enforces expression arity, scalar types, explicit coercion and date types", () => {
     const expression = (value: AnyFormDefinition, replacement: JsonValue) =>
       Object.assign(
-        value.blocks.find((block) => block.type === "calculated")!,
+        blocks(value).find((block) => block.type === "calculated")!,
         { expression: replacement },
       );
 
@@ -415,7 +504,7 @@ describe("native reference, type and dependency validation", () => {
     rejects((value) => expression(value, { op: "coalesce", args: [true, 0] }), "expression-type");
     const valid = form();
     Object.assign(
-      valid.blocks.find((block) => block.type === "calculated")!,
+      blocks(valid).find((block) => block.type === "calculated")!,
       {
         valueType: "string",
         expression: {
@@ -430,7 +519,7 @@ describe("native reference, type and dependency validation", () => {
     rejects(
       (value) =>
         Object.assign(
-          value.blocks.find((block) => block.type === "calculated")!,
+          blocks(value).find((block) => block.type === "calculated")!,
           {
             expression: {
               op: "lookup",
@@ -448,7 +537,7 @@ describe("native reference, type and dependency validation", () => {
     rejects(
       (value) =>
         Object.assign(
-          value.blocks.find((block) => block.type === "calculated")!,
+          blocks(value).find((block) => block.type === "calculated")!,
           {
             expression: { op: "lookup", args: [1], entries: [{ key: "1", value: 2 }], fallback: 0 },
           },
@@ -458,7 +547,7 @@ describe("native reference, type and dependency validation", () => {
     rejects(
       (value) =>
         Object.assign(
-          value.blocks.find((block) => block.type === "calculated")!,
+          blocks(value).find((block) => block.type === "calculated")!,
           {
             expression: {
               op: "lookup",
@@ -475,13 +564,13 @@ describe("native reference, type and dependency validation", () => {
     rejects(
       (value) =>
         Object.assign(
-          value.blocks.find((block) => block.type === "calculated")!,
+          blocks(value).find((block) => block.type === "calculated")!,
           { expression: { value: "total" } },
         ),
       "dependency-cycle",
     );
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic")
         logic.rules.push({
@@ -491,8 +580,14 @@ describe("native reference, type and dependency validation", () => {
         });
     }, "dependency-cycle");
     rejects((value) => {
-      value.blocks.splice(2, 0, { id: "second", type: "page", role: "questions", title: "Amount" });
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      value.steps.splice(1, 0, {
+        id: "second",
+        type: "page",
+        role: "questions",
+        title: "Amount",
+        elements: value.steps[0]!.elements.splice(1),
+      });
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic")
         logic.rules.push({
@@ -504,7 +599,7 @@ describe("native reference, type and dependency validation", () => {
   });
   test("input-part visibility masks answers while labels and hints do not", () => {
     const value = form(),
-      logic = value.blocks.find((block) => block.type === "logic")!;
+      logic = blocks(value).find((block) => block.type === "logic")!;
 
     if (logic.type !== "logic") throw Error("Expected logic");
     logic.rules.push({
@@ -531,18 +626,18 @@ describe("native reference, type and dependency validation", () => {
   });
   test("navigation cannot go backward or bypass submission into confirmation", () => {
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic") logic.rules[0]!.actions = [{ type: "goTo", target: "page" }];
     }, "navigation-order");
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic")
         logic.rules[0]!.actions = [{ type: "goTo", target: "confirmation" }];
     }, "navigation-confirmation");
     rejects((value) => {
-      const logic = value.blocks.find((block) => block.type === "logic")!;
+      const logic = blocks(value).find((block) => block.type === "logic")!;
 
       if (logic.type === "logic")
         logic.rules[0]!.actions = [{ type: "setVisible", targets: ["page"], value: true }];
@@ -554,7 +649,7 @@ describe("native reference, type and dependency validation", () => {
     expect(
       validateFormDefinition(value).diagnostics.some((issue) => issue.code === "layout-order"),
     ).toBe(true);
-    const copy = value.blocks.find((block) => block.id === "copy")!;
+    const copy = blocks(value).find((block) => block.id === "copy")!;
 
     if (copy.type === "content") copy.layout = { under: { question: "choice", option: "yes" } };
     delete question(value, "choice").layout;
@@ -562,8 +657,8 @@ describe("native reference, type and dependency validation", () => {
   });
   test("same local option IDs and list item IDs are scoped structurally", () => {
     const value = form();
-    value.blocks.splice(
-      4,
+    value.steps[0]!.elements.splice(
+      3,
       0,
       { ...structuredClone(question(value, "choice")), id: "other-choice", key: "other" },
       {
@@ -574,7 +669,7 @@ describe("native reference, type and dependency validation", () => {
         config: { ordered: false, items: [{ id: "yes", content: "Item" }] },
       },
     );
-    const logic = value.blocks.find((block) => block.type === "logic")!;
+    const logic = blocks(value).find((block) => block.type === "logic")!;
 
     if (logic.type === "logic")
       logic.rules[0]!.actions = [
@@ -608,7 +703,7 @@ describe("native reference, type and dependency validation", () => {
     });
 
     expect(validateFormDefinition(mapped).status).toBe("ready");
-    const result = mapped.blocks.find((block) => block.type === "logic")!;
+    const result = blocks(mapped).find((block) => block.type === "logic")!;
 
     if (result.type === "logic")
       expect(result.rules[0]!.actions[0]).toMatchObject({
@@ -689,7 +784,7 @@ describe("configured module validation and data semantics", () => {
     };
 
     const value = form();
-    value.blocks.splice(-1, 0, authored);
+    value.steps[0]!.elements.push(authored);
 
     const installed: NativeSchemaCapabilities = {
       ...capabilities,
@@ -791,9 +886,9 @@ describe("configured module validation and data semantics", () => {
 
 test("native schema preserves current page navigation labels, file multiplicity and specific date validation", () => {
   const value = form();
-  Object.assign(value.blocks[0]!, { navigation: { nextLabel: "Continue", backLabel: "" } });
-  value.blocks.splice(
-    1,
+  Object.assign(blocks(value)[0]!, { navigation: { nextLabel: "Continue", backLabel: "" } });
+  value.steps[0]!.elements.splice(
+    0,
     0,
     {
       id: "files",
@@ -833,7 +928,7 @@ test("native schema preserves current page navigation labels, file multiplicity 
 
 test("date default today is retained as runtime context and is not permitted on other kinds", () => {
   const value = form();
-  value.blocks.splice(1, 0, {
+  value.steps[0]!.elements.unshift({
     id: "date",
     type: "question",
     kind: "date",
@@ -852,7 +947,7 @@ test("date default today is retained as runtime context and is not permitted on 
 
 test("calculated display names preserve empty strings and reject non-text values", () => {
   const value = form();
-  value.blocks.push({
+  value.steps.at(-1)!.elements.push({
     id: "named-calculation",
     type: "calculated",
     name: "Annual amount",
@@ -860,16 +955,16 @@ test("calculated display names preserve empty strings and reject non-text values
     expression: 0,
   });
   expect(validateFormDefinition(value).status).toBe("ready");
-  Object.assign(value.blocks.at(-1)!, { name: "" });
+  Object.assign(value.steps.at(-1)!.elements.at(-1)!, { name: "" });
   expect(validateFormDefinition(value).status).toBe("ready");
-  Object.assign(value.blocks.at(-1)!, { name: 2 });
+  Object.assign(value.steps.at(-1)!.elements.at(-1)!, { name: 2 });
   expect(validateFormDefinition(value).status).toBe("blocked");
 });
 
 describe("confirmation and submission context semantics", () => {
   test("confirmation accepts informational content and rejects even hidden optional questions", () => {
     const value = form();
-    value.blocks.push(
+    value.steps.at(-1)!.elements.push(
       {
         id: "receipt-heading",
         type: "content",
@@ -892,7 +987,7 @@ describe("confirmation and submission context semantics", () => {
       },
     );
     expect(validateFormDefinition(value).status).toBe("ready");
-    value.blocks.push({
+    value.steps.at(-1)!.elements.push({
       id: "too-late",
       type: "question",
       kind: "text",
@@ -911,15 +1006,16 @@ describe("confirmation and submission context semantics", () => {
       expect.objectContaining({
         code: "confirmation-content",
         blockId: "too-late",
-        path: ["blocks", value.blocks.length - 1],
+        path: ["steps", 1, "elements", value.steps[1]!.elements.length - 1],
       }),
     );
     expect(value).toEqual(snapshot);
-    value.blocks.splice(value.blocks.length - 1, 0, {
+    value.steps.push({
       id: "later-questions",
       type: "page",
       role: "questions",
       title: "More information",
+      elements: value.steps[1]!.elements.splice(-1),
     });
     expect(
       validateFormDefinition(value).diagnostics.some(
@@ -931,7 +1027,7 @@ describe("confirmation and submission context semantics", () => {
   test("submittedAt stays an unresolved date context and supports every native date display style", () => {
     for (const style of [undefined, "short", "medium", "long", "full"] as const) {
       const value = form();
-      value.blocks.push({
+      value.steps.at(-1)!.elements.push({
         id: "submitted-date",
         type: "content",
         kind: "paragraph",
@@ -943,7 +1039,7 @@ describe("confirmation and submission context semantics", () => {
           },
         ],
       });
-      value.blocks.push({
+      value.steps.at(-1)!.elements.push({
         id: "submission-year",
         type: "calculated",
         valueType: "number",
@@ -961,7 +1057,7 @@ describe("confirmation and submission context semantics", () => {
 
   test("submission context format validation rejects mismatched output types", () => {
     const value = form();
-    value.blocks.push({
+    value.steps.at(-1)!.elements.push({
       id: "submitted-number",
       type: "content",
       kind: "paragraph",
@@ -971,10 +1067,10 @@ describe("confirmation and submission context semantics", () => {
       expect.objectContaining({
         code: "format-type",
         blockId: "submitted-number",
-        path: ["blocks", 8, "content", 0, "format"],
+        path: ["steps", 1, "elements", 0, "content", 0, "format"],
       }),
     );
-    value.blocks[8] = {
+    value.steps[1]!.elements[0] = {
       id: "reference-date",
       type: "content",
       kind: "paragraph",

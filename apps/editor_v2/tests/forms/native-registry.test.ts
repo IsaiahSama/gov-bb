@@ -31,6 +31,7 @@ import {
   nativeOutput,
   withDefaultMessages,
 } from "../helpers/native-form";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const fragment = (
   blocks: Parameters<typeof prepareRegistryEntry>[0]["blocks"],
@@ -160,9 +161,11 @@ test("structured hint and list-item identities remap without changing rich liter
 test("an explicitly bound external reference stays external and is rechecked against the destination", () => {
   const destination = {
     ...structuredClone(emptyNativeForm),
-    blocks: [
-      ...emptyNativeForm.blocks,
-      question({ id: "outside", key: "outside", kind: "text", label: "Existing" }),
+    steps: [
+      {
+        ...emptyNativeForm.steps[0]!,
+        elements: [question({ id: "outside", key: "outside", kind: "text", label: "Existing" })],
+      },
     ],
   };
 
@@ -185,7 +188,7 @@ test("an explicitly bound external reference stays external and is rechecked aga
       () => $insertBlocks($instantiateRegistryEntry(prepared), $getRoot().getLastChild()),
       { discrete: true },
     );
-    expect(nativeOutput(editor).blocks.at(-1)).toMatchObject({
+    expect(nativeBlocks(nativeOutput(editor)).at(-1)).toMatchObject({
       content: ["Existing: ", { answer: "outside", scope: "form" }],
     });
     const missing = nativeHost();
@@ -249,7 +252,7 @@ test("page entries insert at page boundaries and permit matching submitted keys 
     // Ids are unique across the form; the second page's own scope keeps the key "name" (#41)
     const output = nativeOutput(editor, definition);
     expect(
-      output.blocks
+      nativeBlocks(output)
         .filter((block) => block.type === "question")
         .map((block) => [block.id, block.type === "question" && block.key]),
     ).toEqual([
@@ -257,7 +260,7 @@ test("page entries insert at page boundaries and permit matching submitted keys 
       ["name-2", "name"],
     ]);
     expect(
-      output.blocks
+      nativeBlocks(output)
         .filter((block) => block.type === "page" && block.repeat)
         .map((block) => (block.type === "page" ? block.repeat?.key : undefined)),
     ).toEqual(["members", "members-2"]);
@@ -285,7 +288,9 @@ test("native complete-form registry creation keeps the entry's readable block id
   expect(first.id).not.toBe(demoForm.id);
   expect(first.id).not.toBe(second.id);
   // A new form has nothing to clash with, so its blocks keep the entry's ids (#41)
-  expect(first.blocks.map((block) => block.id)).toEqual(demoForm.blocks.map((block) => block.id));
+  expect(nativeBlocks(first).map((block) => block.id)).toEqual(
+    nativeBlocks(demoForm).map((block) => block.id),
+  );
   expect(validateFormDefinition(first, govbbFormEditor.nativeCapabilities).status).toBe("ready");
   expect(govbbFormEditor.actions.some((action) => action.id === demoFormEntry.key)).toBe(false);
   const loaded = formSchemaToLexical(demoForm, govbbFormEditor);
@@ -318,8 +323,8 @@ test("multiple copies created in one editor update allocate keys from pending li
       { discrete: true },
     );
     expect(
-      nativeOutput(editor)
-        .blocks.filter((block) => block.type === "question")
+      nativeBlocks(nativeOutput(editor))
+        .filter((block) => block.type === "question")
         .map((block) => [block.id, block.type === "question" && block.key]),
     ).toEqual([
       ["name", undefined],

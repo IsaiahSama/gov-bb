@@ -2,7 +2,7 @@ import { authenticatedContext } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "./playwright.mjs";
-import { openDemoForm, reloadEditorFromSource } from "./form-fixture.mjs";
+import { openDemoForm, reloadEditorFromSource, nativeBlocks } from "./form-fixture.mjs";
 
 const browser = await chromium.launch();
 
@@ -159,18 +159,18 @@ try {
       .waitFor();
     const actual = await exported();
     assert.equal(actual.id, expected.id);
-    assert.equal(actual.blocks.length, expected.blocks.length);
+    assert.equal(nativeBlocks(actual).length, nativeBlocks(expected).length);
     assert.deepEqual(
-      actual.blocks
+      nativeBlocks(actual)
         .filter((block) => block.type === "question")
         .map((block) => [block.id, block.key, block.options?.map((option) => option.value)]),
-      expected.blocks
+      nativeBlocks(expected)
         .filter((block) => block.type === "question")
         .map((block) => [block.id, block.key, block.options?.map((option) => option.value)]),
     );
     await closeJson();
 
-    if (expected.blocks.some((block) => block.type === "page" && block.role === "review")) {
+    if (nativeBlocks(expected).some((block) => block.type === "page" && block.role === "review")) {
       const preview = root
         .locator("[data-native-preview]")
         .filter({ hasText: "Preview of answers from your pages" });
@@ -256,45 +256,59 @@ try {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "preview", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "questions", type: "page", role: "questions", title: "Payment details" },
+    steps: [
       {
-        id: "include",
-        type: "question",
-        kind: "boolean",
-        key: "include",
-        label: "Include supplement?",
-        default: false,
-      },
-      { id: "amount", type: "question", kind: "number", key: "amount", label: "Base payment" },
-      {
-        id: "frequency",
-        type: "question",
-        kind: "choice",
-        key: "frequency",
-        label: "Payment frequency",
-        config: { selection: "single", presentation: "radio" },
-        options: [
-          { id: "monthly", label: "Monthly", value: "month" },
-          { id: "weekly", label: "Weekly", value: "week" },
+        id: "questions",
+        type: "page",
+        role: "questions",
+        title: "Payment details",
+        elements: [
+          {
+            id: "include",
+            type: "question",
+            kind: "boolean",
+            key: "include",
+            label: "Include supplement?",
+            default: false,
+          },
+          { id: "amount", type: "question", kind: "number", key: "amount", label: "Base payment" },
+          {
+            id: "frequency",
+            type: "question",
+            kind: "choice",
+            key: "frequency",
+            label: "Payment frequency",
+            config: { selection: "single", presentation: "radio" },
+            options: [
+              { id: "monthly", label: "Monthly", value: "month" },
+              { id: "weekly", label: "Weekly", value: "week" },
+            ],
+          },
+          {
+            id: "total",
+            type: "calculated",
+            name: "Payment total",
+            valueType: "number",
+            key: "total",
+            expression: { op: "add", args: [{ answer: "amount" }, 10] },
+          },
         ],
       },
       {
-        id: "total",
-        type: "calculated",
-        name: "Payment total",
-        valueType: "number",
-        key: "total",
-        expression: { op: "add", args: [{ answer: "amount" }, 10] },
-      },
-      { id: "result", type: "page", role: "result", title: "Calculation result" },
-      {
-        id: "summary",
-        type: "content",
-        kind: "paragraph",
-        content: [
-          "Total: ",
-          { value: "total", format: { type: "currency", currency: "BBD", fractionDigits: 2 } },
+        id: "result",
+        type: "page",
+        role: "result",
+        title: "Calculation result",
+        elements: [
+          {
+            id: "summary",
+            type: "content",
+            kind: "paragraph",
+            content: [
+              "Total: ",
+              { value: "total", format: { type: "currency", currency: "BBD", fractionDigits: 2 } },
+            ],
+          },
         ],
       },
     ],
@@ -373,13 +387,19 @@ try {
   await secondArgument.getByLabel("Number", { exact: true }).fill("17.75");
   await page.keyboard.press("Escape");
   const edited = await canvasExport();
-  assert.equal(edited.blocks.find((block) => block.id === "include").label, "Add a supplement?");
-  assert.equal(edited.blocks.find((block) => block.id === "include").default, false);
-  assert.equal(edited.blocks.find((block) => block.id === "result").title, "Your payment estimate");
+  assert.equal(
+    nativeBlocks(edited).find((block) => block.id === "include").label,
+    "Add a supplement?",
+  );
+  assert.equal(nativeBlocks(edited).find((block) => block.id === "include").default, false);
+  assert.equal(
+    nativeBlocks(edited).find((block) => block.id === "result").title,
+    "Your payment estimate",
+  );
   assert.deepEqual(
-    edited.blocks.find((block) => block.id === "total"),
+    nativeBlocks(edited).find((block) => block.id === "total"),
     {
-      ...editable.blocks.find((block) => block.id === "total"),
+      ...nativeBlocks(editable).find((block) => block.id === "total"),
       name: "Estimated payment",
       expression: { op: "subtract", args: [{ answer: "amount", scope: "form" }, 17.75] },
     },
@@ -390,7 +410,7 @@ try {
   await page.getByRole("menuitem", { name: /^Duplicate/ }).click();
 
   const copied = await canvasExport(),
-    copiedChoice = copied.blocks.find(
+    copiedChoice = nativeBlocks(copied).find(
       (block) => block.type === "question" && block.kind === "choice" && block.id !== "frequency",
     );
 
@@ -420,11 +440,11 @@ try {
     .getByRole("button", { name: "Delete this block", exact: true })
     .click({ modifiers: ["Alt"] });
   const removed = await canvasExport();
-  const remainingChoice = removed.blocks.find((block) => block.id === "frequency");
+  const remainingChoice = nativeBlocks(removed).find((block) => block.id === "frequency");
   assert.equal(remainingChoice.key, "frequency");
   assert.deepEqual(remainingChoice.options, [{ id: "weekly", label: "Weekly", value: "week" }]);
   assert.deepEqual(
-    removed.blocks.find((block) => block.id === copiedChoice.id),
+    nativeBlocks(removed).find((block) => block.id === copiedChoice.id),
     copiedChoice,
   );
   await choiceTitle().first().click();

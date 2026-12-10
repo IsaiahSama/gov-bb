@@ -7,10 +7,11 @@ import { $createDrawnInput, defineFormEditor, fieldModule, nativeField } from ".
 import { defineLegacyField } from "../../src/forms/legacy";
 import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/native-form";
 import { messagesFor } from "../helpers/default-form";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const form = (questions: QuestionBase[]): AnyFormDefinition => ({
   ...emptyNativeForm,
-  blocks: [...emptyNativeForm.blocks, ...questions],
+  steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
 });
 
 /** A required question whose messages nobody wrote, so export words each one. */
@@ -35,7 +36,7 @@ const options = (...labels: string[]) =>
 /** Each exported question's messages: the required one first, then each rule's in order. */
 const messages = (definition: AnyFormDefinition) =>
   Object.fromEntries(
-    definition.blocks.flatMap((block) =>
+    nativeBlocks(definition).flatMap((block) =>
       block.type === "question"
         ? [
             [

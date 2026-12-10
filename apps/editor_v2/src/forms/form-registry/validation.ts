@@ -1,6 +1,8 @@
 import type { FormEditorDefinition } from "../definition";
 import {
   nativeCapabilityMatches,
+  nativeFormEntries,
+  nativeSteps,
   validateFormDefinition,
   visitNativeReferences,
   type AnyFormBlock,
@@ -54,7 +56,7 @@ export function registryDocument(entry: FormRegistryEntry): AnyFormDefinition {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [
+    steps: nativeSteps([
       ...(entry.scope === "fragment"
         ? [
             {
@@ -66,7 +68,7 @@ export function registryDocument(entry: FormRegistryEntry): AnyFormDefinition {
           ]
         : []),
       ...structuredClone(entry.blocks),
-    ],
+    ]),
   };
 }
 
@@ -120,7 +122,7 @@ export function validateRegistryEntry(
     }
   };
 
-  form.blocks.forEach((block, index) => visit(block, ["blocks", index]));
+  for (const { block, path } of nativeFormEntries(form)) visit(block, path);
   const result = validateFormDefinition(form, definition.nativeCapabilities);
 
   const issues = result.diagnostics.filter(

@@ -22,6 +22,7 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { nativeHost, nativeOutput } from "../helpers/native-form";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const entry = (blocks: FormRegistryFragment["blocks"]) =>
   defineFormRegistryEntry({
@@ -83,7 +84,7 @@ test("two address groups have independent references and submitted keys through 
 
     // The second insertion's ids take the next suffix, and its keys follow them (#41)
     const output = nativeOutput(editor),
-      countries = output.blocks.filter(
+      countries = nativeBlocks(output).filter(
         (block) => block.type === "question" && block.id.startsWith("country"),
       );
 
@@ -92,7 +93,7 @@ test("two address groups have independent references and submitted keys through 
       "country-2",
     ]);
     expect(countries.every((country) => !("key" in country))).toBe(true);
-    const rules = output.blocks.filter((block) => block.type === "logic");
+    const rules = nativeBlocks(output).filter((block) => block.type === "logic");
     countries.forEach((country, index) => {
       if (country.type !== "question") return;
       const option = country.options!.find((option) => option.value === "barbados")!;

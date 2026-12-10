@@ -17,19 +17,40 @@ test("calculator result previews retain their purpose and native navigation labe
       locale: "en-BB",
       timeZone: "America/Barbados",
       settings: { visibility: "preview", hiddenAnswers: "retain" },
-      blocks: [
-        { id: "first", type: "page", role: "questions", title: "Details" },
-        { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+      steps: [
+        {
+          id: "first",
+          type: "page",
+          role: "questions",
+          title: "Details",
+          elements: [
+            { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+          ],
+        },
         {
           id: "second",
           type: "page",
           role: "questions",
           title: "More details",
           navigation: { nextLabel: "Calculate", backLabel: "Back to details" },
+          elements: [
+            {
+              id: "description",
+              type: "content",
+              kind: "paragraph",
+              content: "Review the amount.",
+            },
+          ],
         },
-        { id: "description", type: "content", kind: "paragraph", content: "Review the amount." },
-        { id: "result", type: "page", role: "result", title: "Your estimate" },
-        { id: "summary", type: "content", kind: "paragraph", content: [{ answer: "amount" }] },
+        {
+          id: "result",
+          type: "page",
+          role: "result",
+          title: "Your estimate",
+          elements: [
+            { id: "summary", type: "content", kind: "paragraph", content: [{ answer: "amount" }] },
+          ],
+        },
       ],
     },
     govbbFormEditor,

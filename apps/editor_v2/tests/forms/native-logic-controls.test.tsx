@@ -34,6 +34,7 @@ import type {
   LogicAction,
   RichText,
 } from "../../src/forms/formats/native/schema/types";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const targets: NativeTargets = {
   questions: [
@@ -223,54 +224,73 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "page", type: "page", role: "questions", title: "Questions" },
-    { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+  steps: [
     {
-      id: "toggle",
-      type: "question",
-      kind: "boolean",
-      key: "toggle",
-      label: "Use an alternative",
-      default: false,
-    },
-    {
-      id: "choice",
-      type: "question",
-      kind: "choice",
-      key: "choice",
-      label: "Choice",
-      config: { selection: "single" },
-      options: [{ id: "one", label: "First option", value: 0 }],
-    },
-    {
-      id: "other-choice",
-      type: "question",
-      kind: "choice",
-      key: "otherChoice",
-      label: "Other choice",
-      config: { selection: "single" },
-      options: [{ id: "one", label: "Another option", value: false }],
-    },
-    {
-      id: "total",
-      type: "calculated",
-      valueType: "number",
-      expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
-    },
-    {
-      id: "rules",
-      type: "logic",
-      rules: [
+      id: "page",
+      type: "page",
+      role: "questions",
+      title: "Questions",
+      elements: [
+        { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
         {
-          id: "optional",
-          when: { op: "eq", left: { answer: "toggle" }, right: false },
-          actions: [{ type: "setRequired", target: "amount", value: false }],
+          id: "toggle",
+          type: "question",
+          kind: "boolean",
+          key: "toggle",
+          label: "Use an alternative",
+          default: false,
+        },
+        {
+          id: "choice",
+          type: "question",
+          kind: "choice",
+          key: "choice",
+          label: "Choice",
+          config: { selection: "single" },
+          options: [{ id: "one", label: "First option", value: 0 }],
+        },
+        {
+          id: "other-choice",
+          type: "question",
+          kind: "choice",
+          key: "otherChoice",
+          label: "Other choice",
+          config: { selection: "single" },
+          options: [{ id: "one", label: "Another option", value: false }],
+        },
+        {
+          id: "total",
+          type: "calculated",
+          valueType: "number",
+          expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
+        },
+        {
+          id: "rules",
+          type: "logic",
+          rules: [
+            {
+              id: "optional",
+              when: { op: "eq", left: { answer: "toggle" }, right: false },
+              actions: [{ type: "setRequired", target: "amount", value: false }],
+            },
+          ],
         },
       ],
     },
-    { id: "confirmation", type: "page", role: "confirmation", title: "Confirmation" },
-    { id: "result", type: "content", kind: "paragraph", content: ["Total: ", { value: "total" }] },
+    {
+      id: "confirmation",
+      type: "page",
+      role: "confirmation",
+      title: "Confirmation",
+      elements: [
+        {
+          id: "result",
+          type: "content",
+          kind: "paragraph",
+          content: ["Total: ", { value: "total" }],
+        },
+      ],
+    },
   ],
 };
 
@@ -323,11 +343,11 @@ test("native control writes and mention settings change the exported form withou
     const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.diagnostics).toEqual([]);
     expect(exported.status).toBe("ready");
-    expect(exported.schema?.blocks.find((block) => block.id === "total")).toMatchObject({
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "total")).toMatchObject({
       expression,
       submit: false,
     });
-    expect(exported.schema?.blocks.find((block) => block.id === "rules")).toMatchObject({
+    expect(nativeBlocks(exported.schema!).find((block) => block.id === "rules")).toMatchObject({
       rules: [
         {
           id: "optional",
@@ -336,7 +356,7 @@ test("native control writes and mention settings change the exported form withou
         },
       ],
     });
-    expect(exported.schema?.blocks.at(-1)).toMatchObject({
+    expect(nativeBlocks(exported.schema!).at(-1)).toMatchObject({
       content: [
         "Total: ",
         {

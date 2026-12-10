@@ -30,7 +30,11 @@ import { groupedCheckboxesInsertion } from "../../src/forms/fields/grouped-check
 import { openingHoursEntry } from "../../src/forms/fields/opening-hours";
 import { $settings } from "../../src/forms/canvas/block-state";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
-import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema";
+import {
+  nativeBlocks,
+  type AnyFormDefinition,
+  type QuestionBase,
+} from "../../src/forms/formats/native/schema";
 
 const form: AnyFormDefinition = {
   schemaVersion: 2,
@@ -40,16 +44,23 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "page", type: "page", role: "questions", title: "First page" },
-    { id: "original", type: "question", kind: "text", key: "name", label: "Name" },
+  steps: [
     {
-      id: "score",
-      type: "calculated",
-      valueType: "number",
-      key: "amount",
-      submit: true,
-      expression: 0,
+      id: "page",
+      type: "page",
+      role: "questions",
+      title: "First page",
+      elements: [
+        { id: "original", type: "question", kind: "text", key: "name", label: "Name" },
+        {
+          id: "score",
+          type: "calculated",
+          valueType: "number",
+          key: "amount",
+          submit: true,
+          expression: 0,
+        },
+      ],
     },
   ],
 };
@@ -72,7 +83,7 @@ function exported(editor: ReturnType<typeof setup>) {
 }
 
 const questions = (value: AnyFormDefinition) =>
-  value.blocks.filter((block): block is QuestionBase => block.type === "question");
+  nativeBlocks(value).filter((block): block is QuestionBase => block.type === "question");
 
 test("new native questions take a readable id unique across the form, kept after label edits (#41)", () => {
   const editor = setup();
@@ -120,10 +131,7 @@ test("new native questions take a readable id unique across the form, kept after
 test("a new page takes a readable id from its title, in one namespace with questions, kept after retitling (#41)", () => {
   const editor = setup();
 
-  const pageIds = () =>
-    exported(editor)
-      .blocks.filter((block) => block.type === "page")
-      .map((block) => block.id);
+  const pageIds = () => exported(editor).steps.map((step) => step.id);
 
   try {
     editor.update(
@@ -271,7 +279,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
     );
 
     const value = exported(editor),
-      page = value.blocks.find((block) => block.type === "page" && block.repeat);
+      page = value.steps.find((step) => step.repeat);
 
     expect(page).toMatchObject({
       repeat: { min: 0, max: 3, addLabel: "Add member", itemLabel: "Member" },
@@ -289,7 +297,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
 
 test("new options allocate stable values and changing presentation updates the same question", () => {
   const value: AnyFormDefinition = structuredClone(form);
-  value.blocks.push({
+  value.steps[0]!.elements.push({
     id: "choice",
     type: "question",
     kind: "choice",

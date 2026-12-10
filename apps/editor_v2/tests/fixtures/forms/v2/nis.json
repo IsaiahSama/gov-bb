@@ -9,203 +9,160 @@
     "visibility": "preview",
     "hiddenAnswers": "clear"
   },
-  "blocks": [
+  "steps": [
     {
       "id": "income-page",
       "type": "page",
       "role": "questions",
-      "title": "Your earnings"
-    },
-    {
-      "id": "nis-prototype-notice",
-      "type": "content",
-      "kind": "callout",
-      "content": "UNVERIFIED PROTOTYPE. Every rate, ceiling, minimum and grant is a placeholder from the existing GovBB prototype. Do not use this reference as verified entitlement guidance."
-    },
-    {
-      "id": "earnings-vary",
-      "type": "question",
-      "kind": "boolean",
-      "label": "Do your earnings change during the year?",
-      "required": {
-        "value": true,
-        "message": "Select whether your earnings change during the year"
-      }
-    },
-    {
-      "id": "usual-month",
-      "type": "question",
-      "kind": "number",
-      "label": "How much do you usually earn each month?",
-      "required": {
-        "value": true,
-        "message": "Enter how much you usually earn each month"
-      },
-      "validation": [
+      "title": "Your earnings",
+      "elements": [
         {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 0,
-          "inclusive": false,
-          "message": "Monthly earnings must be an amount greater than 0"
-        }
-      ],
-      "visible": false
-    },
-    {
-      "id": "good-month",
-      "type": "question",
-      "kind": "number",
-      "label": "What does a busy month look like?",
-      "required": {
-        "value": true,
-        "message": "Enter your earnings in a busy month"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 0,
-          "inclusive": false,
-          "message": "Busy month earnings must be an amount greater than 0"
-        }
-      ],
-      "visible": false
-    },
-    {
-      "id": "slow-month",
-      "type": "question",
-      "kind": "number",
-      "label": "And a slow month?",
-      "required": {
-        "value": true,
-        "message": "Enter your earnings in a slow month"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 0,
-          "inclusive": true,
-          "message": "Slow month earnings must be 0 or more"
-        }
-      ],
-      "visible": false
-    },
-    {
-      "id": "good-months",
-      "type": "question",
-      "kind": "number",
-      "label": "How many busy months do you usually have in a year?",
-      "required": {
-        "value": true,
-        "message": "Enter how many busy months you have in a year"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 1,
-          "inclusive": true,
-          "message": "Enter a whole number of busy months from 1 to 12"
+          "id": "nis-prototype-notice",
+          "type": "content",
+          "kind": "callout",
+          "content": "UNVERIFIED PROTOTYPE. Every rate, ceiling, minimum and grant is a placeholder from the existing GovBB prototype. Do not use this reference as verified entitlement guidance."
         },
         {
-          "id": "maximum",
-          "type": "maximum",
-          "value": 12,
-          "message": "Enter a whole number of busy months from 1 to 12"
+          "id": "earnings-vary",
+          "type": "question",
+          "kind": "boolean",
+          "label": "Do your earnings change during the year?",
+          "required": {
+            "value": true,
+            "message": "Select whether your earnings change during the year"
+          }
         },
         {
-          "id": "whole-number",
-          "type": "integer",
-          "message": "Enter a whole number of busy months from 1 to 12"
-        }
-      ],
-      "visible": false
-    },
-    {
-      "id": "income-ceiling-notice",
-      "type": "content",
-      "kind": "callout",
-      "content": "Earnings above the monthly insurable ceiling do not increase insured benefits.",
-      "visible": false
-    },
-    {
-      "id": "annual-income",
-      "type": "calculated",
-      "valueType": "number"
-    },
-    {
-      "id": "monthly-average",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "value": "annual-income"
+          "id": "usual-month",
+          "type": "question",
+          "kind": "number",
+          "label": "How much do you usually earn each month?",
+          "required": {
+            "value": true,
+            "message": "Enter how much you usually earn each month"
           },
-          12
-        ]
-      }
-    },
-    {
-      "id": "minimum",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": 100
-    },
-    {
-      "id": "moderate",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "max",
-        "args": [
-          150,
-          {
-            "op": "round",
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": false,
+              "message": "Monthly earnings must be an amount greater than 0"
+            }
+          ],
+          "visible": false
+        },
+        {
+          "id": "good-month",
+          "type": "question",
+          "kind": "number",
+          "label": "What does a busy month look like?",
+          "required": {
+            "value": true,
+            "message": "Enter your earnings in a busy month"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": false,
+              "message": "Busy month earnings must be an amount greater than 0"
+            }
+          ],
+          "visible": false
+        },
+        {
+          "id": "slow-month",
+          "type": "question",
+          "kind": "number",
+          "label": "And a slow month?",
+          "required": {
+            "value": true,
+            "message": "Enter your earnings in a slow month"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": true,
+              "message": "Slow month earnings must be 0 or more"
+            }
+          ],
+          "visible": false
+        },
+        {
+          "id": "good-months",
+          "type": "question",
+          "kind": "number",
+          "label": "How many busy months do you usually have in a year?",
+          "required": {
+            "value": true,
+            "message": "Enter how many busy months you have in a year"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 1,
+              "inclusive": true,
+              "message": "Enter a whole number of busy months from 1 to 12"
+            },
+            {
+              "id": "maximum",
+              "type": "maximum",
+              "value": 12,
+              "message": "Enter a whole number of busy months from 1 to 12"
+            },
+            {
+              "id": "whole-number",
+              "type": "integer",
+              "message": "Enter a whole number of busy months from 1 to 12"
+            }
+          ],
+          "visible": false
+        },
+        {
+          "id": "income-ceiling-notice",
+          "type": "content",
+          "kind": "callout",
+          "content": "Earnings above the monthly insurable ceiling do not increase insured benefits.",
+          "visible": false
+        },
+        {
+          "id": "annual-income",
+          "type": "calculated",
+          "valueType": "number"
+        },
+        {
+          "id": "monthly-average",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
             "args": [
               {
-                "op": "multiply",
-                "args": [
-                  {
-                    "op": "min",
-                    "args": [
-                      {
-                        "value": "monthly-average"
-                      },
-                      5360
-                    ]
-                  },
-                  0.1
-                ]
-              }
-            ],
-            "increment": 10,
-            "ties": "towardPositiveInfinity"
-          }
-        ]
-      }
-    },
-    {
-      "id": "stronger",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "min",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              5360,
-              0.1725
+                "value": "annual-income"
+              },
+              12
             ]
-          },
-          {
+          }
+        },
+        {
+          "id": "minimum",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": 100
+        },
+        {
+          "id": "moderate",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
             "op": "max",
             "args": [
-              225,
+              150,
               {
                 "op": "round",
                 "args": [
@@ -213,9 +170,15 @@
                     "op": "multiply",
                     "args": [
                       {
-                        "value": "monthly-average"
+                        "op": "min",
+                        "args": [
+                          {
+                            "value": "monthly-average"
+                          },
+                          5360
+                        ]
                       },
-                      0.15
+                      0.1
                     ]
                   }
                 ],
@@ -224,201 +187,256 @@
               }
             ]
           }
-        ]
-      }
+        },
+        {
+          "id": "stronger",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "min",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  5360,
+                  0.1725
+                ]
+              },
+              {
+                "op": "max",
+                "args": [
+                  225,
+                  {
+                    "op": "round",
+                    "args": [
+                      {
+                        "op": "multiply",
+                        "args": [
+                          {
+                            "value": "monthly-average"
+                          },
+                          0.15
+                        ]
+                      }
+                    ],
+                    "increment": 10,
+                    "ties": "towardPositiveInfinity"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "plan-page",
       "type": "page",
       "role": "questions",
-      "title": "Choose a contribution to compare"
-    },
-    {
-      "id": "minimum-explanation",
-      "type": "content",
-      "kind": "paragraph",
-      "content": "The minimum contribution is a flat amount, even when 17.25% of average monthly earnings would be less.",
-      "visible": false
-    },
-    {
-      "id": "tier",
-      "type": "question",
-      "kind": "choice",
-      "label": "Which monthly amount would you like to compare?",
-      "required": {
-        "value": true,
-        "message": "Select an amount to compare"
-      },
-      "config": {
-        "selection": "single"
-      },
-      "options": [
+      "title": "Choose a contribution to compare",
+      "elements": [
         {
-          "id": "minimum",
-          "label": [
-            "Minimum contribution — ",
-            {
-              "value": "minimum",
-              "format": {
-                "type": "currency",
-                "currency": "BBD",
-                "fractionDigits": 2
-              }
-            }
-          ],
-          "value": "minimum"
+          "id": "minimum-explanation",
+          "type": "content",
+          "kind": "paragraph",
+          "content": "The minimum contribution is a flat amount, even when 17.25% of average monthly earnings would be less.",
+          "visible": false
         },
         {
-          "id": "moderate",
-          "label": [
-            "Moderate — ",
+          "id": "tier",
+          "type": "question",
+          "kind": "choice",
+          "label": "Which monthly amount would you like to compare?",
+          "required": {
+            "value": true,
+            "message": "Select an amount to compare"
+          },
+          "config": {
+            "selection": "single"
+          },
+          "options": [
             {
-              "value": "moderate",
-              "format": {
-                "type": "currency",
-                "currency": "BBD",
-                "fractionDigits": 2
-              }
+              "id": "minimum",
+              "label": [
+                "Minimum contribution — ",
+                {
+                  "value": "minimum",
+                  "format": {
+                    "type": "currency",
+                    "currency": "BBD",
+                    "fractionDigits": 2
+                  }
+                }
+              ],
+              "value": "minimum"
+            },
+            {
+              "id": "moderate",
+              "label": [
+                "Moderate — ",
+                {
+                  "value": "moderate",
+                  "format": {
+                    "type": "currency",
+                    "currency": "BBD",
+                    "fractionDigits": 2
+                  }
+                }
+              ],
+              "value": "moderate"
+            },
+            {
+              "id": "stronger",
+              "label": [
+                "Stronger — ",
+                {
+                  "value": "stronger",
+                  "format": {
+                    "type": "currency",
+                    "currency": "BBD",
+                    "fractionDigits": 2
+                  }
+                }
+              ],
+              "value": "stronger"
             }
-          ],
-          "value": "moderate"
+          ]
         },
         {
-          "id": "stronger",
-          "label": [
-            "Stronger — ",
-            {
-              "value": "stronger",
-              "format": {
-                "type": "currency",
-                "currency": "BBD",
-                "fractionDigits": 2
-              }
-            }
-          ],
-          "value": "stronger"
-        }
-      ]
-    },
-    {
-      "id": "monthly-contribution",
-      "type": "calculated",
-      "valueType": "number"
-    },
-    {
-      "id": "annual-contribution",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "value": "monthly-contribution"
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "weekly-contribution",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "value": "annual-contribution"
-          },
-          52
-        ]
-      }
-    },
-    {
-      "id": "monthly-insurable",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "min",
-        "args": [
-          5360,
-          {
+          "id": "monthly-contribution",
+          "type": "calculated",
+          "valueType": "number"
+        },
+        {
+          "id": "annual-contribution",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "multiply",
+            "args": [
+              {
+                "value": "monthly-contribution"
+              },
+              12
+            ]
+          }
+        },
+        {
+          "id": "weekly-contribution",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
             "op": "divide",
             "args": [
               {
                 "value": "annual-contribution"
               },
-              0.1725,
-              12
+              52
             ]
           }
-        ]
-      }
-    },
-    {
-      "id": "weekly-insurable",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
+        },
+        {
+          "id": "monthly-insurable",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "min",
+            "args": [
+              5360,
+              {
+                "op": "divide",
+                "args": [
+                  {
+                    "value": "annual-contribution"
+                  },
+                  0.1725,
+                  12
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "weekly-insurable",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "monthly-insurable"
+                  },
+                  12
+                ]
+              },
+              52
+            ]
+          }
+        },
+        {
+          "id": "sickness-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
             "op": "multiply",
             "args": [
               {
-                "value": "monthly-insurable"
+                "value": "weekly-insurable"
               },
-              12
-            ]
-          },
-          52
-        ]
-      }
-    },
-    {
-      "id": "sickness-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "value": "weekly-insurable"
-          },
-          {
-            "op": "divide",
-            "args": [
-              2,
-              3
+              {
+                "op": "divide",
+                "args": [
+                  2,
+                  3
+                ]
+              }
             ]
           }
-        ]
-      }
-    },
-    {
-      "id": "maternity-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "value": "weekly-insurable"
-      }
-    },
-    {
-      "id": "paternity-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "value": "weekly-insurable"
-      }
-    },
-    {
-      "id": "invalidity-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "max",
-        "args": [
-          254,
-          {
+        },
+        {
+          "id": "maternity-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "value": "weekly-insurable"
+          }
+        },
+        {
+          "id": "paternity-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "value": "weekly-insurable"
+          }
+        },
+        {
+          "id": "invalidity-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "max",
+            "args": [
+              254,
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "weekly-insurable"
+                  },
+                  0.4
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "pension-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
             "op": "multiply",
             "args": [
               {
@@ -427,367 +445,353 @@
               0.4
             ]
           }
-        ]
-      }
-    },
-    {
-      "id": "pension-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "value": "weekly-insurable"
-          },
-          0.4
-        ]
-      }
-    },
-    {
-      "id": "survivors-weekly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "value": "weekly-insurable"
-          },
-          0.4
-        ]
-      }
-    },
-    {
-      "id": "funeral-grant",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": 2220
-    },
-    {
-      "id": "child-grant",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": 1280
-    },
-    {
-      "id": "sickness-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "sickness-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "maternity-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "maternity-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "paternity-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "paternity-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "invalidity-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "invalidity-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "survivors-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "survivors-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "pension-weekly-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "pension-weekly"
-              },
-              52
-            ]
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "nis-rules",
-      "type": "logic",
-      "rules": [
+        },
         {
-          "id": "steady-income",
-          "when": {
-            "op": "eq",
-            "left": {
-              "answer": "earnings-vary"
-            },
-            "right": false
-          },
-          "actions": [
-            {
-              "type": "setVisible",
-              "targets": [
-                "usual-month"
-              ],
-              "value": true
-            },
-            {
-              "type": "setValue",
-              "target": "annual-income",
-              "value": {
+          "id": "survivors-weekly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "multiply",
+            "args": [
+              {
+                "value": "weekly-insurable"
+              },
+              0.4
+            ]
+          }
+        },
+        {
+          "id": "funeral-grant",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": 2220
+        },
+        {
+          "id": "child-grant",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": 1280
+        },
+        {
+          "id": "sickness-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
                 "op": "multiply",
                 "args": [
                   {
-                    "answer": "usual-month"
+                    "value": "sickness-weekly"
                   },
-                  12
+                  52
                 ]
-              }
-            }
-          ]
+              },
+              12
+            ]
+          }
         },
         {
-          "id": "varying-income",
-          "when": {
-            "op": "eq",
-            "left": {
-              "answer": "earnings-vary"
-            },
-            "right": true
-          },
-          "actions": [
-            {
-              "type": "setVisible",
-              "targets": [
-                "good-month",
-                "slow-month",
-                "good-months"
-              ],
-              "value": true
-            },
-            {
-              "type": "setValue",
-              "target": "annual-income",
-              "value": {
-                "op": "add",
+          "id": "maternity-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
                 "args": [
                   {
-                    "op": "multiply",
-                    "args": [
-                      {
-                        "answer": "good-month"
-                      },
-                      {
-                        "answer": "good-months"
-                      }
-                    ]
+                    "value": "maternity-weekly"
                   },
-                  {
-                    "op": "multiply",
-                    "args": [
-                      {
-                        "answer": "slow-month"
-                      },
-                      {
-                        "op": "subtract",
-                        "args": [
-                          12,
-                          {
-                            "answer": "good-months"
-                          }
-                        ]
-                      }
-                    ]
-                  }
+                  52
                 ]
-              }
-            }
-          ]
+              },
+              12
+            ]
+          }
         },
         {
-          "id": "show-income-ceiling",
-          "when": {
-            "op": "all",
-            "conditions": [
+          "id": "paternity-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
               {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "paternity-weekly"
+                  },
+                  52
+                ]
+              },
+              12
+            ]
+          }
+        },
+        {
+          "id": "invalidity-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "invalidity-weekly"
+                  },
+                  52
+                ]
+              },
+              12
+            ]
+          }
+        },
+        {
+          "id": "survivors-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "survivors-weekly"
+                  },
+                  52
+                ]
+              },
+              12
+            ]
+          }
+        },
+        {
+          "id": "pension-weekly-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "pension-weekly"
+                  },
+                  52
+                ]
+              },
+              12
+            ]
+          }
+        },
+        {
+          "id": "nis-rules",
+          "type": "logic",
+          "rules": [
+            {
+              "id": "steady-income",
+              "when": {
                 "op": "eq",
                 "left": {
                   "answer": "earnings-vary"
                 },
                 "right": false
               },
-              {
-                "op": "gt",
-                "left": {
-                  "answer": "usual-month"
-                },
-                "right": 5360
-              }
-            ]
-          },
-          "actions": [
-            {
-              "type": "setVisible",
-              "targets": [
-                "income-ceiling-notice"
-              ],
-              "value": true
-            }
-          ]
-        },
-        {
-          "id": "flat-minimum-explanation",
-          "when": {
-            "op": "lt",
-            "left": {
-              "op": "multiply",
-              "args": [
+              "actions": [
                 {
-                  "value": "monthly-average"
+                  "type": "setVisible",
+                  "targets": [
+                    "usual-month"
+                  ],
+                  "value": true
                 },
-                0.1725
+                {
+                  "type": "setValue",
+                  "target": "annual-income",
+                  "value": {
+                    "op": "multiply",
+                    "args": [
+                      {
+                        "answer": "usual-month"
+                      },
+                      12
+                    ]
+                  }
+                }
               ]
             },
-            "right": 100
-          },
-          "actions": [
             {
-              "type": "setVisible",
-              "targets": [
-                "minimum-explanation"
-              ],
-              "value": true
-            }
-          ]
-        },
-        {
-          "id": "choose-minimum",
-          "when": {
-            "op": "selected",
-            "question": "tier",
-            "option": "minimum"
-          },
-          "actions": [
+              "id": "varying-income",
+              "when": {
+                "op": "eq",
+                "left": {
+                  "answer": "earnings-vary"
+                },
+                "right": true
+              },
+              "actions": [
+                {
+                  "type": "setVisible",
+                  "targets": [
+                    "good-month",
+                    "slow-month",
+                    "good-months"
+                  ],
+                  "value": true
+                },
+                {
+                  "type": "setValue",
+                  "target": "annual-income",
+                  "value": {
+                    "op": "add",
+                    "args": [
+                      {
+                        "op": "multiply",
+                        "args": [
+                          {
+                            "answer": "good-month"
+                          },
+                          {
+                            "answer": "good-months"
+                          }
+                        ]
+                      },
+                      {
+                        "op": "multiply",
+                        "args": [
+                          {
+                            "answer": "slow-month"
+                          },
+                          {
+                            "op": "subtract",
+                            "args": [
+                              12,
+                              {
+                                "answer": "good-months"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
             {
-              "type": "setValue",
-              "target": "monthly-contribution",
-              "value": {
-                "value": "minimum"
-              }
-            }
-          ]
-        },
-        {
-          "id": "choose-moderate",
-          "when": {
-            "op": "selected",
-            "question": "tier",
-            "option": "moderate"
-          },
-          "actions": [
+              "id": "show-income-ceiling",
+              "when": {
+                "op": "all",
+                "conditions": [
+                  {
+                    "op": "eq",
+                    "left": {
+                      "answer": "earnings-vary"
+                    },
+                    "right": false
+                  },
+                  {
+                    "op": "gt",
+                    "left": {
+                      "answer": "usual-month"
+                    },
+                    "right": 5360
+                  }
+                ]
+              },
+              "actions": [
+                {
+                  "type": "setVisible",
+                  "targets": [
+                    "income-ceiling-notice"
+                  ],
+                  "value": true
+                }
+              ]
+            },
             {
-              "type": "setValue",
-              "target": "monthly-contribution",
-              "value": {
-                "value": "moderate"
-              }
-            }
-          ]
-        },
-        {
-          "id": "choose-stronger",
-          "when": {
-            "op": "selected",
-            "question": "tier",
-            "option": "stronger"
-          },
-          "actions": [
+              "id": "flat-minimum-explanation",
+              "when": {
+                "op": "lt",
+                "left": {
+                  "op": "multiply",
+                  "args": [
+                    {
+                      "value": "monthly-average"
+                    },
+                    0.1725
+                  ]
+                },
+                "right": 100
+              },
+              "actions": [
+                {
+                  "type": "setVisible",
+                  "targets": [
+                    "minimum-explanation"
+                  ],
+                  "value": true
+                }
+              ]
+            },
             {
-              "type": "setValue",
-              "target": "monthly-contribution",
-              "value": {
-                "value": "stronger"
-              }
+              "id": "choose-minimum",
+              "when": {
+                "op": "selected",
+                "question": "tier",
+                "option": "minimum"
+              },
+              "actions": [
+                {
+                  "type": "setValue",
+                  "target": "monthly-contribution",
+                  "value": {
+                    "value": "minimum"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "choose-moderate",
+              "when": {
+                "op": "selected",
+                "question": "tier",
+                "option": "moderate"
+              },
+              "actions": [
+                {
+                  "type": "setValue",
+                  "target": "monthly-contribution",
+                  "value": {
+                    "value": "moderate"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "choose-stronger",
+              "when": {
+                "op": "selected",
+                "question": "tier",
+                "option": "stronger"
+              },
+              "actions": [
+                {
+                  "type": "setValue",
+                  "target": "monthly-contribution",
+                  "value": {
+                    "value": "stronger"
+                  }
+                }
+              ]
             }
           ]
         }
@@ -797,250 +801,252 @@
       "id": "nis-result",
       "type": "page",
       "role": "result",
-      "title": "Your prototype estimate"
-    },
-    {
-      "id": "nis-result-notice",
-      "type": "content",
-      "kind": "callout",
-      "content": "UNVERIFIED PROTOTYPE. These figures are not a decision about eligibility or entitlement."
-    },
-    {
-      "id": "chosen-contribution",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Your selected contribution is ",
+      "title": "Your prototype estimate",
+      "elements": [
         {
-          "value": "monthly-contribution",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
+          "id": "nis-result-notice",
+          "type": "content",
+          "kind": "callout",
+          "content": "UNVERIFIED PROTOTYPE. These figures are not a decision about eligibility or entitlement."
         },
-        " per month, ",
         {
-          "value": "weekly-contribution",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
+          "id": "chosen-contribution",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Your selected contribution is ",
+            {
+              "value": "monthly-contribution",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month, ",
+            {
+              "value": "weekly-contribution",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week, or ",
+            {
+              "value": "annual-contribution",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per year."
+          ]
         },
-        " per week, or ",
         {
-          "value": "annual-contribution",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
+          "id": "sickness-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Sickness",
+            ": ",
+            {
+              "value": "sickness-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "sickness-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
         },
-        " per year."
+        {
+          "id": "maternity-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Maternity",
+            ": ",
+            {
+              "value": "maternity-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "maternity-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
+        },
+        {
+          "id": "paternity-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Paternity",
+            ": ",
+            {
+              "value": "paternity-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "paternity-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
+        },
+        {
+          "id": "invalidity-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Invalidity",
+            ": ",
+            {
+              "value": "invalidity-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "invalidity-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
+        },
+        {
+          "id": "survivors-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Survivors",
+            ": ",
+            {
+              "value": "survivors-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "survivors-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
+        },
+        {
+          "id": "pension-weekly-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Old-Age Contributory Pension",
+            ": ",
+            {
+              "value": "pension-weekly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per week (approximately ",
+            {
+              "value": "pension-weekly-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " per month)."
+          ]
+        },
+        {
+          "id": "funeral-grant-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Funeral Grant: ",
+            {
+              "value": "funeral-grant",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            "."
+          ]
+        },
+        {
+          "id": "child-grant-result",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Survivors' child grant: ",
+            {
+              "value": "child-grant",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            "."
+          ]
+        },
+        {
+          "id": "nis-next-steps",
+          "type": "content",
+          "kind": "paragraph",
+          "content": "Contact the NIS Self-Employed Unit to confirm rates and contribution requirements. Benefit eligibility depends on the relevant rules and your contribution record. This calculator sends no submission."
+        }
       ]
-    },
-    {
-      "id": "sickness-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Sickness",
-        ": ",
-        {
-          "value": "sickness-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "sickness-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "maternity-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Maternity",
-        ": ",
-        {
-          "value": "maternity-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "maternity-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "paternity-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Paternity",
-        ": ",
-        {
-          "value": "paternity-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "paternity-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "invalidity-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Invalidity",
-        ": ",
-        {
-          "value": "invalidity-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "invalidity-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "survivors-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Survivors",
-        ": ",
-        {
-          "value": "survivors-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "survivors-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "pension-weekly-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Old-Age Contributory Pension",
-        ": ",
-        {
-          "value": "pension-weekly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per week (approximately ",
-        {
-          "value": "pension-weekly-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " per month)."
-      ]
-    },
-    {
-      "id": "funeral-grant-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Funeral Grant: ",
-        {
-          "value": "funeral-grant",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        "."
-      ]
-    },
-    {
-      "id": "child-grant-result",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Survivors' child grant: ",
-        {
-          "value": "child-grant",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        "."
-      ]
-    },
-    {
-      "id": "nis-next-steps",
-      "type": "content",
-      "kind": "paragraph",
-      "content": "Contact the NIS Self-Employed Unit to confirm rates and contribution requirements. Benefit eligibility depends on the relevant rules and your contribution record. This calculator sends no submission."
     }
   ]
 }

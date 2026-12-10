@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "./playwright.mjs";
-import { formDraftUrl } from "./form-fixture.mjs";
+import { formDraftUrl, nativeBlocks } from "./form-fixture.mjs";
 
 const browser = await chromium.launch();
 
@@ -161,7 +161,7 @@ try {
     const page = await fresh();
     const fixture = await exported(page);
 
-    const event = fixture.blocks.find(
+    const event = nativeBlocks(fixture).find(
       (block) => block.type === "question" && block.label === "Event name",
     );
 
@@ -554,11 +554,11 @@ try {
     const page = await fresh();
     const fixture = await exported(page);
 
-    const roads = fixture.blocks.find(
+    const roads = nativeBlocks(fixture).find(
       (block) => block.type === "question" && block.label === "Which roads?",
     );
 
-    const closure = fixture.blocks.find(
+    const closure = nativeBlocks(fixture).find(
       (block) => block.type === "question" && block.label === "Do you need to close a road?",
     );
 
@@ -600,9 +600,9 @@ try {
     await page.getByRole("menuitem", { name: /^Hide\b/ }).click();
     await settle(page);
     const hidden = await exported(page);
-    assert.equal(hidden.blocks.find((block) => block.id === roads.id).visible, false);
+    assert.equal(nativeBlocks(hidden).find((block) => block.id === roads.id).visible, false);
     assert.ok(
-      hidden.blocks.some(
+      nativeBlocks(hidden).some(
         (block) =>
           block.type === "logic" &&
           block.rules.some((rule) =>

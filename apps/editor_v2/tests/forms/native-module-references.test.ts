@@ -14,16 +14,23 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "draft", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "page", type: "page", role: "questions", title: "Details" },
-    { id: "person", type: "question", kind: "text", key: "person", label: "Person" },
+  steps: [
     {
-      id: "reference",
-      type: "question",
-      kind: "external",
-      key: "reference",
-      label: "Reference",
-      config: { peer: "person", literal: "not-a-reference" },
+      id: "page",
+      type: "page",
+      role: "questions",
+      title: "Details",
+      elements: [
+        { id: "person", type: "question", kind: "text", key: "person", label: "Person" },
+        {
+          id: "reference",
+          type: "question",
+          kind: "external",
+          key: "reference",
+          label: "Reference",
+          config: { peer: "person", literal: "not-a-reference" },
+        },
+      ],
     },
   ],
 };
@@ -65,7 +72,7 @@ test("custom module references receive native existence, kind and repeat-scope c
     ["page", "reference-kind"],
   ]) {
     const next = structuredClone(form),
-      field = next.blocks[2]!;
+      field = next.steps[0]!.elements[1]!;
 
     if (field.type !== "question") throw Error();
     field.config = { peer };
@@ -73,25 +80,26 @@ test("custom module references receive native existence, kind and repeat-scope c
       expect.objectContaining({
         code,
         blockId: "reference",
-        path: ["blocks", 2, "config", "peer"],
+        path: ["steps", 0, "elements", 1, "config", "peer"],
       }),
     );
   }
 
   const scoped = structuredClone(form);
-  scoped.blocks.splice(2, 0, {
+  scoped.steps.push({
     id: "repeat",
     type: "page",
     role: "questions",
     title: "Entries",
     repeat: { key: "entries", min: 0, addLabel: "Add entry" },
+    elements: scoped.steps[0]!.elements.splice(1),
   });
   expect(
     validateFormDefinition(scoped, capabilities).diagnostics.some(
       (issue) => issue.code === "reference-scope",
     ),
   ).toBe(true);
-  const field = scoped.blocks[3]!;
+  const field = scoped.steps[1]!.elements[0]!;
 
   if (field.type !== "question") throw Error();
   field.config = { peer: "person", scope: "form" };
@@ -100,7 +108,7 @@ test("custom module references receive native existence, kind and repeat-scope c
 
 test("context display formats require the right value type and an installed format capability", () => {
   const next = structuredClone(form);
-  next.blocks.push({
+  next.steps[0]!.elements.push({
     id: "message",
     type: "content",
     kind: "paragraph",
@@ -111,7 +119,7 @@ test("context display formats require the right value type and an installed form
       (issue) => issue.code === "format-type",
     ),
   ).toBe(true);
-  const message = next.blocks.at(-1)!;
+  const message = next.steps[0]!.elements.at(-1)!;
 
   if (message.type !== "content") throw Error();
   message.content = [{ context: "today", format: { type: "date" } }];
@@ -125,7 +133,7 @@ test("context display formats require the right value type and an installed form
 
 test("invalid custom configuration skips its reference hook while other broken references remain visible", () => {
   const invalid = structuredClone(form);
-  invalid.blocks.push({
+  invalid.steps[0]!.elements.push({
     id: "broken-copy",
     type: "content",
     kind: "paragraph",
@@ -183,7 +191,7 @@ test("custom callback failures return located errors and preserve the input", ()
       expect.objectContaining({
         code: callback === "validate" ? "module-validation" : "module-references",
         blockId: "reference",
-        path: ["blocks", 2],
+        path: ["steps", 0, "elements", 1],
         message: "Custom module failure",
       }),
     );

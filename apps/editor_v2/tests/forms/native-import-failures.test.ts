@@ -19,9 +19,14 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "draft", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "details", type: "page", role: "questions", title: "Details" },
-    { id: "name", type: "question", kind: "text", key: "name", label: "Your name" },
+  steps: [
+    {
+      id: "details",
+      type: "page",
+      role: "questions",
+      title: "Details",
+      elements: [{ id: "name", type: "question", kind: "text", key: "name", label: "Your name" }],
+    },
   ],
 };
 
@@ -148,7 +153,7 @@ describe("native import failure isolation", () => {
           ? {
               code: "module-validation",
               severity: "error",
-              path: ["blocks", 1],
+              path: ["steps", 0, "elements", 0],
               blockId: "name",
               message: `Injected ${stage} failure`,
             }

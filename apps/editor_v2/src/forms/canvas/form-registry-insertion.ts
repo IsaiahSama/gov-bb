@@ -17,7 +17,9 @@ import type {
 } from "../form-registry/definition";
 import { registryDocument, validateRegistryEntry } from "../form-registry/validation";
 import {
+  nativeBlocks,
   nativeSemanticEqual,
+  nativeSteps,
   remapNativeForm,
   validateFormDefinition,
   visitNativeReferences,
@@ -99,11 +101,15 @@ function lower(
   );
 }
 
-/** Submitted keys belong to a repeat scope; they are not reference identities. */
+/**
+ * Submitted keys belong to v2's key scopes, as validateFormDefinition reads them: a question's key is unique on its
+ * page, a calculated value's on its repeating page or else in the form (""), beside the page keys. They are not
+ * reference identities.
+ */
 function uniqueKeys(
   blocks: readonly AnyFormBlock[],
   occupied: Map<string, Set<string>>,
-  initialScope = "form",
+  initialScope = { question: "", calculated: "" },
 ): Map<string, string> {
   const keys = new Map<string, string>();
 
@@ -123,12 +129,10 @@ function uniqueKeys(
 
   for (const block of blocks) {
     if (block.type === "page") {
-      scope = block.repeat ? block.id : "form";
-
-      if (block.repeat) claim("form", block.id, block.repeat.key);
-    } else if (block.type === "question") claim(scope, block.id, v2.effectiveKey(block));
-    else if (block.type === "calculated" && block.key !== undefined)
-      claim(scope, block.id, block.key);
+      scope = { question: block.id, calculated: block.repeat ? block.id : "" };
+      claim("", block.id, block.repeat?.key ?? block.id);
+    } else if (block.type === "question") claim(scope.question, block.id, v2.effectiveKey(block));
+    else if (block.type === "calculated") claim(scope.calculated, block.id, v2.effectiveKey(block));
   }
 
   return keys;
@@ -136,7 +140,7 @@ function uniqueKeys(
 
 function ownedKeys(form: AnyFormDefinition): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
-  uniqueKeys(form.blocks, result);
+  uniqueKeys(nativeBlocks(form), result);
 
   return result;
 }
@@ -161,7 +165,7 @@ function remapCopy(
 
   visitNativeReferences(form, map);
   // Module hooks own references inside extension configuration. Opaque strings remain untouched.
-  walk(form.blocks, (block) => {
+  walk(nativeBlocks(form), (block) => {
     if (block.type === "question") {
       const references = resolveNativeField(block, definition)?.native?.references;
 
@@ -188,7 +192,7 @@ function copyDocument(
     options = new Map<string, Map<string, string>>(),
     listItems = new Map<string, Map<string, string>>();
 
-  walk(source.blocks, (block) => {
+  walk(nativeBlocks(source), (block) => {
     owned.add(block.id);
 
     // A key equal to the id is no key
@@ -281,7 +285,7 @@ export function prepareRegistryEntry(
   }
 
   const blocks =
-    entry.scope === "fragment" ? form.blocks.filter((block) => block.type !== "page") : form.blocks;
+    entry.scope === "fragment" ? form.steps.flatMap((step) => step.elements) : nativeBlocks(form);
 
   const foldedQuestions = entry.blocks.flatMap((block, index) =>
     entry.foldedQuestions?.includes(block.id) ? [blocks[index]!.id] : [],
@@ -374,12 +378,15 @@ export function $instantiateRegistryEntry(
     page = page.getPreviousSibling();
   }
 
-  const destinationPage = destination?.blocks.find(
-    (block) => block.id === pageId && block.type === "page",
-  );
+  const destinationPage = destination?.steps.find((step) => step.id === pageId);
 
-  const initialScope =
-    destinationPage?.type === "page" && destinationPage.repeat ? destinationPage.id : "form";
+  const initialScope = {
+    question: pageId ?? "",
+    calculated: destinationPage?.repeat ? destinationPage.id : "",
+  };
+
+  // A fragment's blocks sit on a placeholder page until they join the target page
+  const placeholder = prepared.scope === "fragment" ? 1 : 0;
 
   const template: AnyFormDefinition = {
     schemaVersion: 2,
@@ -389,7 +396,19 @@ export function $instantiateRegistryEntry(
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: structuredClone([...prepared.blocks]),
+    steps: nativeSteps([
+      ...(placeholder
+        ? [
+            {
+              id: "copy",
+              type: "page" as const,
+              role: "questions" as const,
+              title: "",
+            },
+          ]
+        : []),
+      ...structuredClone([...prepared.blocks]),
+    ]),
   };
 
   const liveBlocks = [
@@ -411,32 +430,42 @@ export function $instantiateRegistryEntry(
 
   // Ids first, so a copied repeating page's keys are claimed in its own new scope. Each question takes its key
   // through the rename, so that scope can keep it.
-  for (const block of template.blocks)
+  for (const block of nativeBlocks(template))
     if (block.type === "question") block.key = v2.effectiveKey(block);
   const renamed = remapCopy(template, { blocks: identities }, prepared.definition);
 
-  const blocks = remapNativeForm(renamed, {
-    blocks: new Map(),
-    keys: uniqueKeys(renamed.blocks, destination ? ownedKeys(destination) : liveKeys, initialScope),
-  }).blocks;
+  const blocks = nativeBlocks(
+    remapNativeForm(renamed, {
+      blocks: new Map(),
+      keys: uniqueKeys(
+        nativeBlocks(renamed).slice(placeholder),
+        destination ? ownedKeys(destination) : liveKeys,
+        initialScope,
+      ),
+    }),
+  ).slice(placeholder);
 
   if (destination) {
+    const combined = nativeBlocks(destination);
+
     for (const id of prepared.externalReferences)
-      if (!destination.blocks.some((block) => block.id === id))
+      if (!combined.some((block) => block.id === id))
         return fail(prepared.entryKey, `external binding ${id} no longer exists`);
 
-    const combined = structuredClone(destination),
-      start = Math.max(
-        0,
-        combined.blocks.findIndex((block) => block.id === pageId),
-      );
-
-    const nextPage = combined.blocks.findIndex(
-      (block, index) => index > start && block.type === "page",
+    const start = Math.max(
+      0,
+      combined.findIndex((block) => block.id === pageId),
     );
 
-    combined.blocks.splice(nextPage < 0 ? combined.blocks.length : nextPage, 0, ...blocks);
-    const checked = validateFormDefinition(combined, prepared.definition.nativeCapabilities);
+    const nextPage = combined.findIndex((block, index) => index > start && block.type === "page");
+
+    // A fragment's elements join the target page; a page entry's pages follow it
+    combined.splice(nextPage < 0 ? combined.length : nextPage, 0, ...blocks);
+
+    const checked = validateFormDefinition(
+      { ...destination, steps: nativeSteps(combined) },
+      prepared.definition.nativeCapabilities,
+    );
 
     if (checked.status !== "ready") return fail(prepared.entryKey, checked.diagnostics[0]!.message);
   }

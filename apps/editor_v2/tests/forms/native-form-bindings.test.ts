@@ -20,6 +20,11 @@ import {
   listIndexState,
 } from "../../src/forms/canvas/form-nodes";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/semantics";
+import {
+  nativeBlocks,
+  type AnyFormDefinition,
+  type AnyFormElement,
+} from "../../src/forms/formats/native/schema";
 
 import fixture from "../fixtures/forms/v2/bindings.json";
 
@@ -32,6 +37,12 @@ function editorFor(value = form) {
   if (result.status !== "ready") throw new Error("Import was blocked");
 
   return createHeadlessEditor(govbbFormEditor, result.state);
+}
+
+/** Puts a block after another, on that block's page. */
+function insertAfter(value: AnyFormDefinition, id: string, block: AnyFormElement) {
+  const step = value.steps.find((step) => step.elements.some((element) => element.id === id))!;
+  step.elements.splice(step.elements.findIndex((element) => element.id === id) + 1, 0, block);
 }
 
 function exportForm(editor: ReturnType<typeof editorFor>) {
@@ -49,14 +60,14 @@ test("every installed native field and rich content binding preserves editable m
     const exported = exportForm(editor);
 
     // Option-followup layout changes visual order, while semantic reading order keeps its owner first.
-    for (const block of form.blocks)
+    for (const block of nativeBlocks(form))
       expect(
         nativeSemanticEqual(
-          exported.blocks.find((item) => item.id === block.id),
+          nativeBlocks(exported).find((item) => item.id === block.id),
           block,
         ),
       ).toBe(true);
-    expect(exported.blocks).toHaveLength(form.blocks.length);
+    expect(nativeBlocks(exported)).toHaveLength(nativeBlocks(form).length);
     editor.read(() => {
       const input = $getRoot()
         .getChildren()
@@ -93,14 +104,14 @@ test("all native field and structured content bindings survive the Markdown pers
 
 test("generic paragraph and heading layout hosts survive the actual Markdown codec", () => {
   const value = structuredClone(form);
-  value.blocks.splice(value.blocks.findIndex((block) => block.id === "paragraph") + 1, 0, {
+  insertAfter(value, "paragraph", {
     id: "under-paragraph",
     type: "content",
     kind: "paragraph",
     content: "Nested under a paragraph",
     layout: { under: { block: "paragraph" } },
   });
-  value.blocks.splice(value.blocks.findIndex((block) => block.id === "heading") + 1, 0, {
+  insertAfter(value, "heading", {
     id: "under-heading",
     type: "content",
     kind: "paragraph",
@@ -133,7 +144,7 @@ test("generic paragraph and heading layout hosts survive the actual Markdown cod
 
 test("question-to-question layout anchors remain explicitly unsupported", () => {
   const value = structuredClone(form);
-  value.blocks.splice(value.blocks.findIndex((block) => block.id === "text") + 1, 0, {
+  insertAfter(value, "text", {
     id: "under-question",
     type: "question",
     kind: "text",
@@ -167,10 +178,10 @@ test("text edits in structured hints and list introductions are exported exactly
       { discrete: true },
     );
     const exported = exportForm(editor);
-    expect(exported.blocks.find((block) => block.id === "list")).toMatchObject({
+    expect(nativeBlocks(exported).find((block) => block.id === "list")).toMatchObject({
       content: "Edited list introduction",
     });
-    expect(exported.blocks.find((block) => block.id === "rich-hint")).toMatchObject({
+    expect(nativeBlocks(exported).find((block) => block.id === "rich-hint")).toMatchObject({
       hint: [
         { id: "hint-list" },
         { config: { blocks: [{ config: { blocks: [{ content: "Edited nested help" }] } }] } },
@@ -229,24 +240,24 @@ test("native controls write dates, file rules, navigation, rich groups and typed
       { discrete: true },
     );
     const exported = exportForm(editor);
-    expect(exported.blocks[0]).toMatchObject({
+    expect(nativeBlocks(exported)[0]).toMatchObject({
       navigation: { nextLabel: "Check answers", backLabel: "Back to questions" },
     });
-    expect(exported.blocks.find((block) => block.id === "file")).toMatchObject({
+    expect(nativeBlocks(exported).find((block) => block.id === "file")).toMatchObject({
       config: { multiple: false },
       validation: [
         { id: "types", value: ["image/png"], message: "Upload a PDF" },
         { id: "size", value: 10 },
       ],
     });
-    expect(exported.blocks.find((block) => block.id === "date")).toMatchObject({
+    expect(nativeBlocks(exported).find((block) => block.id === "date")).toMatchObject({
       default: { context: "today" },
       validation: [
         { id: "dates", value: ["2027-01-01"] },
         { type: "dateAfter", value: { context: "today" }, inclusive: true },
       ],
     });
-    expect(exported.blocks.find((block) => block.id === "accordion")).toMatchObject({
+    expect(nativeBlocks(exported).find((block) => block.id === "accordion")).toMatchObject({
       options: [{ value: 12, label: [{ text: "Edited", marks: ["bold"] }] }, { value: 13 }],
       config: { groups: [{ label: "New category", higherRisk: true }] },
     });
@@ -266,9 +277,9 @@ test("moving a followup out updates native layout instead of retaining stale met
       },
       { discrete: true },
     );
-    expect(exportForm(editor).blocks.find((block) => block.id === "nested")).not.toHaveProperty(
-      "layout",
-    );
+    expect(
+      nativeBlocks(exportForm(editor)).find((block) => block.id === "nested"),
+    ).not.toHaveProperty("layout");
   } finally {
     editor.dispose();
   }
@@ -291,10 +302,10 @@ test("moving nested disclosure text out changes containment and derived list num
       { discrete: true },
     );
     const result = exportForm(editor);
-    expect(result.blocks.find((block) => block.id === "inside-paragraph")).toMatchObject({
+    expect(nativeBlocks(result).find((block) => block.id === "inside-paragraph")).toMatchObject({
       content: "The deepest text",
     });
-    expect(result.blocks.find((block) => block.id === "disclosure")).toMatchObject({
+    expect(nativeBlocks(result).find((block) => block.id === "disclosure")).toMatchObject({
       config: {
         blocks: [{ id: "inside-list" }, { id: "inside-disclosure", config: { blocks: [] } }],
       },
@@ -305,7 +316,9 @@ test("moving nested disclosure text out changes containment and derived list num
 });
 
 test("projected rule controls retain date bounds, typed defaults and explicit false", () => {
-  const date = form.blocks.find((block) => block.type === "question" && block.id === "date")!;
+  const date = nativeBlocks(form).find(
+    (block) => block.type === "question" && block.id === "date",
+  )!;
 
   if (date.type !== "question") throw Error("Missing date question");
   expect(nativeQuestionSettings(date, govbbFormEditor)).toMatchObject({
@@ -313,7 +326,10 @@ test("projected rule controls retain date bounds, typed defaults and explicit fa
     specificDates: ["2026-10-04"],
     defaultAnswer: { field: "utility::today()" },
   });
-  const file = form.blocks.find((block) => block.type === "question" && block.id === "file")!;
+
+  const file = nativeBlocks(form).find(
+    (block) => block.type === "question" && block.id === "file",
+  )!;
 
   if (file.type !== "question") throw Error("Missing file question");
   expect(nativeQuestionSettings(file, govbbFormEditor)).toMatchObject({

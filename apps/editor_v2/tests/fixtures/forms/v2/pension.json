@@ -9,525 +9,527 @@
     "visibility": "preview",
     "hiddenAnswers": "retain"
   },
-  "blocks": [
+  "steps": [
     {
       "id": "service",
       "type": "page",
       "role": "questions",
-      "title": "Your pensionable service"
-    },
-    {
-      "id": "pension-estimate-notice",
-      "type": "content",
-      "kind": "callout",
-      "content": "This is an estimate of your government pension. Confirm your entitlement with the relevant pension office."
-    },
-    {
-      "id": "start-month",
-      "type": "question",
-      "kind": "choice",
-      "label": "Month you started pensionable service",
-      "required": {
-        "value": true,
-        "message": "Select the month you started"
-      },
-      "config": {
-        "selection": "single"
-      },
-      "options": [
+      "title": "Your pensionable service",
+      "elements": [
         {
-          "id": "month-1",
-          "label": "January",
-          "value": 1
+          "id": "pension-estimate-notice",
+          "type": "content",
+          "kind": "callout",
+          "content": "This is an estimate of your government pension. Confirm your entitlement with the relevant pension office."
         },
         {
-          "id": "month-2",
-          "label": "February",
-          "value": 2
+          "id": "start-month",
+          "type": "question",
+          "kind": "choice",
+          "label": "Month you started pensionable service",
+          "required": {
+            "value": true,
+            "message": "Select the month you started"
+          },
+          "config": {
+            "selection": "single"
+          },
+          "options": [
+            {
+              "id": "month-1",
+              "label": "January",
+              "value": 1
+            },
+            {
+              "id": "month-2",
+              "label": "February",
+              "value": 2
+            },
+            {
+              "id": "month-3",
+              "label": "March",
+              "value": 3
+            },
+            {
+              "id": "month-4",
+              "label": "April",
+              "value": 4
+            },
+            {
+              "id": "month-5",
+              "label": "May",
+              "value": 5
+            },
+            {
+              "id": "month-6",
+              "label": "June",
+              "value": 6
+            },
+            {
+              "id": "month-7",
+              "label": "July",
+              "value": 7
+            },
+            {
+              "id": "month-8",
+              "label": "August",
+              "value": 8
+            },
+            {
+              "id": "month-9",
+              "label": "September",
+              "value": 9
+            },
+            {
+              "id": "month-10",
+              "label": "October",
+              "value": 10
+            },
+            {
+              "id": "month-11",
+              "label": "November",
+              "value": 11
+            },
+            {
+              "id": "month-12",
+              "label": "December",
+              "value": 12
+            }
+          ]
         },
         {
-          "id": "month-3",
-          "label": "March",
-          "value": 3
+          "id": "start-year",
+          "type": "question",
+          "kind": "number",
+          "label": "Year you started pensionable service",
+          "required": {
+            "value": true,
+            "message": "Enter the year you started pensionable service"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 1900,
+              "inclusive": true,
+              "message": "Enter a year from 1900 to 2100"
+            },
+            {
+              "id": "maximum",
+              "type": "maximum",
+              "value": 2100,
+              "message": "Enter a year from 1900 to 2100"
+            },
+            {
+              "id": "whole-number",
+              "type": "integer",
+              "message": "Enter a whole year"
+            }
+          ]
         },
         {
-          "id": "month-4",
-          "label": "April",
-          "value": 4
+          "id": "end-month",
+          "type": "question",
+          "kind": "choice",
+          "label": "Month you stopped or will retire",
+          "required": {
+            "value": true,
+            "message": "Select the month you stopped or will retire"
+          },
+          "config": {
+            "selection": "single"
+          },
+          "options": [
+            {
+              "id": "month-1",
+              "label": "January",
+              "value": 1
+            },
+            {
+              "id": "month-2",
+              "label": "February",
+              "value": 2
+            },
+            {
+              "id": "month-3",
+              "label": "March",
+              "value": 3
+            },
+            {
+              "id": "month-4",
+              "label": "April",
+              "value": 4
+            },
+            {
+              "id": "month-5",
+              "label": "May",
+              "value": 5
+            },
+            {
+              "id": "month-6",
+              "label": "June",
+              "value": 6
+            },
+            {
+              "id": "month-7",
+              "label": "July",
+              "value": 7
+            },
+            {
+              "id": "month-8",
+              "label": "August",
+              "value": 8
+            },
+            {
+              "id": "month-9",
+              "label": "September",
+              "value": 9
+            },
+            {
+              "id": "month-10",
+              "label": "October",
+              "value": 10
+            },
+            {
+              "id": "month-11",
+              "label": "November",
+              "value": 11
+            },
+            {
+              "id": "month-12",
+              "label": "December",
+              "value": 12
+            }
+          ]
         },
         {
-          "id": "month-5",
-          "label": "May",
-          "value": 5
+          "id": "end-year",
+          "type": "question",
+          "kind": "number",
+          "label": "Year you stopped or will retire",
+          "required": {
+            "value": true,
+            "message": "Enter the year you stopped or will retire"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 1900,
+              "inclusive": true,
+              "message": "Enter a year from 1900 to 2100"
+            },
+            {
+              "id": "maximum",
+              "type": "maximum",
+              "value": 2100,
+              "message": "Enter a year from 1900 to 2100"
+            },
+            {
+              "id": "whole-number",
+              "type": "integer",
+              "message": "Enter a whole year"
+            }
+          ]
         },
         {
-          "id": "month-6",
-          "label": "June",
-          "value": 6
+          "id": "nopay-months",
+          "type": "question",
+          "kind": "number",
+          "label": "Months of no-pay leave (optional)",
+          "required": {
+            "value": false,
+            "message": ""
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": true,
+              "message": "No-pay leave cannot be negative"
+            },
+            {
+              "id": "whole-number",
+              "type": "integer",
+              "message": "Enter the months of no-pay leave as a whole number, for example 6, or leave it blank"
+            }
+          ]
         },
         {
-          "id": "month-7",
-          "label": "July",
-          "value": 7
+          "id": "salary",
+          "type": "question",
+          "kind": "number",
+          "label": "Last annual salary (BDS$)",
+          "required": {
+            "value": true,
+            "message": "Enter your last annual salary"
+          },
+          "validation": [
+            {
+              "id": "minimum",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": false,
+              "message": "Enter your last annual salary as an amount greater than 0, for example 60000"
+            }
+          ]
         },
         {
-          "id": "month-8",
-          "label": "August",
-          "value": 8
-        },
-        {
-          "id": "month-9",
-          "label": "September",
-          "value": 9
-        },
-        {
-          "id": "month-10",
-          "label": "October",
-          "value": 10
-        },
-        {
-          "id": "month-11",
-          "label": "November",
-          "value": 11
-        },
-        {
-          "id": "month-12",
-          "label": "December",
-          "value": 12
-        }
-      ]
-    },
-    {
-      "id": "start-year",
-      "type": "question",
-      "kind": "number",
-      "label": "Year you started pensionable service",
-      "required": {
-        "value": true,
-        "message": "Enter the year you started pensionable service"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 1900,
-          "inclusive": true,
-          "message": "Enter a year from 1900 to 2100"
-        },
-        {
-          "id": "maximum",
-          "type": "maximum",
-          "value": 2100,
-          "message": "Enter a year from 1900 to 2100"
-        },
-        {
-          "id": "whole-number",
-          "type": "integer",
-          "message": "Enter a whole year"
-        }
-      ]
-    },
-    {
-      "id": "end-month",
-      "type": "question",
-      "kind": "choice",
-      "label": "Month you stopped or will retire",
-      "required": {
-        "value": true,
-        "message": "Select the month you stopped or will retire"
-      },
-      "config": {
-        "selection": "single"
-      },
-      "options": [
-        {
-          "id": "month-1",
-          "label": "January",
-          "value": 1
-        },
-        {
-          "id": "month-2",
-          "label": "February",
-          "value": 2
-        },
-        {
-          "id": "month-3",
-          "label": "March",
-          "value": 3
-        },
-        {
-          "id": "month-4",
-          "label": "April",
-          "value": 4
-        },
-        {
-          "id": "month-5",
-          "label": "May",
-          "value": 5
-        },
-        {
-          "id": "month-6",
-          "label": "June",
-          "value": 6
-        },
-        {
-          "id": "month-7",
-          "label": "July",
-          "value": 7
-        },
-        {
-          "id": "month-8",
-          "label": "August",
-          "value": 8
-        },
-        {
-          "id": "month-9",
-          "label": "September",
-          "value": 9
-        },
-        {
-          "id": "month-10",
-          "label": "October",
-          "value": 10
-        },
-        {
-          "id": "month-11",
-          "label": "November",
-          "value": 11
-        },
-        {
-          "id": "month-12",
-          "label": "December",
-          "value": 12
-        }
-      ]
-    },
-    {
-      "id": "end-year",
-      "type": "question",
-      "kind": "number",
-      "label": "Year you stopped or will retire",
-      "required": {
-        "value": true,
-        "message": "Enter the year you stopped or will retire"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 1900,
-          "inclusive": true,
-          "message": "Enter a year from 1900 to 2100"
-        },
-        {
-          "id": "maximum",
-          "type": "maximum",
-          "value": 2100,
-          "message": "Enter a year from 1900 to 2100"
-        },
-        {
-          "id": "whole-number",
-          "type": "integer",
-          "message": "Enter a whole year"
-        }
-      ]
-    },
-    {
-      "id": "nopay-months",
-      "type": "question",
-      "kind": "number",
-      "label": "Months of no-pay leave (optional)",
-      "required": {
-        "value": false,
-        "message": ""
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 0,
-          "inclusive": true,
-          "message": "No-pay leave cannot be negative"
-        },
-        {
-          "id": "whole-number",
-          "type": "integer",
-          "message": "Enter the months of no-pay leave as a whole number, for example 6, or leave it blank"
-        }
-      ]
-    },
-    {
-      "id": "salary",
-      "type": "question",
-      "kind": "number",
-      "label": "Last annual salary (BDS$)",
-      "required": {
-        "value": true,
-        "message": "Enter your last annual salary"
-      },
-      "validation": [
-        {
-          "id": "minimum",
-          "type": "minimum",
-          "value": 0,
-          "inclusive": false,
-          "message": "Enter your last annual salary as an amount greater than 0, for example 60000"
-        }
-      ]
-    },
-    {
-      "id": "elapsed",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "subtract",
-        "args": [
-          {
-            "op": "add",
+          "id": "elapsed",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "subtract",
             "args": [
               {
-                "op": "multiply",
+                "op": "add",
                 "args": [
                   {
-                    "answer": "end-year"
+                    "op": "multiply",
+                    "args": [
+                      {
+                        "answer": "end-year"
+                      },
+                      12
+                    ]
                   },
-                  12
+                  {
+                    "answer": "end-month"
+                  }
                 ]
               },
               {
-                "answer": "end-month"
-              }
-            ]
-          },
-          {
-            "op": "add",
-            "args": [
-              {
-                "op": "multiply",
+                "op": "add",
                 "args": [
                   {
-                    "answer": "start-year"
+                    "op": "multiply",
+                    "args": [
+                      {
+                        "answer": "start-year"
+                      },
+                      12
+                    ]
                   },
-                  12
+                  {
+                    "answer": "start-month"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "no-pay",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "coalesce",
+            "args": [
+              {
+                "answer": "nopay-months"
+              },
+              0
+            ]
+          }
+        },
+        {
+          "id": "net-service",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "subtract",
+            "args": [
+              {
+                "value": "elapsed"
+              },
+              {
+                "value": "no-pay"
+              }
+            ]
+          }
+        },
+        {
+          "id": "months",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "max",
+            "args": [
+              0,
+              {
+                "op": "min",
+                "args": [
+                  {
+                    "value": "net-service"
+                  },
+                  600
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "full-annual",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "multiply",
+            "args": [
+              {
+                "op": "divide",
+                "args": [
+                  {
+                    "value": "months"
+                  },
+                  600
                 ]
               },
               {
-                "answer": "start-month"
+                "answer": "salary"
               }
             ]
           }
-        ]
-      }
-    },
-    {
-      "id": "no-pay",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "coalesce",
-        "args": [
-          {
-            "answer": "nopay-months"
-          },
-          0
-        ]
-      }
-    },
-    {
-      "id": "net-service",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "subtract",
-        "args": [
-          {
-            "value": "elapsed"
-          },
-          {
-            "value": "no-pay"
-          }
-        ]
-      }
-    },
-    {
-      "id": "months",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "max",
-        "args": [
-          0,
-          {
-            "op": "min",
-            "args": [
-              {
-                "value": "net-service"
-              },
-              600
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "full-annual",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "op": "divide",
-            "args": [
-              {
-                "value": "months"
-              },
-              600
-            ]
-          },
-          {
-            "answer": "salary"
-          }
-        ]
-      }
-    },
-    {
-      "id": "full-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "value": "full-annual"
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "reduced-annual",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
-            "value": "full-annual"
-          },
-          0.75
-        ]
-      }
-    },
-    {
-      "id": "reduced-monthly",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "divide",
-        "args": [
-          {
-            "value": "reduced-annual"
-          },
-          12
-        ]
-      }
-    },
-    {
-      "id": "gratuity",
-      "type": "calculated",
-      "valueType": "number",
-      "expression": {
-        "op": "multiply",
-        "args": [
-          {
+        },
+        {
+          "id": "full-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
             "op": "divide",
             "args": [
               {
                 "value": "full-annual"
               },
-              4
+              12
             ]
-          },
-          12.5
-        ]
-      }
-    },
-    {
-      "id": "pension-rules",
-      "type": "logic",
-      "rules": [
-        {
-          "id": "end-after-start",
-          "when": {
-            "op": "lte",
-            "left": {
-              "value": "elapsed"
-            },
-            "right": 0
-          },
-          "actions": [
-            {
-              "type": "error",
-              "target": "end-year",
-              "message": "The date you stopped must be after the date you started"
-            }
-          ]
+          }
         },
         {
-          "id": "leave-less-than-service",
-          "when": {
-            "op": "gte",
-            "left": {
-              "value": "no-pay"
-            },
-            "right": {
-              "value": "elapsed"
-            }
-          },
-          "actions": [
-            {
-              "type": "error",
-              "target": "nopay-months",
-              "message": "Your no-pay leave must be less than your total months of service"
-            }
-          ]
+          "id": "reduced-annual",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "multiply",
+            "args": [
+              {
+                "value": "full-annual"
+              },
+              0.75
+            ]
+          }
         },
         {
-          "id": "short-service",
-          "when": {
-            "op": "lt",
-            "left": {
-              "value": "months"
-            },
-            "right": 120
-          },
-          "actions": [
-            {
-              "type": "setVisible",
-              "targets": [
-                "short-service-warning"
-              ],
-              "value": true
-            }
-          ]
+          "id": "reduced-monthly",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "divide",
+            "args": [
+              {
+                "value": "reduced-annual"
+              },
+              12
+            ]
+          }
         },
         {
-          "id": "service-cap",
-          "when": {
-            "op": "gt",
-            "left": {
-              "value": "net-service"
-            },
-            "right": 600
-          },
-          "actions": [
+          "id": "gratuity",
+          "type": "calculated",
+          "valueType": "number",
+          "expression": {
+            "op": "multiply",
+            "args": [
+              {
+                "op": "divide",
+                "args": [
+                  {
+                    "value": "full-annual"
+                  },
+                  4
+                ]
+              },
+              12.5
+            ]
+          }
+        },
+        {
+          "id": "pension-rules",
+          "type": "logic",
+          "rules": [
             {
-              "type": "setVisible",
-              "targets": [
-                "service-cap-notice"
-              ],
-              "value": true
+              "id": "end-after-start",
+              "when": {
+                "op": "lte",
+                "left": {
+                  "value": "elapsed"
+                },
+                "right": 0
+              },
+              "actions": [
+                {
+                  "type": "error",
+                  "target": "end-year",
+                  "message": "The date you stopped must be after the date you started"
+                }
+              ]
+            },
+            {
+              "id": "leave-less-than-service",
+              "when": {
+                "op": "gte",
+                "left": {
+                  "value": "no-pay"
+                },
+                "right": {
+                  "value": "elapsed"
+                }
+              },
+              "actions": [
+                {
+                  "type": "error",
+                  "target": "nopay-months",
+                  "message": "Your no-pay leave must be less than your total months of service"
+                }
+              ]
+            },
+            {
+              "id": "short-service",
+              "when": {
+                "op": "lt",
+                "left": {
+                  "value": "months"
+                },
+                "right": 120
+              },
+              "actions": [
+                {
+                  "type": "setVisible",
+                  "targets": [
+                    "short-service-warning"
+                  ],
+                  "value": true
+                }
+              ]
+            },
+            {
+              "id": "service-cap",
+              "when": {
+                "op": "gt",
+                "left": {
+                  "value": "net-service"
+                },
+                "right": 600
+              },
+              "actions": [
+                {
+                  "type": "setVisible",
+                  "targets": [
+                    "service-cap-notice"
+                  ],
+                  "value": true
+                }
+              ]
             }
           ]
         }
@@ -537,96 +539,98 @@
       "id": "pension-result",
       "type": "page",
       "role": "result",
-      "title": "Your pension estimate"
-    },
-    {
-      "id": "short-service-warning",
-      "type": "content",
-      "kind": "callout",
-      "content": "You have less than 10 years of pensionable service. Check your entitlement before relying on this estimate.",
-      "visible": false
-    },
-    {
-      "id": "service-cap-notice",
-      "type": "content",
-      "kind": "paragraph",
-      "content": "Pensionable service is capped at 600 months (50 years).",
-      "visible": false
-    },
-    {
-      "id": "full-pension",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Full pension: ",
+      "title": "Your pension estimate",
+      "elements": [
         {
-          "value": "full-annual",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
+          "id": "short-service-warning",
+          "type": "content",
+          "kind": "callout",
+          "content": "You have less than 10 years of pensionable service. Check your entitlement before relying on this estimate.",
+          "visible": false
         },
-        " a year, or ",
         {
-          "value": "full-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
+          "id": "service-cap-notice",
+          "type": "content",
+          "kind": "paragraph",
+          "content": "Pensionable service is capped at 600 months (50 years).",
+          "visible": false
         },
-        " a month."
+        {
+          "id": "full-pension",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Full pension: ",
+            {
+              "value": "full-annual",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " a year, or ",
+            {
+              "value": "full-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " a month."
+          ]
+        },
+        {
+          "id": "reduced-pension",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Reduced pension: ",
+            {
+              "value": "reduced-annual",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " a year, or ",
+            {
+              "value": "reduced-monthly",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            " a month."
+          ]
+        },
+        {
+          "id": "pension-gratuity",
+          "type": "content",
+          "kind": "paragraph",
+          "content": [
+            "Gratuity estimate: ",
+            {
+              "value": "gratuity",
+              "format": {
+                "type": "currency",
+                "currency": "BBD",
+                "fractionDigits": 2
+              }
+            },
+            "."
+          ]
+        },
+        {
+          "id": "pension-next-steps",
+          "type": "content",
+          "kind": "paragraph",
+          "content": "Use these figures as a guide and confirm which pension and gratuity arrangement applies to you. Calculate again to change your answers."
+        }
       ]
-    },
-    {
-      "id": "reduced-pension",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Reduced pension: ",
-        {
-          "value": "reduced-annual",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " a year, or ",
-        {
-          "value": "reduced-monthly",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        " a month."
-      ]
-    },
-    {
-      "id": "pension-gratuity",
-      "type": "content",
-      "kind": "paragraph",
-      "content": [
-        "Gratuity estimate: ",
-        {
-          "value": "gratuity",
-          "format": {
-            "type": "currency",
-            "currency": "BBD",
-            "fractionDigits": 2
-          }
-        },
-        "."
-      ]
-    },
-    {
-      "id": "pension-next-steps",
-      "type": "content",
-      "kind": "paragraph",
-      "content": "Use these figures as a guide and confirm which pension and gratuity arrangement applies to you. Calculate again to change your answers."
     }
   ]
 }

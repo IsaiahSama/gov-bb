@@ -2,7 +2,7 @@ import type { FormRegistryEntry } from "../../forms/form-registry/definition";
 import type { FormEditorDefinition } from "../../forms/definition";
 import { formDefinition } from "../../forms/definition";
 import { resolveNativeField } from "../../forms/native";
-import type { RichText, QuestionBase } from "../../forms/formats/native/schema";
+import { nativeBlocks, type RichText, type QuestionBase } from "../../forms/formats/native/schema";
 import { useEditorDefinition, RendererHost } from "@/editor/react";
 import { cn } from "../../cn";
 import { PreviewQuestion } from "../../ui/preview-sheet";
@@ -40,7 +40,7 @@ export function registryPreviewQuestions(
   entry: FormRegistryEntry,
   definition?: FormEditorDefinition,
 ) {
-  const blocks = entry.scope === "form" ? entry.form.blocks : entry.blocks;
+  const blocks = entry.scope === "form" ? nativeBlocks(entry.form) : entry.blocks;
 
   return blocks.flatMap((block) => {
     if (block.type !== "question") return [];

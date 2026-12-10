@@ -15,6 +15,7 @@ import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/seman
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema/types";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const form: AnyFormDefinition = {
   schemaVersion: 2,
@@ -24,47 +25,54 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "questions", type: "page", role: "questions", title: "Questions" },
+  steps: [
     {
-      id: "amount",
-      type: "question",
-      kind: "number",
-      key: "amount-due",
-      label: "Amount",
-      required: { value: true, message: "Enter the amount" },
-      default: 0,
-      config: { width: "short" },
-    },
-    {
-      id: "choice",
-      type: "question",
-      kind: "choice",
-      label: "Choose a number",
-      config: { selection: "single" },
-      options: [
-        { id: "zero", value: 0, label: "Zero" },
-        { id: "two", value: 2, label: "Two" },
-      ],
-    },
-    {
-      id: "total",
-      type: "calculated",
-      valueType: "number",
-      expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
-    },
-    {
-      id: "rules",
-      type: "logic",
-      rules: [
+      id: "questions",
+      type: "page",
+      role: "questions",
+      title: "Questions",
+      elements: [
         {
-          id: "always",
-          when: true,
-          actions: [{ type: "setRequired", target: "amount", value: false }],
+          id: "amount",
+          type: "question",
+          kind: "number",
+          key: "amount-due",
+          label: "Amount",
+          required: { value: true, message: "Enter the amount" },
+          default: 0,
+          config: { width: "short" },
+        },
+        {
+          id: "choice",
+          type: "question",
+          kind: "choice",
+          label: "Choose a number",
+          config: { selection: "single" },
+          options: [
+            { id: "zero", value: 0, label: "Zero" },
+            { id: "two", value: 2, label: "Two" },
+          ],
+        },
+        {
+          id: "total",
+          type: "calculated",
+          valueType: "number",
+          expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
+        },
+        {
+          id: "rules",
+          type: "logic",
+          rules: [
+            {
+              id: "always",
+              when: true,
+              actions: [{ type: "setRequired", target: "amount", value: false }],
+            },
+          ],
         },
       ],
     },
-    { id: "confirmation", type: "page", role: "confirmation", title: "Confirmation" },
+    { id: "confirmation", type: "page", role: "confirmation", title: "Confirmation", elements: [] },
   ],
 };
 
@@ -116,23 +124,23 @@ test("editable source settings update native payloads while preserving identitie
     govbbFormEditor,
   );
 
-  expect(exported.blocks.find((block) => block.id === "amount")).toMatchObject({
+  expect(nativeBlocks(exported).find((block) => block.id === "amount")).toMatchObject({
     id: "amount",
     key: "amount-due",
     required: { value: false, message: "Enter the amount" },
     default: 10,
     config: { width: "long" },
   });
-  expect(exported.blocks.find((block) => block.id === "choice")).toMatchObject({
+  expect(nativeBlocks(exported).find((block) => block.id === "choice")).toMatchObject({
     options: [
       { id: "zero", value: 3 },
       { id: "two", value: 2 },
     ],
   });
-  expect(exported.blocks.find((block) => block.id === "total")).toMatchObject({
+  expect(nativeBlocks(exported).find((block) => block.id === "total")).toMatchObject({
     expression: { op: "multiply", args: [{ answer: "amount" }, 5] },
   });
-  expect(exported.blocks.find((block) => block.id === "rules")).toMatchObject({
+  expect(nativeBlocks(exported).find((block) => block.id === "rules")).toMatchObject({
     rules: [{ actions: [{ value: true }] }],
   });
 });
@@ -146,9 +154,9 @@ test("omitting the source field alias preserves a submitted key while an explici
   question.$!.settings = settings;
   delete settings.fieldId;
   expect(
-    serializedToNativeForm(syncNativeSource(state, govbbFormEditor), govbbFormEditor).blocks.find(
-      (block) => block.id === "amount",
-    ),
+    nativeBlocks(
+      serializedToNativeForm(syncNativeSource(state, govbbFormEditor), govbbFormEditor),
+    ).find((block) => block.id === "amount"),
   ).toMatchObject({ key: "amount-due" });
   settings.fieldId = "";
   const synced = syncNativeSource(state, govbbFormEditor);
@@ -198,7 +206,7 @@ test("editing readable Markdown attributes changes the exported native question"
       govbbFormEditor,
     );
 
-    expect(result.blocks.find((block) => block.id === "amount")).toMatchObject({
+    expect(nativeBlocks(result).find((block) => block.id === "amount")).toMatchObject({
       config: { width: "long" },
     });
   } finally {
@@ -230,7 +238,7 @@ test("hiding and showing a native question preserves label visibility through Ma
         { discrete: true },
       );
       const before = serializedToNativeForm(editor.getEditorState().toJSON(), govbbFormEditor);
-      expect(before.blocks.find((block) => block.id === "amount")).toMatchObject({
+      expect(nativeBlocks(before).find((block) => block.id === "amount")).toMatchObject({
         visible,
         parts: { label: { visible } },
       });
