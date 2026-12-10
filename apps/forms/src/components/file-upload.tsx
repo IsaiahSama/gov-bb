@@ -293,7 +293,8 @@ export default function FileUpload({
       }
     } catch {
       if (signal.aborted) return;
-      // Keep the key: if the file reached S3, Retry only re-checks it.
+      // Keep the key and its token: if the file reached S3, Retry only
+      // re-checks it.
       updatePending(id, { sent });
       settle(id, file.name, "error", UPLOAD_PROBLEM_MESSAGE);
     } finally {

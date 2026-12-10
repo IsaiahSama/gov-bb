@@ -7,7 +7,7 @@ const VALID = {
   formId: "passport-renewal",
   stepId: "documents",
   fieldId: "policeCertificate",
-  confirmToken: "VGhlIHRva2VuIHByZXNpZ24gaGFuZGVkIG91dA",
+  confirmToken: "ct",
 };
 
 async function fieldsWithErrors(

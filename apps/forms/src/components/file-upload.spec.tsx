@@ -1014,6 +1014,9 @@ describe("FileUpload", () => {
 
       await waitFor(() => expect(harnessOnFileChange).toHaveBeenCalled());
       expect(mockSendFile).toHaveBeenCalledTimes(1);
+      expect(mockCheckFile).toHaveBeenLastCalledWith(
+        expect.objectContaining(SENT),
+      );
     });
 
     it.each([
