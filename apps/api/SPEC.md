@@ -157,7 +157,7 @@ Processors are declared per-form (inside the contract's `processors` array) and 
 
    In both modes, an entry whose type has no registered handler is not sent: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert (never for a smoke submission). Gating entries are never recorded or alerted here.
 
-   A v2 entry that can't be resolved (a Missing or Invalid value, such as an MDA email's recipient or subject, or a config that fails v2's resolved schema) is not sent either: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert, with a fixed reason and no value (#252). As in the consumer, only a webhook, CAMS or email entry is alerted, never the citizen's receipt (a bare `{ answer }` recipient), and never a smoke submission.
+   A v2 entry that can't be resolved is not sent either: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert, with a fixed reason and no value (#252). That happens to one entry when it has a Missing or Invalid value, such as an MDA email's recipient or subject, or a config that fails v2's resolved schema. It happens to every non-gating entry when the form's v2 definition can't be loaded (missing, or a database error) or its logic throws; that alert has its own reason, and one with no handler gets the no-handler alert instead. As in the consumer, only a webhook, CAMS or email entry is alerted, never the citizen's receipt (a bare `{ answer }` recipient), and never a smoke submission.
 
 ---
 

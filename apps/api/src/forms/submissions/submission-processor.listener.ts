@@ -68,14 +68,16 @@ export class SubmissionProcessorListener {
         err,
       );
       // v2 (#218): no definition, or its logic threw, so no entry can run.
-      // Record each non-gating one, and alert one with no handler, as the
-      // loop below does (#224). v1 records none.
+      // Record each non-gating one, and alert it as the loop below does:
+      // one with no handler (#224), else as unresolved (#252). v1 records
+      // none.
       if (formSchemaVersionOf(payload.meta) === 2) {
         const failed: number[] = [];
         for (const [index, { type }] of payload.processors.entries()) {
           const handler = this.processorFactory.resolveByType(type);
           if (handler?.gatesPipeline) continue;
           if (!handler) await this.alertUnhandled(payload, index);
+          else await this.alertUnresolved(payload, index, "definition");
           failed.push(index);
         }
         if (failed.length > 0)
@@ -189,10 +191,13 @@ export class SubmissionProcessorListener {
    * citizen's receipt, never a smoke submission. The recipient kind is read
    * from the snapshot entry, as an unresolved one has no resolved config: a
    * bare `{ answer }` is the receipt. The message never holds a value.
+   * `definition`: the whole list failed, as the definition couldn't be
+   * loaded (missing, or a database error) or its logic threw.
    */
   private async alertUnresolved(
     event: SubmissionCreatedEvent,
     index: number,
+    cause: "entry" | "definition" = "entry",
   ): Promise<void> {
     if (event.isSmokeSubmission) return;
     const { type } = event.processors[index];
@@ -207,9 +212,18 @@ export class SubmissionProcessorListener {
       processorType: type,
       index,
       recipientKind,
-      reason: "a value couldn't be resolved — not sent",
       errName: "UnresolvedProcessorError",
-      action: "Nothing was queued. Fix the definition, then re-submit.",
+      ...(cause === "entry"
+        ? {
+            reason: "a value couldn't be resolved — not sent",
+            action: "Nothing was queued. Fix the definition, then re-submit.",
+          }
+        : {
+            reason:
+              "the form's v2 definition couldn't be loaded or its logic threw — not sent",
+            action:
+              "Nothing was queued. Check the form's v2 definition and the API logs for the cause, then re-submit.",
+          }),
     });
   }
 
