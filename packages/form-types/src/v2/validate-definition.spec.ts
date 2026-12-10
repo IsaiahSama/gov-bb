@@ -1506,7 +1506,10 @@ describe("v2 validateDefinition", () => {
               text("agree", { kind: "boolean" }),
             ]),
           ],
-          { logic: [rule("a", [show("name")], { when: condition })] },
+          {
+            logic: [rule("a", [show("name")], { when: condition })],
+            calculated: [{ id: "label", valueType: "string", expression: "A" }],
+          },
         ),
       );
     const side = (...rest: PropertyKey[]) => ["logic", 0, "when", ...rest];
@@ -1532,12 +1535,14 @@ describe("v2 validateDefinition", () => {
                 right: { context: "today" },
               },
               { op: "gt", left: 1, right: { answer: "agree" } },
+              { op: "lte", left: { value: "label" }, right: "B" },
             ],
           },
         }),
       ).toEqual([
         ["ordered-type", side("condition", "conditions", 0, "left")],
         ["ordered-type", side("condition", "conditions", 1, "right")],
+        ["ordered-type", side("condition", "conditions", 2, "left")],
       ]));
 
     // The runtime can't tell a date from text that looks like one.
@@ -1668,9 +1673,19 @@ describe("v2 validateDefinition", () => {
                   },
                 },
               }),
+              ref("any-upload"),
             ]),
           ]),
-          withUpload,
+          {
+            ...withUpload,
+            "components/any-upload": {
+              kind: "file",
+              label: "Upload",
+              validation: [
+                { id: "fileTypes", ...fileTypes.fileTypes, value: ["."] },
+              ],
+            } as v2.Component,
+          },
         ),
       ).toEqual([
         ...[3, 4, 5, 6].map((e) => [
@@ -1681,6 +1696,8 @@ describe("v2 validateDefinition", () => {
           "bad-file-type",
           at(0, 1, "overrides", "validation", "fileTypes", "value", 1),
         ],
+        // The component's own.
+        ["bad-file-type", at(0, 2, "ref")],
       ]));
   });
 
