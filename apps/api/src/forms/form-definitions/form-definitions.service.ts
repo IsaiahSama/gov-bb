@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
 import { RegistryService } from "@/registry/registry.service";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
 import { FormConfigService } from "../form-config/form-config.service";
 import { ServiceStatusService } from "@/services/service-status.service";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
 import { AppError } from "@/common/errors";
-import { getRecipeVisibility, isFormClosed } from "@govtech-bb/form-types";
+import { getRecipeVisibility, isFormClosed, v2 } from "@govtech-bb/form-types";
 import type {
   Processor,
   PublicFormSummary,
@@ -39,8 +40,25 @@ export function effectiveVisibility(
   }
 }
 
+/**
+ * A loaded v2 form (#55). `definition` is hydrated and keeps its processors,
+ * for the API's own use. It shares its inline elements with the loader's
+ * stored definition (#53). `served` is what `GET /form-definitions/:formId`
+ * sends (#10). Every request gets the same two objects, so never change
+ * either: copy what you add to, as the controller does with `category`.
+ */
+export interface V2Form {
+  definition: v2.FormDefinition;
+  served: v2.ServedForm;
+}
+
 @Injectable()
 export class FormDefinitionsService {
+  // Each loaded v2 definition's form, built on its first request, as
+  // `toServed` parses (#10). Keyed by the loader's object, so a reload or an
+  // api_v2 install builds afresh and the old entries are dropped.
+  private readonly v2Forms = new WeakMap<v2.FormDefinition, V2Form>();
+
   constructor(
     private readonly registryService: RegistryService,
     private readonly recipeFileLoader: RecipeFileLoaderService,
@@ -225,15 +243,63 @@ export class FormDefinitionsService {
     bypassVisibility?: boolean;
   }): Promise<ServiceContractRecipe | null> {
     const recipe = this.recipeFileLoader.findByFormId({ formId });
+    return recipe &&
+      (await this.isVisible(
+        formId,
+        getRecipeVisibility(recipe),
+        bypassVisibility,
+      ))
+      ? recipe
+      : null;
+  }
 
-    if (recipe && !bypassVisibility) {
-      const status = await this.serviceStatusService.getStatus(formId);
-      if (
-        effectiveVisibility(getRecipeVisibility(recipe), status) !== "public"
-      ) {
-        return null;
-      }
+  /**
+   * The v2 form stored as `formId`, behind `getRecipe`'s gate on its
+   * `settings.visibility`; null for a v1 recipe, none, or a hidden form. Its
+   * `requiresPayment` reads the definition's own processors: `form_config`
+   * holds v1 processors, and v2 reads none of them (#9). v1 callers keep
+   * `findByFormId`, which 404s a v2 form until they read v2 (#57).
+   */
+  async findV2ByFormId({
+    formId,
+    bypassVisibility = false,
+  }: {
+    formId: string;
+    bypassVisibility?: boolean;
+  }): Promise<V2Form | null> {
+    const stored = this.recipeFileLoader.findV2ByFormId({ formId });
+    if (
+      !stored ||
+      !(await this.isVisible(
+        formId,
+        stored.settings.visibility,
+        bypassVisibility,
+      ))
+    ) {
+      return null;
     }
-    return recipe;
+    let form = this.v2Forms.get(stored);
+    if (!form) {
+      const definition = hydrateDefinition(stored);
+      // Parsed, so `served` shares nothing with the stored definition.
+      form = { definition, served: v2.toServed(definition) };
+      this.v2Forms.set(stored, form);
+    }
+    return form;
+  }
+
+  /**
+   * The #1646 gate on *effective* visibility (#1896): `visibility` overridden
+   * by any `service_status` row for `formId`. `bypassVisibility` passes
+   * without reading `service_status`.
+   */
+  private async isVisible(
+    formId: string,
+    visibility: RecipeVisibility,
+    bypassVisibility: boolean,
+  ): Promise<boolean> {
+    if (bypassVisibility) return true;
+    const status = await this.serviceStatusService.getStatus(formId);
+    return effectiveVisibility(visibility, status) === "public";
   }
 }

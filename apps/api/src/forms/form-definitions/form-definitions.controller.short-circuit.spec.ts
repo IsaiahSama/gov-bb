@@ -5,6 +5,8 @@ import { FormDefinitionsController } from "./form-definitions.controller";
 const mockFormDefinitionsService = {
   findAll: vi.fn(),
   findByFormId: vi.fn(),
+  // Not a v2 form, so get() takes the v1 path.
+  findV2ByFormId: vi.fn().mockResolvedValue(null),
 };
 
 const mockDisabledOverridesService = {

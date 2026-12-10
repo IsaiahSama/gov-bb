@@ -874,7 +874,7 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
       formConfig,
       serviceStatus,
     );
-    return { title: definition.title as string, registry, service };
+    return { title: definition.title as string, registry, loader, service };
   }
 
   it("lists a public v2 form from its settings, and a preview one only with a token", async () => {
@@ -962,7 +962,8 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
     ).toEqual(["closed-form"]);
   });
 
-  it("serves no v2 form until #55: getRecipe is null, with a token too, and its contract is a 404", async () => {
+  // The v1 readers (drafts, submissions, files, emails) can't read v2 yet (#57).
+  it("keeps a v2 form from the v1 readers: getRecipe is null, with a token too, and findByFormId a 404", async () => {
     const { registry, service } = await serviceOver({
       "public-form": { visibility: "public" },
     });
@@ -978,5 +979,78 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
       service.findByFormId({ formId: "public-form", bypassVisibility: true }),
     ).rejects.toThrow(NotFoundException);
     expect(registry.hydrateForm).not.toHaveBeenCalled();
+  });
+
+  it("gives the API a v2 form's hydrated definition with its processors, built once (#55)", async () => {
+    const { service } = await serviceOver({
+      "public-form": { visibility: "public" },
+    });
+    const { processors } = await v2Definition();
+
+    const form = await service.findV2ByFormId({ formId: "public-form" });
+
+    expect(form?.definition.processors).toEqual(processors);
+    expect(
+      form?.definition.steps
+        .flatMap(({ elements }) => elements)
+        .filter((element) => "ref" in element),
+    ).toEqual([]);
+    expect(form?.served).not.toHaveProperty("processors");
+    expect(await service.findV2ByFormId({ formId: "public-form" })).toBe(form);
+  });
+
+  it("builds a v2 form afresh once a reload or api_v2 install replaces its definition (#55)", async () => {
+    const { loader, service } = await serviceOver({
+      "public-form": { visibility: "public" },
+    });
+    const first = await service.findV2ByFormId({ formId: "public-form" });
+    const fixture = await v2Definition();
+
+    loader.replaceAll(
+      new Map([
+        [
+          "public-form",
+          parseDefinition(
+            {
+              ...fixture,
+              id: "public-form",
+              title: "Renamed",
+              settings: { ...fixture.settings, visibility: "public" },
+            },
+            "public-form",
+          ),
+        ],
+      ]),
+    );
+    const next = await service.findV2ByFormId({ formId: "public-form" });
+
+    expect(next).not.toBe(first);
+    expect(next?.served.title).toBe("Renamed");
+  });
+
+  it("gates a v2 form on its settings.visibility: a service_status row overrides it, bypassVisibility passes it (#55)", async () => {
+    const { service } = await serviceOver(
+      {
+        "public-form": { visibility: "public" },
+        "preview-form": { visibility: "preview" },
+        "enabled-form": { visibility: "preview" },
+        "disabled-form": { visibility: "public" },
+      },
+      {
+        "enabled-form": ServiceStatus.ENABLED,
+        "disabled-form": ServiceStatus.DISABLED,
+      },
+    );
+    const servedId = async (formId: string, bypassVisibility?: boolean) =>
+      (await service.findV2ByFormId({ formId, bypassVisibility }))?.served.id ??
+      null;
+
+    expect(await servedId("public-form")).toBe("public-form");
+    expect(await servedId("preview-form")).toBeNull();
+    expect(await servedId("enabled-form")).toBe("enabled-form");
+    expect(await servedId("disabled-form")).toBeNull();
+    expect(await servedId("preview-form", true)).toBe("preview-form");
+    expect(await servedId("disabled-form", true)).toBe("disabled-form");
+    expect(await servedId("missing-form", true)).toBeNull();
   });
 });

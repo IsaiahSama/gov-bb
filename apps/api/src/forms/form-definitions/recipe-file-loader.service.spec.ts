@@ -776,7 +776,7 @@ describe("RecipeFileLoaderService", () => {
       expect(errorSpy).not.toHaveBeenCalled();
     });
 
-    it("resolves no recipe for a v2 form, so nothing reads it as v1 until #55", async () => {
+    it("resolves no recipe for a v2 form, so nothing reads it as v1 until #57", async () => {
       const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
       await writeV2(root, V2_ID);
       const loader = new RecipeFileLoaderService(root);
@@ -790,6 +790,18 @@ describe("RecipeFileLoaderService", () => {
       );
       expect(loader.findV2ByFormId({ formId: "passport-renewal" })).toBeNull();
       expect(loader.findV2ByFormId({ formId: V2_ID })?.id).toBe(V2_ID);
+      expect(loader.findV2ByFormId({ formId: "ghost" })).toBeNull();
+    });
+
+    it("resolves a v2 form through findV2ByFormId, and never a v1 recipe (#55)", async () => {
+      const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+      await writeV2(root, V2_ID);
+      const loader = new RecipeFileLoaderService(root);
+
+      await loader.loadAll();
+
+      expect(loader.findV2ByFormId({ formId: V2_ID })?.id).toBe(V2_ID);
+      expect(loader.findV2ByFormId({ formId: "passport-renewal" })).toBeNull();
       expect(loader.findV2ByFormId({ formId: "ghost" })).toBeNull();
     });
 
