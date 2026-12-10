@@ -22,6 +22,7 @@ import type { ExpressionsService } from "@/expressions/expressions.service";
 import type { CatchmentRoutingService } from "@/catchment/catchment-routing.service";
 import type { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
 import { PARISH_ROUTING_POINTS } from "@/catchment/parish-routing-point";
+import { z } from "zod";
 
 function makeExpressions(
   impl: (cfg: Record<string, unknown>) => Record<string, unknown> = (cfg) =>
@@ -144,13 +145,36 @@ const BASE_DTO: SubmitDto = {
 };
 
 // All a replay's `data` carries: what the forms client reads, never the stored
-// answers (`values`) or audit trail (`meta`) (#187).
+// answers (`values`) or audit trail (`meta`) (#187). The rest are placeholders
+// for forms bundles built before #187, until #199.
 const replayData = (row: FormSubmissionEntity) => ({
   id: row.id,
   referenceCode: row.referenceCode,
   formId: row.formId,
   status: row.status,
   submittedAt: row.submittedAt,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+  idempotencyKey: row.idempotencyKey,
+  values: {},
+  meta: null,
+});
+
+// The pre-#187 forms client's response schema (apps/forms
+// form-submission.type.ts before #187). A bundle built before #187 parses a
+// replay with this, and shows an error if it fails. Delete with #199.
+const pre187ClientSchema = z.object({
+  id: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  idempotencyKey: z.string(),
+  formId: z.string(),
+  formVersion: z.string().nullable().optional(),
+  status: z.string(),
+  values: z.record(z.string(), z.unknown()),
+  meta: z.unknown(),
+  submittedAt: z.string().nullable(),
+  referenceCode: z.string().optional(),
 });
 
 describe("SubmissionsService", () => {
@@ -457,9 +481,34 @@ describe("SubmissionsService", () => {
         const result = await service.submit(BASE_DTO);
 
         expect(result.outcome).toBe("duplicate");
-        expect(result.data).not.toHaveProperty("values");
-        expect(result.data).not.toHaveProperty("meta");
+        expect(result.data.values).toEqual({});
+        expect(result.data.meta).toBeNull();
         expect(result.data).toEqual(replayData(stored));
+      },
+    );
+
+    // Until #199: an open tab with a forms bundle built before #187 must still
+    // parse a replay, or it tells the citizen nothing was saved.
+    it.each([
+      ["submitted", makeEntity()],
+      [
+        "pending payment",
+        makeEntity({
+          status: FormSubmissionStatus.PENDING_PAYMENT,
+          submittedAt: null,
+        }),
+      ],
+    ])(
+      "sends a %s replay the pre-#187 client can parse (#187)",
+      async (_, stored) => {
+        const { service } = makeMocks({ existingEntity: stored });
+
+        const result = await service.submit(BASE_DTO);
+
+        expect(
+          pre187ClientSchema.safeParse(JSON.parse(JSON.stringify(result.data)))
+            .success,
+        ).toBe(true);
       },
     );
 
@@ -702,13 +751,14 @@ describe("SubmissionsService", () => {
       expect(payment.process).not.toHaveBeenCalled();
       expect(result.outcome).toBe("duplicate");
       // The forms client keeps the citizen on its payment branch from these.
-      expect(result.data).toEqual({
+      expect(result.data).toMatchObject({
         id: "race-entity",
         referenceCode: "TF-2606-ABCDEFG",
         formId: "test-form",
         status: FormSubmissionStatus.PENDING_PAYMENT,
         submittedAt: null,
       });
+      expect(result.data).toEqual(replayData(winner));
     });
 
     // #182: the key is unique on its own, so a key stored for another form

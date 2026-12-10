@@ -335,10 +335,32 @@ export class SubmissionsService {
     // Only what clients read (#187): never the stored answers (`values`) or
     // audit trail (`meta`), as anyone holding the key and the form id gets
     // this answer, whatever body they send.
-    const { id, referenceCode, formId, status, submittedAt } = existing;
+    const {
+      id,
+      referenceCode,
+      formId,
+      status,
+      submittedAt,
+      createdAt,
+      updatedAt,
+      idempotencyKey,
+    } = existing;
     return {
       outcome: isProcessing ? "in_progress" : "duplicate",
-      data: { id, referenceCode, formId, status, submittedAt },
+      data: {
+        id,
+        referenceCode,
+        formId,
+        status,
+        submittedAt,
+        // For forms bundles built before #187, whose parser requires these.
+        // Empty placeholders: never the stored answers or audit trail. Remove in #199.
+        createdAt,
+        updatedAt,
+        idempotencyKey,
+        values: {},
+        meta: null,
+      },
       message: isProcessing
         ? "Submission is currently being processed"
         : "Submission already exists",

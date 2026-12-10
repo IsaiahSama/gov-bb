@@ -86,11 +86,13 @@ export function CreateSubmissionDocs() {
     }),
     ApiResponse({
       status: 200,
-      description: "Duplicate — submission already exists",
+      description:
+        "Duplicate — submission already exists. Returns only `id`, `referenceCode`, `formId`, `status` and `submittedAt` (plus empty placeholders until #199)",
     }),
     ApiResponse({
       status: 202,
-      description: "Submission is currently being processed",
+      description:
+        "Submission is currently being processed. Returns only `id`, `referenceCode`, `formId`, `status` and `submittedAt` (plus empty placeholders until #199)",
     }),
     ApiResponse({
       status: 400,

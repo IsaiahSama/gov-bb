@@ -207,12 +207,22 @@ type SubmitOutcome = "created" | "duplicate" | "in_progress";
 export interface SubmitResult {
   outcome: SubmitOutcome;
   /** The stored row on a new submission. A replay sends only the fields
-   *  clients read, never the stored answers or audit trail (#187). */
+   *  clients read, never the stored answers or audit trail (#187), plus
+   *  empty `values`/`meta` placeholders for older forms bundles until #199. */
   data:
     | FormSubmissionEntity
     | Pick<
         FormSubmissionEntity,
-        "id" | "referenceCode" | "formId" | "status" | "submittedAt"
+        | "id"
+        | "referenceCode"
+        | "formId"
+        | "status"
+        | "submittedAt"
+        | "createdAt"
+        | "updatedAt"
+        | "idempotencyKey"
+        | "values"
+        | "meta"
       >;
   message: string;
   statusCode: number;
