@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as FormDemoRouteImport } from './routes/form-demo'
 import { Route as WorkspaceIndexRouteImport } from './routes/_workspace.index'
 import { Route as WorkspaceCategoriesRouteImport } from './routes/_workspace.categories'
 import { Route as WorkspaceCollectionsRouteImport } from './routes/_workspace.collections'
@@ -33,6 +34,11 @@ const WorkspaceRoute = WorkspaceRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FormDemoRoute = FormDemoRouteImport.update({
+  id: '/form-demo',
+  path: '/form-demo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspaceIndexRoute = WorkspaceIndexRouteImport.update({
@@ -113,6 +119,7 @@ const WorkspaceServicesServiceIdDocumentIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof WorkspaceIndexRoute
   '/auth': typeof AuthRoute
+  '/form-demo': typeof FormDemoRoute
   '/categories': typeof WorkspaceCategoriesRoute
   '/collections': typeof WorkspaceCollectionsRouteWithChildren
   '/people': typeof WorkspacePeopleRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/form-demo': typeof FormDemoRoute
   '/categories': typeof WorkspaceCategoriesRoute
   '/collections': typeof WorkspaceCollectionsRouteWithChildren
   '/people': typeof WorkspacePeopleRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_workspace': typeof WorkspaceRouteWithChildren
   '/auth': typeof AuthRoute
+  '/form-demo': typeof FormDemoRoute
   '/_workspace/categories': typeof WorkspaceCategoriesRoute
   '/_workspace/collections': typeof WorkspaceCollectionsRouteWithChildren
   '/_workspace/people': typeof WorkspacePeopleRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/form-demo'
     | '/categories'
     | '/collections'
     | '/people'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
+    | '/form-demo'
     | '/categories'
     | '/collections'
     | '/people'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_workspace'
     | '/auth'
+    | '/form-demo'
     | '/_workspace/categories'
     | '/_workspace/collections'
     | '/_workspace/people'
@@ -221,6 +233,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   WorkspaceRoute: typeof WorkspaceRouteWithChildren
   AuthRoute: typeof AuthRoute
+  FormDemoRoute: typeof FormDemoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -237,6 +250,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/form-demo': {
+      id: '/form-demo'
+      path: '/form-demo'
+      fullPath: '/form-demo'
+      preLoaderRoute: typeof FormDemoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_workspace/': {
@@ -443,6 +463,7 @@ const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   WorkspaceRoute: WorkspaceRouteWithChildren,
   AuthRoute: AuthRoute,
+  FormDemoRoute: FormDemoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

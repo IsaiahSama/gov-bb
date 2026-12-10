@@ -15,6 +15,8 @@ pnpm dev:editor_v2
 
 Open `http://localhost:3000`. Set `PORT` to use another port, for example `PORT=3015 pnpm dev:editor_v2`. The app runs on TanStack Start and Vite in SPA mode.
 
+`/form-demo` (dev only) opens the form canvas on the demo form, with no API or sign-in.
+
 The public-page preview is a local React template in `src/templates`, using the GovBB design-system packages and `govbbmarkd`. Vite builds it with the editor; no landing build, renderer URL or separate asset-copy step is needed. See [Site preview](docs/SITE-PREVIEW.md) for its behavior and browser checks.
 
 Run [api_v2](../api_v2/README.md) with its Google authentication configuration first. Opening the editor checks your session, then offers **Continue with Google** if you are signed out. Only that action starts sign-in; use a Google Workspace account on a domain api_v2 allows (`govtech.bb`). The API session expires after eight hours. The editor checks it on workspace entry, window focus and expiry, reuses an unexpired admission between workspace screens, and verifies the session cookie after Google returns. Cancellation, denied accounts, unavailable authentication and blocked cookies stop at a recovery screen instead of restarting sign-in.
