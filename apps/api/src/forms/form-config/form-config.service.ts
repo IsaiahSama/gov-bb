@@ -134,6 +134,10 @@ export class FormConfigService {
    * `parseFormConfigBlob` is allowed to throw: silently dropping a payment
    * processor would turn a paid form free. Mirroring `resolveMdaEmail`, there is
    * no try/catch, so a DB error propagates as an infra failure (ADR 0056).
+   *
+   * v1 recipes only. A v2 definition holds its own environment's processors,
+   * so the API never reads these for a v2 form (#85). The rows stay until
+   * cutover (#34), so a form switched back to v1 keeps them.
    */
   async resolveProcessors(formId: string): Promise<Processor[]> {
     const config = await this.formConfigRepo.findOne({ where: { formId } });

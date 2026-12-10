@@ -874,7 +874,13 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
       formConfig,
       serviceStatus,
     );
-    return { title: definition.title as string, registry, loader, service };
+    return {
+      title: definition.title as string,
+      registry,
+      formConfig,
+      loader,
+      service,
+    };
   }
 
   it("lists a public v2 form from its settings, and a preview one only with a token", async () => {
@@ -997,6 +1003,54 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
     ).toEqual([]);
     expect(form?.served).not.toHaveProperty("processors");
     expect(await service.findV2ByFormId({ formId: "public-form" })).toBe(form);
+  });
+
+  // The form's form_config row still holds v1 processors, a payment among
+  // them. v2 never reads them (#85); the form gets them back only if it is
+  // switched back to v1, until cutover (#34).
+  it("takes a v2 form's processors from its definition alone, and a form switched back to v1 still merges its form_config row (#85)", async () => {
+    const DB_EMAIL = { type: "email", config: { to: "db@example.com" } };
+    const DB_PAYMENT = {
+      type: "payment",
+      config: { paymentCode: "DB", amount: 25 },
+    };
+    const RECIPE_PAYMENT = {
+      type: "payment",
+      config: { paymentCode: "RECIPE", amount: 10 },
+    };
+    const { registry, formConfig, loader, service } = await serviceOver({
+      "public-form": { visibility: "public" },
+    });
+    (formConfig.resolveProcessors as Mock).mockResolvedValue([
+      DB_EMAIL,
+      DB_PAYMENT,
+    ]);
+    const { processors } = await v2Definition();
+
+    const form = await service.findV2ByFormId({ formId: "public-form" });
+
+    expect(form?.served.requiresPayment).toBe(false);
+    expect(form?.definition.processors).toEqual(processors);
+    expect(formConfig.resolveProcessors).not.toHaveBeenCalled();
+
+    loader.replaceAll(
+      new Map([
+        ["public-form", { ...MOCK_RECIPE, formId: "public-form" } as never],
+      ]),
+    );
+    (registry.hydrateForm as Mock).mockResolvedValue({
+      ...MOCK_HYDRATED,
+      processors: [RECIPE_PAYMENT],
+    });
+
+    const contract = await service.findByFormId({
+      formId: "public-form",
+      includeProcessors: true,
+    });
+
+    expect(contract.processors).toEqual([DB_EMAIL, DB_PAYMENT]);
+    expect(contract.requiresPayment).toBe(true);
+    expect(formConfig.resolveProcessors).toHaveBeenCalledWith("public-form");
   });
 
   it("builds a v2 form afresh once a reload or api_v2 install replaces its definition (#55)", async () => {
