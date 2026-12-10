@@ -146,7 +146,14 @@ describe("seven full native form fixtures", () => {
         for (const block of exported.schema.blocks)
           if (block.type === "page") form.steps.push({ id: block.id, elements: [] });
           else if (block.type === "calculated") form.calculated.push(block);
-          else if (block.type !== "logic") form.steps.at(-1)!.elements.push(block);
+          else if (block.type !== "logic") {
+            // The check reads a config only for the content blocks it nests, so it takes an object (#84)
+            const { config, ...element } = block;
+
+            form.steps
+              .at(-1)!
+              .elements.push({ ...element, ...(config instanceof Object && { config }) });
+          }
 
         expect(v2.checkIdsAndKeys(form), name).toEqual([]);
 
