@@ -508,6 +508,14 @@ describe("SubmissionPipelineService", () => {
       expect(auditTrail.schemaVersion).toBe(2);
     });
 
+    it("stamps the v1 recipe's format as formSchemaVersion 1, apart from its own schemaVersion (#47)", async () => {
+      draftsService.findById.mockResolvedValue(mockDraft());
+      definitionsService.findByFormId.mockResolvedValue(mockContract());
+
+      const { auditTrail } = await service.run(baseDto());
+      expect(auditTrail.formSchemaVersion).toBe(1);
+    });
+
     it("records activeFieldIds and hiddenFieldIds from ConditionResult", async () => {
       draftsService.findById.mockResolvedValue(mockDraft());
       definitionsService.findByFormId.mockResolvedValue(mockContract());

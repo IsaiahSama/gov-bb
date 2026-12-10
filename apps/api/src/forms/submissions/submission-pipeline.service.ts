@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import { validate as validateFields } from "@govtech-bb/form-validation";
-import type {
-  ServiceContract,
-  RepeatableBehaviour,
-  Primitive,
+import {
+  v2,
+  type ServiceContract,
+  type RepeatableBehaviour,
+  type Primitive,
 } from "@govtech-bb/form-types";
 import type { FormDraftEntity } from "@/database/entities/form-draft.entity";
 import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
@@ -163,7 +164,7 @@ export class SubmissionPipelineService {
       fileFieldsByStep,
     });
 
-    const auditTrail = this.buildAuditTrail(dto, draft, cond);
+    const auditTrail = this.buildAuditTrail(dto, draft, cond, contract);
 
     return { draft, contract, auditTrail, normalizedValues };
   }
@@ -299,6 +300,7 @@ export class SubmissionPipelineService {
     dto: SubmitDto,
     draft: FormDraftEntity | null,
     cond: ReturnType<typeof evaluateFormConditions>,
+    contract: ServiceContract,
   ): SubmissionAuditTrailV2 {
     const visitedPages = draft
       ? Array.from({ length: draft.lastActivePage + 1 }, (_, i) => i)
@@ -328,6 +330,8 @@ export class SubmissionPipelineService {
 
     return {
       schemaVersion: 2,
+      // The format of the definition validated against, not this trail's (#47).
+      formSchemaVersion: v2.formSchemaVersion(contract),
       pinnedFormVersion: draft?.formVersion ?? dto.formVersion ?? null,
       draftId: dto.draftId ?? null,
       activeStepIds: Array.from(cond.activeStepIds),
