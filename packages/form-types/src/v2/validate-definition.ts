@@ -47,6 +47,16 @@ import type { ValidationRule } from "./validation";
  *   a number, date a date (`today` and `submittedAt` are dates), choice-label
  *   a choice's answer, boolean-label a boolean. An answer is typed by its
  *   question's kind, a calculated value by its `valueType`.
+ * - Answers carry no type at runtime, so a condition is checked by the types
+ *   of what it reads (#153): gt, gte, lt and lte never read text or a
+ *   boolean; eq and ne never compare text with a date or time, or anything
+ *   with "", which no answer is; and `selected` never tests a repeated
+ *   question.
+ * - A rule type applies only to the kinds validation.ts gives it, and a
+ *   fileTypes entry names an extension or a whole MIME type.
+ * - No element sits under itself, no rule hides the review or confirmation
+ *   page, and a hidden question sits on a page that always shows. CAMS
+ *   catchment routing reads hidden coordinates and a single-choice parish.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -936,8 +946,8 @@ export function validateDefinition(
     });
   });
 
-  // A hidden question is always submitted (questions.ts), so it sits on a
-  // page that always shows: its source may sit on a hidden one.
+  // A hidden question is always submitted (questions.ts), even on a page
+  // logic hides, so it sits on a page that always shows.
   for (const { node, path, at } of index.values())
     if (node?.kind === "hidden" && hideable.has(at))
       report(
