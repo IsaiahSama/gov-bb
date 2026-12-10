@@ -1,6 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import type { Processor } from "@govtech-bb/form-types";
-import { type ExpressionContext, Missing } from "@govtech-bb/form-runtime";
+import {
+  type ExpressionContext,
+  Invalid,
+  Missing,
+} from "@govtech-bb/form-runtime";
+import { SCHOOL_EMAILS, SCHOOL_EMAIL_FALLBACK } from "@govtech-bb/registry";
 import { ExpressionsModule } from "./expressions.module";
 import { ExpressionsService } from "./expressions.service";
 
@@ -336,19 +341,105 @@ describe("ExpressionsService", () => {
       expect(kept).toEqual(fixed);
     });
 
-    // Until the owner answers on #218: an answer-derived address would get
-    // the MDA summary.
-    it("leaves an expression recipient unevaluated, so it is refused", () => {
-      const [result] = resolve([
-        {
-          type: "email",
-          config: {
-            recipient: { op: "toText", args: [{ answer: "email" }] },
+    // #247: the textbook grant's school email, a lookup keyed by an answer.
+    // An answer-derived one is refused when the definition loads (#240), and
+    // again by the listener, which has the definition.
+    describe("an expression recipient", () => {
+      const SUBJECT = "A textbook grant application has been received";
+      const ENTRIES = Object.entries(SCHOOL_EMAILS).map(([key, value]) => ({
+        key,
+        value,
+      }));
+      const lookup = (entries = ENTRIES) => ({
+        type: "email",
+        config: {
+          recipient: {
+            op: "lookup",
+            args: [{ answer: "child-school" }],
+            entries,
+            fallback: SCHOOL_EMAIL_FALLBACK,
           },
+          subject: SUBJECT,
         },
-      ]);
-      expect(result).toBeInstanceOf(Error);
-      expect((result as Error).message).toMatch(/config\.recipient/);
+      });
+      const at = (school: unknown, value: unknown = Missing) => ({
+        answer: (id: string) => (id === "child-school" ? school : Missing),
+        value: (id: string) => (id === "inbox" ? value : Missing),
+      });
+      const sent = (recipient: string) => ({
+        type: "email",
+        config: { recipient, subject: SUBJECT },
+      });
+
+      it.each(ENTRIES)("sends $key's email to $value", ({ key, value }) => {
+        expect(
+          service.resolveProcessorsV2([lookup()], at(key) as ExpressionContext),
+        ).toEqual([sent(value)]);
+      });
+
+      it("sends a school the lookup lacks to its fallback", () => {
+        expect(
+          service.resolveProcessorsV2(
+            [lookup()],
+            at("not-listed") as ExpressionContext,
+          ),
+        ).toEqual([sent(SCHOOL_EMAIL_FALLBACK)]);
+      });
+
+      it("sends to a calculated value", () => {
+        const calculated = {
+          type: "email",
+          config: { recipient: { value: "inbox" }, subject: SUBJECT },
+        };
+        expect(
+          service.resolveProcessorsV2(
+            [calculated],
+            at(Missing, "unit@mes.gov.bb") as ExpressionContext,
+          ),
+        ).toEqual([sent("unit@mes.gov.bb")]);
+      });
+
+      it.each([
+        ["a missing school", lookup(), at(Missing)],
+        ["an invalid school", lookup(), at(Invalid)],
+        [
+          "a picked value that isn't an email address",
+          lookup([{ key: "x", value: "BayPrimary" }]),
+          at("x"),
+        ],
+        [
+          "two addresses",
+          lookup([{ key: "x", value: "a@mes.gov.bb, b@mes.gov.bb" }]),
+          at("x"),
+        ],
+        [
+          "a number",
+          { type: "email", config: { recipient: { value: "inbox" } } },
+          at(Missing, 10),
+        ],
+      ])("fails %s at its own index alone, naming no value", (_, p, ctx) => {
+        const fixed = { type: "email", config: { recipient: "a@example.com" } };
+        const [kept, failed] = service.resolveProcessorsV2(
+          [fixed, p],
+          ctx as ExpressionContext,
+        );
+        expect(kept).toEqual(fixed);
+        expect(failed).toBeInstanceOf(Error);
+        expect((failed as Error).message).toBe(
+          "Processor[1] (email) failed post-resolution validation: config.recipient doesn't resolve to one email address",
+        );
+      });
+
+      it("leaves the receipt, the MDA inbox and the contact to the handler", () => {
+        const kinds = [
+          { answer: "child-school" },
+          { context: "departmentEmail" },
+          { contact: "email" },
+        ].map((recipient) => ({ type: "email", config: { recipient } }));
+        expect(
+          service.resolveProcessorsV2(kinds, at("x") as ExpressionContext),
+        ).toEqual(kinds);
+      });
     });
 
     it("never puts an answer in a failure's message", () => {

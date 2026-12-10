@@ -13,7 +13,7 @@ import {
   emailRecipientKind,
   sendTerminalFailureAlert,
 } from "./terminal-failure-alert";
-import type { Processor } from "@govtech-bb/form-types";
+import { type Processor, v2 } from "@govtech-bb/form-types";
 import {
   formSchemaVersionOf,
   type SubmissionCreatedEvent,
@@ -185,7 +185,9 @@ export class SubmissionProcessorListener {
    * answers, with `today` and `submittedAt` the submission's (`readBackV2`).
    * An entry that fails keeps its index, as given, and is added to
    * `unresolved`, so only it is skipped. The log names the entry, never a
-   * value: they can hold answers.
+   * value: they can hold answers. An email whose recipient reads an answer
+   * fails too, though the definition check refuses one when it loads (#240):
+   * it would send every answer and file to an address the applicant chose.
    */
   private async resolveV2(
     payload: SubmissionCreatedEvent,
@@ -199,7 +201,13 @@ export class SubmissionProcessorListener {
     const { context } = readBackV2(form.definition, payload);
     return this.expressions
       .resolveProcessorsV2(payload.processors, context)
-      .map((entry, index) => {
+      .map((resolved, index) => {
+        const p = payload.processors[index] as unknown as v2.Processor;
+        const entry =
+          p.type === "email" &&
+          v2.recipientCarriesAnswer(p.config.recipient, form.definition)
+            ? new Error(`Processor[${index}] (email) recipient reads an answer`)
+            : resolved;
         if (!(entry instanceof Error)) return entry as unknown as Processor;
         this.logger.error(
           `Processor "${payload.processors[index].type}" index=${index} could not be resolved for submission ${payload.submissionId}`,
