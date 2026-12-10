@@ -23,3 +23,4 @@ export * from "./questions";
 export * from "./pages";
 export * from "./processors";
 export * from "./form";
+export * from "./validate-definition";

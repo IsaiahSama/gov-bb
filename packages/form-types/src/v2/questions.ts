@@ -606,23 +606,21 @@ const patchById = <T extends { id: string }>(
 };
 
 /**
- * The inline question a ref places: its component with its overrides merged
- * in, as "Overrides" above says. Throws a ZodError when the result isn't a
- * question, such as options on a text component.
+ * `applyOverrides`' merge, before it is parsed. The definition validator
+ * (#90) reads a failed parse's paths against it to find the override at
+ * fault.
  */
-export function applyOverrides(
+export function mergeOverrides(
   component: Component,
   ref: ComponentRef,
-): Question {
+): Record<string, unknown> {
   const { required, validation, options, config, parts, ...replaced } =
     ref.overrides ?? {};
   // What the merge reads of the component, whatever its kind.
   const base: Partial<Asked> & { options?: Option[]; config?: object } =
     component;
   const { key, visible, layout } = ref;
-  // Parsing builds new objects, so the question shares none with the
-  // component or the ref.
-  return questionSchema.parse({
+  return {
     ...component,
     ...replaced,
     ...(required && { required: { ...base.required, ...required } }),
@@ -641,7 +639,21 @@ export function applyOverrides(
     ...(key !== undefined && { key }),
     ...(visible !== undefined && { visible }),
     ...(layout !== undefined && { layout }),
-  });
+  };
+}
+
+/**
+ * The inline question a ref places: its component with its overrides merged
+ * in, as "Overrides" above says. Throws a ZodError when the result isn't a
+ * question, such as options on a text component.
+ */
+export function applyOverrides(
+  component: Component,
+  ref: ComponentRef,
+): Question {
+  // Parsing builds new objects, so the question shares none with the
+  // component or the ref.
+  return questionSchema.parse(mergeOverrides(component, ref));
 }
 
 /** A page element: an inline question, a component ref or a content block. */

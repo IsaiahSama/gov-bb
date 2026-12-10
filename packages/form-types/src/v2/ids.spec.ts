@@ -397,5 +397,20 @@ describe("v2 checkIdsAndKeys", () => {
         }),
       ).toEqual(['duplicate id "help"', 'duplicate id "name"']);
     });
+
+    // A component's own hint needs the registry: the validator reads it (#90).
+    it("reads content blocks in a ref's override hint", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed(
+              "applicant",
+              ref("email", { overrides: { hint: [paragraph("help")] } }),
+              ref("telephone", { overrides: { hint: [paragraph("help")] } }),
+            ),
+          ],
+        }),
+      ).toEqual(['duplicate id "help"']);
+    });
   });
 });

@@ -48,26 +48,32 @@ type ElementIds = (Identified | RefIdentified) & {
   hint?: unknown;
   config?: object;
   submit?: boolean;
-  overrides?: { submit?: boolean };
+  overrides?: { submit?: boolean; hint?: unknown };
 };
 
 /**
  * The parts of a form `checkIdsAndKeys` reads: pages (#86) with their
  * elements (#84), and calculated values (#68).
  * - A component ref is a question. Its id is `effectiveId`'s.
- * - Content blocks nested in a question's hint, a callout or an expandable
- *   share the namespace, so the check reads them too. List items don't: their
- *   ids are unique within their list (#81).
+ * - Content blocks nested in a question's hint, a ref's `overrides.hint`, a
+ *   callout or an expandable share the namespace, so the check reads them
+ *   too. List items don't: their ids are unique within their list (#81). A
+ *   component's own hint needs the registry: the validator (#90) checks it.
  */
 export type FormIds = {
   steps: (Identified & { elements: ElementIds[] })[];
   calculated?: (Identified & { scope?: string })[];
 };
 
-// The content blocks an element holds: a hint's, or a callout's or an
-// expandable's `config.blocks`. Inline rich text has no `type`.
-const nestedBlocks = ({ hint, config }: ElementIds): ElementIds[] =>
-  [hint, config && "blocks" in config ? config.blocks : undefined]
+// The content blocks an element holds: a hint's or a ref's override hint's,
+// or a callout's or an expandable's `config.blocks`. Inline rich text has no
+// `type`.
+const nestedBlocks = ({ hint, config, overrides }: ElementIds): ElementIds[] =>
+  [
+    hint,
+    overrides?.hint,
+    config && "blocks" in config ? config.blocks : undefined,
+  ]
     .flatMap((list) => (Array.isArray(list) ? list : []))
     .filter((block) => typeof block?.type === "string");
 

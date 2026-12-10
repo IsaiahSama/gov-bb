@@ -1,0 +1,669 @@
+import type { Condition } from "./expressions";
+import { formDefinitionSchema } from "./form";
+import { effectiveId } from "./ids";
+import type { LogicAction } from "./logic";
+import type { Page } from "./pages";
+import type { Processor } from "./processors";
+import {
+  mergeOverrides,
+  optionSchema,
+  questionSchema,
+  type Component,
+  type ComponentRef,
+  type Overrides,
+  type Question,
+} from "./questions";
+import { displayReferenceSchema, type ContentBlock } from "./rich-text";
+import { validationRuleSchema } from "./validation";
+
+/*
+ * The definition validator (#90): every check on a v2 definition that needs
+ * the whole form, or the registry, in one pure function. The API, CI and
+ * editor_v2 all run it, so it touches no I/O and no Node API. ADR 0142 has
+ * editor_v2 run it before api_v2 stores a definition.
+ *
+ * `validateDefinition` never throws and reports every issue it finds, each
+ * with a stable `code` and the `path` into the definition where it is.
+ * - A definition that doesn't parse reports the schema's issues, code
+ *   `schema`, and nothing else: the checks below need its shape. The schema
+ *   already holds what needs no other element: unique ids across the form
+ *   (ADR 0020) and keys per scope (`checkIdsAndKeys`), unique option and
+ *   rule ids per question, known override keys (the strict overrides
+ *   schema, which replaces v1's `checkOverrideKeys` and keeps logic out of
+ *   overrides) and the CAMS connector's flat keys (`checkCamsFormData`).
+ * - Each component ref is merged with `applyOverrides`' merge. A merge that
+ *   fails reports its issues at the override that caused them, or at the
+ *   ref when the component itself is at fault. A component is strict, so
+ *   one holding logic fails to merge; one that reads an answer is reported.
+ * - Every id a reference names resolves to the right kind of element, and
+ *   only what runs per entry of a repeating page reads into it (#68, #72).
+ * - What the API doesn't serve yet (calculators, and the setValue, error,
+ *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
+ *   this.
+ *
+ * Stored definitions. Each environment's definitions live in its database,
+ * so a registry edit that drops or renames a rule or option id turns a
+ * stored patch on it into an add, which fails to merge when served. Run this
+ * over the stored definitions against the edited registry to find them
+ * (`override-unknown-id`).
+ */
+
+/** The registry's v2 components, keyed `components/<name>` (#61). */
+export type Registry = Readonly<Record<string, Component>>;
+
+export type DefinitionIssue = {
+  code:
+    | "schema"
+    | "unknown-component"
+    | "invalid-component"
+    | "invalid-override"
+    | "override-unknown-id"
+    | "duplicate-id"
+    | "component-logic"
+    | "unknown-reference"
+    | "unknown-option"
+    | "unknown-item"
+    | "repeat-scope"
+    | "bad-scope"
+    | "first-page-hidden"
+    | "hidden-target"
+    | "required-missing"
+    | "repeat-continue"
+    | "bad-goto"
+    | "address-target"
+    | "hidden-without-source"
+    | "inline-secret";
+  /** Where the issue is: a path into the definition, as zod's. */
+  path: PropertyKey[];
+  message: string;
+};
+
+type Path = PropertyKey[];
+type What = "page" | "question" | "content block" | "calculated value";
+// Where a part of an element sits in the definition: for a ref, undefined
+// when the part is its component's own.
+type Locate = (sub: Path) => Path | undefined;
+
+// An id the form defines.
+type Found = {
+  what: What;
+  path: Path;
+  // The repeating page it sits in, or "" for none.
+  home: string;
+  // Its page's place in the form; -1 for a calculated value.
+  at: number;
+  page?: Page;
+  // An element's question or content block: none for a ref that didn't merge.
+  node?: Question | ContentBlock;
+  locate?: Locate;
+};
+
+// An answer or calculated value read, or a `selected` condition.
+type Read = {
+  id: string;
+  what: What;
+  scope?: "form" | "current";
+  option?: string;
+};
+
+const [answerReference, valueReference] = displayReferenceSchema.options;
+
+// Every read in a value (rich text, an expression, a condition), with its
+// path.
+function* reads(value: unknown, path: Path): Generator<[Read, Path]> {
+  if (!value || typeof value !== "object") return;
+  const answer = answerReference.safeParse(value);
+  const calculated = valueReference.safeParse(value);
+  if (answer.success) {
+    const { answer: id, scope } = answer.data;
+    yield [{ id, what: "question", scope }, path];
+  } else if (calculated.success) {
+    const { value: id, scope } = calculated.data;
+    yield [{ id, what: "calculated value", scope }, path];
+  } else if ("op" in value && value.op === "selected") {
+    const { question, option, scope } = value as Extract<
+      Condition,
+      { op: "selected" }
+    >;
+    yield [{ id: question, what: "question", scope, option }, path];
+  } else
+    for (const [key, child] of Object.entries(value))
+      yield* reads(child, [...path, Array.isArray(value) ? Number(key) : key]);
+}
+
+// What each action but setVisible targets (logic.ts).
+const actionTargets = {
+  setRequired: ["question"],
+  setLabel: ["question"],
+  setHint: ["question"],
+  setTitle: ["page"],
+  setValue: ["calculated value"],
+  error: ["question", "page"],
+  setCompletionEnabled: ["page"],
+  goTo: ["page"],
+} satisfies Record<Exclude<LogicAction["type"], "setVisible">, What[]>;
+
+// The question an address lookup's target names (questions.ts).
+const fills = {
+  line2: ["a text question", (q: Question) => q.kind === "text"],
+  parish: [
+    "a dropdown choice",
+    (q: Question) =>
+      q.kind === "choice" && q.config.presentation === "dropdown",
+  ],
+  coordinates: ["a hidden question", (q: Question) => q.kind === "hidden"],
+} as const;
+
+// Credentials go through a webhook's `auth` and a `secretEnv` (#9).
+const secret =
+  "authori[sz]ation|api[-_]?key|token|secret|password|credential|cookie|signature";
+const secretHeader = new RegExp(secret, "i");
+const secretQuery = new RegExp(`[?&][^=&#]*(?:${secret})`, "i");
+
+const hasOption = (node: Found["node"], option: string) =>
+  !node ||
+  (node.kind === "choice" && node.options.some(({ id }) => id === option));
+
+/**
+ * Every issue in a v2 definition, checked against the registry's
+ * components. Empty when the definition is valid.
+ */
+export function validateDefinition(
+  definition: unknown,
+  registry: Registry,
+): DefinitionIssue[] {
+  const parsed = formDefinitionSchema.safeParse(definition);
+  if (!parsed.success)
+    return parsed.error.issues.map(({ path, message }) => ({
+      code: "schema",
+      path,
+      message,
+    }));
+  const form = parsed.data;
+  const issues: DefinitionIssue[] = [];
+  const report = (code: DefinitionIssue["code"], path: Path, message: string) =>
+    void issues.push({ code, path, message });
+
+  const repeating = new Set(
+    form.steps.flatMap((page) =>
+      "repeat" in page && page.repeat ? [page.id] : [],
+    ),
+  );
+  const homeOf = (scope?: string) =>
+    scope && repeating.has(scope) ? scope : "";
+  const checkScope = (scope: string | undefined, path: Path) => {
+    if (scope && !repeating.has(scope))
+      report("bad-scope", path, `"${scope}" names no repeating page`);
+  };
+
+  // The question a ref places, from its component and overrides.
+  const place = (ref: ComponentRef, path: Path) => {
+    const component = registry[ref.ref];
+    if (!component)
+      return void report(
+        "unknown-component",
+        [...path, "ref"],
+        `The registry has no "${ref.ref}"`,
+      );
+    const { overrides } = ref;
+    // A patch for a rule or option the component lacks: `null` removes
+    // nothing, and anything short of a whole rule or option fails to merge.
+    let adds = false;
+    for (const list of ["validation", "options"] as const) {
+      const patches = overrides?.[list];
+      if (!patches || Array.isArray(patches)) continue;
+      const own = (component as { [key in typeof list]?: { id: string }[] })[
+        list
+      ];
+      const schema =
+        list === "validation" ? validationRuleSchema : optionSchema;
+      for (const [id, patch] of Object.entries(
+        patches as Record<string, object | null>,
+      )) {
+        if (
+          own?.some((item) => item.id === id) ||
+          (patch && schema.safeParse({ id, ...patch }).success)
+        )
+          continue;
+        report(
+          "override-unknown-id",
+          [...path, "overrides", list, id],
+          `"${ref.ref}" has no ${list === "validation" ? "rule" : "option"} "${id}" to ${patch ? "patch, and a new one needs all its fields" : "remove"}`,
+        );
+        adds ||= patch !== null;
+      }
+    }
+    if (adds) return;
+
+    const merged = mergeOverrides(component, ref);
+    const locate: Locate = (sub) => {
+      const [key, next, ...rest] = sub;
+      if (key === undefined) return overrides && [...path, "overrides"];
+      const own: unknown = overrides?.[key as keyof Overrides];
+      if (own === undefined) return undefined;
+      // Validation, and an options patch, merge by id.
+      if (
+        (key === "validation" || key === "options") &&
+        typeof next === "number" &&
+        !Array.isArray(own)
+      ) {
+        const id = (merged[key] as { id: string }[])[next]?.id;
+        return id !== undefined && id in (own as object)
+          ? [...path, "overrides", key, id, ...rest]
+          : undefined;
+      }
+      // Config and parts merge key by key.
+      if (
+        (key === "config" || key === "parts") &&
+        next !== undefined &&
+        !(next in (own as object))
+      )
+        return undefined;
+      return [...path, "overrides", ...sub];
+    };
+    const result = questionSchema.safeParse(merged);
+    if (result.success) return { question: result.data, locate };
+    for (const issue of result.error.issues)
+      for (const sub of issue.code === "unrecognized_keys"
+        ? issue.keys.map((key) => [...issue.path, key])
+        : [issue.path]) {
+        const at = locate(sub);
+        if (at) report("invalid-override", at, issue.message);
+        else
+          report(
+            "invalid-component",
+            [...path, "ref"],
+            `"${ref.ref}" doesn't make a question: ${issue.message} (at ${sub.map(String).join(".")})`,
+          );
+      }
+  };
+
+  // Every id the form defines. The schema has checked them unique, but for
+  // the content blocks in a component's own hint.
+  const index = new Map<string, Found>();
+  const placed: Found[] = [];
+  const add = (id: string, found: Found) => {
+    if (index.has(id))
+      report(
+        "duplicate-id",
+        found.path,
+        `The id "${id}" is used twice: a component's hint brings it`,
+      );
+    else index.set(id, found);
+    return found;
+  };
+  // An element and the blocks it holds: a hint's, or a callout's or an
+  // expandable's `config.blocks`, as `checkIdsAndKeys` reads them.
+  const visit = (
+    node: Question | ContentBlock,
+    path: Path,
+    locate: Locate,
+    home: string,
+    at: number,
+  ): Found => {
+    const what = node.type === "content" ? "content block" : "question";
+    const found = add(node.id, { what, path, home, at, node, locate });
+    const { hint, config } = node as { hint?: unknown; config?: object };
+    for (const [list, prefix] of [
+      [hint, ["hint"]],
+      [
+        (config as { blocks?: unknown } | undefined)?.blocks,
+        ["config", "blocks"],
+      ],
+    ] as const)
+      if (Array.isArray(list))
+        list.forEach((block, k) => {
+          if (block?.type !== "content") return;
+          const sub = [...prefix, k];
+          visit(
+            block,
+            locate(sub) ?? path,
+            (rest) => locate([...sub, ...rest]),
+            home,
+            at,
+          );
+        });
+    return found;
+  };
+
+  form.steps.forEach((page, at) => {
+    const path = ["steps", at];
+    const home = homeOf(page.id);
+    add(page.id, { what: "page", path, home: "", at, page });
+    page.elements.forEach((element, j) => {
+      const elementPath = [...path, "elements", j];
+      if (!("ref" in element))
+        placed.push(
+          visit(
+            element,
+            elementPath,
+            (sub) => [...elementPath, ...sub],
+            home,
+            at,
+          ),
+        );
+      else {
+        const merged = place(element, elementPath);
+        if (merged)
+          placed.push(
+            visit(merged.question, elementPath, merged.locate, home, at),
+          );
+        else
+          add(effectiveId(element), {
+            what: "question",
+            path: elementPath,
+            home,
+            at,
+          });
+      }
+    });
+  });
+  form.calculated?.forEach(({ id, scope }, i) =>
+    add(id, {
+      what: "calculated value",
+      path: ["calculated", i],
+      home: homeOf(scope),
+      at: -1,
+    }),
+  );
+
+  // An id used as a `what`, from `context` (the repeating page it runs per
+  // entry of, or ""). A read's `scope: "form"` reads outside the repeat.
+  const resolve = (
+    id: string,
+    whats: What[],
+    path: Path,
+    context: string,
+    scope?: Read["scope"],
+  ) => {
+    const found = index.get(id);
+    if (!found || !whats.includes(found.what))
+      return void report(
+        "unknown-reference",
+        path,
+        `"${id}" names no ${whats.join(" or ")}`,
+      );
+    if (scope === "current" && !context)
+      report(
+        "repeat-scope",
+        path,
+        `Only what runs per entry of a repeating page reads with scope "current"`,
+      );
+    else if (found.home !== (scope === "form" ? "" : context))
+      report(
+        "repeat-scope",
+        path,
+        found.home
+          ? `"${id}" is on the repeating page "${found.home}": only what runs per entry of it may use it`
+          : `"${id}" is outside the repeating page "${context}": read it with scope "form"; a rule scoped to the page changes only its entries`,
+      );
+    return found;
+  };
+  const read = (
+    [{ id, what, scope, option }, path]: [Read, Path],
+    context: string,
+  ) => {
+    const found = resolve(id, [what], path, context, scope);
+    if (found && option !== undefined && !hasOption(found.node, option))
+      report("unknown-option", path, `"${id}" has no option "${option}"`);
+  };
+
+  // Elements: what they read, where they sit, and address lookups' targets.
+  for (const r of reads(form.description, ["description"])) read(r, "");
+  form.steps.forEach((page, at) => {
+    const pageItself = { ...page, elements: [] };
+    for (const r of reads(pageItself, ["steps", at])) read(r, homeOf(page.id));
+  });
+  const sources = new Set<string>();
+  for (const { node, path, locate, home } of placed) {
+    for (const [r, sub] of reads(node, [])) {
+      const at = locate?.(sub);
+      if (at) read([r, at], home);
+      else
+        report(
+          "component-logic",
+          [...path, "ref"],
+          `A component carries no logic, but this one reads "${r.id}"`,
+        );
+    }
+    if (node?.kind !== "address-lookup") continue;
+    for (const [slot, id] of Object.entries(
+      (node.config?.targets ?? {}) as Record<string, string>,
+    )) {
+      const [noun, fits] = fills[slot as keyof typeof fills];
+      const at = locate?.(["config", "targets", slot]);
+      if (!at) {
+        report(
+          "component-logic",
+          [...path, "ref"],
+          `A component carries no logic: the form sets an address lookup's targets`,
+        );
+        continue;
+      }
+      const target = resolve(id, ["question"], at, home);
+      if (target?.node && !fits(target.node as Question))
+        report(
+          "address-target",
+          at,
+          `An address lookup's ${slot} fills ${noun}`,
+        );
+      if (slot === "coordinates") sources.add(id);
+    }
+  }
+  for (const { node, path, at } of index.values()) {
+    if (node?.kind === "hidden" && !sources.has(node.id))
+      report(
+        "hidden-without-source",
+        path,
+        `A hidden question needs a source: name it as an address lookup's coordinates`,
+      );
+    const under = node && "layout" in node ? node.layout?.under : undefined;
+    if (!under) continue;
+    const id = "block" in under ? under.block : under.question;
+    const target = index.get(id);
+    const whats: What[] =
+      "block" in under ? ["question", "content block"] : ["question"];
+    const where = [...path, "layout", "under"];
+    if (target?.at !== at || !whats.includes(target.what))
+      report(
+        "unknown-reference",
+        where,
+        `"${id}" names no ${whats.join(" or ")} on this page`,
+      );
+    else if ("option" in under && !hasOption(target.node, under.option))
+      report(
+        "unknown-option",
+        where,
+        `"${id}" has no option "${under.option}"`,
+      );
+  }
+
+  // Logic: what each rule reads and changes (logic.ts).
+  form.logic?.forEach((rule, i) => {
+    const path = ["logic", i];
+    const context = homeOf(rule.scope);
+    checkScope(rule.scope, [...path, "scope"]);
+    for (const r of reads(rule, path)) read(r, context);
+    rule.actions.forEach((action, j) => {
+      const at = [...path, "actions", j];
+      if (action.type === "setVisible") {
+        action.targets.forEach((target, k) => {
+          const where = [...at, "targets", k];
+          if (typeof target === "string") {
+            const found = resolve(
+              target,
+              ["page", "question", "content block"],
+              where,
+              context,
+            );
+            if (found?.what === "page" && found.at === 0)
+              report("first-page-hidden", where, "The first page always shows");
+            if (found?.node?.kind === "hidden")
+              report(
+                "hidden-target",
+                where,
+                "A hidden question is never shown",
+              );
+          } else if ("list" in target) {
+            const found = resolve(
+              target.list,
+              ["content block"],
+              where,
+              context,
+            );
+            const items =
+              found?.node?.kind === "list" &&
+              Array.isArray(found.node.config.items)
+                ? found.node.config.items.flatMap((item) => [
+                    item,
+                    ...(item.items ?? []),
+                  ])
+                : [];
+            if (found && !items.some(({ id }) => id === target.item))
+              report(
+                "unknown-item",
+                where,
+                `"${target.list}" has no list item "${target.item}"`,
+              );
+          } else {
+            const found = resolve(
+              target.question,
+              ["question"],
+              where,
+              context,
+            );
+            if (found?.node?.kind === "hidden")
+              report(
+                "hidden-target",
+                where,
+                "A hidden question is never shown",
+              );
+            else if (
+              found &&
+              "option" in target &&
+              !hasOption(found.node, target.option)
+            )
+              report(
+                "unknown-option",
+                where,
+                `"${target.question}" has no option "${target.option}"`,
+              );
+          }
+        });
+        return;
+      }
+      const where = [...at, "target"];
+      const found = resolve(
+        action.target,
+        actionTargets[action.type],
+        where,
+        context,
+      );
+      if (
+        action.type === "setRequired" &&
+        found?.node &&
+        !("required" in found.node && found.node.required)
+      )
+        report(
+          "required-missing",
+          where,
+          "A question a rule makes required carries `required`, with its message",
+        );
+      if (
+        action.type === "setCompletionEnabled" &&
+        repeating.has(action.target)
+      )
+        report(
+          "repeat-continue",
+          where,
+          "No rule sets Continue on a repeating page",
+        );
+      if (action.type !== "goTo") return;
+      const from = resolve(action.from, ["page"], [...at, "from"], context);
+      if (repeating.has(action.from))
+        report(
+          "repeat-continue",
+          [...at, "from"],
+          "No rule sets Continue on a repeating page",
+        );
+      if (
+        found?.page &&
+        (found.page.role === "confirmation" ||
+          repeating.has(found.page.id) ||
+          (from && found.at <= from.at))
+      )
+        report(
+          "bad-goto",
+          where,
+          "goTo leads to a later page, never a confirmation or repeating page",
+        );
+    });
+  });
+
+  form.calculated?.forEach((value, i) => {
+    checkScope(value.scope, ["calculated", i, "scope"]);
+    for (const r of reads(value, ["calculated", i]))
+      read(r, homeOf(value.scope));
+  });
+
+  // Processors run once, outside any repeat.
+  form.processors?.forEach((processor, i) => {
+    const path = ["processors", i, "config"];
+    for (const r of reads(processor, ["processors", i])) read(r, "");
+    if (processor.type === "cams") {
+      const {
+        applicant,
+        excludeSteps = [],
+        catchmentRouting = {},
+      } = processor.config;
+      const ids: [string, What, Path][] = [
+        ...applicant.name.map((id, k): [string, What, Path] => [
+          id,
+          "question",
+          ["applicant", "name", k],
+        ]),
+        [applicant.email, "question", ["applicant", "email"]],
+        [applicant.phone, "question", ["applicant", "phone"]],
+        ...excludeSteps.map((id, k): [string, What, Path] => [
+          id,
+          "page",
+          ["excludeSteps", k],
+        ]),
+        ...Object.entries(catchmentRouting as Record<string, string>).map(
+          ([slot, id]): [string, What, Path] => [
+            id,
+            "question",
+            ["catchmentRouting", slot],
+          ],
+        ),
+      ];
+      for (const [id, what, at] of ids)
+        resolve(id, [what], [...path, ...at], "");
+    }
+    if (processor.type === "webhook") checkSecrets(processor.config, path);
+  });
+
+  // No secret held in a webhook's headers or query string.
+  function checkSecrets(
+    { headers = {}, url, endpoint }: WebhookConfig,
+    path: Path,
+  ) {
+    for (const [name, value] of Object.entries(headers))
+      if (secretHeader.test(name) || /^(bearer|basic)\s/i.test(String(value)))
+        report(
+          "inline-secret",
+          [...path, "headers", name],
+          `A webhook sends credentials through \`auth\` with a secretEnv, never in a header`,
+        );
+    if (secretQuery.test(String(url ?? endpoint?.path)))
+      report(
+        "inline-secret",
+        [...path, ...(url ? ["url"] : ["endpoint", "path"])],
+        `A webhook sends credentials through \`auth\` with a secretEnv, never in its query`,
+      );
+  }
+
+  return issues;
+}
+
+type WebhookConfig = Extract<Processor, { type: "webhook" }>["config"];
