@@ -1353,6 +1353,21 @@ describe("v2 validateDefinition", () => {
     it.each<[string, object, boolean]>([
       ["an inline question with none", text("upload", { kind: "file" }), false],
       [
+        "an inline question with other rules only",
+        text("upload", {
+          kind: "file",
+          validation: [
+            {
+              id: "maxFiles",
+              type: "maxFiles",
+              value: 2,
+              message: "At most 2",
+            },
+          ],
+        }),
+        false,
+      ],
+      [
         "an inline question with a fileTypes rule",
         text("upload", {
           kind: "file",
