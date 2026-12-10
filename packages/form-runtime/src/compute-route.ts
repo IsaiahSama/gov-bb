@@ -1,9 +1,9 @@
 import { v2 } from "@govtech-bb/form-types";
-import {
-  type EntryResult,
-  type LogicContext,
-  type LogicResult,
-  placeElement,
+import type {
+  EntryResult,
+  LogicResult,
+  PlacedForm,
+  PlacedPage,
 } from "./evaluate-logic";
 import { Invalid, Missing, type Value } from "./parse-answer";
 
@@ -74,17 +74,17 @@ export type ReviewSection = {
   }[];
 };
 
-export type ReviewOptions = Pick<LogicContext, "registry"> & {
+export type ReviewOptions = {
   /** Also list shown questions with no answer, as Missing (#66). */
   includeUnanswered?: boolean;
 };
 
-type Pages = Pick<v2.FormDefinition, "steps">;
+type Pages = Pick<PlacedForm, "steps">;
 
 // What logic left a page's questions in: nothing for a hidden page, each
 // entry's for a repeating one, else the form's.
 const states = (
-  page: v2.Page,
+  page: PlacedPage,
   logic: LogicResult,
 ): { entry?: number; state: EntryResult }[] =>
   !logic.visible[page.id]
@@ -116,18 +116,16 @@ export const computeRoute = (
 export const reviewItems = (
   { steps }: Pages,
   logic: LogicResult,
-  { registry = {}, includeUnanswered = false }: ReviewOptions = {},
+  { includeUnanswered = false }: ReviewOptions = {},
 ): ReviewSection[] =>
   steps.flatMap((page) => {
-    // Placed once per page, not per entry: each ref is a zod parse.
-    const questions = page.elements.flatMap((element) => {
-      const placed = placeElement(element, registry);
-      return placed.type === "question" &&
-        placed.kind !== "hidden" &&
-        placed.review !== false
-        ? [placed.id]
-        : [];
-    });
+    const questions = page.elements.flatMap((element) =>
+      element.type === "question" &&
+      element.kind !== "hidden" &&
+      element.review !== false
+        ? [element.id]
+        : [],
+    );
     if (questions.length === 0) return [];
     return states(page, logic).map(({ entry, state }) => ({
       page: page.id,

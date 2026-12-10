@@ -4,6 +4,7 @@ import {
   Invalid,
   Missing,
   evaluateLogic,
+  placeRefs,
 } from "./index";
 
 const TODAY = "2026-10-04";
@@ -710,6 +711,24 @@ describe("calculated values", () => {
       name: "name",
     });
   });
+
+  it("are worked out once while no question hides, so values that share what they read cost no more (#115)", () => {
+    // Each reads the one before twice: worked out at every read, the last
+    // would cost 2^n. `expression` is read once by the cycle check and once
+    // per working out.
+    let workings = 0;
+    const calculated = Array.from({ length: 10 }, (_, i) => ({
+      id: `v${i}`,
+      valueType: "number",
+      get expression() {
+        workings += 1;
+        const before = { value: `v${i - 1}` };
+        return i === 0 ? 1 : { op: "add", args: [before, before] };
+      },
+    }));
+    expect(run({ steps: [page("p1")], calculated }).values.v9).toBe(512);
+    expect(workings).toBe(20);
+  });
 });
 
 describe("context", () => {
@@ -749,7 +768,7 @@ describe("context", () => {
     ).toBe(true);
   });
 
-  it("places a component ref from the registry, read under its own key", () => {
+  it("reads a component ref placeRefs placed once from the registry, under its own key", () => {
     const registry = {
       "components/first-name": {
         kind: "text" as const,
@@ -762,11 +781,14 @@ describe("context", () => {
         { type: "question", ref: "components/first-name", key: "name" },
       ]),
     ];
-    const result = run({ steps }, { p1: { name: "Ada" } }, { registry });
+    const unplaced = { steps } as Parameters<typeof placeRefs>[0];
+    const result = run(placeRefs(unplaced, registry), {
+      p1: { name: "Ada" },
+    });
     expect(result.required["first-name"]).toBe(true);
     expect(result.labels["first-name"]).toBe("First name");
     expect(result.answers["first-name"]).toBe("Ada");
-    expect(() => run({ steps })).toThrow(
+    expect(() => placeRefs(unplaced, {})).toThrow(
       'The registry has no "components/first-name"',
     );
   });
@@ -1055,6 +1077,38 @@ describe("repeats (#110)", () => {
         raw,
       ),
     ).toThrow('"full" is on the repeating page "kids"');
+  });
+
+  it("works an entry's value out again once a form question hides after the repeat, so it never holds a stale answer", () => {
+    const steps = [
+      repeating("kids", [
+        question("first"),
+        question("named", { visible: false }),
+      ]),
+      page("end", [question("gate"), question("nick")]),
+    ];
+    const calculated = [
+      {
+        id: "nickname",
+        valueType: "string",
+        scope: "kids",
+        expression: fromForm("nick"),
+      },
+    ];
+    const logic = [
+      ...scoped(
+        "kids",
+        rule("named", not(empty({ value: "nickname" })), show("named")),
+      ),
+      rule("hide-nick", eq(a("gate"), "hide"), hide("nick")),
+    ];
+    const result = run(
+      { steps, calculated, logic },
+      { kids: [{ first: "Ann" }], end: { gate: "hide", nick: "Bo" } },
+    );
+    // Read in the entry while `nick` still showed; settled once it hid.
+    expect(result.entries.kids[0].visible.named).toBe(true);
+    expect(result.entries.kids[0].values.nickname).toBe(Missing);
   });
 
   it("reads a repeated question's answer as its list, in an entry too (#106)", () => {
