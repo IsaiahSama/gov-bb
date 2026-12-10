@@ -8,20 +8,11 @@
   "timeZone": "America/Barbados",
   "settings": {
     "visibility": "draft",
-    "hiddenAnswers": "retain",
-    "notifications": {
-      "department": {
-        "enabled": true,
-        "recipient": {
-          "context": "departmentEmail"
-        }
-      }
-    }
+    "hiddenAnswers": "retain"
   },
   "steps": [
     {
       "id": "page-applicant-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about yourself",
       "elements": [
@@ -387,7 +378,6 @@
     },
     {
       "id": "page-applying-for-yourself",
-      "type": "page",
       "role": "questions",
       "title": "Are you applying for your own marriage certificate?",
       "elements": [
@@ -426,7 +416,6 @@
     },
     {
       "id": "page-husband-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about the husband",
       "description": "Enter the details as they appear on the marriage record, if known.",
@@ -562,7 +551,6 @@
     },
     {
       "id": "page-wife-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about the wife",
       "description": "Enter the details as they appear on the marriage record, if known.",
@@ -699,7 +687,6 @@
     },
     {
       "id": "page-marriage-details",
-      "type": "page",
       "role": "questions",
       "title": "Provide your marriage details",
       "description": "Answer as accurately as possible",
@@ -744,7 +731,6 @@
     },
     {
       "id": "page-reason-for-requesting",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about why you are requesting this certificate",
       "visible": false,
@@ -840,7 +826,6 @@
     },
     {
       "id": "page-order-details",
-      "type": "page",
       "role": "questions",
       "title": "How many copies do you need?",
       "description": "Each copy costs $10.00 BBD for nationals, and costs $20.00 BBD for non-nationals",
@@ -876,7 +861,6 @@
     },
     {
       "id": "page-check-your-answers",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "description": "Review all the information you have provided before submitting your application.",
@@ -889,7 +873,6 @@
     },
     {
       "id": "page-declaration",
-      "type": "page",
       "role": "declaration",
       "title": "Declaration",
       "elements": [
@@ -954,7 +937,6 @@
     },
     {
       "id": "page-submission-confirmation",
-      "type": "page",
       "role": "confirmation",
       "title": "Application submitted",
       "elements": [
@@ -1012,7 +994,7 @@
   ],
   "logic": [
     {
-      "id": "applicant-id-number-optionalIf-1",
+      "id": "applicant-id-number-optional-if-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1029,7 +1011,7 @@
       ]
     },
     {
-      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "id": "applicant-passport-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1048,7 +1030,7 @@
       ]
     },
     {
-      "id": "husband-id-number-optionalIf-1",
+      "id": "husband-id-number-optional-if-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1065,7 +1047,7 @@
       ]
     },
     {
-      "id": "husband-passport-number-fieldConditionalOn-1",
+      "id": "husband-passport-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1084,7 +1066,7 @@
       ]
     },
     {
-      "id": "wife-id-number-optionalIf-1",
+      "id": "wife-id-number-optional-if-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1101,7 +1083,7 @@
       ]
     },
     {
-      "id": "wife-passport-number-fieldConditionalOn-1",
+      "id": "wife-passport-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1139,7 +1121,7 @@
       ]
     },
     {
-      "id": "relationship-other-description-fieldConditionalOn-1",
+      "id": "relationship-other-description-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1156,6 +1138,16 @@
           "value": true
         }
       ]
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipient": {
+          "context": "departmentEmail"
+        }
+      }
     }
   ]
 }

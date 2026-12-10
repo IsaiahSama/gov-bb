@@ -37,7 +37,6 @@ const fixture = {
   steps: [
     {
       id: "details",
-      type: "page",
       role: "questions",
       title: "Payment details",
       elements: [
@@ -46,7 +45,6 @@ const fixture = {
     },
     {
       id: "result",
-      type: "page",
       role: "result",
       title: "Your estimate",
       elements: [

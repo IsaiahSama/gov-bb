@@ -28,7 +28,6 @@ const form: AnyFormDefinition = {
   steps: [
     {
       id: "questions",
-      type: "page",
       role: "questions",
       title: "Questions",
       elements: [
@@ -47,7 +46,7 @@ const form: AnyFormDefinition = {
           type: "question",
           kind: "choice",
           label: "Choose a number",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [
             { id: "zero", value: 0, label: "Zero" },
             { id: "two", value: 2, label: "Two" },
@@ -55,7 +54,7 @@ const form: AnyFormDefinition = {
         },
       ],
     },
-    { id: "confirmation", type: "page", role: "confirmation", title: "Confirmation", elements: [] },
+    { id: "confirmation", role: "confirmation", title: "Confirmation", elements: [] },
   ],
   logic: [
     {

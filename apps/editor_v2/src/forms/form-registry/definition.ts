@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { immutableData } from "@/editor";
-import type { AnyFormBlock, AnyFormDefinition } from "../formats/native/schema";
+import { nativeBlocks, type AnyFormBlock, type AnyFormDefinition } from "../formats/native/schema";
 
 type RegistryMetadata = {
   readonly key: string;
@@ -37,7 +37,9 @@ export function defineFormRegistryEntry<T extends FormRegistryEntry>(entry: T): 
 
   if (!Number.isInteger(entry.version) || entry.version < 1)
     throw new Error(`Invalid Form registry version: ${entry.key}`);
-  const blocks: readonly AnyFormBlock[] = entry.scope === "form" ? entry.form.steps : entry.blocks;
+
+  const blocks: readonly AnyFormBlock[] =
+    entry.scope === "form" ? nativeBlocks(entry.form) : entry.blocks;
 
   if (!blocks.length) throw new Error(`Empty Form registry entry: ${entry.key}`);
 

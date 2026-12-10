@@ -107,7 +107,7 @@ test("option identities are scoped by question, and literal false, strings, keys
 
   if (deletedQuestion?.type !== "question") throw Error("Expected copied question");
   deletedQuestion.options!.shift();
-  expect(() => prepareRegistryEntry(deleted, govbbFormEditor)).toThrow("Unknown option");
+  expect(() => prepareRegistryEntry(deleted, govbbFormEditor)).toThrow(`"two" has no option "yes"`);
 });
 
 test("structured hint and list-item identities remap without changing rich literal text", () => {
@@ -209,7 +209,7 @@ test("an explicitly bound external reference stays external and is rechecked aga
   }
 
   expect(() => prepareRegistryEntry(fragment(entry.blocks), govbbFormEditor)).toThrow(
-    "Unknown answer reference",
+    `"outside" names no question`,
   );
 });
 
@@ -316,7 +316,6 @@ test("a fragment inserted on another plain page keeps a key an earlier page subm
       },
       {
         id: "more",
-        type: "page" as const,
         role: "questions" as const,
         title: "More",
         elements: [],

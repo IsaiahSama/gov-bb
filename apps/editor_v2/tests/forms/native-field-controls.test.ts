@@ -3,8 +3,7 @@ import { $getRoot, UNDO_COMMAND } from "lexical";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import {
@@ -34,12 +33,10 @@ function setup(question: QuestionBase) {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    steps: [
-      { id: "page", type: "page", role: "questions", title: "Details", elements: [question] },
-    ],
+    steps: [{ id: "page", role: "questions", title: "Details", elements: [question] }],
   };
 
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+  const imported = draftImport(form, govbbFormEditor);
   expect(imported.diagnostics).toEqual([]);
 
   if (imported.status !== "ready") throw Error("Import failed");
@@ -48,7 +45,7 @@ function setup(question: QuestionBase) {
 }
 
 function exported(editor: ReturnType<typeof setup>) {
-  const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Export failed");
@@ -203,7 +200,7 @@ test("choice message edits synchronize all options without changing values or va
     kind: "choice",
     key: "choice",
     label: "Choices",
-    config: { selection: "multiple" },
+    config: { selection: "multiple", presentation: "checkboxes" },
     validation: [{ id: "pick-two", type: "minSelections", value: 2, message: "Pick a pair" }],
     options: [
       { id: "one", value: 1, label: "One" },
@@ -287,7 +284,7 @@ test("option menu uses native scalar values and typed edits survive JSON export"
       kind: "choice",
       key: "choice",
       label: "Choice",
-      config: { selection: "single" },
+      config: { selection: "single", presentation: "radio" },
       options: [
         { id: "first", value: values[0], label: "First" },
         { id: "second", value: values[1], label: "Second" },
@@ -388,7 +385,7 @@ test("email and phone retain editable format messages before an explicit native 
 
 /** Field ID and Page ID on native blocks (#41). */
 function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft") {
-  const imported = formSchemaToLexical(
+  const imported = draftImport(
     {
       schemaVersion: 2,
       id: "ids",
@@ -400,7 +397,6 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
       steps: [
         {
           id: "details",
-          type: "page",
           role: "questions",
           title: "Details",
           elements: [
@@ -416,7 +412,6 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
         },
         {
           id: "more",
-          type: "page",
           role: "questions",
           title: "More",
           elements: [{ id: "notes", type: "question", kind: "text", label: "Notes" }],
@@ -448,7 +443,7 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
 }
 
 function definition(editor: ReturnType<typeof idForm>) {
-  const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Export failed");
@@ -567,7 +562,7 @@ test("a key that comes to equal its id is dropped, so it moves with the next ren
 });
 
 test("Page ID refuses another page's repeat key: a page's id is its submitted key too (#42)", () => {
-  const imported = formSchemaToLexical(nativeDefinition(repeat), govbbFormEditor);
+  const imported = draftImport(nativeDefinition(repeat), govbbFormEditor);
 
   if (imported.status !== "ready") throw Error("Import failed");
   const editor = createHeadlessEditor(govbbFormEditor, imported.state);

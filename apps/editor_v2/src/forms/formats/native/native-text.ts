@@ -121,7 +121,11 @@ export function nodesToNativeText(nodes: readonly NativeRawNode[]): RichText {
     }
 
     if (node.type === "link") {
-      parts.push({ link: String(node.url ?? ""), content: nodesToNativeText(node.children ?? []) });
+      parts.push({
+        link: String(node.url ?? ""),
+        // SAFETY: link text holds no link; the contract refuses one there on export.
+        content: nodesToNativeText(node.children ?? []) as string,
+      });
       continue;
     }
 

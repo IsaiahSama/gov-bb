@@ -34,7 +34,6 @@ export const demoForm: AnyFormDefinition = {
   steps: [
     {
       id: "event",
-      type: "page",
       role: "questions",
       title: "Tell us about the event",
       description:
@@ -101,7 +100,6 @@ export const demoForm: AnyFormDefinition = {
     },
     {
       id: "road-closure",
-      type: "page",
       role: "questions",
       title: "Road closure",
       elements: [
@@ -127,16 +125,24 @@ export const demoForm: AnyFormDefinition = {
         field("roads", "long-text", "Which roads?", {
           required: { value: false, message: "Enter the roads" },
         }),
-        field("site-plan", "file", "Upload a site plan"),
+        // v2 asks a file question to say which types it takes (#90)
+        field("site-plan", "file", "Upload a site plan", {
+          validation: [
+            {
+              id: "fileTypes",
+              type: "fileTypes",
+              value: ["application/pdf", "image/jpeg", "image/png"],
+              message: "",
+            },
+          ],
+        }),
       ],
     },
     {
       id: "sound-systems",
-      type: "page",
       role: "questions",
       title: "Sound systems",
       repeat: {
-        key: "sound-systems",
         min: 1,
         max: 5,
         itemLabel: "Sound system",
@@ -152,7 +158,6 @@ export const demoForm: AnyFormDefinition = {
     },
     {
       id: "review",
-      type: "page",
       role: "review",
       title: "Check your answers",
       review: { questions: "preceding", emptyAnswers: "omit", changeLinks: true },
@@ -160,7 +165,6 @@ export const demoForm: AnyFormDefinition = {
     },
     {
       id: "declaration",
-      type: "page",
       role: "declaration",
       title: "Declaration",
       elements: [
@@ -179,11 +183,9 @@ export const demoForm: AnyFormDefinition = {
     },
     {
       id: "confirmation",
-      type: "page",
       role: "confirmation",
       title: "Application sent",
       elements: [
-        content({ id: "sent-title", kind: "question-label", content: "Application sent" }),
         content({
           id: "sent-message",
           kind: "paragraph",

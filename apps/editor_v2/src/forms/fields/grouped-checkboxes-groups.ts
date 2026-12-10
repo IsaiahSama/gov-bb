@@ -38,12 +38,12 @@ export function groupedChoices(settings: Settings): GroupDraft[] {
 }
 
 export const newGroupOption = (label = "Option"): GroupOption => ({
-  id: crypto.randomUUID(),
+  id: `option-${crypto.randomUUID()}`,
   label,
 });
 
 export const newGroup = (): GroupDraft => ({
-  id: crypto.randomUUID(),
+  id: `group-${crypto.randomUUID()}`,
   label: "Category",
   options: [newGroupOption("Option 1"), newGroupOption("Option 2")],
 });
@@ -51,8 +51,8 @@ export const newGroup = (): GroupDraft => ({
 export const copyGroups = (groups: GroupDraft[]): GroupDraft[] =>
   groups.map((group) => ({
     ...group,
-    id: crypto.randomUUID(),
-    options: group.options.map((option) => ({ ...option, id: crypto.randomUUID() })),
+    id: `group-${crypto.randomUUID()}`,
+    options: group.options.map((option) => ({ ...option, id: `option-${crypto.randomUUID()}` })),
   }));
 
 export function moveItem<T>(items: T[], index: number, direction: -1 | 1): T[] {

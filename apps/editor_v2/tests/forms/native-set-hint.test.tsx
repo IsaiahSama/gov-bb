@@ -7,8 +7,7 @@ import {
 } from "@lexical/react/LexicalComposerContext";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import {
@@ -42,7 +41,6 @@ function form(last: FormLogicAction = { type: "setHint", target: "property", val
     steps: [
       {
         id: "start",
-        type: "page",
         role: "questions",
         title: "Start",
         elements: [
@@ -50,7 +48,8 @@ function form(last: FormLogicAction = { type: "setHint", target: "property", val
           { id: "property", type: "question", kind: "text", label: "Property", hint: "Your home" },
         ],
       },
-      { id: "sent", type: "page", role: "confirmation", title: "Sent", elements: [] },
+      { id: "check", role: "review", title: "Check your answers", elements: [] },
+      { id: "sent", role: "confirmation", title: "Sent", elements: [] },
     ],
     logic: [
       {
@@ -76,10 +75,8 @@ test("setHint validates its target as a question and its value as rich text, lik
   expect(validate(form()).diagnostics).toEqual([]);
 
   expect(validate(form({ type: "setHint", target: "start", value: "Second" })).diagnostics).toEqual(
-    [
-      expect.objectContaining({ code: "reference-kind" }),
-      expect.objectContaining({ code: "action-target-kind" }),
-    ],
+    // Moved: what an action targets is the validator's (#90)
+    [expect.objectContaining({ code: "unknown-reference" })],
   );
 
   // SAFETY: a number is deliberately not rich text, so the validator must refuse it
@@ -96,8 +93,9 @@ test("references inside a setHint value are checked and remapped (#44)", () => {
       .diagnostics,
   ).toEqual([
     expect.objectContaining({
-      code: "reference-missing",
-      path: ["logic", 1, "actions", 0, "value", 1, "answer"],
+      // Moved: the validator's, at the reference
+      code: "unknown-reference",
+      path: ["logic", 1, "actions", 0, "value", 1],
     }),
   ]);
 
@@ -120,13 +118,13 @@ test("setHint values compare by meaning, so split text runs equal one run (#44)"
 });
 
 test("setHint round-trips through native JSON and Markdown (#44)", () => {
-  const imported = formSchemaToLexical(form(), govbbFormEditor);
+  const imported = draftImport(form(), govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
   const editor = createHeadlessEditor(govbbFormEditor, imported.state);
 
   try {
-    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.diagnostics).toEqual([]);
     expect(nativeSemanticEqual(exported.schema, form())).toBe(true);
 
@@ -138,7 +136,7 @@ test("setHint round-trips through native JSON and Markdown (#44)", () => {
     const reloaded = createHeadlessEditor(govbbFormEditor, restored.state);
 
     try {
-      const result = lexicalToFormSchema(reloaded.getEditorState(), govbbFormEditor, reloaded);
+      const result = draftExport(reloaded.getEditorState(), govbbFormEditor, reloaded);
       expect(result.diagnostics).toEqual([]);
       expect(nativeSemanticEqual(result.schema, form())).toBe(true);
     } finally {

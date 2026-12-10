@@ -12,7 +12,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/reserve-society-name.json",
-          "sha256": "1c9ee05380f518845e772e578ff2013faa0eb3635c230d8bf629e28e4c4387d3"
+          "sha256": "9fb32e23044936142610449bfe13afbb8360a6a4af859796ddc3cbef532c0788"
         },
         {
           "path": "tests/fixtures/forms/source/reserve-society-name.expanded.json",
@@ -252,7 +252,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/get-birth-certificate.json",
-          "sha256": "704322cef3cfa3fcfa77e0b5d1e9e232ed8804efaa7b870a7fa3b358af888094"
+          "sha256": "301d33e9fa283014ace27782c79026487c6c2d2f0cbf77c4af392d02872f37aa"
         },
         {
           "path": "tests/fixtures/forms/source/get-birth-certificate.expanded.json",
@@ -631,7 +631,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/get-marriage-certificate.json",
-          "sha256": "66c11f1c6f8dc2c4d54569c40cf26ee30492c4ecac5cf67eb71e09a8c92c6571"
+          "sha256": "57f3e61841890eabe76e783e1fc6f368f3bbc919340fc323466516adb8e64cee"
         },
         {
           "path": "tests/fixtures/forms/source/get-marriage-certificate.expanded.json",
@@ -980,7 +980,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/get-death-certificate.json",
-          "sha256": "d2976b034354dc5cd8ac78f6aba50602c01ab694bb58fbdeb1335fa5dba28b83"
+          "sha256": "9c79574dad4a8273adc922d6f2833acf97d508665e4fe2afd659295276d919cb"
         },
         {
           "path": "tests/fixtures/forms/source/get-death-certificate.expanded.json",
@@ -1292,7 +1292,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/severance.json",
-          "sha256": "953ac440ecdfefda10f18aa88f4afd2f05b51996e5026442b668da76be658c37"
+          "sha256": "ff2966c3cb7fa1f8716673b750f77bfaff2ee68b42003afa85ddbf558f58d2a8"
         },
         {
           "path": "tests/fixtures/forms/source/severance-vectors-utc.json",
@@ -1312,7 +1312,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/pension.json",
-          "sha256": "cb061ef0732f800f5c2c6d0ad0f0a87945818e7919a3895983e8fc43c7afdf59"
+          "sha256": "022930b0e647eedc8dbc4942572a7ffab396c61ee24fcf7cf0f734979ccaec76"
         },
         {
           "path": "tests/fixtures/forms/source/pension-nis-vectors.json",
@@ -1330,7 +1330,7 @@
       "provenance": [
         {
           "path": "tests/fixtures/forms/v2/nis.json",
-          "sha256": "c8e52d4b819b4b00bf91b0ad765a2984e53763536b4c2be85e8201c9f3219feb"
+          "sha256": "0269c7f35c38a41eed3df4926432ce669c1523a25ca2471afe027dfaa28a5239"
         },
         {
           "path": "tests/fixtures/forms/source/pension-nis-vectors.json",

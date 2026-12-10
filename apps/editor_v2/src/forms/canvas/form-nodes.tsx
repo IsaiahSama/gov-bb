@@ -620,7 +620,8 @@ export function $shareQuestionSettings(root: ElementNode) {
             question: native.question,
             owner: native.question.id,
             part: "option",
-            option: { id: crypto.randomUUID(), value: option.getTextContent() },
+            // v2 ids are kebab-case and start with a letter (#65)
+            option: { id: `option-${crypto.randomUUID()}`, value: option.getTextContent() },
           });
         }
 

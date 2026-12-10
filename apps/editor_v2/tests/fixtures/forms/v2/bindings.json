@@ -12,7 +12,6 @@
   "steps": [
     {
       "id": "page",
-      "type": "page",
       "role": "questions",
       "title": "Questions",
       "navigation": {
@@ -282,7 +281,6 @@
           "id": "rich-hint",
           "type": "question",
           "kind": "text",
-          "key": "richHint",
           "label": "Structured hint",
           "hint": [
             {
@@ -317,25 +315,15 @@
               "config": {
                 "blocks": [
                   {
-                    "id": "hint-nested-disclosure",
+                    "id": "hint-details",
                     "type": "content",
-                    "kind": "expandable",
-                    "content": "Even more help",
-                    "config": {
-                      "blocks": [
-                        {
-                          "id": "hint-details",
-                          "type": "content",
-                          "kind": "paragraph",
-                          "content": [
-                            {
-                              "link": "https://example.com",
-                              "content": "Read help"
-                            }
-                          ]
-                        }
-                      ]
-                    }
+                    "kind": "paragraph",
+                    "content": [
+                      {
+                        "link": "https://example.com",
+                        "content": "Read help"
+                      }
+                    ]
                   }
                 ]
               }
@@ -393,20 +381,10 @@
                 }
               },
               {
-                "id": "inside-disclosure",
+                "id": "inside-paragraph",
                 "type": "content",
-                "kind": "expandable",
-                "content": "More details",
-                "config": {
-                  "blocks": [
-                    {
-                      "id": "inside-paragraph",
-                      "type": "content",
-                      "kind": "paragraph",
-                      "content": "The deepest text"
-                    }
-                  ]
-                }
+                "kind": "paragraph",
+                "content": "The deepest text"
               }
             ]
           }
@@ -434,12 +412,6 @@
           "type": "content",
           "kind": "paragraph",
           "content": "A paragraph"
-        },
-        {
-          "id": "question-label",
-          "type": "content",
-          "kind": "question-label",
-          "content": "An independent question label"
         },
         {
           "id": "heading-one",
@@ -471,8 +443,13 @@
       ]
     },
     {
+      "id": "check-your-answers",
+      "role": "review",
+      "title": "Check your answers",
+      "elements": []
+    },
+    {
       "id": "confirmation",
-      "type": "page",
       "role": "confirmation",
       "title": "Confirmation",
       "elements": []

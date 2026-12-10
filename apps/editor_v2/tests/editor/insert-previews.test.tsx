@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { EditorDefinition } from "../../src/editor/core/definition";
 import { EditorComposer } from "../../src/editor/react/composer";
 import { InsertDialog } from "../../src/editor/react/action-pickers/insert-dialog";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { draftImport } from "../helpers/native-form";
 import { contentEditor } from "../../src/presets/content";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { emptyNativeForm } from "../helpers/native-form";
@@ -86,7 +86,7 @@ async function previewSheets(definition: EditorDefinition, initialState?: Serial
 }
 
 test("the insert dialog draws every block's preview on one sheet, in the form and in content", async () => {
-  const form = formSchemaToLexical(emptyNativeForm, govbbFormEditor);
+  const form = draftImport(emptyNativeForm, govbbFormEditor);
 
   if (form.status !== "ready") throw Error(form.diagnostics[0]?.message);
   const formSheets = await previewSheets(govbbFormEditor, form.state);

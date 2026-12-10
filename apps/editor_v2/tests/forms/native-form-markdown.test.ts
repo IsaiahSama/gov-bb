@@ -1,9 +1,9 @@
+import { nativeDefinition } from "../helpers/native-definition";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftExport, draftImport } from "../helpers/native-form";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/semantics";
@@ -12,9 +12,11 @@ import pension from "../fixtures/forms/v2/pension.json";
 import identity from "../fixtures/forms/v2/examples/passport-example.json";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
-for (const [name, form] of Object.entries({ pension, identity }))
+for (const [name, form] of Object.entries({ pension, identity }).map(
+  ([name, json]) => [name, nativeDefinition(json)] as const,
+))
   test(`${name}: native bindings survive the Markdown codec`, () => {
-    const imported = formSchemaToLexical(form, govbbFormEditor);
+    const imported = draftImport(form, govbbFormEditor);
     expect(imported.diagnostics).toEqual([]);
     expect(imported.status).toBe("ready");
 
@@ -29,7 +31,7 @@ for (const [name, form] of Object.entries({ pension, identity }))
     const editor = createHeadlessEditor(govbbFormEditor, parsed.state);
 
     try {
-      const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+      const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
       expect(exported.diagnostics).toEqual([]);
       expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
     } finally {
@@ -51,7 +53,7 @@ test("existing Markdown v2 upgrades once with stable bindings and retains the ex
   const editor = createHeadlessEditor(govbbFormEditor, prepared.state);
 
   try {
-    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.diagnostics).toEqual([]);
     expect(exported.status).toBe("ready");
     const reloaded = govbbFormCodec.prepare(prepared.source);
@@ -93,9 +95,7 @@ test("legacy accumulator and unknown authoring properties remain editable withou
     const editor = createHeadlessEditor(govbbFormEditor, prepared.state);
 
     try {
-      expect(lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).status).toBe(
-        "blocked",
-      );
+      expect(draftExport(editor.getEditorState(), govbbFormEditor, editor).status).toBe("blocked");
     } finally {
       editor.dispose();
     }
@@ -109,7 +109,7 @@ test("legacy accumulator and unknown authoring properties remain editable withou
 test("a saved draft holding ids v2 refuses opens with readable ids, as a migration that keeps the original (#41)", async () => {
   const { govbbFormCodec } = await import("../../src/presets/govbb-form");
 
-  const imported = formSchemaToLexical(
+  const imported = draftImport(
     {
       schemaVersion: 2,
       id: "saved-draft",
@@ -121,11 +121,18 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
       steps: [
         {
           id: "details",
-          type: "page",
           role: "questions",
           title: "Details",
           elements: [
-            { id: "first", type: "question", kind: "number", key: "staff", label: "Staff" },
+            // A question a rule makes required carries `required`, with its message (#90)
+            {
+              id: "first",
+              type: "question",
+              kind: "number",
+              key: "staff",
+              label: "Staff",
+              required: { value: false, message: "Enter staff" },
+            },
           ],
         },
       ],
@@ -172,7 +179,7 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
     const opened = createHeadlessEditor(govbbFormEditor, prepared.state);
 
     try {
-      const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
+      const exported = draftExport(opened.getEditorState(), govbbFormEditor, opened);
       expect(exported.diagnostics).toEqual([]);
       // The page takes its title; the question its submitted key, so the key it submits doesn't change
       expect(nativeBlocks(exported.schema!)[0]).toMatchObject({ id: "details", type: "page" });
@@ -194,7 +201,7 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
 test("a refused page id renamed from its title avoids the form-level keys, a calculated one bar its own (#42)", async () => {
   const { govbbFormCodec } = await import("../../src/presets/govbb-form");
 
-  const imported = formSchemaToLexical(
+  const imported = draftImport(
     {
       schemaVersion: 2,
       id: "saved-draft",
@@ -206,20 +213,19 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
       steps: [
         {
           id: "details",
-          type: "page",
           role: "questions",
           title: "Details",
           elements: [],
         },
         {
           id: "household",
-          type: "page",
+          key: "members",
           role: "questions",
           title: "Household",
-          repeat: { key: "members", min: 1, addLabel: "Add another member" },
+          repeat: { min: 1, addLabel: "Add another member" },
           elements: [{ id: "member", type: "question", kind: "text", label: "Member" }],
         },
-        { id: "extra", type: "page", role: "questions", title: "Members", elements: [] },
+        { id: "extra", role: "questions", title: "Members", elements: [] },
       ],
       calculated: [
         { id: "total", valueType: "number", key: "total-staff", submit: true, expression: 1 },
@@ -252,7 +258,7 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
     const opened = createHeadlessEditor(govbbFormEditor, prepared.state);
 
     try {
-      const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
+      const exported = draftExport(opened.getEditorState(), govbbFormEditor, opened);
       expect(exported.diagnostics).toEqual([]);
       // "members" is the household page's key; "total-staff" is the calculated value's own
       expect(exported.schema!.steps.map((step) => step.id)).toEqual([
@@ -272,7 +278,7 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
 });
 
 test("native confirmation Markdown retains the form IDs and content", () => {
-  const imported = formSchemaToLexical(identity, govbbFormEditor);
+  const imported = draftImport(nativeDefinition(identity), govbbFormEditor);
 
   if (imported.status !== "ready") throw new Error("Native fixture did not import");
   const canonical = lexicalToFormMarkdown(imported.state, govbbFormEditor);
@@ -284,7 +290,7 @@ test("native confirmation Markdown retains the form IDs and content", () => {
   const reopened = createHeadlessEditor(govbbFormEditor, parsed.state);
 
   try {
-    const exported = lexicalToFormSchema(reopened.getEditorState(), govbbFormEditor, reopened);
+    const exported = draftExport(reopened.getEditorState(), govbbFormEditor, reopened);
     expect(exported.status).toBe("ready");
     expect(nativeSemanticEqual(exported.schema, identity)).toBe(true);
     expect(lexicalToFormMarkdown(reopened.getEditorState().toJSON(), govbbFormEditor)).toBe(
@@ -296,7 +302,7 @@ test("native confirmation Markdown retains the form IDs and content", () => {
 });
 
 test("unsupported native Markdown page types are rejected without changing the source or imported state", () => {
-  const imported = formSchemaToLexical(identity, govbbFormEditor);
+  const imported = draftImport(nativeDefinition(identity), govbbFormEditor);
 
   if (imported.status !== "ready") throw new Error("Native fixture did not import");
   const canonical = lexicalToFormMarkdown(imported.state, govbbFormEditor);

@@ -15,7 +15,7 @@ import type {
   FormRegistryForm,
   FormRegistryFragment,
 } from "../form-registry/definition";
-import { registryDocument, validateRegistryEntry } from "../form-registry/validation";
+import { closedForm, registryDocument, validateRegistryEntry } from "../form-registry/validation";
 import {
   nativeBlocks,
   nativeFormFromBlocks,
@@ -200,7 +200,7 @@ function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition
     if (block.type === "question" && block.options)
       options.set(
         block.id,
-        new Map(block.options.map((option) => [option.id, crypto.randomUUID()])),
+        new Map(block.options.map((option) => [option.id, `option-${crypto.randomUUID()}`])),
       );
 
     if (block.type === "content" && block.kind === "list")
@@ -210,7 +210,7 @@ function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition
           // SAFETY: Registry validation established list.config.items before identity allocation reads item IDs.
           (block.config as { items: { id: string }[] }).items.map((item) => [
             item.id,
-            crypto.randomUUID(),
+            `item-${crypto.randomUUID()}`,
           ]),
         ),
       );
@@ -231,7 +231,8 @@ function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition
     },
   );
 
-  result.id = crypto.randomUUID();
+  // v2 ids are kebab-case and start with a letter (#65)
+  result.id = `form-${crypto.randomUUID()}`;
 
   return result;
 }
@@ -476,12 +477,23 @@ export function $instantiateRegistryEntry(
     // A fragment's elements join the target page; a page entry's pages follow it
     combined.splice(nextPage < 0 ? combined.length : nextPage, 0, ...blocks);
 
-    const checked = validateFormDefinition(
-      nativeFormFromBlocks(destination, combined),
-      prepared.definition.nativeCapabilities,
-    );
+    // An unfinished draft may not export yet: refuse only what the insertion adds to it (#65)
+    const issues = (blocks: readonly AnyFormBlock[]) =>
+      validateFormDefinition(
+        closedForm(nativeFormFromBlocks(destination!, blocks)),
+        prepared.definition.nativeCapabilities,
+      ).diagnostics.map(({ message }) => message);
 
-    if (checked.status !== "ready") return fail(prepared.entryKey, checked.diagnostics[0]!.message);
+    const before = issues(nativeBlocks(destination)),
+      added = issues(combined).find((message) => {
+        const at = before.indexOf(message);
+
+        if (at >= 0) before.splice(at, 1);
+
+        return at < 0;
+      });
+
+    if (added) return fail(prepared.entryKey, added);
   }
 
   const nodes = lower(blocks, prepared.definition, prepared.foldedQuestions).map((node) =>

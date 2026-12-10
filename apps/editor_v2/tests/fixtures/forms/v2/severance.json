@@ -12,7 +12,6 @@
   "steps": [
     {
       "id": "employment-page",
-      "type": "page",
       "role": "questions",
       "title": "Are you self-employed?",
       "elements": [
@@ -36,7 +35,6 @@
     },
     {
       "id": "reason-page",
-      "type": "page",
       "role": "questions",
       "title": "Why were you sent home?",
       "visible": false,
@@ -51,7 +49,8 @@
             "message": "Select why you were sent home"
           },
           "config": {
-            "selection": "single"
+            "selection": "single",
+            "presentation": "radio"
           },
           "options": [
             {
@@ -90,7 +89,6 @@
     },
     {
       "id": "dates-page",
-      "type": "page",
       "role": "questions",
       "title": "When did you work for this employer?",
       "visible": false,
@@ -119,7 +117,6 @@
     },
     {
       "id": "pay-page",
-      "type": "page",
       "role": "questions",
       "title": "Your average gross pay",
       "visible": false,
@@ -134,7 +131,8 @@
             "message": "Select how you are paid"
           },
           "config": {
-            "selection": "single"
+            "selection": "single",
+            "presentation": "radio"
           },
           "options": [
             {
@@ -147,8 +145,7 @@
               "label": "Monthly",
               "value": "monthly"
             }
-          ],
-          "default": "weekly"
+          ]
         },
         {
           "id": "simple-avg",
@@ -179,7 +176,6 @@
     },
     {
       "id": "severance-result",
-      "type": "page",
       "role": "result",
       "title": "Your severance result",
       "elements": [

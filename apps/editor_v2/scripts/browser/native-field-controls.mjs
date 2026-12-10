@@ -33,7 +33,6 @@ const form = {
   steps: [
     {
       id: "page",
-      type: "page",
       role: "questions",
       title: "Details",
       elements: [

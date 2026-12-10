@@ -5,8 +5,8 @@ import type {
   FormLogicAction as Action,
   Condition,
   Expression,
-  FormDefinitionV2 as FormDefinition,
-  QuestionBlock as Question,
+  AnyFormDefinition as FormDefinition,
+  QuestionBase as Question,
   RichText,
 } from "../../src/forms/formats/native/schema/types";
 
@@ -76,7 +76,10 @@ function parse(question: Question, raw: RawAnswer): Result {
 export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10-04") {
   // Each page, then the elements it holds, then the form's calculated values (#43)
   const all = [
-    ...form.steps.flatMap((step) => [step, ...step.elements]),
+    ...form.steps.flatMap(({ elements, ...step }) => [
+      { ...step, type: "page" as const },
+      ...elements,
+    ]),
     ...(form.calculated ?? []).map((value) => ({ ...value, type: "calculated" as const })),
   ];
 
@@ -361,7 +364,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
         ...visibility.flatMap((item) => conditionDependencies(item.rule.when)),
       ],
       resolve: () => {
-        let result = block.visible ?? true;
+        let result = ("visible" in block ? block.visible : undefined) ?? true;
 
         for (const { rule, action } of visibility)
           if (action.type === "setVisible" && condition(rule.when) === true) result = action.value;

@@ -148,7 +148,7 @@ test("question-to-question layout anchors remain explicitly unsupported", () => 
     id: "under-question",
     type: "question",
     kind: "text",
-    key: "underQuestion",
+    key: "under-question",
     label: "Nested under a question",
     layout: { under: { block: "text" } },
   });
@@ -184,7 +184,8 @@ test("text edits in structured hints and list introductions are exported exactly
     expect(nativeBlocks(exported).find((block) => block.id === "rich-hint")).toMatchObject({
       hint: [
         { id: "hint-list" },
-        { config: { blocks: [{ config: { blocks: [{ content: "Edited nested help" }] } }] } },
+        // v2 nests no expandable in another, so the help sits in the hint's one expandable (#65)
+        { config: { blocks: [{ content: "Edited nested help" }] } },
       ],
     });
   } finally {
@@ -307,7 +308,7 @@ test("moving nested disclosure text out changes containment and derived list num
     });
     expect(nativeBlocks(result).find((block) => block.id === "disclosure")).toMatchObject({
       config: {
-        blocks: [{ id: "inside-list" }, { id: "inside-disclosure", config: { blocks: [] } }],
+        blocks: [{ id: "inside-list" }],
       },
     });
   } finally {

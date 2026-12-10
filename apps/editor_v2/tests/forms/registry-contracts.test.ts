@@ -59,7 +59,7 @@ test("native registry declarations detach data and enforce catalog identity, pay
 
 test("composition rejects missing native modules, malformed config, duplicate block identities and implicit external references", () => {
   expect(() => definitionFor(entry([question({ ...field(), kind: "unknown" })]))).toThrow(
-    "Unsupported native question kind: unknown",
+    "Invalid input at steps.0.elements.0",
   );
   expect(() =>
     definitionFor(entry([question({ ...field(), config: { width: "invalid" } })])),
@@ -83,7 +83,7 @@ test("composition rejects missing native modules, malformed config, duplicate bl
         }),
       ]),
     ),
-  ).toThrow("Unknown answer reference");
+  ).toThrow("names no question");
   expect(() =>
     defineFormEditor({ modules: govbbFormModules.filter((module) => module.key !== "form-logic") }),
   ).toThrow("No installed module supports logic");

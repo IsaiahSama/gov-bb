@@ -177,7 +177,6 @@
           },
           "config": {
             "width": "short",
-            "placeholder": "Select a title",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -444,7 +443,6 @@
             "message": "Select parish"
           },
           "config": {
-            "placeholder": "Select a parish",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -580,7 +578,6 @@
             "message": "Select country"
           },
           "config": {
-            "placeholder": "Select a country",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -1237,7 +1234,6 @@
             "message": "Select parish"
           },
           "config": {
-            "placeholder": "Select a parish",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -1375,7 +1371,6 @@
             "message": "Select parish"
           },
           "config": {
-            "placeholder": "Select a parish",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -1481,7 +1476,6 @@
             "message": "Select country"
           },
           "config": {
-            "placeholder": "Select a country",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -2144,7 +2138,6 @@
             "message": "Select nationality"
           },
           "config": {
-            "placeholder": "Select a nationality",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -2817,7 +2810,6 @@
             "message": "Select relationship"
           },
           "config": {
-            "placeholder": "Select a relationship",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -2885,7 +2877,6 @@
             "message": "Select marital status"
           },
           "config": {
-            "placeholder": "Select a marital status",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -2923,7 +2914,6 @@
             "message": "Select primary school"
           },
           "config": {
-            "placeholder": "Select a school",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -3296,7 +3286,6 @@
             "message": "Select secondary school"
           },
           "config": {
-            "placeholder": "Select a school",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -3424,7 +3413,6 @@
             "message": "Select account type"
           },
           "config": {
-            "placeholder": "Select an account type",
             "selection": "single",
             "presentation": "dropdown"
           },
@@ -3478,7 +3466,6 @@
         "steps": [
           {
             "id": "event",
-            "type": "page",
             "role": "questions",
             "title": "Tell us about the event",
             "description": "We use this to check that amplified music is allowed where and when you plan it.",
@@ -3642,7 +3629,6 @@
           },
           {
             "id": "road-closure",
-            "type": "page",
             "role": "questions",
             "title": "Road closure",
             "elements": [
@@ -3723,17 +3709,27 @@
                   "value": true,
                   "message": ""
                 },
+                "validation": [
+                  {
+                    "id": "fileTypes",
+                    "type": "fileTypes",
+                    "value": [
+                      "application/pdf",
+                      "image/jpeg",
+                      "image/png"
+                    ],
+                    "message": ""
+                  }
+                ],
                 "type": "question"
               }
             ]
           },
           {
             "id": "sound-systems",
-            "type": "page",
             "role": "questions",
             "title": "Sound systems",
             "repeat": {
-              "key": "sound-systems",
               "min": 1,
               "max": 5,
               "itemLabel": "Sound system",
@@ -3779,7 +3775,6 @@
           },
           {
             "id": "review",
-            "type": "page",
             "role": "review",
             "title": "Check your answers",
             "review": {
@@ -3791,7 +3786,6 @@
           },
           {
             "id": "declaration",
-            "type": "page",
             "role": "declaration",
             "title": "Declaration",
             "elements": [
@@ -3820,16 +3814,9 @@
           },
           {
             "id": "confirmation",
-            "type": "page",
             "role": "confirmation",
             "title": "Application sent",
             "elements": [
-              {
-                "id": "sent-title",
-                "kind": "question-label",
-                "content": "Application sent",
-                "type": "content"
-              },
               {
                 "id": "sent-message",
                 "kind": "paragraph",

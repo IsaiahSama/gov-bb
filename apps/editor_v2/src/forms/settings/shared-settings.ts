@@ -1,6 +1,6 @@
 import { isTodayContext } from "../model/dates";
 import type { Setting, Settings } from "../model/settings";
-import type { QuestionBlock, ValidationRule } from "../formats/native/schema/types";
+import type { QuestionBase, ValidationRule } from "../formats/native/schema/types";
 import { defineSetting, jsonObject, numberFromInput } from "./define-setting";
 
 // The settings every question shares, each declared once with its native JSON (see defineSetting). A field's own
@@ -96,7 +96,7 @@ export const defaultAnswer = defineSetting({
             : valueType === "boolean"
               ? (merged.defaultAnswer ?? false)
               : merged.defaultAnswer
-      ) as QuestionBlock["default"];
+      ) as QuestionBase["default"];
     else delete question.default;
   },
 });
@@ -110,7 +110,9 @@ export const answerRepeat = defineSetting({
           fieldArray: {
             min: question.repeat.min,
             ...(question.repeat.max !== undefined && { max: question.repeat.max }),
-            addAnotherLabel: question.repeat.addLabel,
+            ...(question.repeat.addLabel !== undefined && {
+              addAnotherLabel: question.repeat.addLabel,
+            }),
           },
         }
       : {},

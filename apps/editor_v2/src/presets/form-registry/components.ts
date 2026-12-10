@@ -1,4 +1,4 @@
-import type { QuestionBlock } from "../../forms/formats/native/schema";
+import type { v2 } from "../../forms/formats/native/schema/engine";
 import {
   ACCOUNT_TYPES,
   COUNTRIES,
@@ -158,7 +158,6 @@ export const COMPONENTS = {
     },
     config: {
       width: "short",
-      placeholder: "Select a title",
       selection: "single",
       presentation: "dropdown",
     },
@@ -312,7 +311,6 @@ export const COMPONENTS = {
       message: "Select parish",
     },
     config: {
-      placeholder: "Select a parish",
       selection: "single",
       presentation: "dropdown",
     },
@@ -346,7 +344,6 @@ export const COMPONENTS = {
       message: "Select country",
     },
     config: {
-      placeholder: "Select a country",
       selection: "single",
       presentation: "dropdown",
     },
@@ -360,7 +357,6 @@ export const COMPONENTS = {
       message: "Select nationality",
     },
     config: {
-      placeholder: "Select a nationality",
       selection: "single",
       presentation: "dropdown",
     },
@@ -374,7 +370,6 @@ export const COMPONENTS = {
       message: "Select relationship",
     },
     config: {
-      placeholder: "Select a relationship",
       selection: "single",
       presentation: "dropdown",
     },
@@ -388,7 +383,6 @@ export const COMPONENTS = {
       message: "Select marital status",
     },
     config: {
-      placeholder: "Select a marital status",
       selection: "single",
       presentation: "dropdown",
     },
@@ -402,7 +396,6 @@ export const COMPONENTS = {
       message: "Select primary school",
     },
     config: {
-      placeholder: "Select a school",
       selection: "single",
       presentation: "dropdown",
     },
@@ -416,7 +409,6 @@ export const COMPONENTS = {
       message: "Select secondary school",
     },
     config: {
-      placeholder: "Select a school",
       selection: "single",
       presentation: "dropdown",
     },
@@ -430,10 +422,9 @@ export const COMPONENTS = {
       message: "Select account type",
     },
     config: {
-      placeholder: "Select an account type",
       selection: "single",
       presentation: "dropdown",
     },
     options: ACCOUNT_TYPES.map(([label, value]) => ({ id: value, label, value })),
   },
-} satisfies Record<string, Omit<QuestionBlock, "id" | "type" | "key">>;
+} satisfies Record<string, v2.Component>;

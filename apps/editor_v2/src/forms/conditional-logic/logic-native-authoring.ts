@@ -156,7 +156,8 @@ export function expressionKind(value: Expression): ExpressionKind {
 
   if ("context" in value) return "context";
 
-  return value.op;
+  // SAFETY: an op no installed module offers (v2's addMonths) is refused on import, so a canvas expression has none.
+  return value.op as ExpressionKind;
 }
 
 export function newExpression(kind: ExpressionKind): Expression {
@@ -177,10 +178,11 @@ export function newExpression(kind: ExpressionKind): Expression {
 
   if (kind === "lookup") return { op: kind, args: [""], entries: [], fallback: "" };
 
+  // SAFETY: year and toText take one argument, and every other op here two or more.
   return {
     op: kind,
     args: ["year", "toText"].includes(kind) ? [kind === "year" ? { context: "today" } : 0] : [0, 0],
-  };
+  } as Expression;
 }
 
 export const conditionKinds = [

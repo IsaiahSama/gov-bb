@@ -52,7 +52,6 @@ test("native upload preparation retains exact bytes for parse/version/reference 
         steps: [
           {
             id: "p",
-            type: "page",
             role: "questions",
             title: "Bad",
             elements: [

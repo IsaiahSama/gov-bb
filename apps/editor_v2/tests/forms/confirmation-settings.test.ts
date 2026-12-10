@@ -28,14 +28,12 @@ const form: AnyFormDefinition = {
   steps: [
     {
       id: "details",
-      type: "page",
       role: "questions",
       title: "Details",
       elements: [{ id: "name", type: "question", kind: "text", label: "Your name" }],
     },
     {
       id: "confirmation",
-      type: "page",
       role: "confirmation",
       title: "Application submitted",
       elements: [],

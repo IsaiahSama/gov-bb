@@ -12,7 +12,6 @@
   "steps": [
     {
       "id": "service",
-      "type": "page",
       "role": "questions",
       "title": "Your pensionable service",
       "elements": [
@@ -32,7 +31,8 @@
             "message": "Select the month you started"
           },
           "config": {
-            "selection": "single"
+            "selection": "single",
+            "presentation": "radio"
           },
           "options": [
             {
@@ -137,7 +137,8 @@
             "message": "Select the month you stopped or will retire"
           },
           "config": {
-            "selection": "single"
+            "selection": "single",
+            "presentation": "radio"
           },
           "options": [
             {
@@ -279,7 +280,6 @@
     },
     {
       "id": "pension-result",
-      "type": "page",
       "role": "result",
       "title": "Your pension estimate",
       "elements": [

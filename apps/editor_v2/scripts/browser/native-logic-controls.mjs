@@ -227,7 +227,6 @@ try {
     steps: [
       {
         id: "details",
-        type: "page",
         role: "questions",
         title: "Details",
         elements: [

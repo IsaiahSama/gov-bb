@@ -201,7 +201,8 @@ export function NativeGroupsEditor({
           <Button
             size="xs"
             onClick={() => {
-              const id = crypto.randomUUID();
+              // v2 ids are kebab-case and start with a letter (#65)
+              const id = `option-${crypto.randomUUID()}`;
               onChange(
                 groups.map((item) =>
                   item.id === group.id ? { ...item, optionIds: [...item.optionIds, id] } : item,
@@ -216,8 +217,8 @@ export function NativeGroupsEditor({
       ))}
       <Button
         onClick={() => {
-          const id = crypto.randomUUID(),
-            optionId = crypto.randomUUID();
+          const id = `group-${crypto.randomUUID()}`,
+            optionId = `option-${crypto.randomUUID()}`;
 
           onChange(
             [...groups, { id, label: "New category", optionIds: [optionId] }],

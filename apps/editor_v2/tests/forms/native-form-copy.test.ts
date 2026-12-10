@@ -1,3 +1,4 @@
+import { nativeDefinition } from "../helpers/native-definition";
 import { expect, test } from "vitest";
 import {
   $createTextNode,
@@ -10,8 +11,7 @@ import {
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import {
@@ -51,7 +51,6 @@ function example(): AnyFormDefinition {
     steps: [
       {
         id: "page",
-        type: "page",
         role: "questions",
         title: "Details",
         elements: [
@@ -62,7 +61,7 @@ function example(): AnyFormDefinition {
             key: "choice",
             label: "Choice",
             hint: [{ id: "hint", type: "content", kind: "paragraph", content: "Helpful text" }],
-            config: { selection: "single" },
+            config: { selection: "single", presentation: "radio" },
             options: [
               { id: "first", value: 0, label: "Zero" },
               { id: "second", value: 5, label: "Five" },
@@ -74,8 +73,8 @@ function example(): AnyFormDefinition {
   };
 }
 
-function setup(form: AnyFormDefinition | typeof repeat = example()) {
-  const result = formSchemaToLexical(form, govbbFormEditor);
+function setup(form: AnyFormDefinition = example()) {
+  const result = draftImport(form, govbbFormEditor);
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Import failed");
@@ -84,7 +83,7 @@ function setup(form: AnyFormDefinition | typeof repeat = example()) {
 }
 
 function exported(editor: ReturnType<typeof setup>) {
-  const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Export failed");
@@ -157,7 +156,7 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
     { id: "greeting", type: "content", kind: "paragraph", content: ["Hello ", { answer: "name" }] },
     { id: "email", type: "question", kind: "email", label: "Email" },
   );
-  form.steps.push({ id: "next", type: "page", role: "questions", title: "Next", elements: [] });
+  form.steps.push({ id: "next", role: "questions", title: "Next", elements: [] });
   form.calculated = [
     {
       id: "shout",
@@ -175,7 +174,8 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
       ],
     },
   ];
-  form.settings.notifications = { applicant: { enabled: true, recipient: { answer: "email" } } };
+  // The applicant's notification email, as the contract holds it (C5)
+  form.processors = [{ type: "email", config: { recipient: { answer: "email" } } }];
 
   const renamed = new Map([
     ["choice", "colour"],
@@ -280,7 +280,6 @@ test("a question pasted onto another page keeps its submitted key; a copy on its
   const form = example();
   form.steps.push({
     id: "other",
-    type: "page",
     role: "questions",
     title: "Other",
     elements: [{ id: "email", type: "question", kind: "email", label: "Email" }],
@@ -370,10 +369,9 @@ test("a copied keyless calculated value on a repeating page avoids that page's q
   const form = example();
   form.steps.push({
     id: "members",
-    type: "page",
     role: "questions",
     title: "Members",
-    repeat: { key: "members", min: 1, addLabel: "Add another" },
+    repeat: { min: 1, addLabel: "Add another" },
     elements: [{ id: "count", type: "question", kind: "number", key: "total-2", label: "Count" }],
   });
   form.calculated = [{ id: "total", valueType: "number", expression: 1, scope: "members" }];
@@ -433,7 +431,7 @@ test("pasting an option into another question adopts its identity and allocates 
     kind: "choice",
     key: "destination",
     label: "Destination",
-    config: { selection: "single" },
+    config: { selection: "single", presentation: "radio" },
     options: [
       { id: "destination-first", value: 0, label: "Zero" },
       { id: "destination-second", value: 1, label: "One" },
@@ -520,7 +518,7 @@ test("deleting the first option keeps logical question identity and metadata on 
 });
 
 test("repeated page copies keep local answer keys while remapping local and preserving explicit form references", () => {
-  const editor = setup(repeat);
+  const editor = setup(nativeDefinition(repeat));
 
   try {
     editor.update(

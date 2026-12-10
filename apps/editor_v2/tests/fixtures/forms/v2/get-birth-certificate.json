@@ -8,20 +8,11 @@
   "timeZone": "America/Barbados",
   "settings": {
     "visibility": "draft",
-    "hiddenAnswers": "retain",
-    "notifications": {
-      "department": {
-        "enabled": true,
-        "recipient": {
-          "context": "departmentEmail"
-        }
-      }
-    }
+    "hiddenAnswers": "retain"
   },
   "steps": [
     {
       "id": "page-applicant-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about yourself",
       "elements": [
@@ -360,7 +351,6 @@
     },
     {
       "id": "page-applying-for-yourself",
-      "type": "page",
       "role": "questions",
       "title": "Are you applying for your own birth certificate?",
       "elements": [
@@ -399,7 +389,6 @@
     },
     {
       "id": "page-relationship-to-person",
-      "type": "page",
       "role": "questions",
       "title": "What is your relationship to the person?",
       "visible": false,
@@ -481,7 +470,6 @@
     },
     {
       "id": "page-reason-for-certificate",
-      "type": "page",
       "role": "questions",
       "title": "Tell us why you are ordering a birth certificate",
       "elements": [
@@ -507,7 +495,6 @@
     },
     {
       "id": "page-person-deceased",
-      "type": "page",
       "role": "questions",
       "title": "Is the person deceased?",
       "visible": false,
@@ -566,7 +553,6 @@
     },
     {
       "id": "page-person-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about the person you are applying for",
       "visible": false,
@@ -697,7 +683,6 @@
     },
     {
       "id": "page-birth-details",
-      "type": "page",
       "role": "questions",
       "title": "Provide the person's birth details",
       "description": "Answer as accurately as possible",
@@ -756,7 +741,6 @@
     },
     {
       "id": "page-parents",
-      "type": "page",
       "role": "questions",
       "title": "Tell us their parents' names",
       "elements": [
@@ -906,7 +890,6 @@
     },
     {
       "id": "page-order-details",
-      "type": "page",
       "role": "questions",
       "title": "How many copies will you be ordering?",
       "elements": [
@@ -936,7 +919,6 @@
     },
     {
       "id": "page-check-your-answers",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "description": "Review all the information you have provided before submitting your application.",
@@ -949,7 +931,6 @@
     },
     {
       "id": "page-declaration",
-      "type": "page",
       "role": "declaration",
       "title": "Declaration",
       "elements": [
@@ -1014,7 +995,6 @@
     },
     {
       "id": "page-submission-confirmation",
-      "type": "page",
       "role": "confirmation",
       "title": "Application submitted",
       "elements": [
@@ -1072,7 +1052,7 @@
   ],
   "logic": [
     {
-      "id": "applicant-nid-optionalIf-1",
+      "id": "applicant-nid-optional-if-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1089,7 +1069,7 @@
       ]
     },
     {
-      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "id": "applicant-passport-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1127,7 +1107,7 @@
       ]
     },
     {
-      "id": "relationship-other-description-fieldConditionalOn-1",
+      "id": "relationship-other-description-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1165,7 +1145,7 @@
       ]
     },
     {
-      "id": "person-death-date-fieldConditionalOn-1",
+      "id": "person-death-date-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1203,7 +1183,7 @@
       ]
     },
     {
-      "id": "person-nis-number-fieldConditionalOn-1",
+      "id": "person-nis-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -1254,6 +1234,16 @@
           "value": "Tell us your parents' names"
         }
       ]
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipient": {
+          "context": "departmentEmail"
+        }
+      }
     }
   ]
 }

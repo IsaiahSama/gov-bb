@@ -18,7 +18,8 @@ test("capability matrix declares completed installed native capabilities", () =>
 
   expect(result.errors).toEqual([]);
   expect(result.count).toBe(matrix.capabilities.length);
-  expect(result.pending).toEqual([]);
+  // The question-label content has no v2 shape, so no definition can prove it (#65)
+  expect(result.pending).toEqual(["content:title"]);
 });
 
 test("coverage rejects missing owners, duplicate rows and changed discriminators", () => {
