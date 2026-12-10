@@ -67,6 +67,11 @@ export interface UploadedFile {
    * older than #3333, which the widget treats as clean.
    */
   scanStatus?: "clean" | "infected" | "unscannable" | "pending";
+  /**
+   * The token presign returned with the key. Submit needs it to use the key
+   * (#205), so it stays in form values; the API never stores it.
+   */
+  confirmToken?: string;
 }
 
 export type FileUploadProps = {

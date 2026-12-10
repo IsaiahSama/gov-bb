@@ -6,9 +6,10 @@ export interface NormalizeInput {
   hiddenStepIds: Set<string>;
   activeFieldsByInstance: Map<string, Array<Set<string>>>;
   // For each step, the field ids whose values are file-attachment arrays.
-  // Their array entries have the transient presigned `url` and the
-  // client-held `scanStatus` stripped before persistence (only the S3 `key`
-  // is durable). The scan verdict is read from S3 at submit, never stored.
+  // Their array entries have the transient presigned `url`, the client-held
+  // `scanStatus` and the `confirmToken` stripped before persistence (only the
+  // S3 `key` is durable). The scan verdict is read from S3 at submit, never
+  // stored, and the token is a secret only the uploader holds (#205).
   fileFieldsByStep?: Map<string, Set<string>>;
 }
 
@@ -17,6 +18,7 @@ function stripFileEntryUrl(item: unknown): unknown {
   const {
     url: _url,
     scanStatus: _scanStatus,
+    confirmToken: _confirmToken,
     ...rest
   } = item as Record<string, unknown>;
   return rest;

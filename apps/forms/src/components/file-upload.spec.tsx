@@ -207,6 +207,8 @@ describe("FileUpload", () => {
     // The expiring preview url is not stored in form state.
     expect(calledWith[0].url).toBeUndefined();
     expect(calledWith[0].key).toBeDefined();
+    // Submit needs presign's token to use the key (#205).
+    expect(calledWith[0].confirmToken).toBe(SENT.confirmToken);
   });
 
   it("forwards the previewToken prop to sendFile", async () => {
@@ -943,6 +945,7 @@ describe("FileUpload", () => {
         name: "doc.pdf",
         size: 100,
         type: "application/pdf",
+        confirmToken: SENT.confirmToken,
       });
     });
 

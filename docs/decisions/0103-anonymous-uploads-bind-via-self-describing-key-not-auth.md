@@ -55,3 +55,18 @@ on both DTOs so it cannot inject `/` or `..` into the key.
   token's SHA-256 hash in the object's metadata through the presigned URL, and
   confirm compares it with HeadObject's, so no shared secret is needed. A wrong
   or missing token reads as "Upload not found".
+- Submit had the same gap: it took any existing, clean key under the
+  question's prefix, so anyone who learned a key could attach that file to
+  their own submission (#205). Each file answer now carries its
+  `confirmToken`, and submit checks it against the object's hash the same way.
+  A key with no token, a wrong one, or no object gets the same "Uploaded file
+  not found". The token is the credential, never its hash: a signed read URL
+  returns the object's metadata, hash included, to whoever holds the link.
+  Stored answers and processor payloads drop the token.
+  The API half must be live before the forms client half ships: the deploy
+  workflows run `deploy-api` and `amplify-forms` in parallel, and an API
+  without this change keeps `confirmToken` in stored v1 answers. Ship the
+  client change in a later deploy. A file answer without a token (uploaded
+  before the deploy, or in a tab left open across it) fails closed with
+  "Uploaded file not found", and the citizen uploads it again (owner
+  decision on #205: no grace period, no new wording).

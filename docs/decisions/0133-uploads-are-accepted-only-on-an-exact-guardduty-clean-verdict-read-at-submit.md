@@ -66,7 +66,7 @@ confirmed applied in sandbox, staging and prod on #3322). Sandbox has no
 
   None of these lines carries the object key, which embeds the citizen's file
   name. They use `scan_tag` rather than `status`, which Datadog reserves. (Older
-  lines in `verifyKeysExist` and `getObjectBytes` still include the key. They
+  lines in `findUnusableFiles` and `getObjectBytes` still include the key. They
   predate this ADR and are left to a follow-up.)
 
 ## Consequences

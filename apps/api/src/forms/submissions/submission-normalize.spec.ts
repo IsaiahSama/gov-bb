@@ -80,7 +80,7 @@ describe("normalizeForStorage", () => {
     expect(result).toEqual({ jobs: [{}, { employer: "Y" }] });
   });
 
-  it("drops a client-sent scanStatus from file entries, alongside url (#2939)", () => {
+  it("drops a client-sent scanStatus (#2939) and confirmToken (#205) from file entries, alongside url", () => {
     const active = new Map<string, Array<Set<string>>>();
     active.set("docs", [new Set(["upload"])]);
 
@@ -95,6 +95,7 @@ describe("normalizeForStorage", () => {
               type: "application/pdf",
               url: "https://signed",
               scanStatus: "clean",
+              confirmToken: "secret",
             },
           ],
         }),

@@ -53,6 +53,18 @@ describe("storeFormData / getFormData", () => {
     expect(result).toEqual({ step1_name: "Alice", step1_age: "30" });
   });
 
+  it("keeps an uploaded file's confirm token, which submit needs (#205)", () => {
+    const upload = {
+      key: "uploads/f/s/doc/2026/12/x-doc.pdf",
+      name: "doc.pdf",
+      size: 1,
+      type: "application/pdf",
+      confirmToken: "ct",
+    };
+    storeFormData(FORM_ID, { step1_doc: [upload] as never });
+    expect(getFormData(FORM_ID)).toEqual({ step1_doc: [upload] });
+  });
+
   it("returns null when no data has been stored", () => {
     expect(getFormData(FORM_ID)).toBeNull();
   });

@@ -74,6 +74,12 @@ export const test = base.extend({
           json: { status: "success", data: files.get(key) },
         });
       } else if (method === "POST" && url.pathname.endsWith("/submissions")) {
+        // Submit refuses a key sent without presign's token (#205).
+        const body = request.postData() ?? "";
+        for (const key of uploaded) {
+          if (body.includes(`"${key}"`))
+            expect(body).toContain(`"confirmToken":"token-${key}"`);
+        }
         const now = new Date().toISOString();
         await route.fulfill({
           headers,

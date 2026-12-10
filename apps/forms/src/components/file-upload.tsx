@@ -158,10 +158,12 @@ export default function FileUpload({
     };
   }, [formId, field.stepId, field.fieldId]);
 
-  const appendConfirmed = (uploaded: UploadedFile) => {
+  const appendConfirmed = (uploaded: UploadedFile, confirmToken: string) => {
     // Store the reference WITHOUT the expiring preview url (kept in memory only)
-    // or the scan verdict: the API reads the verdict itself at submit.
-    const { url: _url, scanStatus: _scanStatus, ...ref } = uploaded;
+    // or the scan verdict: the API reads the verdict itself at submit. Keep
+    // the confirm token: submit refuses a key sent without it (#205).
+    const { url: _url, scanStatus: _scanStatus, ...rest } = uploaded;
+    const ref = { ...rest, confirmToken };
     const next = [...confirmedRef.current, ref];
     confirmedRef.current = next;
     onFileChange(next);
@@ -284,7 +286,7 @@ export default function FileUpload({
       if (checked === "timeout") {
         settle(id, file.name, "timeout", SCAN_TIMEOUT_MESSAGE);
       } else if (!checked.scanStatus || checked.scanStatus === "clean") {
-        appendConfirmed(checked);
+        appendConfirmed(checked, sent.confirmToken);
         setPending((prev) => prev.filter((p) => p.id !== id));
       } else if (checked.scanStatus === "infected") {
         settle(id, file.name, "infected", INFECTED_FILE_MESSAGE);
