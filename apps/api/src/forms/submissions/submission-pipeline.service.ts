@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
+  dayIn,
   evaluateLogic,
+  evaluateSubmission,
   type EntryResult,
   type FileAnswer,
   type PlacedForm,
@@ -193,9 +195,10 @@ export class SubmissionPipelineService {
   /**
    * A v2 submission (#57). Its answers are in #7's shape: by page key, then
    * question key, with a repeating page's entries a list under its key. Those
-   * keys equal today's step and field ids, so v1's shape check, 422 body
-   * (`foldErrors`) and file check run on them unchanged. The v2 runtime's
-   * logic decides what was shown (#109, #110).
+   * keys equal today's step and field ids, so v1's shape check and file check
+   * run on them unchanged. The shared runtime's verdict (#115) judges the
+   * answers, as the browser does (#59): its errors are the 422's body, and its
+   * cleaned answers, `_calculated` included (#181), are what is stored.
    */
   private async runV2(
     dto: SubmitDto,
@@ -213,19 +216,15 @@ export class SubmissionPipelineService {
       ),
     }));
 
+    // A page's `max` is the verdict's: a 422 on a shown page (#184). Expand
+    // keeps only its 500-entry cap.
     const expanded = expandSubmission(
       {
         steps: pages.map(({ key, repeat, questions }) => ({
           stepId: key,
           elements: questions.map(({ key }) => ({ fieldId: key })),
           behaviours: repeat
-            ? [
-                {
-                  type: "repeatable" as const,
-                  min: repeat.min,
-                  max: repeat.max ?? Infinity,
-                },
-              ]
+            ? [{ type: "repeatable" as const, min: repeat.min, max: Infinity }]
             : [],
         })),
       },
@@ -238,12 +237,16 @@ export class SubmissionPipelineService {
       });
     }
 
-    const logic = evaluateLogic(definition, dto.values);
+    // Pinned once, with the audit trail's `submittedAt`, so logic re-run
+    // later over the stored answers reads the same day (#181).
+    const now = Date.now();
+    const submittedAt = new Date(now).toISOString();
+    const context = { submittedAt, today: dayIn(definition.timeZone, now) };
+    const verdict = evaluateSubmission(definition, dto.values, context);
+    if (!verdict.valid) throw AppError.unprocessable(verdict.errors);
 
-    const perInstanceErrors: PerInstanceErrors = new Map();
-    const stepLevelErrors: StepLevelErrors = new Map();
+    const logic = evaluateLogic(definition, dto.values, context);
     const fileFields = new Map<string, Set<string>>();
-    const normalizedValues: SubmissionValues = {};
     const shown: Shown = {
       activeStepIds: [],
       hiddenStepIds: [],
@@ -252,9 +255,8 @@ export class SubmissionPipelineService {
     };
     for (const { id, key, repeat, questions } of pages) {
       // The form's scope, or each entry's on a repeating page (#110).
-      const scopes: EntryResult[] = repeat ? logic.entries[key] : [logic];
       const perScope = <T>(read: (scope: EntryResult) => T) =>
-        repeat ? scopes.map(read) : read(logic);
+        repeat ? logic.entries[key].map(read) : read(logic);
       const keys = (scope: EntryResult, visible: boolean) =>
         questions
           .filter(({ question }) => scope.visible[question.id] === visible)
@@ -264,68 +266,11 @@ export class SubmissionPipelineService {
       shown.activeFieldIds[key] = perScope((scope) => keys(scope, true));
       shown.hiddenFieldIds[key] = perScope((scope) => keys(scope, false));
 
-      // The 422's messages, from the runtime's errors by id. Validation is
-      // #59's: it adds the rule messages and repeat counts here. Until then
-      // only `error` rules report.
-      const pageErrors = logic.errors[id];
-      if (pageErrors) stepLevelErrors.set(key, pageErrors);
-      scopes.forEach((scope, index) => {
-        const errors = Object.fromEntries(
-          questions.flatMap(({ question, key }) => {
-            const messages = scope.errors[question.id];
-            return messages ? [[key, messages]] : [];
-          }),
-        );
-        if (Object.keys(errors).length > 0)
-          perInstanceErrors.set(`${key}:${index}`, errors);
-      });
-
       const files = questions.filter(
         ({ question }) => question.kind === "file",
       );
       if (files.length > 0)
         fileFields.set(key, new Set(files.map(({ key }) => key)));
-
-      // Stored: a submitted, shown page's answers as the runtime parses them
-      // (#106), so dates are ISO, numbers numbers and a choice its option's
-      // value (#7). A file item keeps only `{ key, name, size, type }` (B7):
-      // not `url`, `scanStatus` or anything else the client adds. Hidden
-      // answers read as Missing and are left out, as are `submit: false`
-      // answers. An Invalid answer is left out too, with no error, until #59
-      // refuses it with a 422 first.
-      if (Object.hasOwn(dto.values, key) && logic.visible[id])
-        normalizedValues[key] = perScope((scope) =>
-          Object.fromEntries(
-            questions.flatMap(({ question, key }) => {
-              const answer = scope.answers[question.id];
-              const keptOut =
-                question.kind !== "hidden" && question.submit === false;
-              if (keptOut || typeof answer === "symbol") return [];
-              // The file check below refuses any item without a key.
-              const stored =
-                question.kind === "file"
-                  ? (answer as Array<FileAnswer & { key: string }>).map(
-                      (file) => ({
-                        key: file.key,
-                        name: file.name,
-                        size: file.size,
-                        type: file.type,
-                      }),
-                    )
-                  : answer;
-              return [[key, stored]];
-            }),
-          ),
-        );
-    }
-
-    const bundle = foldErrors({
-      instances: expanded.instances,
-      perInstanceErrors,
-      stepLevelErrors,
-    });
-    if (Object.keys(bundle).length > 0) {
-      throw AppError.unprocessable(bundle);
     }
 
     const fileBundle = await this.filesService.verifySubmissionFiles(
@@ -337,7 +282,30 @@ export class SubmissionPipelineService {
       throw AppError.unprocessable(fileBundle);
     }
 
-    const auditTrail = this.buildAuditTrail(dto, draft, shown, definition);
+    // A stored file item keeps only `{ key, name, size, type }` (B7): not
+    // `url`, `scanStatus`, `confirmToken` or anything else the client adds.
+    // The file check above refuses any item without a key.
+    const normalizedValues = verdict.answers as SubmissionValues;
+    for (const [page, keys] of fileFields) {
+      const stored = normalizedValues[page] as
+        | Record<string, unknown>
+        | Record<string, unknown>[]
+        | undefined;
+      for (const entry of [stored ?? []].flat())
+        for (const key of keys)
+          if (entry[key])
+            entry[key] = (
+              entry[key] as Array<FileAnswer & { key: string }>
+            ).map(({ key, name, size, type }) => ({ key, name, size, type }));
+    }
+
+    const auditTrail = this.buildAuditTrail(
+      dto,
+      draft,
+      shown,
+      definition,
+      submittedAt,
+    );
     return { draft, contract: definition, auditTrail, normalizedValues };
   }
 
@@ -489,6 +457,7 @@ export class SubmissionPipelineService {
     draft: FormDraftEntity | null,
     shown: Shown,
     contract: ServiceContract | v2.FormDefinition,
+    submittedAt = new Date().toISOString(),
   ): SubmissionAuditTrailV2 {
     const visitedPages = draft
       ? Array.from({ length: draft.lastActivePage + 1 }, (_, i) => i)
@@ -502,7 +471,7 @@ export class SubmissionPipelineService {
       draftId: dto.draftId ?? null,
       ...shown,
       visitedPages,
-      submittedAt: new Date().toISOString(),
+      submittedAt,
     };
   }
 }

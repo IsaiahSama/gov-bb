@@ -818,7 +818,7 @@ describe("SubmissionPipelineService", () => {
       "personal-and-contact-details": {
         "applicant-first-name": "Jane",
         "applicant-last-name": "Doe",
-        "applicant-telephone": ["+1 246 555 0100"],
+        "applicant-telephone": ["+1 246 418 1234"],
         "applicant-email": "jane@example.com",
         "applicant-address-line-1": "1 Bay Street",
         "applicant-parish": "st-michael",
@@ -887,19 +887,53 @@ describe("SubmissionPipelineService", () => {
       ]);
     });
 
-    // Shown is the logic's `visible`, not a route stop: a shown repeating
-    // page with no entries has none.
-    it("records a shown repeating page with no entries as shown, with none", async () => {
+    // A page's `min` is at least 1, so a shown repeating page with no
+    // entries never passes. Left out of the payload, it is judged as having
+    // none (#115's owner decision): clients send every shown repeating page.
+    it.each([
+      ["with no entries", { ...answers(), "vehicle-details": [] }],
+      [
+        "left out",
+        Object.fromEntries(
+          Object.entries(answers()).filter(
+            ([key]) => key !== "vehicle-details",
+          ),
+        ),
+      ],
+    ])(
+      "refuses a shown repeating page %s with a 422 under _step",
+      async (_, values) => {
+        resolveV2(await workedExample());
+
+        await expect(service.run(v2Dto(values))).rejects.toMatchObject({
+          status: 422,
+          response: {
+            errors: {
+              "vehicle-details": {
+                _step: ["Provide at least 1 entry"],
+                instances: [],
+              },
+            },
+          },
+        });
+      },
+    );
+
+    it("refuses more entries than a shown page's max with a 422 under _step", async () => {
       resolveV2(await workedExample());
+      const values = {
+        ...answers(),
+        "vehicle-details": Array.from({ length: 21 }, () => vehicles[0]),
+      };
 
-      const { auditTrail, normalizedValues } = await service.run(
-        v2Dto({ ...answers(), "vehicle-details": [] }),
-      );
-
-      expect(auditTrail.activeStepIds).toContain("vehicle-details");
-      expect(auditTrail.activeFieldIds["vehicle-details"]).toEqual([]);
-      expect(auditTrail.hiddenFieldIds["vehicle-details"]).toEqual([]);
-      expect(normalizedValues["vehicle-details"]).toEqual([]);
+      await expect(service.run(v2Dto(values))).rejects.toMatchObject({
+        status: 422,
+        response: {
+          errors: {
+            "vehicle-details": { _step: ["Provide at most 20 entries"] },
+          },
+        },
+      });
     });
 
     it.each([
@@ -920,8 +954,13 @@ describe("SubmissionPipelineService", () => {
         "expected_object_got_array",
       ],
       [
-        "more entries than the page's max",
-        { "vehicle-details": Array.from({ length: 21 }, () => vehicles[0]) },
+        "a client's own _calculated",
+        { ...answers(), _calculated: { "next-age": 43 } },
+        "unknown_step",
+      ],
+      [
+        "more than 500 entries",
+        { "vehicle-details": Array.from({ length: 501 }, () => vehicles[0]) },
         "too_many_instances",
       ],
     ])("rejects %s with a 400", async (_, values, reason) => {
@@ -1022,6 +1061,32 @@ describe("SubmissionPipelineService", () => {
         new Map([["applicant", new Set(["proof"])]]),
         values,
       );
+    });
+
+    it("stores a file item on a repeating page as only its key, name, size and type", async () => {
+      resolveV2(
+        smallForm([
+          {
+            ...people,
+            elements: [
+              question("documents", { key: "proof", kind: "file", config: {} }),
+            ],
+          },
+        ]),
+      );
+
+      const { normalizedValues } = await service.run(
+        v2Dto({
+          persons: [
+            { proof: [{ ...upload, confirmToken: "secret", url: "u" }] },
+            { proof: [{ ...upload, confirmToken: "secret2" }] },
+          ],
+        }),
+      );
+
+      expect(normalizedValues).toStrictEqual({
+        persons: [{ proof: [upload] }, { proof: [upload] }],
+      });
     });
 
     it("keys the stored values and the audit trail by page and question key, never id", async () => {
@@ -1147,6 +1212,374 @@ describe("SubmissionPipelineService", () => {
             },
           },
         },
+      });
+    });
+
+    // v1's cases (this spec's and the integration spec's), judged by the
+    // shared runtime's verdict (#59, #115).
+    describe("judged by the shared runtime (#59)", () => {
+      const required = (message: string) => ({
+        required: { value: true, message },
+      });
+      const page = (id: string, elements: object[], fields: object = {}) => ({
+        id,
+        role: "questions",
+        title: id,
+        elements,
+        ...fields,
+      });
+      const text = (id: string, fields: object = {}) =>
+        question(id, { kind: "text", ...fields });
+      const when = (id: string, op: string, value: unknown) => ({
+        op,
+        left: { answer: id },
+        right: value,
+      });
+      const show = (target: string, condition: object, value = true) => ({
+        id: `show-${target}`,
+        when: condition,
+        actions: [{ type: "setVisible", targets: [target], value }],
+      });
+      // The 422's errors, exactly; a run that passes has none.
+      const errorsOf = async (values: SubmissionValues) =>
+        (
+          (await service.run(v2Dto(values)).catch((e: unknown) => e)) as {
+            response?: { errors?: unknown };
+          }
+        ).response?.errors;
+      const fullName = page("name", [
+        text("full-name", required("Enter your full name")),
+      ]);
+
+      it("refuses an empty payload, naming the required questions", async () => {
+        resolveV2(smallForm([fullName]));
+
+        expect(await errorsOf({})).toEqual({
+          name: { "full-name": ["Enter your full name"] },
+        });
+      });
+
+      // #179's review: an omitted page that doesn't repeat gets the flat
+      // shape, never `{ instances: [] }`.
+      it("refuses a shown page left out of an otherwise complete payload", async () => {
+        resolveV2(
+          smallForm([
+            fullName,
+            page("contact", [text("email", required("Enter your email"))]),
+          ]),
+        );
+
+        expect(await errorsOf({ name: { "full-name": "Ann" } })).toEqual({
+          contact: { email: ["Enter your email"] },
+        });
+      });
+
+      it("accepts a left-out page that is hidden or asks nothing required, without storing it", async () => {
+        resolveV2(
+          smallForm(
+            [
+              fullName,
+              page("extras", [text("nickname")]),
+              page("spouse", [text("spouse-name", required("Enter a name"))], {
+                visible: false,
+              }),
+            ],
+            [show("spouse", when("full-name", "eq", "married"))],
+          ),
+        );
+
+        const { normalizedValues } = await service.run(
+          v2Dto({ name: { "full-name": "Ann" } }),
+        );
+
+        expect(normalizedValues).toEqual({ name: { "full-name": "Ann" } });
+      });
+
+      // jobstart-plus-programme: a page that shows on an answer the payload
+      // leaves out stays hidden, as v1's `withOmittedSteps` skips it.
+      it("judges a left-out page that shows on an answer only once that answer is given", async () => {
+        resolveV2(
+          smallForm(
+            [
+              page("details", [text("eligibility")]),
+              page("support", [text("needs", required("Enter your needs"))], {
+                visible: false,
+              }),
+            ],
+            [show("support", when("eligibility", "ne", "yes"))],
+          ),
+        );
+
+        expect(await errorsOf({ details: {} })).toBeUndefined();
+        expect(await errorsOf({ details: { eligibility: "no" } })).toEqual({
+          support: { needs: ["Enter your needs"] },
+        });
+      });
+
+      it.each([
+        [
+          "a hidden question isn't judged; setRequired relaxes one and requires another",
+          { job: "none" },
+          { work: { nickname: ["Enter a nickname"] } },
+        ],
+        [
+          "a relaxed question's other rules still run when it is answered",
+          { job: "none", nickname: "Al", middle: "A" },
+          { work: { middle: ["Enter at least 2 letters"] } },
+        ],
+        [
+          "without the conditions, the questions are judged as written",
+          { job: "builder" },
+          {
+            work: {
+              employer: ["Enter your employer"],
+              middle: ["Enter your middle name"],
+            },
+          },
+        ],
+      ])("%s", async (_, answers, errors) => {
+        const none = when("job", "eq", "none");
+        resolveV2(
+          smallForm(
+            [
+              page("work", [
+                text("job"),
+                text("employer", required("Enter your employer")),
+                text("middle", {
+                  ...required("Enter your middle name"),
+                  validation: [
+                    {
+                      id: "short",
+                      type: "minLength",
+                      value: 2,
+                      message: "Enter at least 2 letters",
+                    },
+                  ],
+                }),
+                text("nickname", {
+                  required: { value: false, message: "Enter a nickname" },
+                }),
+              ]),
+            ],
+            [
+              show("employer", none, false),
+              {
+                id: "no-job",
+                when: none,
+                actions: [
+                  { type: "setRequired", target: "middle", value: false },
+                  { type: "setRequired", target: "nickname", value: true },
+                ],
+              },
+            ],
+          ),
+        );
+
+        expect(await errorsOf({ work: answers })).toEqual(errors);
+      });
+
+      it("runs a rule whose bound reads another answer", async () => {
+        resolveV2(
+          smallForm([
+            page("pay", [
+              question("minimum-wage", { kind: "number" }),
+              question("salary", {
+                kind: "number",
+                validation: [
+                  {
+                    id: "above-minimum",
+                    type: "minimum",
+                    value: { answer: "minimum-wage" },
+                    message: "Enter more than the minimum wage",
+                  },
+                ],
+              }),
+            ]),
+          ]),
+        );
+
+        expect(
+          await errorsOf({ pay: { "minimum-wage": 100, salary: 90 } }),
+        ).toEqual({ pay: { salary: ["Enter more than the minimum wage"] } });
+        expect(
+          await errorsOf({ pay: { "minimum-wage": 100, salary: 150 } }),
+        ).toBeUndefined();
+      });
+
+      it("refuses a file of the wrong type or size before checking it is stored", async () => {
+        resolveV2(
+          smallForm([
+            page("applicant", [
+              question("documents", {
+                key: "proof",
+                kind: "file",
+                config: {},
+                validation: [
+                  {
+                    id: "pdf",
+                    type: "fileTypes",
+                    value: ["pdf"],
+                    message: "The file must be a PDF",
+                  },
+                  {
+                    id: "small",
+                    type: "maxFileSize",
+                    value: 1,
+                    unit: "MB",
+                    message: "The file must be smaller than 1MB",
+                  },
+                ],
+              }),
+            ]),
+          ]),
+        );
+        const exe = { ...upload, name: "id.exe", type: "application/x-exe" };
+
+        expect(
+          await errorsOf({
+            applicant: { proof: [{ ...exe, size: 2 * 1024 * 1024 }] },
+          }),
+        ).toEqual({
+          applicant: {
+            proof: [
+              "The file must be a PDF",
+              "The file must be smaller than 1MB",
+            ],
+          },
+        });
+        expect(
+          module.get(FilesService).verifySubmissionFiles,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("refuses an answer it can't read with a 422, never dropping it", async () => {
+        resolveV2(smallForm([about]));
+
+        expect(await errorsOf({ applicant: { age: "forty" } })).toEqual({
+          applicant: { age: ["Enter a number, like 1250 or 0.50"] },
+        });
+      });
+
+      const members = (fields: object = {}, logic: object[] = []) =>
+        smallForm(
+          [
+            page(
+              "members",
+              [
+                text("has-job"),
+                text("employer", required("Enter the employer")),
+              ],
+              {
+                repeat: { min: 1, max: 3, addLabel: "Add another?" },
+                ...fields,
+              },
+            ),
+          ],
+          logic,
+        );
+
+      it("judges each entry of a repeating page on its own", async () => {
+        resolveV2(members());
+
+        expect(await errorsOf({ members: [{ employer: "Acme" }, {}] })).toEqual(
+          {
+            members: { instances: [{}, { employer: ["Enter the employer"] }] },
+          },
+        );
+      });
+
+      it("runs an entry's own logic: a question hidden in one entry is neither judged nor stored", async () => {
+        resolveV2(
+          members({}, [
+            {
+              ...show("employer", when("has-job", "eq", "no"), false),
+              scope: "members",
+            },
+          ]),
+        );
+
+        expect(
+          await errorsOf({
+            members: [{ "has-job": "no" }, { "has-job": "yes" }],
+          }),
+        ).toEqual({
+          members: { instances: [{}, { employer: ["Enter the employer"] }] },
+        });
+        const { normalizedValues } = await service.run(
+          v2Dto({
+            members: [
+              { "has-job": "no", employer: "Stale" },
+              { "has-job": "yes", employer: "Acme" },
+            ],
+          }),
+        );
+        expect(normalizedValues).toEqual({
+          members: [
+            { "has-job": "no" },
+            { "has-job": "yes", employer: "Acme" },
+          ],
+        });
+      });
+
+      it.each([
+        ["with no entries", { members: [] }],
+        ["left out", {}],
+      ])(
+        "doesn't count a hidden repeating page's entries when it is sent %s",
+        async (_, values) => {
+          resolveV2(members({ visible: false }));
+
+          const { normalizedValues } = await service.run(v2Dto(values));
+
+          expect(normalizedValues).toEqual({});
+        },
+      );
+
+      // `today` and `submittedAt` are pinned once, in the form's time zone,
+      // so the day stored is the audit trail's (#181).
+      it("stores the submitted calculated values under _calculated, worked out on the server", async () => {
+        resolveV2({
+          ...smallForm([about]),
+          calculated: [
+            {
+              id: "next-age",
+              valueType: "number",
+              expression: { op: "add", args: [{ answer: "age" }, 1] },
+              submit: true,
+            },
+            {
+              id: "received-on",
+              valueType: "date",
+              expression: { context: "today" },
+              submit: true,
+            },
+          ],
+        } as PlacedForm);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        // 10 December in Barbados, 11 December in UTC.
+        vi.setSystemTime(new Date("2026-12-11T02:00:00.000Z"));
+        // The clock moves between the verdict and the audit trail: the trail
+        // keeps the moment the verdict was given.
+        vi.mocked(
+          module.get(FilesService).verifySubmissionFiles,
+        ).mockImplementationOnce(async () => {
+          vi.setSystemTime(new Date("2026-12-11T05:00:00.000Z"));
+          return {};
+        });
+
+        try {
+          const { normalizedValues, auditTrail } = await service.run(
+            v2Dto({ applicant: { age: 42 } }),
+          );
+
+          expect(normalizedValues).toEqual({
+            applicant: { age: 42 },
+            _calculated: { "next-age": 43, "received-on": "2026-12-10" },
+          });
+          expect(auditTrail.submittedAt).toBe("2026-12-11T02:00:00.000Z");
+        } finally {
+          vi.useRealTimers();
+        }
       });
     });
 
