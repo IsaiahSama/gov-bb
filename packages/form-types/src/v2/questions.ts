@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { KEBAB_ID_PATTERN } from "../id-pattern";
-import { idSchema, keySchema } from "./ids";
+import { effectiveId, idSchema, keySchema } from "./ids";
 import {
   contentBlockSchema,
   layoutSchema,
@@ -10,6 +10,7 @@ import {
 } from "./rich-text";
 import {
   requiredRuleSchema,
+  ruleIdSchema,
   validationSchema,
   type RequiredRule,
   type ValidationRule,
@@ -126,12 +127,68 @@ import {
  *   (#8): read it with `effectiveId` (ids.ts). Parsing adds nothing to a
  *   ref, so a definition already in schema order (#92's canonical form)
  *   reads back unchanged. Everything else
- *   comes from the component, as changed by `overrides`. Their schema and
- *   merge are #8's. Neither carries logic.
+ *   comes from the component, as changed by `overrides`. Neither carries
+ *   logic: conditions are form logic (#72).
  * - Refs name built-in components only (G6): no recipe uses a DB-backed
  *   custom component, and nothing has written one since the old builder went.
  *   A component is a question, so `components/content` has no v2 form (G5):
  *   content is written inline. Retiring other components is #75's.
+ *
+ * Overrides (#8). They change the component's own properties, never its
+ * `kind` or what places it. `applyOverrides` merges them into the inline
+ * question the ref places:
+ * - label, hint, disabled, default, repeat, submit, review: replaced. Rich
+ *   text is replaced whole, as the canvas edits it as one piece (F2). An
+ *   override may set `repeat` (F3): it is structure, not logic.
+ * - config, parts: each key given is replaced and the rest kept, as v1
+ *   merges `ui`. required: merged, so a form can change only the message.
+ * - validation: patched by rule id (today's validation keys, A6). A patch
+ *   merges into its rule, which keeps its place; `null` removes it; a rule
+ *   the component lacks is added after the component's, in the patch's key
+ *   order (E6, E7). v1's `validations` rely on key order the same way, so
+ *   storage must keep it (I4, #92).
+ * - options: a list replaces the component's; an object patches it by option
+ *   id as validation is patched: relabel, remove with `null`, or add (F1).
+ *   A form that only adds `other` keeps getting the registry's changes.
+ * - What fits depends on the kind (config keys, default, a rule's fields), so
+ *   the merged question is parsed: an override that doesn't fit, such as
+ *   options on a text component, throws. Parsing builds new objects, so the
+ *   question never shares one with the registry (v1 clones for this).
+ * - A `null` for an id the component lacks changes nothing; the validator
+ *   (#90) reports it. Locked rules can come later without a format change:
+ *   the validator would let a patch on a locked rule hold only `message`.
+ *
+ * From v1. `applyFieldOverrides` spreads the overrides over the component,
+ * merging only `validations` and `ui` one level, so a restated rule replaces
+ * the whole rule. v2 merges a patch into its rule, so the converter writes
+ * each restated rule whole, with the message v1 shows where it has no
+ * `error`; each merge then gives v1's rule. Counts are uses, then recipes,
+ * over the 1728 refs to named components and block children in the 95
+ * recipes; #8's PR checks each merges to its hydrated field, converted.
+ *
+ * | v1 override                                 | v2                                                    | Today's behaviour |
+ * | ------------------------------------------- | ----------------------------------------------------- | ----------------- |
+ * | fieldId (1484 in 93)                        | the ref's `id`; dropped where it is the component's name (81) | Kept |
+ * | label (1099 in 93), hint (264 in 72)        | label, hint                                           | Kept |
+ * | validations.required (1183 in 93)           | required, written whole. 296 have no `error`, so take v1's fallback, which only one shows: nhc-land-property-application's `co-applicant-date-of-birth` (`value: true`) needs "Enter date of birth" (validate-date.ts), and its component has no `required` | Kept |
+ * | a rule the component has: minLength (157), email (26), pattern (9), min (3) | a patch by rule id, written whole | Kept |
+ * | a rule the component lacks (210 in 61)      | added, after the component's, in the override's order | Kept: v1's order |
+ * | minLength on a select (7 in 3)              | dropped (#76)                                         | Kept |
+ * | options identical to the component's (47 parish) | dropped                                          | Kept |
+ * | options that relabel the component's (100 confirmation) | patched: `{ confirmed: { label } }`       | Kept |
+ * | options that append to the component's (3, schools adding `other`) | patched: `{ other: { label, value } }` | Kept |
+ * | other option lists (126: confirmation 120, relationship 4, country, nationality) | replaced | Kept |
+ * | options on a text component (6: name 5, bank 1) | dropped (#84)                                     | Kept: a text field ignores them |
+ * | option disabled (1)                         | dropped (#84)                                         | Kept |
+ * | ui.width (100), and on a file (3)           | config.width; dropped on a file (#84)                 | Kept |
+ * | multiple on a file (18), placeholder (1), geocodeTargets (16) | config.multiple, placeholder, targets | Kept |
+ * | ui.hideLabel true (16)                      | parts.label.visible false                             | Kept |
+ * | ui.hideLabel false (1), isHidden false (2)  | dropped                                               | Kept |
+ * | isHidden true (20), ui.indent               | the ref's `visible`, `layout`                         | Kept |
+ * | behaviours fieldArray (7 in 7)              | repeat                                                | Kept |
+ * | behaviours fieldConditionalOn (176), optionalIf (28); conditionalLabel (5), conditionalHint (2) | form logic (#72) | #72's |
+ * | content on a show-hide (3)                  | the ref becomes an expandable (#81)                   | #81's |
+ * | a block ref's overrides, by child fieldId (16 in 7) | a ref per child with its overrides: each child is a registry component | Kept |
  *
  * Narrower than the canvas, so a canvas export can fail here: option ids are
  * kebab-case; an option value is never ""; a choice always sets its
@@ -203,7 +260,7 @@ import {
  * | ref to a named component (1626 in 93)       | a component ref                                       | Kept |
  * | its `fieldId` override                      | the ref's `id`. A converted id that differs keeps the old one as its `key` (#8, #64) | Kept |
  * | its `isHidden`, `ui.indent`                 | the ref's `visible`, `layout`                         | Kept |
- * | its other overrides                         | `overrides` (#8)                                      | #8's |
+ * | its other overrides                         | `overrides`, as the overrides table says (#8)         | Kept |
  * | ref to `components/generic-*` (1026 in 87)  | an inline question                                    | Kept |
  * | ref to `components/content` (69 in 13)      | content blocks (#81)                                  | #81's |
  * | ref to `blocks/…` (16 in 7)                 | its fields, as refs or inline                         | Kept |
@@ -487,6 +544,36 @@ const refPattern = new RegExp(
   `^components/${KEBAB_ID_PATTERN.source.slice(1)}`,
 );
 
+// A rule's fields but its id, which is its key in the patch.
+const rulePatch = z
+  .record(z.string(), z.unknown())
+  .refine((patch) => !("id" in patch), "The id is the patch's key");
+
+/**
+ * What a ref changes in its component (#8): any of its own properties but
+ * `kind`. Values that depend on the kind are checked once merged.
+ */
+export const overridesSchema = z.strictObject({
+  label: richTextSchema.optional(),
+  hint: asked.hint,
+  required: requiredRuleSchema.partial().optional(),
+  validation: z.record(ruleIdSchema, rulePatch.nullable()).optional(),
+  disabled: asked.disabled,
+  repeat: asked.repeat,
+  parts: asked.parts,
+  submit: asked.submit,
+  review: asked.review,
+  options: z
+    .union([
+      z.array(optionSchema),
+      z.record(idSchema, optionSchema.omit({ id: true }).partial().nullable()),
+    ])
+    .optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  default: z.unknown().optional(),
+});
+export type Overrides = z.infer<typeof overridesSchema>;
+
 /** A component ref. With no id, its id is its component's name (`effectiveId`). */
 export const componentRefSchema = z.strictObject({
   type: placed.type,
@@ -495,10 +582,67 @@ export const componentRefSchema = z.strictObject({
   key: placed.key,
   visible: placed.visible,
   layout: placed.layout,
-  // ponytail: any object until #8 defines what an override may change.
-  overrides: z.record(z.string(), z.unknown()).optional(),
+  overrides: overridesSchema.optional(),
 });
 export type ComponentRef = z.infer<typeof componentRefSchema>;
+
+// Patches a list by id: a patch merges into its item, which keeps its place;
+// null removes it; an id the list lacks adds an item, last.
+const patchById = <T extends { id: string }>(
+  list: readonly T[],
+  patches: Record<string, object | null>,
+) => {
+  const byId = new Map(Object.entries(patches));
+  const ids = new Set(list.map(({ id }) => id));
+  return [
+    ...list.flatMap((item) => {
+      const patch = byId.get(item.id);
+      return patch === null ? [] : [{ ...item, ...patch }];
+    }),
+    ...[...byId].flatMap(([id, patch]) =>
+      patch && !ids.has(id) ? [{ id, ...patch }] : [],
+    ),
+  ];
+};
+
+/**
+ * The inline question a ref places: its component with its overrides merged
+ * in, as "Overrides" above says. Throws a ZodError when the result isn't a
+ * question, such as options on a text component.
+ */
+export function applyOverrides(
+  component: Component,
+  ref: ComponentRef,
+): Question {
+  const { required, validation, options, config, parts, ...replaced } =
+    ref.overrides ?? {};
+  // What the merge reads of the component, whatever its kind.
+  const base: Partial<Asked> & { options?: Option[]; config?: object } =
+    component;
+  const { key, visible, layout } = ref;
+  // Parsing builds new objects, so the question shares none with the
+  // component or the ref.
+  return questionSchema.parse({
+    ...component,
+    ...replaced,
+    ...(required && { required: { ...base.required, ...required } }),
+    ...(validation && {
+      validation: patchById(base.validation ?? [], validation),
+    }),
+    ...(options && {
+      options: Array.isArray(options)
+        ? options
+        : patchById(base.options ?? [], options),
+    }),
+    ...(config && { config: { ...base.config, ...config } }),
+    ...(parts && { parts: { ...base.parts, ...parts } }),
+    type: "question",
+    id: effectiveId(ref),
+    ...(key !== undefined && { key }),
+    ...(visible !== undefined && { visible }),
+    ...(layout !== undefined && { layout }),
+  });
+}
 
 /** A page element: an inline question, a component ref or a content block. */
 export const elementSchema: z.ZodType<Element> = z.union([

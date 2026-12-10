@@ -487,9 +487,10 @@ describe("v2 formDefinitionSchema", () => {
 // a hidden input, pages and questions shown by logic, component refs and
 // confirmation tokens.
 describe("v2 apply-for-offensive-matter-licence", () => {
+  // Compared as text, so the fixture's key order stays schema order (#92).
   it("parses and reads back unchanged", () => {
-    expect(v2.formDefinitionSchema.parse(offensiveMatterLicence)).toEqual(
-      offensiveMatterLicence,
-    );
+    expect(
+      JSON.stringify(v2.formDefinitionSchema.parse(offensiveMatterLicence)),
+    ).toBe(JSON.stringify(offensiveMatterLicence));
   });
 });

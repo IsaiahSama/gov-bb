@@ -721,6 +721,612 @@ describe("v2 componentRefSchema", () => {
   ])("rejects %j", bad(v2.componentRefSchema));
 });
 
+describe("v2 overridesSchema", () => {
+  it.each<v2.Overrides>([
+    {},
+    { label: ["Your ", { text: "work", marks: ["bold"] }, " email"] },
+    {
+      hint: [{ id: "hint", type: "content", kind: "paragraph", content: "A" }],
+    },
+    { required: { message: "Enter your email" } },
+    {
+      validation: {
+        minLength: { value: 5 },
+        pattern: null,
+        "pattern-digits": {
+          type: "pattern",
+          pattern: "^\\d+$",
+          flags: "u",
+          message: "Enter digits only",
+        },
+      },
+    },
+    { options: [option("asthma", "Asthma")] },
+    { options: { confirmed: { label: "I agree" }, other: null } },
+    { config: { width: "short" }, parts: { label: { visible: false } } },
+    { repeat: { min: 1, max: 4, addLabel: "Add another telephone number" } },
+    { disabled: true, submit: false, review: false, default: 0 },
+  ])("accepts %j", ok(v2.overridesSchema));
+
+  it.each([
+    // What places a question sits on the ref (#140), and the kind is fixed.
+    { id: "contact-email" },
+    { key: "email" },
+    { visible: false },
+    { layout: { under: { block: "passport-toggle" } } },
+    { kind: "text" },
+    // v1's keys. Logic is the form's (#72); the rest have v2 names.
+    { fieldId: "contact-email" },
+    { behaviours: [] },
+    { conditionalLabel: {} },
+    { validations: {} },
+    { ui: { width: "short" } },
+    { isHidden: true },
+    // A patch's key is its id.
+    { validation: { minLength: { id: "minLength", value: 5 } } },
+    { options: { yes: { id: "yes" } } },
+    { validation: { "Min-length": null } },
+    { options: { Yes: null } },
+    { options: { yes: { colour: "red" } } },
+    { required: { error: "Enter your email" } },
+    { label: 5 },
+  ])("rejects %j", bad(v2.overridesSchema));
+});
+
+describe("v2 applyOverrides", () => {
+  const rule = (
+    id: string,
+    rest: object = { type: id, value: 2 },
+  ): v2.ValidationRule =>
+    ({ id, ...rest, message: `${id} failed` }) as v2.ValidationRule;
+  const name: v2.Component = {
+    kind: "text",
+    label: "Name",
+    required: required("Enter your name"),
+    validation: [
+      rule("minLength"),
+      rule("pattern", { type: "pattern", pattern: "^\\p{L}+$", flags: "u" }),
+      rule("maxLength", { type: "maxLength", value: 100 }),
+    ],
+    config: { width: "medium", mask: "aaa" },
+  };
+  const school: v2.Component = {
+    kind: "choice",
+    label: "Primary school",
+    options: [option("a-dacosta-edwards"), option("all-saints-primary")],
+    config: { selection: "single", presentation: "dropdown", width: "long" },
+  };
+  // The merged question's rules and options, whatever its kind.
+  const merge = (component: v2.Component, ref: v2.ComponentRef) =>
+    v2.applyOverrides(component, ref) as {
+      required?: v2.RequiredRule;
+      validation?: v2.ValidationRule[];
+      options?: v2.Option[];
+    };
+  const place = (
+    ref: string,
+    overrides?: v2.Overrides,
+    rest: Partial<v2.ComponentRef> = {},
+  ): v2.ComponentRef => ({
+    type: "question",
+    ref: `components/${ref}`,
+    ...rest,
+    ...(overrides && { overrides }),
+  });
+
+  it("places the component where the ref says", () => {
+    expect(v2.applyOverrides(name, place("name"))).toStrictEqual(
+      v2.questionSchema.parse({ type: "question", id: "name", ...name }),
+    );
+    const layout = { under: { block: "passport-toggle" } };
+    expect(
+      v2.applyOverrides(
+        name,
+        place("name", undefined, {
+          id: "applicant-name",
+          key: "name",
+          visible: false,
+          layout,
+        }),
+      ),
+    ).toMatchObject({
+      id: "applicant-name",
+      key: "name",
+      visible: false,
+      layout,
+    });
+  });
+
+  it("replaces scalars, rich text and a repeat whole", () => {
+    const telephone: v2.Component = {
+      kind: "phone",
+      label: ["Telephone ", { text: "number", marks: ["bold"] }],
+      hint: "For example, 421-1234",
+      repeat: { min: 1, max: 4, addLabel: "Add another" },
+    };
+    expect(
+      v2.applyOverrides(
+        telephone,
+        place("telephone", {
+          label: "Work telephone",
+          hint: [
+            { id: "hint", type: "content", kind: "paragraph", content: "A" },
+          ],
+          repeat: { min: 2 },
+          disabled: true,
+          submit: false,
+          review: false,
+          default: "421-1234",
+        }),
+      ),
+    ).toStrictEqual({
+      type: "question",
+      id: "telephone",
+      kind: "phone",
+      label: "Work telephone",
+      hint: [{ id: "hint", type: "content", kind: "paragraph", content: "A" }],
+      repeat: { min: 2 },
+      disabled: true,
+      submit: false,
+      review: false,
+      default: "421-1234",
+    });
+  });
+
+  it("merges config, parts and required key by key", () => {
+    expect(
+      v2.applyOverrides(
+        { ...school, parts: { hint: { visible: false } } },
+        place("primary-school", {
+          config: { width: "medium" },
+          parts: { label: { visible: false } },
+          required: required("Select your primary school"),
+        }),
+      ),
+    ).toMatchObject({
+      config: {
+        selection: "single",
+        presentation: "dropdown",
+        width: "medium",
+      },
+      parts: { hint: { visible: false }, label: { visible: false } },
+      required: required("Select your primary school"),
+    });
+    // A form can change only the message, or only the value.
+    const patch = (required: v2.Overrides["required"]) =>
+      merge(name, place("name", { required })).required;
+    expect(patch({ message: "Enter the name" })).toEqual(
+      required("Enter the name"),
+    );
+    expect(patch({ value: false })).toEqual({
+      value: false,
+      message: "Enter your name",
+    });
+  });
+
+  describe("validation", () => {
+    const patched = (validation: NonNullable<v2.Overrides["validation"]>) =>
+      merge(name, place("name", { validation })).validation ?? [];
+
+    it("merges a patch into its rule, which keeps its place", () =>
+      expect(patched({ pattern: { message: "Use letters only" } })).toEqual([
+        rule("minLength"),
+        {
+          ...rule("pattern", name.validation?.[1]),
+          message: "Use letters only",
+        },
+        rule("maxLength", { type: "maxLength", value: 100 }),
+      ]));
+
+    it("removes a rule patched with null", () =>
+      expect(patched({ pattern: null }).map(({ id }) => id)).toEqual([
+        "minLength",
+        "maxLength",
+      ]));
+
+    it("adds the rules the component lacks last, in the patch's order", () =>
+      expect(
+        patched({
+          "pattern-digits": {
+            type: "pattern",
+            pattern: "^\\d+$",
+            flags: "u",
+            message: "Digits",
+          },
+          minLength: { value: 5 },
+          pattern: null,
+          email: { type: "email", message: "Email" },
+        }),
+      ).toEqual([
+        { ...rule("minLength"), value: 5 },
+        rule("maxLength", { type: "maxLength", value: 100 }),
+        {
+          id: "pattern-digits",
+          type: "pattern",
+          pattern: "^\\d+$",
+          flags: "u",
+          message: "Digits",
+        },
+        { id: "email", type: "email", message: "Email" },
+      ]));
+
+    // The validator (#90) reports it.
+    it("changes nothing for a null on a rule the component lacks", () =>
+      expect(patched({ email: null })).toEqual(name.validation));
+
+    it("gives a component with no rules the ones added", () =>
+      expect(
+        merge(
+          { kind: "file", label: "Upload document" },
+          place("upload-document", {
+            validation: {
+              maxFiles: { type: "maxFiles", value: 2, message: "At most 2" },
+            },
+          }),
+        ).validation,
+      ).toEqual([
+        { id: "maxFiles", type: "maxFiles", value: 2, message: "At most 2" },
+      ]));
+
+    it.each<[string, NonNullable<v2.Overrides["validation"]>]>([
+      ["an added rule with fields missing", { email: { message: "Email" } }],
+      ["a field its rule doesn't take", { minLength: { flags: "u" } }],
+      ["a value its rule doesn't take", { minLength: { value: -1 } }],
+    ])("throws on %s", (_, validation) =>
+      expect(() =>
+        v2.applyOverrides(name, place("name", { validation })),
+      ).toThrow(),
+    );
+  });
+
+  describe("options", () => {
+    const options = (patch: NonNullable<v2.Overrides["options"]>) =>
+      merge(school, place("primary-school", { options: patch })).options;
+
+    it("replaces the list", () =>
+      expect(options([option("asthma", "Asthma")])).toEqual([
+        option("asthma", "Asthma"),
+      ]));
+
+    it("patches by option id: relabel in place, remove, add last", () =>
+      expect(
+        options({
+          other: { label: "Other", value: "other" },
+          "a-dacosta-edwards": { label: "A. DaCosta Edwards" },
+          "all-saints-primary": null,
+        }),
+      ).toEqual([
+        option("a-dacosta-edwards", "A. DaCosta Edwards"),
+        option("other", "Other"),
+      ]));
+
+    it.each<[string, v2.Component, v2.Overrides]>([
+      ["options on a text component", name, { options: [option("a")] }],
+      [
+        "an option patch on a text component",
+        name,
+        { options: { a: { label: "A", value: "a" } } },
+      ],
+      [
+        "an added option with no value",
+        school,
+        { options: { a: { label: "A" } } },
+      ],
+    ])("throws on %s", (_, component, overrides) =>
+      expect(() =>
+        v2.applyOverrides(component, place("a-ref", overrides)),
+      ).toThrow(),
+    );
+  });
+
+  it.each<[string, v2.Component, v2.Overrides]>([
+    [
+      "a config key its kind doesn't take",
+      name,
+      { config: { prefix: "BDS $" } },
+    ],
+    ["a default of another type", name, { default: 5 }],
+    [
+      "a repeat on a hidden question",
+      { kind: "hidden", label: "Coordinates" },
+      { repeat: { min: 1 } },
+    ],
+  ])("throws on %s", (_, component, overrides) =>
+    expect(() =>
+      v2.applyOverrides(component, place("a-ref", overrides)),
+    ).toThrow(),
+  );
+
+  // v1 clones the registry entry before merging, since an aliased one once
+  // let a request corrupt the next (#6 on #8).
+  it("shares no object with the component or the ref", () => {
+    const ref = place("primary-school", {
+      options: { other: { label: "Other", value: "other" } },
+      config: { width: "medium" },
+    });
+    const before = JSON.parse(JSON.stringify({ school, ref }));
+    const question = v2.applyOverrides(school, ref);
+    if (question.kind !== "choice") throw new Error("not a choice");
+    question.options.forEach((item) => (item.label = "changed"));
+    question.config.width = "short";
+    expect({ school, ref }).toStrictEqual(before);
+  });
+});
+
+// The lines of the module's overrides table that leave an override, with a
+// recipe's values (hint, multiple, placeholder and ui.indent work as label,
+// ui.width and isHidden do). Each is the v2 component, the converted ref, and
+// the question v1's hydrated field converts to. #8's PR checks the same over
+// all 1728 refs.
+describe("v1 overrides convert to v2 overrides", () => {
+  const confirmation: v2.Component = {
+    kind: "choice",
+    label: "I confirm...",
+    required: required("You must confirm the declaration to continue"),
+    options: [option("confirmed", "I confirm")],
+    config: { selection: "single", presentation: "checkboxes" },
+  };
+  const address: v2.Component = {
+    kind: "text",
+    label: "Address",
+    required: required("Address is required"),
+    validation: [
+      {
+        id: "minLength",
+        type: "minLength",
+        value: 5,
+        message: "Address must be at least 5 characters",
+      },
+    ],
+  };
+  // The registry's list, shortened.
+  const primarySchool = {
+    kind: "choice",
+    label: "Primary School",
+    required: required("Primary School is required"),
+    options: [option("workmans-primary", "Workman's Primary")],
+    config: { selection: "single", presentation: "dropdown", width: "long" },
+  } satisfies v2.Component;
+  const placed = (id: string, component: v2.Component, rest: object) =>
+    ({ type: "question", id, ...component, ...rest }) as v2.Question;
+
+  it.each<[string, v2.Component, v2.ComponentRef, v2.Question]>([
+    [
+      "fieldId, label, required; options that relabel",
+      confirmation,
+      {
+        type: "question",
+        ref: "components/confirmation",
+        id: "declaration-confirmed",
+        overrides: {
+          label: "Declaration",
+          options: { confirmed: { label: "I confirm that it is true." } },
+          required: required("You must confirm the declaration to continue."),
+        },
+      },
+      placed("declaration-confirmed", confirmation, {
+        label: "Declaration",
+        options: [option("confirmed", "I confirm that it is true.")],
+        required: required("You must confirm the declaration to continue."),
+      }),
+    ],
+    [
+      "another option list, and ui.hideLabel",
+      confirmation,
+      {
+        type: "question",
+        ref: "components/confirmation",
+        id: "regulations-acknowledged",
+        overrides: {
+          options: [option("acknowledged", "I will follow the regulations.")],
+          parts: { label: { visible: false } },
+        },
+      },
+      placed("regulations-acknowledged", confirmation, {
+        options: [option("acknowledged", "I will follow the regulations.")],
+        parts: { label: { visible: false } },
+      }),
+    ],
+    [
+      "a rule the component has, patched by rule id and written whole",
+      address,
+      {
+        type: "question",
+        ref: "components/address",
+        id: "home-address-1",
+        overrides: {
+          label: "Address line 1",
+          required: required("Enter the first line of the home address"),
+          validation: {
+            minLength: {
+              type: "minLength",
+              value: 2,
+              message: "Address must be at least 2 characters",
+            },
+          },
+        },
+      },
+      placed("home-address-1", address, {
+        label: "Address line 1",
+        required: required("Enter the first line of the home address"),
+        validation: [
+          {
+            id: "minLength",
+            type: "minLength",
+            value: 2,
+            message: "Address must be at least 2 characters",
+          },
+        ],
+      }),
+    ],
+    [
+      "ui.width",
+      address,
+      {
+        type: "question",
+        ref: "components/address",
+        id: "child-address-line-1",
+        overrides: { config: { width: "long" } },
+      },
+      placed("child-address-line-1", address, { config: { width: "long" } }),
+    ],
+    [
+      "options that append to the component's",
+      primarySchool,
+      {
+        type: "question",
+        ref: "components/primary-school",
+        overrides: { options: { other: { label: "Other", value: "other" } } },
+      },
+      placed("primary-school", primarySchool, {
+        options: [...primarySchool.options, option("other", "Other")],
+      }),
+    ],
+    [
+      "rules the component lacks, in the override's order",
+      { kind: "file", label: "Upload document", config: { multiple: false } },
+      {
+        type: "question",
+        ref: "components/upload-document",
+        id: "staff-list-upload",
+        overrides: {
+          label: "Upload a list of your staff",
+          required: required("Upload a list of your staff."),
+          validation: {
+            fileTypes: {
+              type: "fileTypes",
+              value: ["application/pdf", "image/jpeg", "image/png"],
+              message: "The staff list must be a PDF, JPG or PNG.",
+            },
+            itemMaxSize: {
+              type: "maxFileSize",
+              value: 5,
+              unit: "MB",
+              message: "The staff list must be smaller than 5MB.",
+            },
+          },
+        },
+      },
+      {
+        type: "question",
+        id: "staff-list-upload",
+        kind: "file",
+        label: "Upload a list of your staff",
+        required: required("Upload a list of your staff."),
+        validation: [
+          {
+            id: "fileTypes",
+            type: "fileTypes",
+            value: ["application/pdf", "image/jpeg", "image/png"],
+            message: "The staff list must be a PDF, JPG or PNG.",
+          },
+          {
+            id: "itemMaxSize",
+            type: "maxFileSize",
+            value: 5,
+            unit: "MB",
+            message: "The staff list must be smaller than 5MB.",
+          },
+        ],
+        config: { multiple: false },
+      },
+    ],
+    [
+      "required { value: false } with no error, written whole",
+      { kind: "text", label: "Name", required: required("Name is required") },
+      {
+        type: "question",
+        ref: "components/name",
+        overrides: {
+          required: { value: false, message: "This field is required" },
+        },
+      },
+      {
+        type: "question",
+        id: "name",
+        kind: "text",
+        label: "Name",
+        required: { value: false, message: "This field is required" },
+      },
+    ],
+    [
+      "geocodeTargets",
+      {
+        kind: "address-lookup",
+        label: "Address",
+        config: { width: "long" },
+      },
+      {
+        type: "question",
+        ref: "components/address-lookup",
+        id: "business-location-address-line-1",
+        overrides: {
+          label: "Address line 1",
+          config: {
+            targets: {
+              line2: "business-location-address-line-2",
+              parish: "business-location-parish",
+              coordinates: "business-location-address-coordinates",
+            },
+          },
+        },
+      },
+      {
+        type: "question",
+        id: "business-location-address-line-1",
+        kind: "address-lookup",
+        label: "Address line 1",
+        config: {
+          width: "long",
+          targets: {
+            line2: "business-location-address-line-2",
+            parish: "business-location-parish",
+            coordinates: "business-location-address-coordinates",
+          },
+        },
+      },
+    ],
+    [
+      "behaviours fieldArray",
+      { kind: "phone", label: "Telephone number" },
+      {
+        type: "question",
+        ref: "components/telephone",
+        id: "applicant-phone",
+        overrides: {
+          repeat: { min: 1, max: 4, addLabel: "Add another telephone number" },
+        },
+      },
+      {
+        type: "question",
+        id: "applicant-phone",
+        kind: "phone",
+        label: "Telephone number",
+        repeat: { min: 1, max: 4, addLabel: "Add another telephone number" },
+      },
+    ],
+    [
+      "a block child, with isHidden",
+      { kind: "date", label: "Date of birth" },
+      {
+        type: "question",
+        ref: "components/date-of-birth",
+        visible: false,
+      },
+      {
+        type: "question",
+        id: "date-of-birth",
+        kind: "date",
+        label: "Date of birth",
+        visible: false,
+      },
+    ],
+  ])("%s", (_, component, ref, question) => {
+    ok(v2.componentRefSchema)(ref);
+    expect(v2.applyOverrides(component, ref)).toEqual(question);
+  });
+});
+
 describe("v2 elementSchema", () => {
   it.each([
     text("first-name"),
