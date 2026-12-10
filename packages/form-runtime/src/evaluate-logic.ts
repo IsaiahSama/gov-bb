@@ -67,6 +67,10 @@ export type LogicResult = {
   parts: Record<string, Record<Part, boolean>>;
   /** Whether each list's items show, by list id, then item id. */
   items: Record<string, Record<string, boolean>>;
+  /**
+   * Whether each question is required, decided whatever its visibility:
+   * callers AND it with `visible` (#115).
+   */
   required: Record<string, boolean>;
   labels: Record<string, v2.RichText>;
   hints: Record<string, Hint | undefined>;

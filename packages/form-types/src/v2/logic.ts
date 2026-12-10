@@ -42,8 +42,11 @@ import { richTextSchema } from "./rich-text";
  *   from then on its answer reads as empty (missing, #68) for every rule
  *   judged later. A rule that reads a question later in the form reads that
  *   answer as it stands, as v1 does.
- * - A hidden page hides everything on it. Hiding an option, a label or hint
- *   part, or a list item changes only what shows; the answer stays.
+ * - A hidden page hides everything on it, except a `hidden` question, which
+ *   is never hidden (#84). The validator refuses one on a page that can hide
+ *   or be skipped (#153), so the two can't conflict. Hiding an option, a
+ *   label or hint part, or a list item changes only what shows; the answer
+ *   stays.
  * - `goTo` sets where Continue on `from` leads. The pages it skips count as
  *   hidden.
  * - `setCompletionEnabled` sets whether Continue on its page works.

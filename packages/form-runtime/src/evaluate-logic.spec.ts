@@ -448,16 +448,25 @@ describe("visibility", () => {
     const result = run(form, { p1: { choice: "x" } });
     expect(result.visible.more).toBe(true);
     expect(result.hints.more).toEqual(inline);
+    // The inline parts are text, not blocks: none gets a visibility.
+    expect(Object.keys(result.visible)).toEqual(["p1", "choice", "more"]);
   });
 
-  it("never hides a `hidden` question, so its answer always reads (#84)", () => {
+  it("never hides a `hidden` question, even on a hidden or skipped page, so its answer always reads (#84)", () => {
     const coordinates = question("coordinates", { kind: "hidden" });
-    const form = {
+    const raw = { p2: { coordinates: "13.1,-59.6" } };
+    const hidden = {
       steps: [page("p1"), page("p2", [coordinates], { visible: false })],
     };
-    const result = run(form, { p2: { coordinates: "13.1,-59.6" } });
-    expect(result.visible).toMatchObject({ p2: false, coordinates: true });
-    expect(result.answers.coordinates).toBe("13.1,-59.6");
+    const skipped = {
+      steps: [page("p1"), page("p2", [coordinates]), page("p3")],
+      logic: [rule("jump", true, { type: "goTo", from: "p1", target: "p3" })],
+    };
+    for (const form of [hidden, skipped]) {
+      const result = run(form, raw);
+      expect(result.visible).toMatchObject({ p2: false, coordinates: true });
+      expect(result.answers.coordinates).toBe("13.1,-59.6");
+    }
   });
 });
 
@@ -639,6 +648,17 @@ describe("calculated values", () => {
     ];
     expect(() => run({ steps: [page("p1")], calculated })).toThrow(
       "Calculated values read each other in a cycle: a → b → a",
+    );
+  });
+
+  it("name only the values in the cycle, not one that leads into it", () => {
+    const calculated = [
+      { id: "x", valueType: "number", expression: { value: "a" } },
+      { id: "a", valueType: "number", expression: { value: "b" } },
+      { id: "b", valueType: "number", expression: { value: "a" } },
+    ];
+    expect(() => run({ steps: [page("p1")], calculated })).toThrow(
+      /^Calculated values read each other in a cycle: a → b → a$/,
     );
   });
 
