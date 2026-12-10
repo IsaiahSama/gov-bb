@@ -1,5 +1,6 @@
 import {
   type LogicContext,
+  Missing,
   computeRoute,
   evaluateLogic,
   reviewItems,
@@ -115,6 +116,34 @@ describe("computeRoute", () => {
       { page: "work", questions: ["employer"] },
       { page: "contact", questions: ["email"] },
     ]);
+  });
+
+  it("places a component ref with no id under its component's name, on the route and in the review", () => {
+    const registry = {
+      "components/email": { label: "Email", kind: "email" as const },
+    };
+    const form = {
+      steps: [
+        page("p1", [{ type: "question", ref: "components/email" }]),
+        ...ENDING,
+      ],
+    };
+    const logic = logicOf(
+      form,
+      { p1: { email: "ada@example.com" } },
+      {
+        registry,
+      },
+    );
+    expect(computeRoute(form as Definition, logic)[0]).toEqual({
+      page: "p1",
+      questions: ["email"],
+    });
+    expect(reviewItems(form as Definition, logic, { registry })[0]).toEqual({
+      page: "p1",
+      title: "p1",
+      items: [{ question: "email", label: "Email", answer: "ada@example.com" }],
+    });
   });
 
   it("skips the pages a goTo jumps over: a jump leads only forward, so the route keeps the form's order", () => {
@@ -318,7 +347,7 @@ describe("reviewItems", () => {
     ]);
   });
 
-  it("leaves out an answer its kind can't read: Kept for a dropdown option no longer in the form; CHANGED for an accordion, whose review showed the raw value", () => {
+  it("leaves out an answer its kind can't read: Kept for a dropdown option no longer in the form; CHANGED for a multiple choice holding one, which loses the options still in the form too, where the review showed their labels (and an accordion the stale value raw)", () => {
     const form = {
       steps: [
         page("p1", [
@@ -326,12 +355,53 @@ describe("reviewItems", () => {
           choice("conditions", ["asthma"], {
             config: { selection: "multiple", presentation: "accordion" },
           }),
+          choice("ticks", ["x"], {
+            config: { selection: "multiple", presentation: "checkboxes" },
+          }),
         ]),
         ...ENDING,
       ],
     };
-    const raw = { p1: { parish: "gone", conditions: ["asthma", "gone"] } };
+    const raw = {
+      p1: {
+        parish: "gone",
+        conditions: ["asthma", "gone"],
+        ticks: ["x", "gone"],
+      },
+    };
     expect(review(form, raw)[0].items).toEqual([]);
+  });
+
+  it('lists a shown question with no answer, as Missing, with `includeUnanswered`, for `emptyAnswers: "show"` (#66); never a hidden one or one not to review', () => {
+    const form = {
+      steps: [
+        page("p1", [
+          question("filled"),
+          question("blank"),
+          question("photo", { kind: "file" }),
+          choice("parish", ["st-michael"]),
+          question("shy", { visible: false }),
+          question("internal", { review: false }),
+          question("coordinates", { kind: "hidden" }),
+        ]),
+        ...ENDING,
+      ],
+    };
+    const raw = {
+      p1: { filled: "x", parish: "gone", shy: "stale", internal: "y" },
+    };
+    const logic = logicOf(form, raw);
+    const items = (includeUnanswered?: boolean) =>
+      reviewItems(form as Definition, logic, { includeUnanswered })[0].items;
+    expect(items(true)).toEqual([
+      { question: "filled", label: "filled", answer: "x" },
+      { question: "blank", label: "blank", answer: Missing },
+      { question: "photo", label: "photo", answer: Missing },
+      { question: "parish", label: "parish", answer: Missing },
+    ]);
+    expect(items()).toEqual([
+      { question: "filled", label: "filled", answer: "x" },
+    ]);
   });
 
   it("CHANGED: leaves out a file question with no upload, where the review showed 'No file selected'; the email left it out", () => {
