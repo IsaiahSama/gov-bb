@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { $getRoot, $getSelection, $isRangeSelection, REDO_COMMAND, UNDO_COMMAND } from "lexical";
+import {
+  $createParagraphNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  REDO_COMMAND,
+  UNDO_COMMAND,
+} from "lexical";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { executeAction, type EditorAction } from "../../src/editor/core/actions";
 import { defineFormEditor } from "../../src/forms/definition";
@@ -21,7 +28,8 @@ import {
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
-import { nativeHost, nativeOutput } from "../helpers/native-form";
+import { draftExport, emptyNativeForm, nativeHost, nativeOutput } from "../helpers/native-form";
+import { nativeFormToSerialized } from "../../src/forms/formats/native/native-bindings";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const entry = (blocks: FormRegistryFragment["blocks"]) =>
@@ -220,6 +228,62 @@ test("failed preparation leaves slash trigger, selection, document and redo inta
   } finally {
     stop();
     editor.dispose();
+  }
+});
+
+test("an unfinished draft takes a component, and refuses one that adds a problem (#65, #120)", () => {
+  // A show rule with no target yet fails the contract's shape parse; export, not insertion, refuses it
+  const unfinished = createHeadlessEditor(
+    govbbFormEditor,
+    nativeFormToSerialized(
+      {
+        ...emptyNativeForm,
+        logic: [
+          { id: "show", when: true, actions: [{ type: "setVisible", targets: [], value: true }] },
+        ],
+      },
+      govbbFormEditor,
+    ),
+  );
+
+  unfinished.update(() => $getRoot().append($createParagraphNode()), { discrete: true });
+
+  // A paragraph that shows the draft's email answer as a date
+  const asDate = defineFormRegistryEntry({
+    scope: "fragment",
+    key: "test/email-as-date",
+    version: 1,
+    title: "Email as date",
+    description: "Test",
+    externalReferences: ["email"],
+    blocks: [
+      content({
+        id: "sent",
+        kind: "paragraph",
+        content: [{ answer: "email", format: { type: "date" } }],
+      }),
+    ],
+  });
+
+  const draft = nativeHost(govbbFormEditor, {
+    ...emptyNativeForm,
+    steps: [
+      {
+        ...emptyNativeForm.steps[0]!,
+        elements: [{ id: "email", type: "question", kind: "email", label: "Email" }],
+      },
+    ],
+  });
+
+  try {
+    insert(unfinished, entry([basic()]));
+    expect(draftExport(unfinished.getEditorState()).diagnostics).toContainEqual(
+      expect.objectContaining({ code: "schema" }),
+    );
+    expect(() => insert(draft, asDate)).toThrow('A date format shows a date value, but "email"');
+  } finally {
+    unfinished.dispose();
+    draft.dispose();
   }
 });
 

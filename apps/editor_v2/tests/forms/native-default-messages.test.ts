@@ -1,3 +1,4 @@
+import { closedForm } from "../../src/forms/form-registry/validation";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -9,10 +10,11 @@ import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/n
 import { messagesFor } from "../helpers/default-form";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
-const form = (questions: QuestionBase[]): AnyFormDefinition => ({
-  ...emptyNativeForm,
-  steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
-});
+const form = (questions: QuestionBase[]): AnyFormDefinition =>
+  closedForm({
+    ...emptyNativeForm,
+    steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
+  });
 
 /** A required question whose messages nobody wrote, so export words each one. */
 const question = (
@@ -64,7 +66,17 @@ test("native export words the default messages each built-in type has of its own
           { id: "site-plan-most", type: "maxFiles", value: 4, message: "" },
         ],
       }),
-      question("has-plan", "file", "Do you have a site plan?"),
+      // v2 asks a file question to say which types it takes (#90)
+      question("has-plan", "file", "Do you have a site plan?", {
+        validation: [
+          {
+            id: "has-plan-types",
+            type: "fileTypes",
+            value: ["application/pdf"],
+            message: "Upload a PDF",
+          },
+        ],
+      }),
       question("parish", "choice", "Your parish", {
         config: { selection: "single", presentation: "radio" },
         options: options("St Michael", "Christ Church"),
@@ -118,7 +130,7 @@ test("native export words the default messages each built-in type has of its own
         "Upload at least 2 files",
         "Upload no more than 4 files",
       ],
-      "has-plan": ["Answer “Do you have a site plan?”"],
+      "has-plan": ["Answer “Do you have a site plan?”", "Upload a PDF"],
       parish: ["Select your parish"],
       services: ["Select services you need"],
       district: ["Select your district"],

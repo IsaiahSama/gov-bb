@@ -84,7 +84,9 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   const allocateLocal = (map: Map<string, Map<string, string>>, owner: string, id: string) => {
     const entries = map.get(owner) ?? new Map<string, string>();
 
-    if (!entries.has(id)) entries.set(id, crypto.randomUUID());
+    // v2 ids are kebab-case and start with a letter (#65)
+    if (!entries.has(id))
+      entries.set(id, `${map === options ? "option" : "item"}-${crypto.randomUUID()}`);
     map.set(owner, entries);
   };
 

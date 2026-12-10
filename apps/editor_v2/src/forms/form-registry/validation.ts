@@ -1,15 +1,12 @@
 import type { FormEditorDefinition } from "../definition";
 import {
   nativeBlocks,
-  nativeCapabilityMatches,
   nativeFormFromBlocks,
-  nativeFormEntries,
+  nativePlacedForm,
   nativeSteps,
   validateFormDefinition,
-  visitNativeReferences,
-  type AnyFormBlock,
+  type AnyFormDefinition,
   type AnyPlacedForm,
-  type NativeReference,
 } from "../formats/native/schema";
 import type { FormRegistryEntry } from "./definition";
 
@@ -18,7 +15,7 @@ import type { FormRegistryEntry } from "./definition";
  * and calculated values stay on its page, where the canvas inserts them (#43).
  */
 export function registryDocument(entry: FormRegistryEntry): AnyPlacedForm {
-  if (entry.scope === "form") return structuredClone(entry.form);
+  if (entry.scope === "form") return nativePlacedForm(structuredClone(entry.form));
 
   const ids = new Set<string>(),
     pending = [...entry.blocks];
@@ -77,68 +74,65 @@ export function registryDocument(entry: FormRegistryEntry): AnyPlacedForm {
   };
 }
 
+/**
+ * An application with the review page and confirmation page it lacks: the contract checks a whole form (#65), and a
+ * registry entry, or the unfinished draft one is inserted into, is part of one.
+ */
+export function closedForm(form: AnyFormDefinition): AnyFormDefinition {
+  if (form.mode !== "application") return form;
+
+  const taken = new Set(nativeBlocks(form).map(({ id }) => id)),
+    roles = new Set(form.steps.map(({ role }) => role)),
+    end = form.steps.findIndex(({ role }) => role !== "questions");
+
+  const page = <R extends "review" | "confirmation">(role: R, id: string, title: string) => {
+    while (taken.has(id)) id += "-page";
+    taken.add(id);
+
+    return roles.has(role) ? [] : [{ id, role, title, elements: [] }];
+  };
+
+  const steps = end < 0 ? form.steps : form.steps.slice(0, end);
+
+  return {
+    ...form,
+    steps: [
+      ...steps,
+      ...page("review", "check-your-answers", "Check your answers"),
+      ...form.steps.slice(steps.length),
+      ...page("confirmation", "submission-confirmation", "Submitted"),
+    ],
+  };
+}
+
 export function validateRegistryEntry(
   entry: FormRegistryEntry,
   definition: FormEditorDefinition,
 ): void {
   const form = registryDocument(entry),
-    external = new Set(entry.externalReferences ?? []),
-    externalPaths = new Set<string>();
+    external = [...(entry.externalReferences ?? [])],
+    closed = closedForm(nativeFormFromBlocks(form, nativeBlocks(form))),
+    result = validateFormDefinition(closed, definition.nativeCapabilities);
 
-  const reference = (ref: NativeReference) => {
-    if (external.has(ref.id) || (ref.ownerId && external.has(ref.ownerId)))
-      externalPaths.add(JSON.stringify(ref.path));
+  // What a diagnostic's path holds: an id, or the reference or target that names one
+  const named = (path: readonly (string | number)[]): unknown[] => {
+    const value = path.reduce<unknown>(
+      (at, part) =>
+        at && typeof at === "object"
+          ? Object.entries(at).find(([key]) => key === String(part))?.[1]
+          : undefined,
+      closed,
+    );
 
-    return ref.id;
+    return value && typeof value === "object" ? Object.values(value) : [value];
   };
 
-  visitNativeReferences(form, reference);
-
-  const visit = (block: AnyFormBlock, path: (string | number)[]) => {
-    if (block.type === "question") {
-      definition.nativeFields
-        .find((field) => nativeCapabilityMatches(field.native!, block))
-        ?.native?.references?.(block, (ref) => reference({ ...ref, path: [...path, ...ref.path] }));
-
-      if (Array.isArray(block.hint))
-        block.hint.forEach((child, index) => {
-          if (typeof child === "object" && "type" in child && child.type === "content")
-            visit(child, [...path, "hint", index]);
-        });
-    } else if (block.type === "content") {
-      definition.nativeContents
-        .find(
-          (content) =>
-            content.native?.blockType === "content" &&
-            nativeCapabilityMatches(content.native, block),
-        )
-        ?.native?.references?.(block, (ref) => reference({ ...ref, path: [...path, ...ref.path] }));
-
-      const config = block.config;
-
-      if (
-        block.kind === "expandable" &&
-        config &&
-        typeof config === "object" &&
-        "blocks" in config &&
-        Array.isArray(config.blocks)
-      )
-        config.blocks.forEach((child, index) => visit(child, [...path, "config", "blocks", index]));
-    }
-  };
-
-  for (const { block, path } of nativeFormEntries(form)) visit(block, path);
-
-  const result = validateFormDefinition(
-    nativeFormFromBlocks(form, nativeBlocks(form)),
-    definition.nativeCapabilities,
-  );
-
+  // A reference to the destination's own question, an option or a list item resolves once inserted
   const issues = result.diagnostics.filter(
     (issue) =>
       !(
-        externalPaths.has(JSON.stringify(issue.path)) &&
-        ["reference-missing", "reference-option", "reference-list-item"].includes(issue.code)
+        ["unknown-reference", "unknown-option", "unknown-item"].includes(issue.code) &&
+        named(issue.path).some((id) => typeof id === "string" && external.includes(id))
       ),
   );
 

@@ -13,11 +13,10 @@ import { registerEditorHistory } from "../../src/editor/core/history";
 import { $setPageId } from "../../src/forms/form-pages/form-page-buttons";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
-import { $native } from "../../src/forms/formats/native/native-state";
+import { $native, $setNative } from "../../src/forms/formats/native/native-state";
 import {
   $isPageBreak,
   $isPageTitleNode,
@@ -49,7 +48,6 @@ const form: AnyFormDefinition = {
   steps: [
     {
       id: "page",
-      type: "page",
       role: "questions",
       title: "First page",
       elements: [{ id: "original", type: "question", kind: "text", key: "name", label: "Name" }],
@@ -59,7 +57,7 @@ const form: AnyFormDefinition = {
 };
 
 function setup(value: AnyFormDefinition = form) {
-  const imported = formSchemaToLexical(value, govbbFormEditor);
+  const imported = draftImport(value, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
 
@@ -67,7 +65,7 @@ function setup(value: AnyFormDefinition = form) {
 }
 
 function exported(editor: ReturnType<typeof setup>) {
-  const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
   expect(result.diagnostics).toEqual([]);
 
   if (result.status !== "ready") throw Error("Export failed");
@@ -280,6 +278,14 @@ test("a --- page named from its title, and a new calculated value, avoid the for
     calculated.update(() => $getRoot().append($createWidgetNode("calculated-fields")), {
       discrete: true,
     });
+    // v2 asks every calculated value for its expression (#65)
+    calculated.update(
+      () => {
+        const value = $getRoot().getLastChild()!;
+        $setNative(value, { calculated: { ...$native(value).calculated!, expression: 0 } });
+      },
+      { discrete: true },
+    );
     expect(
       nativeBlocks(exported(calculated)).flatMap((block) =>
         block.type === "calculated" ? [[block.id, block.key]] : [],
@@ -333,7 +339,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
       () => {
         $getRoot().append(
           $setSettings($createWidgetNode("page-break"), {
-            repeatable: { min: 0, max: 3, addAnotherLabel: "Add member", instanceLabel: "Member" },
+            repeatable: { min: 1, max: 3, addAnotherLabel: "Add member", instanceLabel: "Member" },
             button: "Next member",
             backButton: "Back",
           }),
@@ -349,7 +355,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
       page = value.steps.find((step) => step.repeat);
 
     expect(page).toMatchObject({
-      repeat: { min: 0, max: 3, addLabel: "Add member", itemLabel: "Member" },
+      repeat: { min: 1, max: 3, addLabel: "Add member", itemLabel: "Member" },
       navigation: { nextLabel: "Next member", backLabel: "Back" },
     });
     // The repeated page's own key "name" equals its new id, so it is not written (#41)
@@ -369,8 +375,7 @@ test("new options allocate stable values and changing presentation updates the s
     type: "question",
     kind: "choice",
     label: "Choice",
-    config: { selection: "single" },
-    default: 3,
+    config: { selection: "single", presentation: "radio" },
     options: [
       { id: "a", label: "Three", value: 3 },
       { id: "b", label: "Zero", value: 0 },
@@ -404,7 +409,6 @@ test("new options allocate stable values and changing presentation updates the s
     expect(after).toMatchObject({
       id: "choice",
       config: { selection: "multiple", presentation: "checkboxes" },
-      default: [3],
     });
     expect(after.options).toEqual(before.options);
   } finally {
@@ -419,9 +423,10 @@ test("unfinished native logic remains visible and Markdown-saveable while runnab
     editor.update(() => $getRoot().append($createWidgetNode("conditional-logic")), {
       discrete: true,
     });
-    const value = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const value = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(value.status).toBe("blocked");
-    expect(value.diagnostics.some((issue) => issue.code === "array-length")).toBe(true);
+    // Moved: a rule with no action is the contract's logic schema (#65)
+    expect(value.diagnostics.some((issue) => issue.code === "schema")).toBe(true);
 
     const markdown = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
       parsed = formMarkdownToLexical(markdown, govbbFormEditor);
@@ -431,9 +436,7 @@ test("unfinished native logic remains visible and Markdown-saveable while runnab
     const loaded = createHeadlessEditor(govbbFormEditor, parsed.state!);
 
     try {
-      expect(lexicalToFormSchema(loaded.getEditorState(), govbbFormEditor, loaded).status).toBe(
-        "blocked",
-      );
+      expect(draftExport(loaded.getEditorState(), govbbFormEditor, loaded).status).toBe("blocked");
     } finally {
       loaded.dispose();
     }

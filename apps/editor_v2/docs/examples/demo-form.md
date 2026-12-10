@@ -145,9 +145,6 @@ If you don’t have a National ID number, you can use your passport number inste
 
 ::page{#page-break-5 type="confirmation" pageId="confirmation"}
 
-::block{#application-sent-2}
-::title[Application sent]
-
 ::block{#we-will-email-you-within-5-working-days}
 We will email you within 5 working days.
 
@@ -602,6 +599,13 @@ We will email you within 5 working days.
       }
     },
     "site-plan": {
+      "settings": {
+        "allowedFiles": [
+          "application/pdf",
+          "image/jpeg",
+          "image/png"
+        ]
+      },
       "identity": "site-plan",
       "label": {
         "state": {
@@ -622,6 +626,18 @@ We will email you within 5 working days.
                 "value": true,
                 "message": ""
               },
+              "validation": [
+                {
+                  "id": "fileTypes",
+                  "type": "fileTypes",
+                  "value": [
+                    "application/pdf",
+                    "image/jpeg",
+                    "image/png"
+                  ],
+                  "message": ""
+                }
+              ],
               "type": "question"
             },
             "owner": "site-plan",
@@ -1059,18 +1075,6 @@ We will email you within 5 working days.
         }
       },
       "identity": "option:declaration-confirmation:confirm"
-    },
-    "application-sent-2": {
-      "state": {
-        "native": {
-          "content": {
-            "id": "sent-title",
-            "kind": "question-label",
-            "type": "content"
-          }
-        }
-      },
-      "identity": "sent-title"
     },
     "we-will-email-you-within-5-working-days": {
       "state": {

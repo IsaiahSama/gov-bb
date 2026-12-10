@@ -8,20 +8,11 @@
   "timeZone": "America/Barbados",
   "settings": {
     "visibility": "draft",
-    "hiddenAnswers": "retain",
-    "notifications": {
-      "department": {
-        "enabled": true,
-        "recipient": {
-          "context": "departmentEmail"
-        }
-      }
-    }
+    "hiddenAnswers": "retain"
   },
   "steps": [
     {
       "id": "page-request-details",
-      "type": "page",
       "role": "questions",
       "title": "What do you want to do?",
       "elements": [
@@ -71,7 +62,6 @@
     },
     {
       "id": "page-proposed-names",
-      "type": "page",
       "role": "questions",
       "title": "What are your proposed society names?",
       "description": "You can suggest up to 3 names. Provide at least one.",
@@ -150,7 +140,6 @@
     },
     {
       "id": "page-society-activities",
-      "type": "page",
       "role": "questions",
       "title": "What does the society do?",
       "description": "List the main activities of the society (up to 3)",
@@ -181,7 +170,6 @@
     },
     {
       "id": "page-applicant-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about yourself",
       "elements": [
@@ -465,7 +453,6 @@
     },
     {
       "id": "page-check-your-answers",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "description": "Review all the information you have provided before submitting your application.",
@@ -478,7 +465,6 @@
     },
     {
       "id": "page-declaration",
-      "type": "page",
       "role": "declaration",
       "title": "Declaration",
       "elements": [
@@ -543,7 +529,6 @@
     },
     {
       "id": "page-submission-confirmation",
-      "type": "page",
       "role": "confirmation",
       "title": "Application submitted",
       "elements": [
@@ -578,7 +563,7 @@
   ],
   "logic": [
     {
-      "id": "current-society-name-fieldConditionalOn-1",
+      "id": "current-society-name-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -595,6 +580,16 @@
           "value": true
         }
       ]
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipient": {
+          "context": "departmentEmail"
+        }
+      }
     }
   ]
 }

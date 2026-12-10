@@ -8,7 +8,7 @@ import {
   validateFormDefinition,
   type AnyFormDefinition,
 } from "../src/forms/formats/native/schema";
-import { registryDocument } from "../src/forms/form-registry/validation";
+import { closedForm, registryDocument } from "../src/forms/form-registry/validation";
 import { formSchemaToLexical } from "../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../src/converters/lexical-to-form-schema";
 import { lexicalToFormMarkdown } from "../src/converters/lexical-to-form-markdown";
@@ -275,7 +275,8 @@ export function nativeEvidenceContains(
       );
     }
 
-    if (row.category === "page") return node.type === "page" && node.role === row.name;
+    // A v2 page has no type: it is a step with its role and elements (#65)
+    if (row.category === "page") return node.role === row.name && Array.isArray(node.elements);
 
     if (row.category === "operator") return node.op === row.name;
 
@@ -334,8 +335,9 @@ export function checkNativeCoverageEvidence(
           continue;
         }
 
+        // A fragment is part of a form, which the contract checks whole (#65)
         const document = registryDocument(current);
-        documents.push(nativeFormFromBlocks(document, nativeBlocks(document)));
+        documents.push(closedForm(nativeFormFromBlocks(document, nativeBlocks(document))));
       }
     } else {
       errors.push(`Evidence must contain native v2 definitions: ${path}`);

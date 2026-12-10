@@ -131,10 +131,10 @@ Remote page sessions live in `workspace/remote-page-pane.tsx`; navigation has it
 
 [The checked embedding example](examples/editor-system.tsx) uses the current GovBB page and form presets, demo definition and codecs. It is the starting point for using the installed editors.
 
-[The extension browser fixture](../tests/browser/external-extensions.tsx) composes these custom modules through the public APIs:
+[The extension tests](../tests/extensions/external-extensions.test.ts) compose these custom modules through the public APIs:
 
 - [Notice content module](../tests/extensions/notice-module.tsx), with a [separate form adapter](../tests/extensions/notice-form.ts).
 - [Typed Reference field](../tests/extensions/reference-field.ts), including its owned reference callback.
 - [Applicant registry entry](../tests/extensions/applicant-preset.ts), with local Show/wording references and literal values.
 
-The extension tests and browser fixture cover installed capabilities, removal/recovery, two independent copies and editor/store isolation. Existing form goldens remain fixed; see [preservation rules](../tests/fixtures/forms/README.md).
+The JSON import and export are the engine's v2 definition (#65), so only a kind the contract in `@govtech-bb/form-types` defines can be in one: the Notice and Reference kinds edit and save as a Markdown draft, but a form holding them is refused on export, and the Applicant entry, which holds them, is refused as a registry entry, until the contract gains those kinds. Existing form goldens remain fixed; see [preservation rules](../tests/fixtures/forms/README.md).

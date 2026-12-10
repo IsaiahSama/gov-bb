@@ -1,14 +1,14 @@
 import { expect, test } from "vitest";
 import { $getRoot } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { draftImport } from "../helpers/native-form";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { $pageButtons } from "../../src/forms/form-pages/form-page-buttons";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
 import { $native } from "../../src/forms/formats/native/native-state";
 
 test("calculator result previews retain their purpose and native navigation labels", () => {
-  const imported = formSchemaToLexical(
+  const imported = draftImport(
     {
       schemaVersion: 2,
       id: "page-preview",
@@ -20,7 +20,6 @@ test("calculator result previews retain their purpose and native navigation labe
       steps: [
         {
           id: "first",
-          type: "page",
           role: "questions",
           title: "Details",
           elements: [
@@ -29,7 +28,6 @@ test("calculator result previews retain their purpose and native navigation labe
         },
         {
           id: "second",
-          type: "page",
           role: "questions",
           title: "More details",
           navigation: { nextLabel: "Calculate", backLabel: "Back to details" },
@@ -44,7 +42,6 @@ test("calculator result previews retain their purpose and native navigation labe
         },
         {
           id: "result",
-          type: "page",
           role: "result",
           title: "Your estimate",
           elements: [

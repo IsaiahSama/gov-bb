@@ -12,7 +12,6 @@
   "steps": [
     {
       "id": "details-page",
-      "type": "page",
       "role": "questions",
       "title": "Your details",
       "elements": [
@@ -20,7 +19,6 @@
           "id": "applicant-name",
           "type": "question",
           "kind": "text",
-          "key": "applicant_name",
           "label": "Your full name",
           "visible": true,
           "required": {
@@ -40,7 +38,6 @@
           "id": "applicant-national-id",
           "type": "question",
           "kind": "text",
-          "key": "applicant_national_id",
           "label": "Your national ID number",
           "visible": true,
           "required": {
@@ -61,7 +58,6 @@
           "id": "applicant-no-national-id",
           "type": "question",
           "kind": "boolean",
-          "key": "applicant_no_national_id",
           "label": "I do not have this national ID number",
           "default": false,
           "visible": true,
@@ -72,7 +68,6 @@
           "id": "applicant-passport",
           "type": "question",
           "kind": "text",
-          "key": "applicant_passport",
           "label": "Your passport number",
           "visible": false,
           "required": {
@@ -92,7 +87,6 @@
           "id": "include-spouse",
           "type": "question",
           "kind": "boolean",
-          "key": "include_spouse",
           "label": "Include your spouse’s details",
           "default": false,
           "submit": false,
@@ -102,7 +96,6 @@
           "id": "spouse-name",
           "type": "question",
           "kind": "text",
-          "key": "spouse_name",
           "label": "Your spouse’s full name",
           "visible": false,
           "required": {
@@ -122,7 +115,6 @@
           "id": "spouse-national-id",
           "type": "question",
           "kind": "text",
-          "key": "spouse_national_id",
           "label": "Your spouse’s national ID number",
           "visible": false,
           "required": {
@@ -143,7 +135,6 @@
           "id": "spouse-no-national-id",
           "type": "question",
           "kind": "boolean",
-          "key": "spouse_no_national_id",
           "label": "I do not have this national ID number",
           "default": false,
           "visible": false,
@@ -154,7 +145,6 @@
           "id": "spouse-passport",
           "type": "question",
           "kind": "text",
-          "key": "spouse_passport",
           "label": "Your spouse’s passport number",
           "visible": false,
           "required": {
@@ -174,7 +164,6 @@
     },
     {
       "id": "review-page",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "review": {
@@ -186,7 +175,6 @@
     },
     {
       "id": "confirmation-page",
-      "type": "page",
       "role": "confirmation",
       "title": "Details received",
       "elements": [

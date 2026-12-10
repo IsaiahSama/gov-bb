@@ -22,11 +22,12 @@ const form: AnyFormDefinition = {
   steps: [
     {
       id: "details",
-      type: "page",
       role: "questions",
       title: "Details",
       elements: [{ id: "name", type: "question", kind: "text", key: "name", label: "Your name" }],
     },
+    { id: "check-your-answers", role: "review", title: "Check your answers", elements: [] },
+    { id: "submission-confirmation", role: "confirmation", title: "Submitted", elements: [] },
   ],
 };
 

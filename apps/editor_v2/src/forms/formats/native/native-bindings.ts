@@ -11,7 +11,13 @@ import type {
   PageBlock,
 } from "./schema/types";
 import { nativeSemanticEqual } from "./schema/semantics";
-import { nativeFormFromBlocks, nativePlacedSteps } from "./schema/references";
+import {
+  nativeFormFromBlocks,
+  nativeNotificationProcessors,
+  nativeNotifications,
+  nativePlacedForm,
+  nativePlacedSteps,
+} from "./schema/references";
 import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
   nativeMetadata,
@@ -541,11 +547,21 @@ export function nativeFormToSerialized(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): SerializedEditorState {
-  const { title: formTitle, steps: _, logic: __, calculated: ___, ...formMetadata } = form;
+  // The canvas keeps the notification emails as its settings (C5); validation refuses any other processor (#69)
+  if (!nativeNotifications(form.processors))
+    return fail("The canvas can't keep these processors yet", form.id, ["processors"]);
+
+  const {
+    title: formTitle,
+    steps: _,
+    logic: __,
+    calculated: ___,
+    ...formMetadata
+  } = nativePlacedForm(form);
 
   const placed = nativePlacedSteps(form),
     back = nativeFormFromBlocks(
-      form,
+      { ...formMetadata, title: formTitle, steps: [] },
       placed.flatMap(({ elements, ...page }) => [page, ...elements]),
     );
 
@@ -957,20 +973,25 @@ const labelText = (text: RichText): string =>
 /**
  * The form as exported: each question's messages that nobody wrote are worded from its current label
  * ($withDefaultMessages), so a published form says “Enter your National ID number”, never “Enter an answer”.
- * A key equal to its question's id is left out: the key defaults to the id (#41).
+ * A key equal to its question's or page's id is left out: the key defaults to the id (#41, #65). The notification
+ * emails come in export's order, the applicant's first: each email sends on its own, so their order is no loss.
  */
 export function $withDefaultFormMessages(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): AnyFormDefinition {
   // Export leaves out an empty logic or calculated list, which v2 allows (#43)
-  const { logic, calculated, ...rest } = form;
+  const { logic, calculated, ...rest } = form,
+    notifications = form.processors && nativeNotifications(form.processors);
 
   return {
     ...rest,
     ...(!!logic?.length && { logic }),
     ...(!!calculated?.length && { calculated }),
-    steps: form.steps.map((step) => ({
+    ...(notifications && { processors: nativeNotificationProcessors(notifications) }),
+    steps: form.steps.map(({ id, key: pageKey, ...step }) => ({
+      id,
+      ...(pageKey !== undefined && pageKey !== id && { key: pageKey }),
       ...step,
       elements: step.elements.map((block) => {
         if (block.type !== "question") return block;

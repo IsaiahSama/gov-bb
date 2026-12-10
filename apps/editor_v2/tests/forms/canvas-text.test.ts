@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { closedForm } from "../../src/forms/form-registry/validation";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { $getRoot } from "lexical";
@@ -21,7 +22,10 @@ afterEach(() => {
 /** The form's canvas DOM, as Lexical draws it, with block states projected. */
 function canvas(questions: QuestionBase[]) {
   const imported = formSchemaToLexical(
-    { ...emptyNativeForm, steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }] },
+    closedForm({
+      ...emptyNativeForm,
+      steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
+    }),
     govbbFormEditor,
   );
 

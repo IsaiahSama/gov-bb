@@ -6,11 +6,11 @@ A field adds an answer type and its behavior. Use a [Form registry entry](FORM-R
 
 A field is one file in `src/forms/fields`, named as the insert menu names it. Date input is [`date-input.tsx`](../src/forms/fields/date-input.tsx): its field (`dateInputField`), its insert entry and its module (`DateInputModule`). Its other files share that prefix, such as `date-input-controls.tsx` for its settings panel and `date-limits.ts` for its own settings. [`email-address.tsx`](../src/forms/fields/email-address.tsx) is the smallest complete field.
 
-To install it, add its module to `formFields` in [`fields/index.ts`](../src/forms/fields/index.ts). The GovBB preset installs that list, so nothing shared changes. A field on a kind the native format already has, such as `text`, declares it with `nativeField(kind, { kind, valueType })`; a field with a kind of its own declares its JSON with `defineNativeField`, below. Either way, give its native capability a row in the [capability matrix](../tests/fixtures/forms/v2/capabilities.json), which `pnpm check:coverage` holds to the installed fields.
+To install it, add its module to `formFields` in [`fields/index.ts`](../src/forms/fields/index.ts). The GovBB preset installs that list, so nothing shared changes. A field on a kind the native format already has, such as `text`, declares it with `nativeField(kind, { kind, valueType })`; a field with a kind of its own declares its JSON with `defineNativeField`, below. Either way, give its native capability a row in the [capability matrix](../tests/fixtures/forms/v2/capabilities.json), which `pnpm check:coverage` holds to the installed fields. The JSON import and export are the engine's v2 definition (#65), so only a kind the contract in `@govtech-bb/form-types` defines can be in one: a kind of its own edits and saves as a Markdown draft, but its form is refused on export, and in a registry entry, until the contract gains that kind.
 
 ## A field from outside the app
 
-The complete public-API example is [ReferenceFieldModule](../tests/extensions/reference-field.ts). Its [integration tests](../tests/extensions/external-extensions.test.ts) exercise insertion, conversion, copying and capability removal. [The extension browser fixture](../tests/browser/external-extensions.tsx) installs it next to built-in fields without editing a central kind switch. It is a test extension; the [basic embedding example](examples/editor-system.tsx) uses the app's installed page and form presets.
+The complete public-API example is [ReferenceFieldModule](../tests/extensions/reference-field.ts). Its [integration tests](../tests/extensions/external-extensions.test.ts) install it next to built-in fields without editing a central kind switch. Its `reference-code` kind is its own, so a form holding it is refused on export. It is a test extension; the [basic embedding example](examples/editor-system.tsx) uses the app's installed page and form presets.
 
 ## Define the answer contract
 
@@ -71,7 +71,7 @@ The Reference example maps `peer` as a field reference. It leaves an opaque `lit
 
 `Controls` receives `{ m: BlockMenuModel, a: BlockMenuActions }`; use `a.onSettings` for edits. The common form controls are exported, but there is no settings-form DSL. Without a `Preview`, the insert dialog shows the field as the canvas draws it: the box its `draw` makes, or its `choice` options, so the two cannot disagree. Draw with the GovBB kit in `src/ui/govbb.ts`. A field the canvas draws in React, or not at all, brings its own `Preview`, which receives optional width, mask and option samples; decorator `Renderer` receives `WidgetProps`. Keep renderers editor-scoped and do not install another history owner.
 
-A built-in field is installed through `formFields`; a field from outside the app is installed through `defineFormEditor({ modules: [...] })`. The same resolved definition must be used by the live editor, headless operations and converters. In the [extension browser fixture](../tests/browser/external-extensions.tsx), `ReferenceFieldModule()` is appended to `govbbFormModules` and the developer's registry can then use `kind: "reference-code"`.
+A built-in field is installed through `formFields`; a field from outside the app is installed through `defineFormEditor({ modules: [...] })`. The same resolved definition must be used by the live editor, headless operations and converters. In the [extension tests](../tests/extensions/external-extensions.test.ts), `ReferenceFieldModule()` is appended to `govbbFormModules`.
 
 ## Verification
 

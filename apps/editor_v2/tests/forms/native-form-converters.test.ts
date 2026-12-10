@@ -31,7 +31,6 @@ export const basicNativeForm: AnyFormDefinition = {
   steps: [
     {
       id: "first-page",
-      type: "page",
       role: "questions",
       title: ["About ", { text: "you", marks: ["bold"] }],
       elements: [
@@ -39,7 +38,7 @@ export const basicNativeForm: AnyFormDefinition = {
           id: "name",
           type: "question",
           kind: "text",
-          key: "firstName",
+          key: "first-name",
           label: "Your name",
           hint: "As shown on your passport",
           required: { value: false, message: "Enter your name" },
@@ -51,7 +50,7 @@ export const basicNativeForm: AnyFormDefinition = {
           type: "question",
           kind: "choice",
           label: "Pick a number",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [
             { id: "one", value: 0, label: "Zero" },
             { id: "two", value: 2, label: "Two" },
@@ -59,9 +58,9 @@ export const basicNativeForm: AnyFormDefinition = {
         },
       ],
     },
+    { id: "check-your-answers", role: "review", title: "Check your answers", elements: [] },
     {
       id: "confirmation",
-      type: "page",
       role: "confirmation",
       title: "Application submitted",
       elements: [],
@@ -131,7 +130,7 @@ describe("native form converters", () => {
       const question = nativeBlocks(result.schema!).find((block) => block.id === "name");
       expect(question).toMatchObject({
         id: "name",
-        key: "firstName",
+        key: "first-name",
         label: "Your full name",
         required: { value: true, message: "Enter your name" },
         default: "",
@@ -153,7 +152,6 @@ describe("native form converters", () => {
     const form = structuredClone(basicNativeForm);
     form.steps.splice(1, 0, {
       id: "contact",
-      type: "page",
       role: "questions",
       title: "Contact",
       elements: [{ id: "email", type: "question", kind: "email", label: "Email" }],
@@ -170,6 +168,7 @@ describe("native form converters", () => {
           // Pages are boundaries in one run of blocks: the form title opens the first, a page break each other
           expect(nodes.filter((node) => $native(node).page).map((node) => node.getType())).toEqual([
             "form-title",
+            "widget",
             "widget",
             "widget",
           ]);
@@ -190,6 +189,7 @@ describe("native form converters", () => {
       ).toEqual([
         ["first-page", ["choice"]],
         ["contact", ["email", "name"]],
+        ["check-your-answers", []],
         ["confirmation", []],
       ]);
       expect(nativeBlocks(moved.schema!).find((block) => block.id === "name")).toEqual(

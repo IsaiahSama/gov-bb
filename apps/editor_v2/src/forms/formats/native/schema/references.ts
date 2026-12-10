@@ -1,4 +1,5 @@
 import type { NativePath } from "./diagnostics";
+import type { v2 } from "./engine";
 import type {
   AnyFormBlock,
   AnyFormDefinition,
@@ -12,10 +13,14 @@ import type {
   FormCalculated,
   FormLogicAction,
   FormLogicRule,
+  FormNotifications,
   LogicAction,
   LogicBlock,
   LogicRule,
   NativeScope,
+  PageRepeat,
+  QuestionBase,
+  ChoiceConfig,
   RichText,
   RichTextInline,
   VisibilityTarget,
@@ -51,7 +56,7 @@ export function visitNativeBlockReferences(
 ): void {
   // SAFETY: Built-in kinds own the config layouts visited below. Custom kinds use
   // their module reference handlers; this projection does not validate draft completeness.
-  const block = input as FormBlock;
+  const block = input as FormBlock<QuestionBase & { config?: Partial<ChoiceConfig> }>;
 
   const emit = (
     kind: NativeReference["kind"],
@@ -196,8 +201,18 @@ export function visitNativeBlockReferences(
             ),
           );
         });
+      // v2's bounds are expressions, and its messages rich text that may show an answer (#76)
+      text(block.required?.message, [...path, "required", "message"]);
       block.validation?.forEach((rule, index) => {
-        if (rule.type === "dateAfter" || rule.type === "dateBefore")
+        text(rule.message, [...path, "validation", index, "message"]);
+
+        if (
+          rule.type === "dateAfter" ||
+          rule.type === "dateBefore" ||
+          rule.type === "minimum" ||
+          rule.type === "maximum" ||
+          rule.type === "equals"
+        )
           expression(rule.value, [...path, "validation", index, "value"]);
       });
       break;
@@ -206,8 +221,8 @@ export function visitNativeBlockReferences(
     case "content":
       text(block.content, [...path, "content"]);
 
-      if (block.kind === "list")
-        block.config?.items.forEach((item, index) =>
+      if (block.kind === "list" && Array.isArray(block.config.items))
+        block.config.items.forEach((item, index) =>
           text(item.content, [...path, "config", "items", index, "content"]),
         );
 
@@ -269,12 +284,53 @@ export function visitNativeBlockReferences(
   }
 }
 
+type AnyStep = AnyFormStep | AnyPlacedStep;
+
+/**
+ * A v2 page as the editing document holds it (#65): a page boundary (`type: "page"`), whose repeat keeps the page's
+ * key, which defaults to its id. A page already placed is itself.
+ */
+function placedStep<S extends AnyStep>(step: S): S & AnyPlacedStep {
+  if ("type" in step)
+    // SAFETY: a step with a `type` is already a page boundary of the editing document.
+    return step as S & AnyPlacedStep;
+
+  const { id, key, repeat, ...page } = step;
+
+  // SAFETY: the page gains only `type`, and its key moves into its repeat; its elements stay as they were.
+  return {
+    id,
+    type: "page",
+    ...page,
+    ...(repeat ? { repeat: { key: key ?? id, ...repeat } } : key !== undefined && { key }),
+  } as S & AnyPlacedStep;
+}
+
+/** A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. */
+export function nativePlacedForm({
+  steps,
+  processors,
+  settings,
+  ...form
+}: AnyFormDefinition): AnyPlacedForm {
+  const notifications = nativeNotifications(processors);
+
+  return {
+    ...form,
+    settings: {
+      ...settings,
+      ...(notifications && Object.keys(notifications).length > 0 && { notifications }),
+    },
+    steps: steps.map((step) => ({ ...placedStep(step), elements: [...step.elements] })),
+  };
+}
+
 /** Each page, then its elements: the order the canvas edits in, with each block's path in the nested definition. */
-export const nativeFormEntries = (
-  form: Pick<AnyPlacedForm, "steps">,
-): { block: AnyFormBlock; path: (string | number)[] }[] =>
+export const nativeFormEntries = (form: {
+  steps: readonly AnyStep[];
+}): { block: AnyFormBlock; path: (string | number)[] }[] =>
   form.steps.flatMap((step, index) => [
-    { block: step, path: ["steps", index] },
+    { block: placedStep(step), path: ["steps", index] },
     ...step.elements.map((block, at) => ({ block, path: ["steps", index, "elements", at] })),
   ]);
 
@@ -309,9 +365,12 @@ const rulePage = (rule: FormLogicRule) =>
  * its calculated values, then one logic block of its rules, after its elements.
  */
 export function nativePlacedSteps(
-  form: Pick<AnyPlacedForm, "steps" | "logic" | "calculated">,
+  form: Pick<AnyPlacedForm, "logic" | "calculated"> & { steps: readonly AnyStep[] },
 ): AnyPlacedStep[] {
-  const steps = form.steps.map((step) => ({ ...step, elements: [...step.elements] })),
+  const steps: AnyPlacedStep[] = form.steps.map((step) => ({
+      ...placedStep(step),
+      elements: [...step.elements],
+    })),
     index = (id: string | undefined) => steps.findIndex((step) => step.id === id);
 
   const placer = () => {
@@ -403,7 +462,7 @@ export function nativePlacedSteps(
 
 /** The flat run the canvas edits: each page, without its elements, followed by them (#42) and what it places there. */
 export const nativeBlocks = (
-  form: Pick<AnyPlacedForm, "steps" | "logic" | "calculated">,
+  form: Pick<AnyPlacedForm, "logic" | "calculated"> & { steps: readonly AnyStep[] },
 ): AnyFormBlock[] =>
   nativePlacedSteps(form).flatMap(({ elements, ...page }) => [page, ...elements]);
 
@@ -416,17 +475,92 @@ export const nativeSteps = (blocks: readonly AnyFormBlock[]): AnyPlacedStep[] =>
     return steps;
   }, []);
 
+// A rule id v2 accepts (#64): a camelCase part becomes kebab-case, and one that doesn't start with a letter, such as
+// a new rule's UUID, starts "rule-". Nothing names a rule, so export may rename one.
+const ruleId = (id: string) => {
+  const slug = id
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  return /^[a-z]/.test(slug) ? slug : slug ? `rule-${slug}` : "rule";
+};
+
+const withoutKey = (repeat: PageRepeat): v2.PageRepeat => {
+  const { key: _key, ...rest } = repeat;
+
+  return rest;
+};
+
+/** The email processors the canvas's notification settings send (C5, #65): none for one turned off. */
+export const nativeNotificationProcessors = (
+  notifications: FormNotifications = {},
+): Extract<v2.Processor, { type: "email" }>[] =>
+  [notifications.applicant, notifications.department].flatMap((notification) =>
+    notification?.enabled
+      ? [
+          {
+            type: "email" as const,
+            config: {
+              recipient: notification.recipient,
+              ...(notification.subject !== undefined && { subject: notification.subject }),
+            },
+          },
+        ]
+      : [],
+  );
+
+/**
+ * The canvas's notification settings for a definition's processors (C5): an email to an answer is the applicant's,
+ * and one to the department or the contact address the department's. Undefined when the canvas can't keep one of
+ * them yet (#69); validation reports which.
+ */
+export function nativeNotifications(
+  processors: readonly v2.Processor[] = [],
+): FormNotifications | undefined {
+  const notifications: FormNotifications = {};
+
+  for (const { type, config } of processors) {
+    if (type !== "email" || config.label !== undefined) return;
+    const { recipient, subject } = config;
+
+    if (subject !== undefined && typeof subject !== "string") return;
+    const extra = subject === undefined ? {} : { subject };
+
+    if (typeof recipient === "object" && "answer" in recipient && !("scope" in recipient)) {
+      if (notifications.applicant) return;
+      notifications.applicant = { enabled: true, recipient, ...extra };
+    } else if (
+      typeof recipient === "object" &&
+      (("context" in recipient && recipient.context === "departmentEmail") ||
+        "contact" in recipient)
+    ) {
+      if (notifications.department) return;
+      notifications.department = { enabled: true, recipient, ...extra };
+    } else return;
+  }
+
+  return notifications;
+}
+
 /**
  * The form with `blocks` as its content (#43): each page holds its questions and content, and its logic rules and
  * calculated values move to form level. One on a repeating page takes it as its `scope`; a goTo names the page it
  * leaves and setCompletionEnabled its page. A rule id used again takes the next free suffix: v2's rule ids are unique
  * across the form, the canvas's only within their logic block.
+ *
+ * What only the editing document holds stays there (#65): a page boundary's `type`, a repeat's `key` (in v2 the
+ * page's own key, left out when it is the page id), a calculated value's `name` and `visible`, and the notification
+ * settings, which become email processors.
  */
 export function nativeFormFromBlocks(
-  form: AnyPlacedForm,
+  form: Omit<AnyPlacedForm, "steps"> & { steps: readonly AnyStep[] },
   blocks: readonly AnyFormBlock[],
 ): AnyFormDefinition {
-  const { steps: _, logic: __, calculated: ___, ...rest } = form;
+  const { steps: _, logic: __, calculated: ___, settings: editorSettings, ...rest } = form,
+    { notifications, ...settings } = editorSettings,
+    processors = nativeNotificationProcessors(notifications);
 
   const steps: AnyFormStep[] = [],
     logic: FormLogicRule[] = [],
@@ -435,7 +569,16 @@ export function nativeFormFromBlocks(
 
   for (const block of blocks) {
     if (block.type === "page") {
-      steps.push({ ...block, elements: [] });
+      const { type: _type, id, key: own, repeat, ...page } = block,
+        key = repeat ? repeat.key : own;
+
+      steps.push({
+        id,
+        ...(key !== undefined && key !== id && { key }),
+        ...page,
+        ...(repeat && { repeat: withoutKey(repeat) }),
+        elements: [],
+      });
       continue;
     }
 
@@ -446,7 +589,7 @@ export function nativeFormFromBlocks(
       for (const rule of block.rules)
         logic.push({
           ...rule,
-          id: claim(rule.id, ruleIds),
+          id: claim(ruleId(rule.id), ruleIds),
           actions: rule.actions.map((action) =>
             action.type === "goTo"
               ? { ...action, from: page.id }
@@ -457,20 +600,39 @@ export function nativeFormFromBlocks(
           ...scope,
         });
     else if (block.type === "calculated") {
-      const { type: _type, ...value } = block;
-      calculated.push({ ...value, ...scope });
+      const { type: _type, name: _name, visible: _visible, ...value } = block;
+      // SAFETY: a value may still lack its expression; validateFormDefinition reports it where it is.
+      calculated.push({ ...value, ...scope } as FormCalculated);
+    } else if (
+      block.type === "question" &&
+      block.kind === "choice" &&
+      block.config instanceof Object &&
+      !("presentation" in block.config)
+    ) {
+      // v2 always names a choice's presentation; the canvas's radios and checkboxes leave it to their selection
+      const multiple = "selection" in block.config && block.config.selection === "multiple";
+
+      page.elements.push({
+        ...block,
+        config: { ...block.config, presentation: multiple ? "checkboxes" : "radio" },
+      });
     } else page.elements.push(block);
   }
 
   return {
     ...rest,
+    settings,
     steps,
     ...(logic.length > 0 && { logic }),
     ...(calculated.length > 0 && { calculated }),
+    ...(processors.length > 0 && { processors }),
   };
 }
 
-export function visitNativeReferences(form: AnyPlacedForm, visitor: NativeReferenceVisitor): void {
+export function visitNativeReferences(
+  form: Omit<AnyPlacedForm, "steps"> & { steps: readonly AnyStep[]; processors?: v2.Processor[] },
+  visitor: NativeReferenceVisitor,
+): void {
   for (const { block, path } of nativeFormEntries(form))
     visitNativeBlockReferences(block, visitor, path);
 
@@ -504,6 +666,19 @@ export function visitNativeReferences(form: AnyPlacedForm, visitor: NativeRefere
       scope: "form",
       path: ["settings", "notifications", "applicant", "recipient", "answer"],
     });
+
+  // In a definition the applicant's notification is an email processor (C5)
+  form.processors?.forEach((processor, index) => {
+    const recipient = processor.type === "email" ? processor.config.recipient : undefined;
+
+    if (typeof recipient === "object" && "answer" in recipient)
+      visitor({
+        kind: "answer",
+        id: recipient.answer,
+        scope: "form",
+        path: ["processors", index, "config", "recipient", "answer"],
+      });
+  });
 }
 
 export type NativeIdentityMaps = {
@@ -514,7 +689,9 @@ export type NativeIdentityMaps = {
   keys?: ReadonlyMap<string, string>;
 };
 
-export function remapNativeForm<F extends AnyPlacedForm>(form: F, maps: NativeIdentityMaps): F {
+export function remapNativeForm<
+  F extends Omit<AnyPlacedForm, "steps"> & { steps: readonly AnyStep[] },
+>(form: F, maps: NativeIdentityMaps): F {
   const result = structuredClone(form);
 
   const setPath = (path: NativePath, value: string) => {
@@ -546,7 +723,7 @@ export function remapNativeForm<F extends AnyPlacedForm>(form: F, maps: NativeId
   const own = (input: AnyFormBlock) => {
     // SAFETY: Only built-in kind-owned identity slots are inspected here; custom
     // configuration remains opaque and is remapped by its installed module handler.
-    const block = input as FormBlock;
+    const block = input as FormBlock<QuestionBase>;
     const old = block.id;
     block.id = maps.blocks.get(old) ?? old;
 
@@ -563,15 +740,19 @@ export function remapNativeForm<F extends AnyPlacedForm>(form: F, maps: NativeId
       block.repeat.key = maps.keys.get(old)!;
     else if (block.type === "calculated" && block.key !== undefined && maps.keys?.has(old))
       block.key = maps.keys.get(old)!;
-    else if (block.type === "content" && block.kind === "list")
-      block.config?.items.forEach((item) => {
+    else if (block.type === "content" && block.kind === "list" && Array.isArray(block.config.items))
+      block.config.items.forEach((item) => {
         item.id = maps.listItems?.get(old)?.get(item.id) ?? item.id;
       });
     else if (block.type === "content" && block.kind === "expandable")
       block.config?.blocks.forEach(own);
   };
 
-  for (const { block } of nativeFormEntries(result)) own(block);
+  // The pages themselves, placed or not, so their ids change in place
+  for (const step of result.steps)
+    for (const block of [step, ...step.elements])
+      // SAFETY: a definition page has no `type`, so `own` only renames its id.
+      own(block as AnyFormBlock);
 
   for (const value of result.calculated ?? []) {
     const old = value.id;

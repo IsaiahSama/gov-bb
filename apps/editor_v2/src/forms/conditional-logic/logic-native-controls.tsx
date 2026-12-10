@@ -160,7 +160,7 @@ export function expressionLabel(value: Expression, targets: NativeTargets): stri
     concat: "+",
   };
 
-  const sign = signs[value.op];
+  const sign = signs[expressionKind(value)];
 
   if (sign) return args.join(` ${sign} `);
 
@@ -1428,7 +1428,8 @@ export function NativeRichTextEditor({
                   <LinkPicker
                     size="sm"
                     aria-label="Link URL"
-                    value={part.link}
+                    // SAFETY: import refuses a link to a context (#65), so a canvas link is an address.
+                    value={part.link as string}
                     pages={pages}
                     onValueChange={(link) => set(index, { ...part, link })}
                     // An email address, phone number or bare domain becomes the address it means once it's typed
@@ -1442,7 +1443,10 @@ export function NativeRichTextEditor({
                   value={part.content}
                   targets={targets}
                   label="Link text"
-                  onChange={(content) => set(index, { ...part, content })}
+                  // SAFETY: link text holds no link; the contract refuses one there on export.
+                  onChange={(content) =>
+                    set(index, { ...part, content: content as typeof part.content })
+                  }
                 />
               </>
             ) : (
@@ -1504,7 +1508,8 @@ export function NativeDisplayReferenceEditor({
   return (
     <div className={stack}>
       <NativeReferenceEditor
-        value={value}
+        // SAFETY: the canvas offers its three contexts here; a polyclinic one shows as the first until changed.
+        value={value as NativeReferenceValue}
         targets={targets}
         onChange={(reference) =>
           onChange({

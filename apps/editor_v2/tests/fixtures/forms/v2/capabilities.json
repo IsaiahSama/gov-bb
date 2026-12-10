@@ -462,14 +462,12 @@
         "kind": "question-label"
       },
       "owner": "src/forms/canvas/structure/structure-insertion.tsx",
-      "status": "complete",
+      "status": "contract",
       "tests": [
         "tests/forms/native-form-bindings.test.ts",
         "tests/forms/native-capability-fixtures.test.ts"
       ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/bindings.json"
-      ]
+      "fixtures": []
     },
     {
       "category": "content",

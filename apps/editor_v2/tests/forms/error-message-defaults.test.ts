@@ -1,3 +1,4 @@
+import { closedForm } from "../../src/forms/form-registry/validation";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -94,10 +95,11 @@ test("turning on a limit or a date rule stores no message for it either", () => 
   ).toEqual(["", ""]);
 });
 
-const form = (questions: QuestionBase[]): AnyFormDefinition => ({
-  ...emptyNativeForm,
-  steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
-});
+const form = (questions: QuestionBase[]): AnyFormDefinition =>
+  closedForm({
+    ...emptyNativeForm,
+    steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }],
+  });
 
 test("a saved “Enter an answer” counts as no message, while a message the author wrote is kept", () => {
   const imported = formSchemaToLexical(

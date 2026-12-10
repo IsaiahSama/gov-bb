@@ -8,20 +8,11 @@
   "timeZone": "America/Barbados",
   "settings": {
     "visibility": "draft",
-    "hiddenAnswers": "retain",
-    "notifications": {
-      "department": {
-        "enabled": true,
-        "recipient": {
-          "context": "departmentEmail"
-        }
-      }
-    }
+    "hiddenAnswers": "retain"
   },
   "steps": [
     {
       "id": "page-applicant-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about yourself",
       "elements": [
@@ -361,7 +352,6 @@
     },
     {
       "id": "page-relationship-to-person",
-      "type": "page",
       "role": "questions",
       "title": "Tell us your relationship with the deceased",
       "description": "For example, spouse, child, parent, sibling, executor, or authorised representative.",
@@ -467,7 +457,6 @@
     },
     {
       "id": "page-reason-for-certificate",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about why you need this certificate",
       "description": "Give the reason in a short sentence.",
@@ -501,7 +490,6 @@
     },
     {
       "id": "page-deceased-details",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about the deceased",
       "description": "Provide as much information as you can to help us find the correct record.",
@@ -662,7 +650,6 @@
     },
     {
       "id": "page-order-details",
-      "type": "page",
       "role": "questions",
       "title": "How many copies do you need?",
       "description": "Each copy costs $5.00 BBD for a certificate",
@@ -692,7 +679,6 @@
     },
     {
       "id": "page-check-your-answers",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "description": "Review all the information you have provided before submitting your application.",
@@ -705,7 +691,6 @@
     },
     {
       "id": "page-declaration",
-      "type": "page",
       "role": "declaration",
       "title": "Declaration",
       "elements": [
@@ -770,7 +755,6 @@
     },
     {
       "id": "page-submission-confirmation",
-      "type": "page",
       "role": "confirmation",
       "title": "Application submitted",
       "elements": [
@@ -828,7 +812,7 @@
   ],
   "logic": [
     {
-      "id": "applicant-id-number-optionalIf-1",
+      "id": "applicant-id-number-optional-if-1",
       "when": {
         "op": "eq",
         "left": {
@@ -845,7 +829,7 @@
       ]
     },
     {
-      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "id": "applicant-passport-number-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -864,7 +848,7 @@
       ]
     },
     {
-      "id": "relationship-other-description-fieldConditionalOn-1",
+      "id": "relationship-other-description-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -883,7 +867,7 @@
       ]
     },
     {
-      "id": "deceased-date-of-death-fieldConditionalOn-1",
+      "id": "deceased-date-of-death-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -902,7 +886,7 @@
       ]
     },
     {
-      "id": "deceased-estimated-date-of-death-fieldConditionalOn-1",
+      "id": "deceased-estimated-date-of-death-field-conditional-on-1",
       "when": {
         "op": "eq",
         "left": {
@@ -919,6 +903,16 @@
           "value": true
         }
       ]
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipient": {
+          "context": "departmentEmail"
+        }
+      }
     }
   ]
 }

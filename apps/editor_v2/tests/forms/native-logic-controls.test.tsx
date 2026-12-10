@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { $getRoot } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { $native } from "../../src/forms/formats/native/native-state";
 import {
   $nativeTargets,
@@ -227,11 +226,18 @@ const form: AnyFormDefinition = {
   steps: [
     {
       id: "page",
-      type: "page",
       role: "questions",
       title: "Questions",
       elements: [
-        { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+        // A question a rule makes optional carries `required`, with its message (#90)
+        {
+          id: "amount",
+          type: "question",
+          kind: "number",
+          key: "amount",
+          label: "Amount",
+          required: { value: true, message: "Enter an amount" },
+        },
         {
           id: "toggle",
           type: "question",
@@ -246,23 +252,22 @@ const form: AnyFormDefinition = {
           kind: "choice",
           key: "choice",
           label: "Choice",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [{ id: "one", label: "First option", value: 0 }],
         },
         {
           id: "other-choice",
           type: "question",
           kind: "choice",
-          key: "otherChoice",
+          key: "other",
           label: "Other choice",
-          config: { selection: "single" },
+          config: { selection: "single", presentation: "radio" },
           options: [{ id: "one", label: "Another option", value: false }],
         },
       ],
     },
     {
       id: "confirmation",
-      type: "page",
       role: "confirmation",
       title: "Confirmation",
       elements: [
@@ -292,7 +297,7 @@ const form: AnyFormDefinition = {
 };
 
 test("native control writes and mention settings change the exported form without stale payloads", () => {
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+  const imported = draftImport(form, govbbFormEditor);
   expect(imported.status).toBe("ready");
 
   if (imported.status !== "ready") return;
@@ -337,7 +342,7 @@ test("native control writes and mention settings change the exported form withou
       },
       { discrete: true },
     );
-    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.diagnostics).toEqual([]);
     expect(exported.status).toBe("ready");
     expect(nativeBlocks(exported.schema!).find((block) => block.id === "total")).toMatchObject({
@@ -382,7 +387,7 @@ test("native control writes and mention settings change the exported form withou
 });
 
 test("unfinished native controls remain in the editable state while runnable export is blocked", () => {
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+  const imported = draftImport(form, govbbFormEditor);
   expect(imported.status).toBe("ready");
 
   if (imported.status !== "ready") return;
@@ -408,7 +413,7 @@ test("unfinished native controls remain in the editable state while runnable exp
       },
       { discrete: true },
     );
-    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.status).toBe("blocked");
     expect(exported.diagnostics.length).toBeGreaterThan(0);
     editor.read(() => {

@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
 import { $getRoot } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
-import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
-import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { draftImport, draftExport } from "../helpers/native-form";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { $native } from "../../src/forms/formats/native/native-state";
 import {
@@ -14,7 +13,7 @@ import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 
 /** Imports a form and exports it again, noting the page each rule and calculated value sits on in the canvas. */
 function roundTrip(form: AnyFormDefinition) {
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+  const imported = draftImport(form, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
   const editor = createHeadlessEditor(govbbFormEditor, imported.state);
@@ -34,7 +33,7 @@ function roundTrip(form: AnyFormDefinition) {
         if (native.calculated) placed.push(`${native.calculated.id} on ${page}`);
       }
     });
-    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const exported = draftExport(editor.getEditorState(), govbbFormEditor, editor);
     expect(exported.diagnostics).toEqual([]);
 
     return { placed, exported: exported.schema! };
@@ -43,7 +42,14 @@ function roundTrip(form: AnyFormDefinition) {
   }
 }
 
-const question = (id: string) => ({ id, type: "question" as const, kind: "text", label: id });
+// A question a rule makes optional carries `required`, with its message (#90)
+const question = (id: string) => ({
+  id,
+  type: "question" as const,
+  kind: "text",
+  label: id,
+  required: { value: true, message: `Enter ${id}` },
+});
 
 function form(): AnyFormDefinition {
   return {
@@ -55,18 +61,18 @@ function form(): AnyFormDefinition {
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
     steps: [
-      { id: "start", type: "page", role: "questions", title: "Start", elements: [question("a")] },
+      { id: "start", role: "questions", title: "Start", elements: [question("a")] },
       {
         id: "people",
-        type: "page",
         role: "questions",
         title: "Person",
-        repeat: { key: "people", min: 1, addLabel: "Add another person" },
+        repeat: { min: 1, addLabel: "Add another person" },
         elements: [question("person-name")],
       },
-      { id: "middle", type: "page", role: "questions", title: "Middle", elements: [question("b")] },
-      { id: "end", type: "page", role: "questions", title: "End", elements: [question("c")] },
-      { id: "sent", type: "page", role: "confirmation", title: "Sent", elements: [] },
+      { id: "middle", role: "questions", title: "Middle", elements: [question("b")] },
+      { id: "end", role: "questions", title: "End", elements: [question("c")] },
+      { id: "check", role: "review", title: "Check your answers", elements: [] },
+      { id: "sent", role: "confirmation", title: "Sent", elements: [] },
     ],
     logic: [
       {
@@ -151,7 +157,8 @@ test("a rule on a repeating page keeps its scope through a round trip, so it sti
   delete unscoped.logic![0]!.scope;
   expect(validateFormDefinition(unscoped).diagnostics).toContainEqual(
     expect.objectContaining({
-      code: "action-scope",
+      // Moved: repeat scopes are the validator's (#90)
+      code: "repeat-scope",
       path: ["logic", 0, "actions", 0, "targets", 0],
     }),
   );
@@ -165,13 +172,13 @@ test("import refuses a goTo that leaves a repeating page without its scope: the 
     actions: [{ type: "goTo", from: "people", target: "end" }],
   });
 
-  const imported = formSchemaToLexical(value, govbbFormEditor);
+  const imported = draftImport(value, govbbFormEditor);
   expect(imported.status).toBe("blocked");
   expect(imported.diagnostics).toContainEqual(
     expect.objectContaining({
-      code: "navigation-scope",
+      // Moved: the validator's (#90)
+      code: "repeat-continue",
       path: ["logic", 6, "actions", 0, "from"],
-      blockId: "leave",
     }),
   );
 });
@@ -186,13 +193,13 @@ test("validation reads a rule's scope and pages from the rule, not from where it
   };
 
   // A scope names a repeating page
-  rejects((value) => (value.logic![0]!.scope = "start"), "scope", ["logic", 0, "scope"]);
-  rejects((value) => (value.calculated![1]!.scope = "middle"), "scope", ["calculated", 1, "scope"]);
-  rejects((value) => (value.logic![0]!.scope = "missing"), "reference-missing", [
-    "logic",
-    0,
+  rejects((value) => (value.logic![0]!.scope = "start"), "bad-scope", ["logic", 0, "scope"]);
+  rejects((value) => (value.calculated![1]!.scope = "middle"), "bad-scope", [
+    "calculated",
+    1,
     "scope",
   ]);
+  rejects((value) => (value.logic![0]!.scope = "missing"), "bad-scope", ["logic", 0, "scope"]);
   // The canvas shows a rule on one page, so its goTo and Continue actions name one
   rejects(
     (value) =>
@@ -208,14 +215,14 @@ test("validation reads a rule's scope and pages from the rule, not from where it
         when: true,
         actions: [{ type: "setCompletionEnabled", target: "people", value: false }],
       }),
-    "action-scope",
+    "repeat-continue",
     ["logic", 6, "actions", 0, "target"],
   );
   // v2's rule ids are unique across the form, and an error says something
-  rejects((value) => (value.logic![1]!.id = "always"), "duplicate", ["logic", 1]);
+  rejects((value) => (value.logic![1]!.id = "always"), "schema", ["logic"]);
   rejects(
     (value) => (value.logic![0]!.actions = [{ type: "error", target: "a", message: " " }]),
-    "string",
+    "schema",
     ["logic", 0, "actions", 0, "message"],
   );
   // A page holds only questions and content
@@ -225,7 +232,7 @@ test("validation reads a rule's scope and pages from the rule, not from where it
         // @ts-expect-error -- the older shape, a calculated value among a page's elements
         { id: "old", type: "calculated", valueType: "number", expression: 1 },
       ),
-    "form-level-logic",
+    "schema",
     ["steps", 0, "elements", 1],
   );
 });
@@ -234,7 +241,7 @@ test("import refuses an order the canvas can't show page by page, at the rule or
   const refuses = (mutate: (value: AnyFormDefinition) => void, path: unknown[]) => {
     const value = form();
     mutate(value);
-    const imported = formSchemaToLexical(value, govbbFormEditor);
+    const imported = draftImport(value, govbbFormEditor);
     expect(imported.status).toBe("blocked");
     expect(imported.diagnostics).toEqual([
       expect.objectContaining({
@@ -247,10 +254,9 @@ test("import refuses an order the canvas can't show page by page, at the rule or
 
   const pets = {
     id: "pets",
-    type: "page" as const,
     role: "questions" as const,
     title: "Pet",
-    repeat: { key: "pets", min: 1, addLabel: "Add another pet" },
+    repeat: { min: 1, addLabel: "Add another pet" },
     elements: [question("pet-name")],
   };
 
@@ -309,7 +315,7 @@ test("import refuses an order the canvas can't show page by page, at the rule or
 
 test("a form with an empty logic or calculated list imports, as v2 allows (#43)", () => {
   for (const empty of [{ logic: [] }, { calculated: [] }]) {
-    const imported = formSchemaToLexical({ ...form(), ...empty }, govbbFormEditor);
+    const imported = draftImport({ ...form(), ...empty }, govbbFormEditor);
 
     expect(imported.diagnostics).toEqual([]);
     expect(imported.status).toBe("ready");

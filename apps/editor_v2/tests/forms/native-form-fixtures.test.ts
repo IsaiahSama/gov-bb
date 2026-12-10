@@ -12,24 +12,25 @@ import {
   nativeBlocks,
   nativeSemanticEqual,
   validateFormDefinition,
-  type FormDefinitionV2,
-  type QuestionBlock,
+  type AnyFormDefinition,
+  type QuestionBase,
 } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $isQuestionNode } from "../../src/forms/canvas/form-nodes";
 import { evaluate, Invalid, Missing, type RawAnswers } from "../helpers/native-fixture-interpreter";
 import manifest from "../fixtures/forms/v2/manifest.json";
 import { v2 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 
 const read = (path: string): any =>
   JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
 
-const fixture = (name: string): FormDefinitionV2 => read(`tests/fixtures/forms/v2/${name}.json`);
+const fixture = (name: string): AnyFormDefinition => read(`tests/fixtures/forms/v2/${name}.json`);
 
 const source = (name: string) => read(`tests/fixtures/forms/source/${name}.expanded.json`);
 
-const questions = (form: FormDefinitionV2) =>
-  nativeBlocks(form).filter((block): block is QuestionBlock => block.type === "question");
+const questions = (form: AnyFormDefinition) =>
+  nativeBlocks(form).filter((block): block is QuestionBase => block.type === "question");
 
 const applications = [
   "reserve-society-name",
@@ -128,7 +129,7 @@ describe("seven full native form fixtures", () => {
       }
     });
 
-  test("every v2 fixture exports ids the v2 contract accepts (#41)", () => {
+  test("every v2 fixture exports a definition the v2 contract accepts whole (#41, #65)", () => {
     for (const name of [
       ...allForms,
       "examples/identity-registry-example",
@@ -144,50 +145,9 @@ describe("seven full native form fixtures", () => {
         const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
 
         if (exported.status !== "ready") throw Error(`${name}: export failed`);
-        const { steps, logic = [], calculated = [] } = exported.schema;
-        const form: Required<v2.FormIds> = { steps: [], calculated };
-
-        for (const step of steps) {
-          form.steps.push({ id: step.id, elements: [] });
-
-          for (const block of step.elements) {
-            // The check reads a config only for the content blocks it nests, so it takes an object (#84)
-            const { config, ...element } = block;
-
-            form.steps
-              .at(-1)!
-              .elements.push({ ...element, ...(config instanceof Object && { config }) });
-          }
-        }
-
-        // Export writes logic and calculated values at form level, in v2's shapes (#43)
-        expect(
-          steps
-            .flatMap((step) => step.elements)
-            .filter((block) => block.type !== "question" && block.type !== "content"),
-        ).toEqual([]);
-        // ponytail: v2 needs an expression; the canvas keeps a value only rules set (nis) without one until #65
-        expect(
-          v2.calculatedSchema
-            .array()
-            .safeParse(calculated.filter(({ expression }) => expression !== undefined)).error,
-          name,
-        ).toBeUndefined();
-        // ponytail: rule ids converted from v1 keep camelCase ("…-fieldConditionalOn-1"); #65 makes them kebab-case
-        expect(
-          v2.logicSchema
-            .safeParse(logic)
-            .error?.issues.filter(({ path }) => path.at(-1) !== "id") ?? [],
-          name,
-        ).toEqual([]);
-
-        expect(v2.checkIdsAndKeys(form), name).toEqual([]);
-
-        for (const { id } of [...form.steps, ...form.steps.flatMap((step) => step.elements)])
-          expect(v2.idSchema.safeParse(id).success, `${name}: ${id}`).toBe(true);
-
-        for (const { id } of form.calculated)
-          expect(v2.idSchema.safeParse(id).success, `${name}: ${id}`).toBe(true);
+        // Ids, keys, rule ids, logic and calculated values at form level (#43), and every reference
+        expect(v2.formDefinitionSchema.safeParse(exported.schema).error, name).toBeUndefined();
+        expect(v2.validateDefinition(exported.schema, REGISTRY_COMPONENTS_V2), name).toEqual([]);
       } finally {
         editor.dispose();
       }
@@ -488,7 +448,7 @@ const employment = (years: number, year = 2025, simpleAvg = 1000, period = "week
 const recase = <T>(record: Record<string, T>, name: (key: string) => string) =>
   Object.fromEntries(Object.entries(record).map(([key, value]) => [name(key), value]));
 
-function calculate(form: FormDefinitionV2, raw: RawAnswers) {
+function calculate(form: AnyFormDefinition, raw: RawAnswers) {
   const result = evaluate(
     form,
     recase(raw, (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)),
@@ -664,7 +624,7 @@ describe("independent native calculator proof against saved source vectors", () 
 });
 
 test("test interpreter injects date default today only for initial creation; clearing does not restore it", () => {
-  const form: FormDefinitionV2 = {
+  const form: AnyFormDefinition = {
     schemaVersion: 2,
     id: "date-default",
     title: "Date",
@@ -675,7 +635,6 @@ test("test interpreter injects date default today only for initial creation; cle
     steps: [
       {
         id: "page",
-        type: "page",
         role: "questions",
         title: "Date",
         elements: [

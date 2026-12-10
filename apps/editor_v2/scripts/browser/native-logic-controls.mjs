@@ -227,13 +227,14 @@ try {
     steps: [
       {
         id: "details",
-        type: "page",
         role: "questions",
         title: "Details",
         elements: [
           { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
         ],
       },
+      { id: "review", role: "review", title: "Check your answers", elements: [] },
+      { id: "confirmation", role: "confirmation", title: "Submitted", elements: [] },
     ],
     logic: [
       {

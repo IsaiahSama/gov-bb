@@ -13,7 +13,11 @@ const form = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  steps: [{ id: "page", type: "page", role: "questions", title: "Your details", elements: [] }],
+  steps: [
+    { id: "page", role: "questions", title: "Your details", elements: [] },
+    { id: "check-your-answers", role: "review", title: "Check your answers", elements: [] },
+    { id: "submission-confirmation", role: "confirmation", title: "Submitted", elements: [] },
+  ],
 };
 
 test("unsupported service-name styling blocks export without throwing or mutating the draft", () => {

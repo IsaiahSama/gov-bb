@@ -59,7 +59,11 @@ export function normalizeNativeRichText(value: RichText): RichText {
       if (!marks?.length) append(inline.text);
       else append({ text: inline.text, marks });
     } else if ("link" in inline)
-      append({ ...inline, content: normalizeNativeRichText(inline.content) });
+      // SAFETY: a link holds no link (v2), and normalizing only merges and sorts what it holds.
+      append({
+        ...inline,
+        content: normalizeNativeRichText(inline.content) as typeof inline.content,
+      });
     else append(structuredClone(inline));
   }
 

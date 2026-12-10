@@ -146,6 +146,7 @@ export function $updateMentions(root: RootNode, _known: Set<string>) {
           today: "Today",
           submissionReference: "Submission reference",
           submittedAt: "Submission date and time",
+          polyclinic: "Polyclinic",
         }[native.context],
       );
 
@@ -194,6 +195,7 @@ export function $mentionable(): MentionTarget[] {
           today: "Today",
           submissionReference: "Submission reference",
           submittedAt: "Submission date and time",
+          polyclinic: "Polyclinic",
         }[context],
         nativeReference: { context },
       })),

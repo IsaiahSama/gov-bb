@@ -8,7 +8,6 @@ import {
   nativeDiagnostic,
   nativeBlocks,
   nativeDiagnosticPath,
-  nativeFormEntries,
   nativeSemanticEqual,
   normalizeNativeRichText,
   remapNativeForm,
@@ -17,7 +16,8 @@ import {
   visitNativeReferences,
   wholeCalendarYearsBetween,
   type AnyFormDefinition,
-  type NativeQuestion,
+  type AnyFormElement,
+  type AnyFormStep,
   type NativeSchemaCapabilities,
   type QuestionBase,
   type RichText,
@@ -29,6 +29,13 @@ import identity from "../fixtures/forms/v2/examples/identity-registry-example.js
 import pension from "../fixtures/forms/v2/pension.json";
 import severance from "../fixtures/forms/v2/severance.json";
 import nis from "../fixtures/forms/v2/nis.json";
+
+/*
+ * The canvas validates with the contract (#65): `v2.validateDefinition` checks the shape, ids and keys, references,
+ * repeat scopes and display formats, and the canvas keeps its own checks. A check that moved to form-types is marked
+ * "Moved", with the contract's code: `schema` for the shape and the checks over the whole form (`checkIdsAndKeys`),
+ * else the validator's own (#90).
+ */
 
 function form(): AnyFormDefinition {
   return {
@@ -42,7 +49,6 @@ function form(): AnyFormDefinition {
     steps: [
       {
         id: "page",
-        type: "page",
         role: "questions",
         title: "Your details",
         elements: [
@@ -61,7 +67,7 @@ function form(): AnyFormDefinition {
             kind: "choice",
             key: "choice",
             label: "Choose",
-            config: { selection: "single" },
+            config: { selection: "single", presentation: "radio" },
             options: [
               { id: "yes", label: "Yes", value: "name" },
               { id: "no", label: "No", value: "no" },
@@ -75,7 +81,8 @@ function form(): AnyFormDefinition {
           },
         ],
       },
-      { id: "confirmation", type: "page", role: "confirmation", title: "Submitted", elements: [] },
+      { id: "review", role: "review", title: "Check your answers", elements: [] },
+      { id: "confirmation", role: "confirmation", title: "Submitted", elements: [] },
     ],
     logic: [
       {
@@ -95,7 +102,8 @@ function form(): AnyFormDefinition {
 }
 
 /** The form's pages and elements in document order, the objects themselves, so a test can change one. */
-const blocks = (value: AnyFormDefinition) => nativeFormEntries(value).map(({ block }) => block);
+const blocks = (value: AnyFormDefinition): (AnyFormStep | AnyFormElement)[] =>
+  value.steps.flatMap((step) => [step, ...step.elements]);
 
 // The form's first rule and calculated value, at form level (#43)
 const rule = (value: AnyFormDefinition) => value.logic![0]!;
@@ -105,7 +113,8 @@ const calculated = (value: AnyFormDefinition) => value.calculated![0]!;
 function question(value: AnyFormDefinition, id: string): QuestionBase {
   const block = blocks(value).find((block) => block.id === id);
 
-  if (block?.type !== "question") throw Error(`Missing question ${id}`);
+  if (!block || !("type" in block) || block.type !== "question")
+    throw Error(`Missing question ${id}`);
 
   return block;
 }
@@ -119,7 +128,7 @@ function rejects(mutate: (value: AnyFormDefinition) => void, code: string) {
 
   expect(result.status).toBe("blocked");
   expect(result.schema).toBeNull();
-  expect(result.diagnostics.some((issue) => issue.code === code)).toBe(true);
+  expect(result.diagnostics.map((issue) => issue.code)).toContain(code);
   expect(value).toEqual(original);
 }
 
@@ -161,12 +170,13 @@ describe("native definition structural validation", () => {
     );
   });
   test("rejects hidden conditional properties and arbitrary config", () => {
+    // Moved: unknown properties are the contract's strict shapes
     rejects((value) => {
       Object.assign(question(value, "name"), { visibleIf: true });
-    }, "unknown-property");
+    }, "schema");
     rejects((value) => {
       question(value, "name").config = { secretProviderToken: "wrong-place" };
-    }, "unknown-property");
+    }, "schema");
   });
   test("rejects functions, undefined, non-finite numbers, exotic objects, cycles and accessors", () => {
     for (const bad of [
@@ -200,39 +210,38 @@ describe("native definition structural validation", () => {
 
     expect(validateFormDefinition(getter).status).toBe("blocked");
     expect(read).toBe(false);
+
     expect(
       validateFormDefinition({ ...form(), steps: Object.assign([], { length: 2 }) }).status,
     ).toBe("blocked");
   });
-  test("reports JSON paths and owning blocks", () => {
+  test("reports JSON paths", () => {
     const value = form();
     question(value, "amount").config = { step: 0 };
-    expect(validateFormDefinition(value).diagnostics).toContainEqual({
-      code: "step",
-      severity: "error",
-      message: "The input increment must be positive.",
-      path: ["steps", 0, "elements", 1, "config", "step"],
-      blockId: "amount",
-    });
+    // Moved: a positive increment is the contract's number config
+    expect(validateFormDefinition(value).diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "schema",
+        severity: "error",
+        path: ["steps", 0, "elements", 1, "config", "step"],
+      }),
+    );
     expect(nativeDiagnosticPath(["key/with~", 2])).toBe("/key~1with~0/2");
   });
   test("requires coherent choice presentation and typed values", () => {
+    // Moved: presentation against selection, unique option values, and no choice default (v2 has none)
     rejects((value) => {
       question(value, "choice").config = { selection: "multiple", presentation: "radio" };
-    }, "choice-presentation");
+    }, "schema");
     rejects((value) => {
       question(value, "choice").options![1]!.value = false;
     }, "option-type");
     rejects((value) => {
       question(value, "choice").options![1]!.value = "name";
-    }, "duplicate");
+    }, "schema");
     rejects((value) => {
-      question(value, "choice").default = "absent";
-    }, "default-option");
-    rejects((value) => {
-      question(value, "choice").config = { selection: "multiple" };
       question(value, "choice").default = "name";
-    }, "default-type");
+    }, "schema");
   });
   test("checks exhaustive accordion membership", () => {
     const value = form();
@@ -247,21 +256,24 @@ describe("native definition structural validation", () => {
       presentation: "accordion",
       groups: [{ id: "g", label: "Group", optionIds: ["yes"] }],
     };
-    expect(
-      validateFormDefinition(value).diagnostics.some((issue) => issue.code === "choice-groups"),
-    ).toBe(true);
+    // Moved: the contract's choice schema
+    expect(validateFormDefinition(value).diagnostics.some((issue) => issue.code === "schema")).toBe(
+      true,
+    );
   });
   test("validates explicit regex flags and keeps rule messages", () => {
+    // Moved: a pattern that doesn't compile is the contract's rule schema
     rejects((value) => {
       question(value, "name").validation = [
         { id: "pattern", type: "pattern", pattern: "[", flags: "", message: "Custom error" },
       ];
-    }, "pattern");
+    }, "schema");
+    // Moved: which kinds a rule applies to is the validator's (#153)
     rejects((value) => {
       question(value, "name").validation = [
         { id: "minimum", type: "minimum", value: 0, message: "Custom" },
       ];
-    }, "validation-kind");
+    }, "rule-kind");
     rejects((value) => {
       question(value, "amount").validation = [
         { id: "low", type: "minimum", value: 10, message: "Low" },
@@ -270,22 +282,21 @@ describe("native definition structural validation", () => {
     }, "validation-bounds");
   });
   test("validates date/time defaults and repeat bounds", () => {
+    // Moved: a date default is an ISO date, a time takes none, repeat bounds and only a questions page repeats
     rejects((value) => {
       Object.assign(question(value, "name"), { kind: "date", default: "2025-02-29" });
-    }, "default-date");
+    }, "schema");
     rejects((value) => {
       Object.assign(question(value, "name"), { kind: "time", default: "24:00" });
-    }, "default-date");
+    }, "schema");
     rejects((value) => {
       question(value, "name").repeat = { min: 3, max: 2, addLabel: "Add" };
-    }, "repeat-bounds");
+    }, "schema");
     rejects((value) => {
-      Object.assign(value.steps.at(-1)!, {
-        repeat: { key: "entries", min: 1, max: 2, addLabel: "Add" },
-      });
-    }, "page-repeat");
+      Object.assign(value.steps.at(-1)!, { repeat: { min: 1, max: 2, addLabel: "Add" } });
+    }, "schema");
   });
-  test("validates settings without executing notification delivery", () => {
+  test("validates notification emails without executing their delivery", () => {
     const value = form();
     value.steps[0]!.elements.unshift({
       id: "email",
@@ -294,31 +305,133 @@ describe("native definition structural validation", () => {
       key: "email",
       label: "Email",
     });
-    value.settings.notifications = {
-      applicant: { enabled: false, recipient: { answer: "email" }, subject: "" },
-      department: { enabled: true, recipient: { context: "departmentEmail" } },
-    };
+    // The canvas's notification settings, as the contract holds them (C5)
+    value.processors = [
+      { type: "email", config: { recipient: { answer: "email" }, subject: "Received" } },
+      { type: "email", config: { recipient: { context: "departmentEmail" } } },
+    ];
     expect(validateFormDefinition(value).status).toBe("ready");
-    value.settings.notifications.applicant!.recipient.answer = "name";
+    Object.assign(value.processors[0]!.config, { recipient: { answer: "name" } });
     expect(
       validateFormDefinition(value).diagnostics.some(
         (issue) => issue.code === "notification-recipient",
       ),
     ).toBe(true);
+    Object.assign(value.processors[0]!.config, { recipient: { answer: "email" } });
+    Object.assign(value.processors[1]!.config, { recipient: { contact: "email" } });
+    expect(
+      validateFormDefinition(value).diagnostics.find((issue) => issue.code === "contact-recipient")
+        ?.path,
+    ).toEqual(["processors", 1, "config", "recipient"]);
+    value.settings.contact = { email: "office@example.gov.bb" };
+    expect(validateFormDefinition(value).status).toBe("ready");
+    // Moved: a closing time with its seconds and offset is the contract's
     rejects((value) => {
       value.settings.closingDateTime = "2026-10-04T14:00";
-    }, "closing-date");
+    }, "schema");
+  });
+  test("refuses, where it is, what the contract accepts but the canvas can't keep yet", () => {
+    const at = (mutate: (value: AnyFormDefinition) => void) => {
+      const value = form();
+      mutate(value);
+
+      return validateFormDefinition(value)
+        .diagnostics.filter((issue) => issue.code === "unsupported")
+        .map((issue) => issue.path);
+    };
+
+    expect(
+      at((value) => {
+        value.processors = [
+          {
+            type: "cams",
+            config: {
+              programmeCode: "CODE",
+              applicant: { name: ["name"], email: "name", phone: "name" },
+            },
+          },
+          // The canvas keeps a notification email after one it can't keep
+          { type: "email", config: { recipient: { context: "departmentEmail" } } },
+        ];
+      }),
+    ).toEqual([["processors", 0]]);
+    expect(
+      at((value) => {
+        // SAFETY: a component ref is the contract's element, which the canvas's types leave out until #74
+        value.steps[0]!.elements.push({
+          type: "question",
+          ref: "components/email",
+          id: "email",
+        } as never);
+      }),
+    ).toEqual([["steps", 0, "elements", 4]]);
+    expect(
+      at((value) => {
+        // SAFETY: rich text in a message is the contract's, which the canvas's types leave out
+        question(value, "name").required = {
+          value: true,
+          message: ["Enter ", { answer: "amount" }],
+        } as never;
+      }),
+    ).toEqual([["steps", 0, "elements", 0, "required", "message"]]);
+    expect(
+      at((value) => {
+        // SAFETY: rules the canvas's types leave out, which validation refuses
+        question(value, "amount").validation = [
+          { id: "decimals", type: "maxDecimalPlaces", value: 2, message: "Use 2 decimals" },
+          { id: "minimum", type: "minimum", value: { answer: "amount" }, message: "Too low" },
+        ] as never;
+      }),
+    ).toEqual([
+      ["steps", 0, "elements", 1, "validation", 0, "type"],
+      ["steps", 0, "elements", 1, "validation", 1, "value"],
+    ]);
+    expect(
+      at((value) => {
+        value.steps.at(-1)!.elements.push(
+          {
+            id: "contacts",
+            type: "content",
+            kind: "list",
+            content: "",
+            config: { items: { context: "polyclinicContact" } },
+          },
+          {
+            id: "notice",
+            type: "content",
+            kind: "callout",
+            content: "First",
+            config: {
+              blocks: [{ id: "second", type: "content", kind: "paragraph", content: "Second" }],
+            },
+          },
+          {
+            id: "landing",
+            type: "content",
+            kind: "paragraph",
+            content: [{ link: { context: "landingUrl", path: "/help" }, content: "Help" }],
+          },
+        );
+      }),
+    ).toEqual([
+      ["steps", 2, "elements", 0, "config", "items"],
+      ["steps", 2, "elements", 1, "config", "blocks"],
+      ["steps", 2, "elements", 2, "content", 0, "link"],
+    ]);
   });
 });
 
 describe("native reference, type and dependency validation", () => {
   test("identities and submitted keys are unique at their own scope", () => {
+    // Moved: ids and keys are `checkIdsAndKeys`'
     rejects((value) => {
-      value.steps.at(-1)!.elements.push(structuredClone(value.steps[0]!.elements[0]!));
-    }, "duplicate-id");
+      value.steps
+        .at(-1)!
+        .elements.push({ id: "name", type: "content", kind: "paragraph", content: "" });
+    }, "schema");
     rejects((value) => {
       question(value, "amount").key = "name";
-    }, "duplicate-key");
+    }, "schema");
     const value = structuredClone(nativeDefinition(repeats));
     value.steps[0]!.elements.push({
       id: "same-key",
@@ -333,70 +446,59 @@ describe("native reference, type and dependency validation", () => {
     // A page, a question, content and a calculated value
     const identified = (value: AnyFormDefinition) => [...blocks(value), calculated(value)];
 
+    // Moved: ids are the contract's `idSchema`, and unique across the form
     for (const id of ["firstName", "first_name", "3f2a1b9c-0000-4000-8000-000000000000", "Page"])
-      for (const index of [0, 1, 4, 6])
+      for (const index of [0, 1, 4, 7])
         rejects((value) => {
           identified(value)[index]!.id = id;
-        }, "id");
+        }, "schema");
 
-    for (const index of [0, 4, 6])
+    for (const index of [0, 4, 7])
       rejects((value) => {
         identified(value)[index]!.id = "name";
-      }, "duplicate-id");
+      }, "schema");
 
     const value = form();
     delete question(value, "name").key;
-    rule(value).id = "3f2a1b9c-0000-4000-8000-000000000000";
-    // A key defaults to the id. A rule id is in a namespace of its own, and kebab-case only from #65
+    // A key defaults to the id
     expect(validateFormDefinition(value)).toMatchObject({ status: "ready", diagnostics: [] });
+    // A rule id is kebab-case too, now that the canvas checks with the contract (#65)
+    rejects((value) => {
+      rule(value).id = "3f2a1b9c-0000-4000-8000-000000000000";
+    }, "schema");
     rejects((value) => {
       delete question(value, "name").key;
       question(value, "amount").key = "name";
-    }, "duplicate-key");
+    }, "schema");
   });
   test("a form holds pages and a page holds its elements (#42)", () => {
+    // Moved: the contract's page and element shapes
     rejects((value) => {
       Object.assign(value.steps[0]!.elements[0]!, { type: "page" });
-    }, "enum");
+    }, "schema");
     rejects((value) => {
       Reflect.deleteProperty(value.steps[1]!, "elements");
-    }, "array");
+    }, "schema");
     rejects((value) => {
       Object.assign(value, { blocks: nativeBlocks(value) });
       Reflect.deleteProperty(value, "steps");
     }, "flat-blocks");
   });
   test("submitted keys follow v2's scopes, as checkIdsAndKeys reads them (#42)", () => {
-    // The canvas's own scopes: a repeating page's key is its repeat key, and a calculated value's scope is v2's
-    const contract = (value: AnyFormDefinition) =>
-      v2.checkIdsAndKeys({
-        steps: value.steps.map((step) => ({
-          id: step.id,
-          ...(step.repeat && { key: step.repeat.key }),
-          elements: step.elements.map((block) => ({
-            id: block.id,
-            type: block.type,
-            ...("key" in block && { key: block.key }),
-          })),
-        })),
-        calculated: value.calculated,
-      });
-
     const agree = (mutate: (value: AnyFormDefinition) => void, accepted: boolean) => {
       const value = form();
       mutate(value);
       expect(validateFormDefinition(value).status).toBe(accepted ? "ready" : "blocked");
-      expect(contract(value)).toHaveLength(accepted ? 0 : 1);
+      // SAFETY: the canvas's elements hold every property `FormIds` reads; only its config type is wider
+      expect(v2.checkIdsAndKeys(value as v2.FormIds)).toHaveLength(accepted ? 0 : 1);
     };
 
     const total = (value: AnyFormDefinition, key: string) => (calculated(value).key = key);
 
-    // The same question key on two pages, or a calculated value's beside a question's: the canvas refused these
-    // before #42
+    // The same question key on two pages, or a calculated value's beside a question's
     agree((value) => {
       value.steps.splice(1, 0, {
         id: "later",
-        type: "page",
         role: "questions",
         title: "Later",
         elements: [
@@ -408,10 +510,10 @@ describe("native reference, type and dependency validation", () => {
     agree((value) => {
       question(value, "amount").key = "name";
     }, false);
-    // A calculated value's key beside a page's id, or another calculated value's id: the canvas accepted these
+    // A calculated value's key beside a page's id, or another calculated value's id
     agree((value) => total(value, "page"), false);
     agree((value) => {
-      value.calculated!.push({ id: "double", valueType: "number", key: "total" });
+      value.calculated!.push({ id: "double", valueType: "number", key: "total", expression: 2 });
     }, false);
 
     // A calculated value with a scope is worked out per entry of that repeating page, so two such pages may share a
@@ -423,10 +525,10 @@ describe("native reference, type and dependency validation", () => {
           0,
           ...["first", "second"].map((id) => ({
             id,
-            type: "page" as const,
+            key: `${id}-entries`,
             role: "questions" as const,
             title: id,
-            repeat: { key: `${id}-entries`, min: 1, addLabel: "Add" },
+            repeat: { min: 1, addLabel: "Add" },
             elements: [],
           })),
         );
@@ -442,36 +544,39 @@ describe("native reference, type and dependency validation", () => {
       }, scoped);
   });
   test("validates references in disabled rules", () => {
+    // Moved: references are the validator's (#90)
     rejects((value) => {
       rule(value).enabled = false;
       rule(value).when = { op: "eq", left: { answer: "unknown" }, right: "" };
-    }, "reference-missing");
+    }, "unknown-reference");
   });
   test("rejects references to the wrong block kind and wrong local option", () => {
+    // Moved: the validator's
     rejects((value) => {
       calculated(value).expression = { answer: "copy" };
-    }, "reference-kind");
+    }, "unknown-reference");
     rejects((value) => {
       rule(value).when = { op: "selected", question: "choice", option: "missing" };
-    }, "reference-option");
+    }, "unknown-option");
   });
   test("rejects scalar reads across repeat scopes and implicit form reads", () => {
+    // Moved: repeat scopes are the validator's
     const value = structuredClone(nativeDefinition(repeats));
-    question(value, blocks(value)[1]!.id).label = [{ answer: "member-name" }];
+    question(value, "requester-name").label = [{ answer: "member-name" }];
     expect(
-      validateFormDefinition(value).diagnostics.some((issue) => issue.code === "reference-scope"),
+      validateFormDefinition(value).diagnostics.some((issue) => issue.code === "repeat-scope"),
     ).toBe(true);
     const local = structuredClone(nativeDefinition(repeats));
     question(local, "member-phones").label = [{ answer: "requester-name" }];
     expect(
-      validateFormDefinition(local).diagnostics.some((issue) => issue.code === "reference-scope"),
+      validateFormDefinition(local).diagnostics.some((issue) => issue.code === "repeat-scope"),
     ).toBe(true);
     rejects((value) => {
       question(value, "name").label = [{ answer: "amount", scope: "current" }];
-    }, "reference-scope");
+    }, "repeat-scope");
   });
   test("rejects implicit fan-out writes into repeated entries", () => {
-    // A rule with no scope runs once for the form
+    // A rule with no scope runs once for the form. Moved: the validator's repeat scopes
     const value = structuredClone(nativeDefinition(repeats));
     value.logic!.push({
       id: "rule",
@@ -479,28 +584,33 @@ describe("native reference, type and dependency validation", () => {
       actions: [{ type: "setRequired", target: "member-name", value: false }],
     });
     expect(
-      validateFormDefinition(value).diagnostics.some((issue) => issue.code === "action-scope"),
+      validateFormDefinition(value).diagnostics.some((issue) => issue.code === "repeat-scope"),
     ).toBe(true);
   });
   test("enforces expression arity, scalar types, explicit coercion and date types", () => {
     const expression = (value: AnyFormDefinition, replacement: JsonValue) =>
       Object.assign(calculated(value), { expression: replacement });
 
-    rejects((value) => expression(value, { op: "add", args: [1] }), "expression-arity");
+    // Moved: arity and a positive increment are the contract's expression schema
+    rejects((value) => expression(value, { op: "add", args: [1] }), "schema");
     rejects((value) => expression(value, { op: "add", args: ["1", 2] }), "expression-type");
     rejects(
       (value) => expression(value, { op: "year", args: [{ answer: "name" }] }),
       "expression-type",
     );
     rejects((value) => {
-      question(value, "amount").repeat = { min: 0, addLabel: "Add" };
+      question(value, "amount").repeat = { min: 1, addLabel: "Add" };
     }, "expression-type");
     rejects(
       (value) =>
         expression(value, { op: "round", args: [2], increment: 0, ties: "towardPositiveInfinity" }),
-      "round-increment",
+      "schema",
     );
     rejects((value) => expression(value, { op: "coalesce", args: [true, 0] }), "expression-type");
+    rejects(
+      (value) => expression(value, { op: "addMonths", args: [{ answer: "amount" }, 1] }),
+      "expression-type",
+    );
     const valid = form();
     Object.assign(calculated(valid), {
       valueType: "string",
@@ -511,7 +621,20 @@ describe("native reference, type and dependency validation", () => {
     });
     expect(validateFormDefinition(valid).status).toBe("ready");
   });
+  test("orders only numbers, dates and times, on a literal or an operation too", () => {
+    // The contract's `ordered-type` types only a read
+    for (const when of [
+      { op: "gt", left: "a", right: "b" },
+      { op: "lt", left: { op: "concat", args: ["a", "b"] }, right: "b" },
+      { op: "gte", left: true, right: false },
+    ])
+      rejects((value) => Object.assign(rule(value), { when }), "condition-type");
+    const valid = form();
+    rule(valid).when = { op: "gt", left: { op: "add", args: [1, 2] }, right: 0 };
+    expect(validateFormDefinition(valid).status).toBe("ready");
+  });
   test("lookup validates keys and every potential branch", () => {
+    // Moved: unique lookup keys are the contract's expression schema
     rejects(
       (value) =>
         Object.assign(calculated(value), {
@@ -525,7 +648,7 @@ describe("native reference, type and dependency validation", () => {
             fallback: 0,
           },
         }),
-      "duplicate",
+      "schema",
     );
     rejects(
       (value) =>
@@ -562,7 +685,6 @@ describe("native reference, type and dependency validation", () => {
     rejects((value) => {
       value.steps.splice(1, 0, {
         id: "second",
-        type: "page",
         role: "questions",
         title: "Amount",
         elements: value.steps[0]!.elements.splice(1),
@@ -601,15 +723,16 @@ describe("native reference, type and dependency validation", () => {
     ).toBe(true);
   });
   test("navigation cannot go backward or bypass submission into confirmation", () => {
+    // Moved: the validator's goTo and first-page checks
     rejects((value) => {
       rule(value).actions = [{ type: "goTo", from: "page", target: "page" }];
-    }, "navigation-order");
+    }, "bad-goto");
     rejects((value) => {
       rule(value).actions = [{ type: "goTo", from: "page", target: "confirmation" }];
-    }, "navigation-confirmation");
+    }, "bad-goto");
     rejects((value) => {
       rule(value).actions = [{ type: "setVisible", targets: ["page"], value: true }];
-    }, "first-page");
+    }, "first-page-hidden");
   });
   test("layout preserves placement but cannot point forward or cross pages", () => {
     const value = form();
@@ -619,7 +742,8 @@ describe("native reference, type and dependency validation", () => {
     ).toBe(true);
     const copy = blocks(value).find((block) => block.id === "copy")!;
 
-    if (copy.type === "content") copy.layout = { under: { question: "choice", option: "yes" } };
+    if ("type" in copy && copy.type === "content")
+      copy.layout = { under: { question: "choice", option: "yes" } };
     delete question(value, "choice").layout;
     expect(validateFormDefinition(value).status).toBe("ready");
   });
@@ -664,7 +788,7 @@ describe("native reference, type and dependency validation", () => {
         ["other-choice", new Map([["yes", "second-yes"]])],
       ]),
       listItems: new Map([["list", new Map([["yes", "item-yes"]])]]),
-      keys: new Map([["choice", "firstKey"]]),
+      keys: new Map([["choice", "first-key"]]),
     });
 
     expect(validateFormDefinition(mapped).status).toBe("ready");
@@ -678,7 +802,7 @@ describe("native reference, type and dependency validation", () => {
         { list: "new-list", item: "item-yes" },
       ],
     });
-    expect(question(mapped, "a").key).toBe("firstKey");
+    expect(question(mapped, "a").key).toBe("first-key");
     expect(question(mapped, "a").options![0]!.value).toBe("name");
     expect(question(value, "choice").options![0]!.id).toBe("yes");
   });
@@ -733,54 +857,38 @@ describe("configured module validation and data semantics", () => {
       }),
     ).toEqual([]);
   });
-  test("custom fields supply exact typed configuration validation", () => {
-    type CodeQuestion = NativeQuestion<"reference-code", { prefix: string; digits: number }>;
+  test("an installed module validates its own kind's configuration", () => {
+    // A kind is the contract's (#65): a module claims one and checks the configuration it supports
+    const installed: NativeSchemaCapabilities = {
+      ...capabilities,
+      fields: capabilities.fields.map((field) =>
+        field.kind !== "number"
+          ? field
+          : {
+              ...field,
+              validate: (block, path) => {
+                const config = block.config;
 
-    const authored: CodeQuestion = {
-      id: "custom",
-      type: "question",
-      kind: "reference-code",
-      key: "reference",
-      label: "Reference",
-      config: { prefix: "BB", digits: 4 },
+                return !config ||
+                  (typeof config === "object" && "prefix" in config && config.prefix === "BDS $")
+                  ? []
+                  : [
+                      nativeDiagnostic(
+                        "custom-config",
+                        "Use the prefix BDS $.",
+                        [...path, "config"],
+                        block.id,
+                      ),
+                    ];
+              },
+            },
+      ),
     };
 
     const value = form();
-    value.steps[0]!.elements.push(authored);
-
-    const installed: NativeSchemaCapabilities = {
-      ...capabilities,
-      fields: [
-        ...capabilities.fields,
-        {
-          kind: "reference-code",
-          valueType: "string",
-          validate: (block, path) => {
-            const config = block.config;
-
-            return config &&
-              typeof config === "object" &&
-              "prefix" in config &&
-              "digits" in config &&
-              typeof config.prefix === "string" &&
-              Number.isInteger(config.digits) &&
-              Object.keys(config).every((key) => ["prefix", "digits"].includes(key))
-              ? []
-              : [
-                  nativeDiagnostic(
-                    "custom-config",
-                    "Use prefix and digits only.",
-                    [...path, "config"],
-                    block.id,
-                  ),
-                ];
-          },
-        },
-      ],
-    };
-
+    question(value, "amount").config = { prefix: "BDS $" };
     expect(validateFormDefinition(value, installed).status).toBe("ready");
-    Object.assign(authored.config!, { unsupported: true });
+    question(value, "amount").config = { prefix: "USD" };
     expect(
       validateFormDefinition(value, installed).diagnostics.some(
         (issue) => issue.code === "custom-config",
@@ -848,7 +956,7 @@ describe("configured module validation and data semantics", () => {
 
 test("native schema preserves current page navigation labels, file multiplicity and specific date validation", () => {
   const value = form();
-  Object.assign(blocks(value)[0]!, { navigation: { nextLabel: "Continue", backLabel: "" } });
+  Object.assign(value.steps[0]!, { navigation: { nextLabel: "Continue" } });
   value.steps[0]!.elements.splice(
     0,
     0,
@@ -880,12 +988,16 @@ test("native schema preserves current page navigation labels, file multiplicity 
     },
   );
   expect(validateFormDefinition(value).status).toBe("ready");
+  // Moved: real dates in an allowed-date list, and a navigation label with words, are the contract's
   question(value, "date").validation = [
     { id: "dates", type: "dateIn", value: ["2026-02-30"], message: "Choose a date" },
   ];
-  expect(validateFormDefinition(value).diagnostics.some((issue) => issue.code === "date-in")).toBe(
+  expect(validateFormDefinition(value).diagnostics.some((issue) => issue.code === "schema")).toBe(
     true,
   );
+  rejects((value) => {
+    Object.assign(value.steps[0]!, { navigation: { backLabel: "" } });
+  }, "schema");
 });
 
 test("date default today is retained as runtime context and is not permitted on other kinds", () => {
@@ -900,25 +1012,20 @@ test("date default today is retained as runtime context and is not permitted on 
   });
   expect(validateFormDefinition(value).status).toBe("ready");
   expect(question(value, "date").default).toEqual({ context: "today" });
+  // Moved: the contract's defaults per kind
   rejects((value) => {
     question(value, "name").default = { context: "today" };
-  }, "default");
+  }, "schema");
   Object.assign(question(value, "date"), { default: { context: "submittedAt" } });
   expect(validateFormDefinition(value).status).toBe("blocked");
 });
 
-test("calculated display names preserve empty strings and reject non-text values", () => {
+test("a calculated value's display name stays in the editing document (#65)", () => {
   const value = form();
-  value.calculated!.push({
-    id: "named-calculation",
-    name: "Annual amount",
-    valueType: "number",
-    expression: 0,
-  });
+  value.calculated!.push({ id: "named-calculation", valueType: "number", expression: 0 });
   expect(validateFormDefinition(value).status).toBe("ready");
-  Object.assign(value.calculated!.at(-1)!, { name: "" });
-  expect(validateFormDefinition(value).status).toBe("ready");
-  Object.assign(value.calculated!.at(-1)!, { name: 2 });
+  // Moved: the contract's calculated value holds no name; export leaves the canvas's out
+  Object.assign(value.calculated!.at(-1)!, { name: "Annual amount" });
   expect(validateFormDefinition(value).status).toBe("blocked");
 });
 
@@ -961,28 +1068,16 @@ describe("confirmation and submission context semantics", () => {
     const snapshot = structuredClone(value),
       result = validateFormDefinition(value);
 
+    // Moved: a confirmation page holds content only, as the contract's page schema says
     expect(result.status).toBe("blocked");
     expect(result.schema).toBeNull();
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({
-        code: "confirmation-content",
-        blockId: "too-late",
-        path: ["steps", 1, "elements", value.steps[1]!.elements.length - 1],
+        code: "schema",
+        path: ["steps", 2, "elements", value.steps[2]!.elements.length - 1, "kind"],
       }),
     );
     expect(value).toEqual(snapshot);
-    value.steps.push({
-      id: "later-questions",
-      type: "page",
-      role: "questions",
-      title: "More information",
-      elements: value.steps[1]!.elements.splice(-1),
-    });
-    expect(
-      validateFormDefinition(value).diagnostics.some(
-        (issue) => issue.code === "confirmation-content",
-      ),
-    ).toBe(false);
   });
 
   test("submittedAt stays an unresolved date context and supports every native date display style", () => {
@@ -1023,21 +1118,21 @@ describe("confirmation and submission context semantics", () => {
       kind: "paragraph",
       content: [{ context: "submittedAt", format: { type: "number" } }],
     });
+    // Moved: a display format against its value is the validator's
     expect(validateFormDefinition(value).diagnostics).toContainEqual(
       expect.objectContaining({
-        code: "format-type",
-        blockId: "submitted-number",
-        path: ["steps", 1, "elements", 0, "content", 0, "format"],
+        code: "bad-format",
+        path: ["steps", 2, "elements", 0, "content", 0],
       }),
     );
-    value.steps[1]!.elements[0] = {
+    value.steps[2]!.elements[0] = {
       id: "reference-date",
       type: "content",
       kind: "paragraph",
       content: [{ context: "submissionReference", format: { type: "date" } }],
     };
     expect(validateFormDefinition(value).diagnostics).toContainEqual(
-      expect.objectContaining({ code: "format-type", blockId: "reference-date" }),
+      expect.objectContaining({ code: "bad-format" }),
     );
   });
 });

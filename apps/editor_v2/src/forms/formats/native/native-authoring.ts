@@ -281,7 +281,11 @@ export function $bindNativeAuthoring(root = $getRoot()) {
                 ? false
                 : sourceSlug(answer.getTextContent() || `option-${$blockId(answer)}`);
 
-        option = { id: $blockId(answer), value: unusedOptionValue(preferred, values) };
+        // v2 ids are kebab-case and start with a letter: a new option's block id is a UUID (#65)
+        option = {
+          id: autoId($blockId(answer), "option", "option-"),
+          value: unusedOptionValue(preferred, values),
+        };
         values.push(option.value);
       }
 
@@ -364,7 +368,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
             content: shared,
             owner: shared.id,
             part: "list-item",
-            listItem: { id: $blockId(line) },
+            listItem: { id: autoId($blockId(line), "item", "item-") },
           });
     } else $setNative(node, { content: own() });
   }

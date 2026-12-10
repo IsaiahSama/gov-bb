@@ -259,7 +259,6 @@ try {
     steps: [
       {
         id: "questions",
-        type: "page",
         role: "questions",
         title: "Payment details",
         elements: [
@@ -288,7 +287,6 @@ try {
       },
       {
         id: "result",
-        type: "page",
         role: "result",
         title: "Calculation result",
         elements: [
@@ -307,7 +305,6 @@ try {
     calculated: [
       {
         id: "total",
-        name: "Payment total",
         valueType: "number",
         key: "total",
         expression: { op: "add", args: [{ answer: "amount" }, 10] },

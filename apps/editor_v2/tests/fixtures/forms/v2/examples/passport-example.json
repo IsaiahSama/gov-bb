@@ -12,7 +12,6 @@
   "steps": [
     {
       "id": "identity-page",
-      "type": "page",
       "role": "questions",
       "title": "Tell us about yourself",
       "description": "An illustrative identity form using the certificate examples' passport alternative. This is not a complete certificate application.",
@@ -21,7 +20,6 @@
           "id": "first-name",
           "type": "question",
           "kind": "text",
-          "key": "firstName",
           "label": "First name",
           "required": {
             "value": true,
@@ -47,7 +45,6 @@
           "id": "middle-name",
           "type": "question",
           "kind": "text",
-          "key": "middleName",
           "label": "Middle name",
           "hint": "Provide only if known",
           "validation": [
@@ -70,7 +67,6 @@
           "id": "last-name",
           "type": "question",
           "kind": "text",
-          "key": "lastName",
           "label": "Last name",
           "required": {
             "value": true,
@@ -96,7 +92,6 @@
           "id": "national-id",
           "type": "question",
           "kind": "text",
-          "key": "nationalId",
           "label": "National Identification (ID) Number",
           "hint": "For example, 850101-0001",
           "required": {
@@ -117,7 +112,6 @@
           "id": "use-passport",
           "type": "question",
           "kind": "boolean",
-          "key": "usePassport",
           "label": "Use passport number instead",
           "hint": [
             "If you do not have a National ID number, you can use your ",
@@ -135,7 +129,6 @@
           "id": "passport-number",
           "type": "question",
           "kind": "text",
-          "key": "passportNumber",
           "label": "Passport number",
           "visible": false,
           "required": {
@@ -155,7 +148,6 @@
     },
     {
       "id": "review-page",
-      "type": "page",
       "role": "review",
       "title": "Check your answers",
       "review": {
@@ -167,7 +159,6 @@
     },
     {
       "id": "declaration-page",
-      "type": "page",
       "role": "declaration",
       "title": "Declaration",
       "elements": [
@@ -189,7 +180,6 @@
           "id": "declaration-confirmed",
           "type": "question",
           "kind": "boolean",
-          "key": "declarationConfirmed",
           "label": "I confirm that the information in this illustrative application is correct",
           "default": false,
           "review": false,
@@ -210,7 +200,6 @@
     },
     {
       "id": "confirmation-page",
-      "type": "page",
       "role": "confirmation",
       "title": "Illustrative application submitted",
       "elements": [
