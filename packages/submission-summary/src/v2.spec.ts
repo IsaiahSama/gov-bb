@@ -243,6 +243,43 @@ describe("buildSubmissionSectionsV2", () => {
     expect(section.title).toBe("Your details");
     expect(section.fields[0].label).toBe("Name of self");
   });
+
+  it("fills an entry's labels from its own answers", () => {
+    const people = page(
+      "people",
+      [
+        question("name"),
+        question("age", { label: ["Age of ", { answer: "name" }] }),
+      ],
+      { repeat: { min: 1, addLabel: "Add another?" } },
+    );
+
+    expect(
+      build([people], {
+        people: [
+          { name: "Tom", age: "7" },
+          { name: "Ann", age: "19" },
+        ],
+      }).map((s) => s.fields[1].label),
+    ).toEqual(["Age of Tom", "Age of Ann"]);
+  });
+
+  it("fills a title's references", () => {
+    const [, section] = build(
+      [
+        page("who", [choice("for", "radio", ["self", "other"])]),
+        page("details", [question("name")], {
+          title: [
+            "Details for ",
+            { answer: "for", format: { type: "choice-label" } },
+          ],
+        }),
+      ],
+      { who: { for: "other" }, details: { name: "Addie" } },
+    );
+
+    expect(section.title).toBe("Details for Label other");
+  });
 });
 
 describe("resolveOptionDisplayV2", () => {
@@ -266,6 +303,48 @@ describe("resolveOptionDisplayV2", () => {
       "Label confirmed",
     );
     expect(resolveOptionDisplayV2(one("radio"), "gone", context)).toBe("gone");
+  });
+
+  it("gives an accordion its labels", () => {
+    const food = question("food", {
+      kind: "choice",
+      options: [
+        { id: "a", label: "Apple", value: "a" },
+        { id: "b", label: "Bun", value: "b" },
+      ],
+      config: {
+        selection: "multiple",
+        presentation: "accordion",
+        groups: [{ id: "g", label: "G", optionIds: ["a", "b"] }],
+      },
+    });
+
+    expect(
+      build([page("p", [food])], { p: { food: ["a", "b"] } })[0].fields[0]
+        .value,
+    ).toBe("Apple, Bun");
+    expect(resolveOptionDisplayV2(food as never, ["a"], context)).toEqual([
+      "Apple",
+    ]);
+    // A bare value still gives a list, as v1 wraps it for CAMS.
+    expect(resolveOptionDisplayV2(food as never, "a", context)).toEqual([
+      "Apple",
+    ]);
+  });
+
+  it("lists each answer of a repeated choice", () => {
+    const pets = {
+      ...choice("pets", "radio", ["cat", "dog"]),
+      repeat: { min: 1 },
+    };
+
+    expect(
+      build([page("p", [pets])], { p: { pets: ["cat", "dog"] } })[0].fields[0]
+        .value,
+    ).toBe("Label cat, Label dog");
+    expect(
+      resolveOptionDisplayV2(pets as never, ["cat", "dog"], context),
+    ).toEqual(["Label cat", "Label dog"]);
   });
 });
 

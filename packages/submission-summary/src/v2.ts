@@ -35,7 +35,7 @@ import type { SummarySection } from "./types";
  * | `conditionalTitle`, `conditionalLabel`      | `logic.titles`, `labels`             | Kept |
  * | option slugs as labels, by `htmlType`       | option labels, by `presentation`     | Kept |
  * | a date's parts as "5 June 2026"; an ISO string as is | an ISO date as "5 June 2026" | Kept: v2 stores every date as ISO (#7) |
- * | a number as typed                           | the parsed number (#106)             | Kept for a number typed in its shortest form; "1.230" shows as "1.23" |
+ * | a number as typed                           | the parsed number (#106)             | Changed: an amount typed with cents shows without trailing zeros ('1250.50' → '1250.5'; '07' → '7'). Owner decision pending (Isaiah's Log). |
  * | file items without a storage `key` dropped  | the same                             | Kept |
  * | a repeatable step's titles "(n)" when several | the same, per entry                | Kept |
  */
@@ -47,7 +47,8 @@ type Choice = Extract<v2.Question, { kind: "choice" }>;
  * checkboxes and accordion a list of them. Keyed on presentation, not
  * selection, so a ticked one-option checkbox, whose answer is a string,
  * still gives a list, as v1's `resolveOptionDisplay` sends it to CAMS
- * (#84, #157). A value no option holds shows as itself.
+ * (#84, #157). A repeated choice gives a list of its answers' labels. A
+ * value no option holds shows as itself.
  */
 export function resolveOptionDisplayV2(
   question: Choice,
@@ -61,9 +62,13 @@ export function resolveOptionDisplayV2(
       : String(value);
   };
   const { presentation } = question.config;
-  return presentation === "checkboxes" || presentation === "accordion"
-    ? (Array.isArray(answer) ? answer : [answer]).map(label)
-    : label(answer);
+  if (
+    !Array.isArray(answer) &&
+    presentation !== "checkboxes" &&
+    presentation !== "accordion"
+  )
+    return label(answer);
+  return (Array.isArray(answer) ? answer : [answer]).flat().map(label);
 }
 
 // v1's `formatValue` by kind. "" means no row.
