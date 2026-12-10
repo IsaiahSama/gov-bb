@@ -15,8 +15,8 @@ import type { v2 } from "@govtech-bb/form-types";
  *   and decimal part (`-?\d+(\.\d+)?`, the canvas interpreter's), trimmed.
  *   One that isn't finite is Invalid.
  * - date: an ISO "YYYY-MM-DD" naming a real day (#7), so "2021-02-29" is
- *   Invalid. The parts typed into the date input are the date's input check's
- *   (#113), which also writes its own errors.
+ *   Invalid. The boxes of the date input are read by `readDateInput`, which
+ *   writes their errors (#113); the browser submits the ISO date it returns.
  * - time: "HH:MM", 24-hour. boolean: true or false. `false`, a closed
  *   show-hide, is an answer, not Missing.
  * - choice: a single choice answers with one option's value, a multiple one
@@ -38,7 +38,7 @@ import type { v2 } from "@govtech-bb/form-types";
  * | Whitespace-only text, alone or as an item of a repeated text answer: `required` fails it; on an optional question it isn't empty, so the other rules (email, phone, minLength, a pattern that needs a character) run and can fail it, it is submitted, and `exists` is true | Missing | Changed: those rules no longer run and nothing is submitted, on 310 optional text, phone and email fields in 62 recipes. And apply-to-the-barbados-youthadvance-corps shows `alternative-careers` when `career` exists, so a `career` of only spaces no longer shows it (#107) |
  * | `valueIsEmpty(false)` is true, for a checkbox | an answer | Kept: a v2 checkbox is a choice, unticked is "" (#84), and `false` is a closed show-hide, which `exists` already counts as an answer |
  * | Number text read with `Number()` on the server; `<input type="number">`, or free text behind a prefix, in the browser | `-?\d+(\.\d+)?`, trimmed | Kept for every number typed in its shortest form ("12", "-3.25", "0.5"). Longer forms read as the number they name: "1.230", "5.0", "0042", "2015.0". Changed: `Number()` forms that aren't plain decimals, which v1 read as numbers wherever no pattern rule stopped them, are Invalid: "1e3", "2.015e3", "+5", ".5", "5.", "0x10". Of these, `<input type="number">` lets a citizen send ".5", "-.5" and exponents such as "1e3"; "5." and "+5" arrive blank, so Missing. Behind a prefix (a text input) any of them can arrive. Note 2 in form-types' v2/validation.ts lists the rule verdicts this changes |
- * | Date as parts, "DD/MM/YYYY" or any ISO 8601 form Luxon reads (`parseDateValue`) | an ISO "YYYY-MM-DD" only: the parts, "DD/MM/YYYY", a date-time and any other ISO 8601 form Luxon read are Invalid | Kept: the browser converts on submit (#7, #113) |
+ * | Date as parts, "DD/MM/YYYY" or any ISO 8601 form Luxon reads (`parseDateValue`) | an ISO "YYYY-MM-DD" only: the parts, "DD/MM/YYYY", a date-time and any other ISO 8601 form Luxon read are Invalid | Kept: the browser converts on submit, with `readDateInput` (#7, #113) |
  * | A choice answer no option holds: accepted by the server | Invalid | Changed for crafted requests only. No live form sets a choice answer from outside its options: none of the 849 choice fields has a default, the 16 parishes an address lookup fills hold every value the geocoder writes (apps/api parish-option-values.spec.ts), and the browser sends only option values. The one field with no options, jobstart-plus-programme's `previous-working-here`, is always empty today and gets an option in v2 (#84) |
  * | A value repeated in a checkbox list    | Invalid                  | Changed for crafted requests only: the browser toggles each option |
  * | A file answer that isn't a list: no files. A size of NaN, -1 or Infinity: a file | Invalid | Changed for crafted requests only |

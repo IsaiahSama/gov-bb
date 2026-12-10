@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { v2 } from "@govtech-bb/form-types";
-import { Invalid, Missing, parseAnswer } from "./index";
+import { Invalid, Missing, parseAnswer, readDateInput } from "./index";
 
 const question = (fields: Record<string, unknown>) =>
   ({ type: "question", id: "q", label: "Q", ...fields }) as v2.Question;
@@ -286,29 +286,43 @@ describe("a repeated question", () => {
 });
 
 // packages/expressions/src/parse-date-value.spec.ts, against parseAnswer. A
-// date answer is an ISO date (#7). The parts typed into the date input are
-// read by the date's input check (#113), so the object and DD/MM/YYYY shapes
-// are Invalid here, and each object case is also asked in ISO form.
+// date answer is an ISO date (#7). The boxes of the date input are read by
+// readDateInput (#113), which gives that ISO date, so the object and
+// DD/MM/YYYY shapes are Invalid here. Each object case is also asked of
+// readDateInput, and in ISO form.
 describe("ported from parse-date-value.spec.ts", () => {
   const date = (raw: unknown) => ask("date", raw);
+  const boxes = (day: string, month: string, year: string) =>
+    readDateInput({ kind: "date", label: "Date" } as v2.Question, {
+      day,
+      month,
+      year,
+    });
 
   describe("object shape { day, month, year }", () => {
-    it("parses a valid object (digit-string parts, as the date field stores) (v2: Invalid, #113 reads the parts; the ISO form parses)", () => {
+    it("parses a valid object (digit-string parts, as the date field stores) (v2: Invalid; readDateInput reads the parts into the ISO date, which parses, B2)", () => {
       expect(date({ day: "5", month: "3", year: "1990" })).toBe(Invalid);
+      expect(boxes("5", "3", "1990")).toBe("1990-03-05");
       expect(date("1990-03-05")).toBe("1990-03-05");
     });
 
-    it("parses numeric parts too (v2: Invalid, #113 reads the parts; the ISO form parses)", () => {
+    it("parses numeric parts too (v2: Invalid; the boxes are text, #815, and the ISO form parses)", () => {
       expect(date({ day: 15, month: 1, year: 2020 })).toBe(Invalid);
+      expect(boxes("15", "1", "2020")).toBe("2020-01-15");
       expect(date("2020-01-15")).toBe("2020-01-15");
     });
 
-    it("rejects an impossible object date instead of rolling it over", () => {
+    it("rejects an impossible object date instead of rolling it over (v2: readDateInput's error)", () => {
+      expect(boxes("31", "2", "2020")).toMatchObject({ parts: ["day"] });
+      expect(boxes("31", "4", "2020")).toMatchObject({ parts: ["day"] });
       expect(date("2020-02-31")).toBe(Invalid);
       expect(date("2020-04-31")).toBe(Invalid);
     });
 
-    it("rejects empty / zero / non-numeric parts", () => {
+    it("rejects empty / zero / non-numeric parts (v2: readDateInput's error)", () => {
+      expect(boxes("", "3", "1990")).toMatchObject({ ruleId: "incomplete" });
+      expect(boxes("0", "3", "1990")).toMatchObject({ ruleId: "invalid" });
+      expect(boxes("x", "3", "1990")).toMatchObject({ ruleId: "incomplete" });
       expect(date("1990-03-")).toBe(Invalid);
       expect(date("1990-03-00")).toBe(Invalid);
       expect(date("1990-03-xx")).toBe(Invalid);
@@ -398,7 +412,7 @@ describe("ported from value-empty.spec.ts", () => {
       expect(ask("number", 42)).toBe(42);
     });
 
-    it("delegates date objects to isDateComplete (v2: Invalid, the answer is an ISO date, #7, and #113 reads the parts)", () => {
+    it("delegates date objects to isDateComplete (v2: Invalid, the answer is an ISO date, #7, and readDateInput reads the parts)", () => {
       expect(ask("date", { day: "1", month: "1" })).toBe(Invalid);
       expect(ask("date", "2024-01-01")).toBe("2024-01-01");
     });
