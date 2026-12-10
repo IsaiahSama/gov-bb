@@ -81,18 +81,10 @@ export class SubmissionsService {
 
     // A checked v2 submission stops here, before it is stored or
     // acknowledged (#57). The exception filter logs the 501. Lift this only
-    // when ALL of these hold, never on dispatch alone:
-    // - v2 processors dispatch: CAMS #77, webhook #19, payment #21, email
-    //   #22. v1's handlers can't read v2 config, so until then the applicant
-    //   would be told it went through while its processors are dropped.
-    // - v2 answers are validated (#59): required, repeat min and max, rules,
-    //   and visible pages left out of the payload. Until then a v2
-    //   submission with every required answer missing passes the pipeline.
-    // - An Invalid answer is refused, not dropped from the stored values
-    //   without an error as the pipeline does now (#59).
-    // - Calculated values with `submit: true` are stored under `_calculated`
-    //   (#181): the pipeline stores `evaluateSubmission`'s `answers`, which
-    //   work them out on the server, never the client's values (#59).
+    // when v2 processors dispatch: CAMS #77, webhook #19, payment #21, email
+    // #22. v1's handlers can't read v2 config, so until then the applicant
+    // would be told it went through while its processors are dropped. The
+    // answers are already judged and cleaned by the shared runtime (#59).
     if ("schemaVersion" in contract) {
       throw new NotImplementedException(
         "This form cannot take submissions yet",
