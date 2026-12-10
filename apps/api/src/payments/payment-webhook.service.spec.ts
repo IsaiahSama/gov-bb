@@ -23,6 +23,7 @@ import {
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
 import { SlackNotifierService } from "../notifications/slack-notifier.service";
 import sqsConfig from "../config/sqs.config";
+import { AppError } from "../common/errors";
 
 function makePayment(overrides: Partial<PaymentEntity> = {}): PaymentEntity {
   return Object.assign(new PaymentEntity(), {
@@ -219,8 +220,10 @@ describe("PaymentWebhookService", () => {
       ezpay.verifyPayment.mockResolvedValue(makeVerified());
       txRepo.findOne.mockResolvedValue(null);
       submissionRepo.findOne.mockResolvedValue(submission);
-      const gone = new Error("Form passport-renewal not found");
-      gone.name = "NotFoundException";
+      // What findByFormId throws when the recipe is gone.
+      const gone = AppError.notFound("Form definition", {
+        formId: "passport-renewal",
+      });
       formDefs.findByFormId.mockRejectedValue(gone);
 
       await expect(service.handleEzpayCallback(callbackBody)).rejects.toBe(
@@ -651,7 +654,7 @@ describe("PaymentWebhookService", () => {
       // #229: an operator is told.
       expect(slack.notify).toHaveBeenCalledWith(
         expect.stringContaining(
-          "error=Error. The payment is SUCCESS and the submission is still PENDING_PAYMENT. env=staging\nform=passport-renewal reference=ref-1 payment=pay-1 status=success",
+          "error=V2DefinitionMissing. The payment is SUCCESS and the submission is still PENDING_PAYMENT. env=staging\nform=passport-renewal reference=ref-1 payment=pay-1 status=success",
         ),
       );
     });

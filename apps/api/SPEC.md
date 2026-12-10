@@ -83,7 +83,7 @@ Status lookup semantics:
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise always returns `200 { acknowledged: true }` to avoid EzPay retry storms; failure modes are logged. The route is exempt from rate limiting because throttling EzPay's retries would drop legitimate callbacks. |
+| `POST` | `/payments/ezpay/webhook` | EzPay server-to-server callback. Verified by HMAC signature (`X-EzPay-Signature` header, over the raw request body) when `EZPAY_WEBHOOK_VERIFY_SIGNATURE=true`: a missing or wrong signature is refused with `403` and never reaches payment confirmation. Otherwise returns `200 { acknowledged: true }` whatever the payment's outcome (paid, failed, pending, unknown reference). An error while confirming it — EzPay's `check_api` unreachable, a database error, or a paid submission that can't be sent on because its form definition is gone (#229, which also alerts Slack) — propagates, so the route answers `5xx` and EzPay may retry. EzPay's retry policy isn't documented in this repo. The route is exempt from rate limiting because throttling EzPay's retries would drop legitimate callbacks. |
 | `GET` | `/payments/ezpay/redirect` | EzPay post-payment **return redirect** (browser GET, configured merchant-side as the return URL). EzPay appends `rid` (our payment reference), `tx` (transaction number) and `payment_status`. Confirms the payment via the same verify-and-finalise core as the webhook — so a return alone is enough to finalise and send emails even if the webhook isn't configured — then `302`-redirects the citizen to the form's confirmation page (`${FORMS_BASE_URL}/forms/<formId>/?step=submission-confirmation&payment=success\|failed`). Confirmation is idempotent with the webhook; errors never block the citizen (logged, redirect proceeds). Exempt from rate limiting. |
 
 ---
@@ -119,7 +119,7 @@ The largest module. Houses:
 - **EzPay client** — wraps `ezpay_receivecart`, `check_api`, and `transactions_api` endpoints. Per-department API keys are resolved via `DepartmentKeyResolver` (parsed from the `EZPAY_DEPARTMENT_API_KEYS` JSON env var).
 - **Webhook service** — verifies the EzPay status, reconciles the amount, writes a `payment_transactions` row, and on success transitions the linked submission from `pending_payment` to `submitted` (in a `FOR UPDATE` transaction) and re-emits `submission.created` to dispatch non-gating processors.
 - **Reconciliation service** — every 5 minutes pulls the last 24 h of EzPay transactions, finds any local payments whose status hasn't converged, and replays them through the webhook handler. Guarded by a Postgres advisory lock so multiple API tasks don't double-process.
-- **Abandoned-payment cleanup** — daily cron that marks `pending`/`initiated` payments older than 72 h as `cancelled`.
+- **Abandoned-payment cleanup** — daily cron that marks `pending`/`initiated` payments older than 72 h as `cancelled`. It then reports paid-not-sent submissions (#229): every `success` payment whose submission is still `pending_payment` an hour after the payment last changed goes to Slack in one message (the oldest 50, then a count). It reports, never retries, and repeats daily until someone resolves the row. A Postgres advisory lock lets only one API task post.
 
 ### 3.6 Expressions Module
 - Thin wrapper around `@govtech-bb/expressions` (JSON Logic + Luxon).
@@ -250,7 +250,7 @@ Optional / conditionally required:
 - `SPREADSHEET_EXPORT_DIR` (defaults to `<cwd>/exports`)
 - `SQS_ENABLED`, `SQS_REGION`, `SQS_QUEUE_URL`, `SQS_ENDPOINT` (LocalStack)
 - `SQS_MAX_RECEIVE_COUNT` (default `3`; must mirror the queue's AWS-side redrive policy — the consumer uses it to detect the terminal attempt that fires the operator alert)
-- `SLACK_ALERTS_WEBHOOK_URL` (operator alert webhook for permanently-failed submission dispatch, #2168; unset ⇒ silent no-op, logged once at boot)
+- `SLACK_ALERTS_WEBHOOK_URL` (Slack incoming webhook for operator alerts: a submission dispatch that permanently failed, #2168; a processor with no registered handler, #224; a paid submission not sent on, #229. Unset ⇒ silent no-op, logged once at boot)
 - `EZPAY_WEBHOOK_VERIFY_SIGNATURE`, `EZPAY_WEBHOOK_SECRET`
 - `TRACKER_LOOKUP_API_URL` (the application tracker's lookup API, its `lookup_api_endpoint`. Calls are SigV4-signed with the task role, except to `localhost`. Unset ⇒ CaMS status lookups answer `503`; everything else works)
 - `CHAT_CALLER_TOKEN` (the chat's caller token, #3623: the same value as the chat's `chat-caller-token` secret. Status lookups carrying it are throttled as one caller, §6.2. Unset ⇒ every lookup is throttled per IP. Never logged)

@@ -65,11 +65,15 @@ export interface PaymentReturnResult {
   confirmationStep?: string;
 }
 
+const PAID_NOT_SENT_LIST_CAP = 50;
+
 /**
  * Operator alert for paid submissions not sent on (#229): the payment is
  * SUCCESS but the submission is still PENDING_PAYMENT. Non-PII only: form,
  * payment reference, payment id and status, never answers, amounts, emails
- * or URLs. One Slack message for the whole list.
+ * or URLs. One Slack message for the whole list, its first
+ * {@link PAID_NOT_SENT_LIST_CAP} rows then a count, as Slack cuts text over
+ * 40k characters.
  */
 export async function alertPaidNotSent(
   slack: SlackNotifierService,
@@ -80,13 +84,15 @@ export async function alertPaidNotSent(
   >[],
   { reason }: { reason: string },
 ): Promise<void> {
-  // ponytail: one line per payment, uncapped; cap it if a backlog ever
-  // outgrows a Slack message.
-  const lines = payments.map(
-    (p) =>
-      `form=${sanitizeForLog(p.formId)} reference=${sanitizeForLog(p.referenceNumber)} ` +
-      `payment=${p.id} status=${p.status}`,
-  );
+  const lines = payments
+    .slice(0, PAID_NOT_SENT_LIST_CAP)
+    .map(
+      (p) =>
+        `form=${sanitizeForLog(p.formId)} reference=${sanitizeForLog(p.referenceNumber)} ` +
+        `payment=${p.id} status=${p.status}`,
+    );
+  const more = payments.length - lines.length;
+  if (more > 0) lines.push(`…and ${more} more`);
   // SlackNotifierService never throws, so the caller's own error survives.
   await slack.notify(
     mrkdwnEscape(
@@ -113,8 +119,10 @@ export class PaymentWebhookService {
   ) {}
 
   /**
-   * Server-to-server EzPay webhook (push). Always returns `{ acknowledged }`
-   * regardless of outcome so EzPay doesn't enter a retry storm.
+   * Server-to-server EzPay webhook (push). Returns `{ acknowledged }` whatever
+   * the payment's outcome, but an error confirming it (EzPay unreachable, the
+   * paid submission can't be sent on) propagates, so the route answers 5xx and
+   * EzPay may retry. EzPay's retry policy isn't documented in this repo.
    */
   async handleEzpayCallback(
     body: EzpayCallbackBody,
@@ -370,7 +378,12 @@ export class PaymentWebhookService {
       formId,
       bypassVisibility: true,
     });
-    if (!form) throw new Error(`No v2 definition for form ${formId}`);
+    if (!form) {
+      // Named, so the #229 alert says why rather than `error=Error`.
+      const err = new Error(`No v2 definition for form ${formId}`);
+      err.name = "V2DefinitionMissing";
+      throw err;
+    }
     return (form.definition.processors ?? []) as unknown as Processor[];
   }
 }
