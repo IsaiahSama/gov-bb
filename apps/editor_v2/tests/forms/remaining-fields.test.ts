@@ -8,6 +8,7 @@ import { dateInputField } from "../../src/forms/fields/date-input";
 import { timeField } from "../../src/forms/fields/time";
 import { radiosField } from "../../src/forms/fields/radios";
 import { checkboxesField } from "../../src/forms/fields/checkboxes";
+import { declarationField } from "../../src/forms/fields/declaration";
 import { selectField } from "../../src/forms/fields/select";
 import { addressLookupField } from "../../src/forms/fields/address-lookup";
 import type { Settings } from "../../src/forms/model/settings";
@@ -162,6 +163,9 @@ test("choice modules retain declaration and question-shaped required wording plu
   expect(
     defaultMessage("required", { kind: checkboxesField.kind, label: "Agree?", optionCount: 1 }),
   ).toBe("You must confirm the declaration to continue");
+  expect(
+    defaultMessage("required", { kind: declarationField.kind, label: "Agree?", optionCount: 1 }),
+  ).toBe("You must confirm the declaration to continue.");
 
   for (const field of [radiosField, checkboxesField, selectField]) {
     expect(

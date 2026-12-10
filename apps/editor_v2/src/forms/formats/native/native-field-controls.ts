@@ -48,6 +48,9 @@ function kindMessage(
                 : undefined;
     case "multiple-choice":
       return rule === "required" ? selectionRequiredMessage(label, "Radios") : undefined;
+    // The standard declaration's message (#2920, apps/api declaration-wording.spec.ts)
+    case "declaration":
+      return rule === "required" ? "You must confirm the declaration to continue." : undefined;
     case "checkboxes":
       return rule === "required"
         ? optionCount === 1

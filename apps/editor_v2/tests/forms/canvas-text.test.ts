@@ -9,6 +9,7 @@ import { container } from "../../src/editor/react/block-dom";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { $isOptionNode } from "../../src/forms/canvas/form-nodes";
 import { markBlocks } from "../../src/forms/canvas/structure/structure-projection";
+import { markPageHeads } from "../../src/forms/form-pages/form-page-headings";
 import type { QuestionBase } from "../../src/forms/formats/native/schema/types";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { emptyNativeForm } from "../helpers/native-form";
@@ -125,6 +126,26 @@ test("Hidden and Disabled are words on the canvas, read out, with tips that open
   expect(tips.length).toBeGreaterThan(2);
 
   for (const tip of tips) expect(tip.className).toContain("in-data-current:visible");
+});
+
+test("a declaration's question label can be hidden on the canvas, as 15 recipes hide it (#190)", () => {
+  const { editor, root } = canvas([
+    {
+      id: "agree",
+      type: "question",
+      kind: "choice",
+      key: "agree",
+      label: "I agree",
+      config: { selection: "single", presentation: "checkboxes" },
+      options: [{ id: "agreed", value: "agreed", label: "I agree" }],
+      parts: { label: { visible: false } },
+    },
+  ]);
+
+  cleanup.unshift(markPageHeads(editor));
+  editor.update(() => $getRoot().getLastChild()!.markDirty(), { discrete: true });
+
+  expect(root.querySelector("[data-label-hidden]")?.textContent).toContain("I agree");
 });
 
 /** WCAG's relative luminance of a #rrggbb colour. */

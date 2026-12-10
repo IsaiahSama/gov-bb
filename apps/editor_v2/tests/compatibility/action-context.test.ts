@@ -42,7 +42,12 @@ test("configured form actions preserve ordering and contextual bare-answer choic
         () => {
           const expected = [...insertionOrder];
 
-          expected.splice(expected.indexOf("GOVBB_ADDRESS_LOOKUP"), 0, "question_INPUT_BOOLEAN");
+          expected.splice(
+            expected.indexOf("GOVBB_ADDRESS_LOOKUP"),
+            0,
+            "question_INPUT_BOOLEAN",
+            "question_DECLARATION",
+          );
 
           const legacy = expected.map((id) =>
             targetKey === title ? id.replace(/^question_/, "") : id,
