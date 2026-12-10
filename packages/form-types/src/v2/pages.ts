@@ -178,7 +178,7 @@ export type Page = PageBase &
     | { role: "result"; elements: ContentBlock[] }
   );
 
-export const pageSchema: z.ZodType<Page> = z.discriminatedUnion("role", [
+const pageUnion = z.discriminatedUnion("role", [
   z.strictObject({
     ...page,
     role: z.literal("questions"),
@@ -211,6 +211,15 @@ export const pageSchema: z.ZodType<Page> = z.discriminatedUnion("role", [
   }),
   z.strictObject({ ...page, role: z.literal("result"), elements: contentOnly }),
 ]);
+export const pageSchema: z.ZodType<Page> = pageUnion;
+
+// The annotation checks one way; this checks both, optional keys included.
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false;
+type Flat<T> = T extends unknown ? { [K in keyof T]: T[K] } : never;
+true satisfies Same<Flat<z.output<typeof pageUnion>>, Flat<Page>>;
 
 const roleLetter: Record<Page["role"], string> = {
   questions: "q",

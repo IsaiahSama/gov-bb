@@ -498,7 +498,11 @@ describe("v2 apply-for-offensive-matter-licence", () => {
 // #10: what the API serves the browser.
 describe("v2 served form", () => {
   const licence = v2.formDefinitionSchema.parse(offensiveMatterLicence);
-  const { processors: _processors, ...licenceWithoutProcessors } = licence;
+  const {
+    processors: _processors,
+    settings: { visibility: _visibility, ...licenceSettings },
+    ...licenceServed
+  } = licence;
 
   // One of each type, with every server-only value they hold.
   const processors: v2.Processor[] = [
@@ -545,13 +549,48 @@ describe("v2 served form", () => {
   ];
   const paid = { ...form, processors };
 
-  it("serves #5's worked example without its processors", () => {
+  it("serves #5's worked example without its processors or visibility", () => {
     const served = v2.toServed(licence);
     expect(served).toEqual({
-      ...licenceWithoutProcessors,
+      ...licenceServed,
+      settings: licenceSettings,
       requiresPayment: false,
     });
     expect(v2.servedFormSchema.parse(served)).toEqual(served);
+  });
+
+  // A new key fails here until it is put on one list.
+  it("serves every key but the server-only ones", () => {
+    const shape = (schema: unknown) =>
+      (schema as { shape: Record<string, unknown> }).shape;
+    const keys = (schema: unknown) => Object.keys(shape(schema)).sort();
+    const served = [
+      "calculated",
+      "description",
+      "id",
+      "locale",
+      "logic",
+      "mode",
+      "schemaVersion",
+      "settings",
+      "steps",
+      "timeZone",
+      "title",
+    ];
+    const serverOnly = ["processors"];
+    const servedSettings = ["closingDateTime", "contact", "hiddenAnswers"];
+    const serverOnlySettings = ["visibility"];
+
+    expect(keys(v2.formDefinitionSchema)).toEqual(
+      [...served, ...serverOnly].sort(),
+    );
+    expect(keys(shape(v2.formDefinitionSchema).settings)).toEqual(
+      [...servedSettings, ...serverOnlySettings].sort(),
+    );
+    expect(keys(v2.servedFormSchema)).toEqual(
+      [...served, "category", "requiresPayment"].sort(),
+    );
+    expect(keys(shape(v2.servedFormSchema).settings)).toEqual(servedSettings);
   });
 
   it("never serves a processor or what one holds, at any depth", () => {
@@ -577,7 +616,7 @@ describe("v2 served form", () => {
   });
 
   const served = (value: unknown) => v2.servedFormSchema.safeParse(value);
-  const ok: v2.ServedForm = { ...form, requiresPayment: false };
+  const ok = v2.toServed(form);
 
   it("accepts a category, which the API adds", () => {
     expect(served({ ...ok, category: "health" }).error).toBeUndefined();
@@ -595,6 +634,10 @@ describe("v2 served form", () => {
     [
       "processors in the settings",
       { ...ok, settings: { ...ok.settings, processors } },
+    ],
+    [
+      "the stored visibility",
+      { ...ok, settings: { ...ok.settings, visibility: "public" } },
     ],
     ["no requiresPayment", form],
     [
@@ -667,6 +710,29 @@ describe("v2 checkServable", () => {
         (type) => `Rule "a-rule" uses ${type}, which the API doesn't serve yet`,
       ),
     );
+  });
+
+  // The served form carries both as written.
+  it("reports an unserved action in a scoped rule and in a disabled one", () => {
+    expect(
+      v2.checkServable({
+        ...form,
+        logic: [
+          {
+            ...rule({ type: "error", target: "satisfaction", message: "No" }),
+            scope: "feedback",
+          },
+          {
+            ...rule({ type: "setValue", target: "total", value: 1 }),
+            id: "off",
+            enabled: false,
+          },
+        ],
+      }),
+    ).toEqual([
+      `Rule "a-rule" uses error, which the API doesn't serve yet`,
+      `Rule "off" uses setValue, which the API doesn't serve yet`,
+    ]);
   });
 });
 

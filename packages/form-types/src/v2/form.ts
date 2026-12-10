@@ -191,16 +191,28 @@ const checkForm = (
 export const formDefinitionSchema: z.ZodType<FormDefinition> =
   formShape.superRefine(checkForm);
 
+// The annotations check one way; these check both, optional keys included.
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false;
+type Flat<T> = { [K in keyof T]: T[K] };
+true satisfies Same<z.output<typeof formShape>, FormDefinition>;
+
 /*
  * The served form (#10): what `GET /form-definitions/:formId` sends the
  * browser (#55), and what the forms app parses.
  *
- * - The definition without `processors`, its one server-only part: CAMS
- *   codes, `FORM_WEBHOOK_` env names, the payment department and catchment
- *   routing all sit there (#9). Every other key is served, so nothing the
- *   renderer reads is dropped by mistake, as v1's allow-list dropped
- *   `hideReferenceNumber`. A server-only key added later must be omitted
- *   here too.
+ * - The definition without its server-only parts. Every other key is served,
+ *   so nothing the renderer reads is dropped by mistake, as v1's allow-list
+ *   dropped `hideReferenceNumber`. form.spec.ts lists every top-level and
+ *   `settings` key as served or server-only, so a new one fails there until
+ *   it is put on one list.
+ *   - processors: CAMS codes, `FORM_WEBHOOK_` env names, the payment
+ *     department and catchment routing all sit there (#9).
+ *   - settings.visibility: v1 never served it, the browser doesn't need it,
+ *     and it can be out of date: a `service_status` row of `enabled` makes a
+ *     `preview` form public. The API's visibility gate reads it (#49, #55).
  * - requiresPayment: whether the form takes a payment, which the chat
  *   assistant's handoff reads without seeing the processor, as v1's (#965).
  * - category: the slug of the service page that links the form, which the
@@ -215,26 +227,36 @@ export const formDefinitionSchema: z.ZodType<FormDefinition> =
  *   and setTitle (decided on #10). `checkServable` reports the rest, so the
  *   loader refuses the form until the forms app renders it (#49, #55).
  */
-export type ServedForm = Omit<FormDefinition, "processors"> & {
+export type ServedForm = Omit<FormDefinition, "processors" | "settings"> & {
+  settings: Omit<FormDefinition["settings"], "visibility">;
   requiresPayment: boolean;
   category?: string;
 };
 
+const servedSettings = formShape.shape.settings.omit({ visibility: true });
 const servedShape = formShape.omit({ processors: true }).extend({
+  settings: servedSettings,
   requiresPayment: z.boolean(),
   category: z.string().optional(),
 });
+true satisfies Same<z.output<typeof servedShape>, Flat<ServedForm>>;
 
 export const servedFormSchema: z.ZodType<ServedForm> =
   servedShape.superRefine(checkForm);
 
+// The served shape, dropping what it doesn't hold instead of refusing it.
+const toServedShape = servedShape
+  .extend({ settings: servedSettings.strip() })
+  .strip();
+
 /**
  * The served form of a parsed definition. The served schema picks what is
  * kept, so a key it doesn't hold never reaches the browser. The API adds
- * `category`.
+ * `category`. A parse takes about 0.5 ms, so #49 and #55 should build it
+ * once per loaded definition, not per request.
  */
 export const toServed = (definition: FormDefinition): ServedForm =>
-  servedShape.strip().parse({
+  toServedShape.parse({
     ...definition,
     requiresPayment:
       definition.processors?.some(({ type }) => type === "payment") ?? false,
@@ -250,7 +272,9 @@ const servedActions = new Set<LogicAction["type"]>([
 
 /**
  * Reports what a form uses that the API doesn't serve yet: a calculator (and
- * so its result page) or a rule action beyond the five it serves (#10).
+ * so its result page) or a rule action beyond the five it serves (#10). It
+ * reads rules with a scope and rules turned off (`enabled: false`) too: the
+ * served form carries every rule as written.
  */
 export function checkServable({
   mode,
