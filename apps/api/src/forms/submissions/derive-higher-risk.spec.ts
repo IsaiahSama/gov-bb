@@ -1,5 +1,9 @@
+import type { PlacedForm } from "@govtech-bb/form-runtime";
 import type { ServiceContract, SubmissionValues } from "@govtech-bb/form-types";
-import { deriveHigherRiskSelection } from "./derive-higher-risk";
+import {
+  deriveHigherRiskSelection,
+  deriveHigherRiskSelectionV2,
+} from "./derive-higher-risk";
 
 const contractWithAccordion = {
   steps: [
@@ -75,5 +79,65 @@ describe("deriveHigherRiskSelection", () => {
       ],
     } as unknown as ServiceContract;
     expect(deriveHigherRiskSelection(contract, vals(["chicken"]))).toBeNull();
+  });
+});
+
+describe("deriveHigherRiskSelectionV2 (#67)", () => {
+  const definition = (config: object) =>
+    ({
+      steps: [
+        {
+          id: "stalls",
+          repeat: { min: 1 },
+          elements: [
+            {
+              type: "question",
+              id: "food-served",
+              kind: "choice",
+              options: ["chicken", "bread"].map((value) => ({
+                id: `${value}-id`,
+                label: value,
+                value,
+              })),
+              config,
+            },
+          ],
+        },
+      ],
+    }) as unknown as PlacedForm;
+  const accordion = definition({
+    selection: "multiple",
+    presentation: "accordion",
+    groups: [
+      {
+        id: "meat",
+        label: "Meat",
+        higherRisk: true,
+        optionIds: ["chicken-id"],
+      },
+      { id: "baked", label: "Baked", optionIds: ["bread-id"] },
+    ],
+  });
+  const stalls = (...served: string[][]) =>
+    ({
+      stalls: served.map((s) => ({ "food-served": s })),
+    }) as SubmissionValues;
+
+  it("is true when any entry selects an option of a higher-risk group", () => {
+    expect(
+      deriveHigherRiskSelectionV2(accordion, stalls(["bread"], ["chicken"])),
+    ).toBe(true);
+  });
+
+  it("is false when none does", () => {
+    expect(deriveHigherRiskSelectionV2(accordion, stalls(["bread"]))).toBe(
+      false,
+    );
+    expect(deriveHigherRiskSelectionV2(accordion, {})).toBe(false);
+  });
+
+  it("is null for a form with no accordion", () => {
+    const radios = definition({ selection: "single", presentation: "radio" });
+    expect(deriveHigherRiskSelectionV2(radios, stalls(["chicken"]))).toBeNull();
   });
 });

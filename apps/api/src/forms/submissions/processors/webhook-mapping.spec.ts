@@ -14,6 +14,14 @@ import {
   type WebhookMapping,
 } from "@govtech-bb/form-types";
 import { v2Definition } from "@/forms/form-definitions/__fixtures__/v2-definition";
+import {
+  WORKED_EXAMPLE_ANSWERS,
+  submitV1,
+  submitV2,
+  v1Recipe,
+} from "@/forms/form-definitions/__fixtures__/v2-submission";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
+import { readBackV2 } from "../read-back-v2";
 import { readAnswer } from "../answers";
 import { referencePrefixFromProcessors } from "../reference-code";
 import type { SubmissionValues } from "../submissions.types";
@@ -732,5 +740,58 @@ describe("webhook-mapping", () => {
       cams.config.programmeCode = "E2E_X";
       expect(smokeAllowedProcessors([webhook, ...processors])).toEqual([cams]);
     });
+  });
+
+  // #88's worked example and its v1 recipe, answered alike, through the v1
+  // recipe's mapping: v2 keys equal v1's ids.
+  describe("a v2 submission's case (#67)", () => {
+    it.each([false, true])(
+      "is its v1 twin's case, with sections and option labels (groupByStep %s)",
+      async (groupByStep) => {
+        const { recipe, contract } = v1Recipe();
+        const mapping = {
+          ...recipe.processors.find((p) => p.type === "webhook")!.config
+            .mapping,
+          groupByStep,
+        } as WebhookMapping;
+        const definition = hydrateDefinition(
+          (await v2Definition()) as v2.FormDefinition,
+        );
+        const stored = await submitV2(definition, WORKED_EXAMPLE_ANSWERS);
+        const v1 = submitV1(contract, WORKED_EXAMPLE_ANSWERS, stored);
+        const common = {
+          mapping,
+          referenceCode: "REF-1",
+          submittedAt: stored.meta.submittedAt,
+        };
+
+        const v2Case = buildMappedCasePayload({
+          ...common,
+          values: stored.values,
+          readBack: readBackV2(definition, stored),
+        });
+
+        expect(v2Case).toEqual(
+          buildMappedCasePayload({
+            ...common,
+            values: v1.values,
+            contract,
+            visibility: v1.meta,
+          }),
+        );
+        expect(v2Case.form_id).toBe(definition.id);
+        expect(v2Case.sections?.map((s) => s.stepId)).toEqual([
+          "applying-for",
+          "personal-and-contact-details",
+          "person-details",
+          "operator-address",
+          "vehicle-details",
+          "vehicle-details",
+        ]);
+        expect(JSON.stringify(v2Case.form_data)).toContain(
+          '"applying-for":"Another person"',
+        );
+      },
+    );
   });
 });

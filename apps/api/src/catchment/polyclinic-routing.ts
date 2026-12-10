@@ -1,4 +1,4 @@
-import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
+import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-types";
 
 /**
  * Routing data that is NOT geometry. The GeoJSON holds only the catchment
@@ -84,7 +84,7 @@ export const PARISH_DEFAULTS: Record<string, string> = {
  * pair a name with another clinic's details (#254).
  *
  * Not restated here: this *is* `POLYCLINIC_CONTACTS` from
- * `@govtech-bb/form-conditions`, which also derives the `{polyclinicContact}`
+ * `@govtech-bb/form-types`, from which form-conditions derives the `{polyclinicContact}`
  * all-clinics fallback from the same rows — the routed single line and the
  * fallback are one table, so they cannot drift. Aliased under the local
  * `CATCHMENT_*` name because `CatchmentRoutingService` validates it at boot

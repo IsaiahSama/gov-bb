@@ -416,6 +416,39 @@ describe("buildSubmissionSectionsV2", () => {
 
     expect(section.title).toBe("Details for Label other");
   });
+
+  // A rebuild after submit reads the submission's own day and details (#67).
+  it("fills titles and labels from the context it is given", () => {
+    const definition = {
+      timeZone: "America/Barbados",
+      locale: "en-GB",
+      steps: [
+        page("details", [question("name", { label: [{ context: "today" }] })], {
+          title: [
+            { context: "submissionReference" },
+            " ",
+            { context: "polyclinic", fallback: "your local polyclinic" },
+            " ",
+            { context: "submittedAt", format: { type: "date" } },
+          ],
+        }),
+      ],
+    } as unknown as PlacedForm;
+    const today = "2026-06-05";
+    const [section] = buildSubmissionSectionsV2({
+      definition,
+      logic: evaluateLogic(definition, { details: { name: "Addie" } }),
+      context: {
+        today,
+        submittedAt: "2026-06-05T12:00:00.000Z",
+        submissionReference: "REF-1",
+        polyclinic: "Maurice Byer Polyclinic",
+      },
+    });
+
+    expect(section.title).toBe("REF-1 Maurice Byer Polyclinic 05/06/2026");
+    expect(section.fields[0]?.label).toBe(today);
+  });
 });
 
 describe("resolveOptionDisplayV2", () => {

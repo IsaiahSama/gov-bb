@@ -116,14 +116,20 @@ function formatValue(
  * Render a v2 submission as ordered, labelled sections, as
  * `buildSubmissionSections` does a v1 one. `logic` is `evaluateLogic`'s
  * result for the definition and its answers. Place its refs first
- * (`placeRefs`).
+ * (`placeRefs`). `context` gives titles and labels the submission's own
+ * `today`, reference and polyclinic, when the API rebuilds them later (#67).
  */
 export function buildSubmissionSectionsV2({
   definition,
   logic,
+  context = {},
 }: {
   definition: Pick<PlacedForm, "steps" | "locale" | "timeZone">;
   logic: LogicResult;
+  context?: Pick<
+    RichTextContext,
+    "today" | "submittedAt" | "submissionReference" | "polyclinic"
+  >;
 }): SummarySection[] {
   const keys = new Map(
     definition.steps.map((page) => [page.id, v2.effectiveKey(page)]),
@@ -137,6 +143,10 @@ export function buildSubmissionSectionsV2({
   );
   const question = (id: string) => questions.get(id) as v2.Question;
   const form: RichTextContext = {
+    today: context.today,
+    submittedAt: context.submittedAt,
+    submissionReference: context.submissionReference,
+    polyclinic: context.polyclinic,
     answer: (id) => logic.answers[id] ?? Missing,
     value: (id) => logic.values[id] ?? Missing,
     question,

@@ -1,4 +1,4 @@
-import { v2 } from "@govtech-bb/form-types";
+import { POLYCLINIC_CONTACTS, v2 } from "@govtech-bb/form-types";
 import type { ConditionContext } from "./evaluate-condition";
 import { evaluateExpression } from "./evaluate-expression";
 import { Invalid, Missing, type Parsed, type Value } from "./parse-answer";
@@ -27,8 +27,9 @@ import { Invalid, Missing, type Parsed, type Value } from "./parse-answer";
  * - Contexts (F4): `polyclinic` and `landingUrl` are the caller's, as the
  *   ExpressionContext's are. A `landingUrl` link is that origin, trailing
  *   slashes trimmed, else https://alpha.gov.bb, plus its path.
- *   `polyclinicContact` is a list block's items, not rich text: the block
- *   renderers (#67, #78) build its items, then resolve them here.
+ *   `polyclinicContact` is a list block's items, not rich text:
+ *   `polyclinicContactItems` builds them once for every renderer (#67, #78),
+ *   which then resolves each here.
  * - Nothing is markdown. `segmentsToHtml` escapes all text and every href,
  *   so an answer can never add markup or a link. A link outside https,
  *   http, mailto and tel (rich-text.ts's `SAFE_LINK_PATTERN`) shows as its
@@ -41,6 +42,7 @@ import { Invalid, Missing, type Parsed, type Value } from "./parse-answer";
  * | -------------------------------------- | ----------------------------------- | ----------------- |
  * | `{polyclinic}`, or "your local polyclinic" | `{ context: "polyclinic" }` with that `fallback` | Kept |
  * | `{landingUrl}`, trailing slashes trimmed, or https://alpha.gov.bb | a `landingUrl` link | Kept |
+ * | `{polyclinicContact}`: the routed line, or every polyclinic's, as markdown bullets | `polyclinicContactItems`: an item per line, its links as links | Kept |
  * | Tokens filled into markdown, then rendered | values escaped, never parsed | Kept: no v1 token holds an answer |
  * | json-logic `currency`: en-BB, BBD for a blank or bad code | the currency format | Kept |
  * | `submittedAt` on the confirmation page: en-GB "DD/MM/YYYY" in the browser's time zone | a date format with no style, in the form's time zone | Kept in Barbados |
@@ -185,6 +187,30 @@ const textHtml = (segment: TextSegment) =>
         (inner, mark) => `<${TAGS[mark]}>${inner}</${TAGS[mark]}>`,
         escapeHtml(segment.text),
       );
+
+/**
+ * A `{ context: "polyclinicContact" }` list's items (F4): the routed
+ * polyclinic's contact line, or with none every polyclinic's, in name order,
+ * as v1's `{polyclinicContact}`. A line is markdown (`POLYCLINIC_CONTACTS`):
+ * each `[text](href)` becomes a link, the rest stays text. Resolve each item.
+ */
+export const polyclinicContactItems = (contact?: string): v2.RichText[] =>
+  // ponytail: only links are read, all the lines hold; a line with other
+  // markdown would show it as typed.
+  (contact ? [contact] : Object.values(POLYCLINIC_CONTACTS)).map((line) =>
+    // split's captures: text, then each link's text and href, then text.
+    line
+      .split(/\[([^\]]*)\]\(([^)\s]*)\)/)
+      .flatMap((part, i, parts): Exclude<v2.RichText, string> =>
+        i % 3 === 0
+          ? part
+            ? [part]
+            : []
+          : i % 3 === 1
+            ? [{ link: parts[i + 1] as string, content: part }]
+            : [],
+      ),
+  );
 
 /** Segments as HTML, for the email: every text and href escaped. */
 export const segmentsToHtml = (segments: Segment[]) =>

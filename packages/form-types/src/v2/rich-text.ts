@@ -33,12 +33,13 @@ import { idSchema } from "./ids";
  *     not routed or nothing resolved; converted forms set today's fallback,
  *     "your local polyclinic".
  *   - `{ context: "polyclinicContact" }`, a list's `items`: that polyclinic's
- *     contact line (`POLYCLINIC_CONTACTS` in packages/form-conditions, the
+ *     contact line (`POLYCLINIC_CONTACTS` in packages/form-types, the
  *     API's `CATCHMENT_CONTACT`, the response's
  *     `meta.resolvedPolyclinicContact`). With none resolved, one item per
  *     polyclinic, in name order, as today. Each item is `RichText`: the name,
  *     then a tel link and a mailto link. Those lines are markdown today, so
- *     the renderers (#67, #78) reshape them.
+ *     form-runtime's `polyclinicContactItems` reshapes them, for every
+ *     renderer (#67, #78).
  *   - `{ context: "landingUrl", path }`, a link target: the landing site's
  *     origin plus a path from its root. The forms app's `VITE_LANDING_URL` and
  *     the API's `LANDING_BASE_URL`, trailing slashes trimmed, else
