@@ -61,12 +61,14 @@ export class SubmissionProcessorListener {
         err,
       );
       // v2 (#218): no definition, or its logic threw, so no entry can run.
-      // Record each one that would have been dispatched. v1 records none.
+      // Record each non-gating one, with or without a handler, as the loop
+      // below does (#224). v1 records none.
       if (formSchemaVersionOf(payload.meta) === 2) {
-        const failed = payload.processors.flatMap(({ type }, index) => {
-          const handler = this.processorFactory.resolveByType(type);
-          return handler && !handler.gatesPipeline ? [index] : [];
-        });
+        const failed = payload.processors.flatMap(({ type }, index) =>
+          this.processorFactory.resolveByType(type)?.gatesPipeline
+            ? []
+            : [index],
+        );
         if (failed.length > 0)
           await this.submissions.markProcessorsFailed(
             payload.submissionId,
@@ -92,10 +94,13 @@ export class SubmissionProcessorListener {
       const entry = resolvedPayload.processors[index];
       const handler = this.processorFactory.resolveByType(entry.type);
 
+      // A missing handler (left out of SUBMISSION_PROCESSORS) is recorded,
+      // not dropped silently (#224).
       if (!handler) {
-        this.logger.warn(
-          `No processor registered for type "${entry.type}" — skipping (submissionId="${payload.submissionId}", index=${index})`,
+        this.logger.error(
+          `No processor registered for type "${entry.type}" — recording it failed (submissionId="${payload.submissionId}", index=${index})`,
         );
+        failures.push(index);
         continue;
       }
 

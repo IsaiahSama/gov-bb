@@ -231,16 +231,18 @@ export class SqsConsumerService
 
     // --- 2. Resolve handler ---
     const processor = this.processorFactory.resolveByType(processorType);
-    if (!processor) {
-      this.logger.error(
-        `No handler registered for processor="${processorType}" — deleting message to avoid infinite DLQ loop`,
-      );
-      await this.deleteMessage(queueUrl, message.ReceiptHandle!);
-      return;
-    }
 
     // --- 3. Execute ---
     try {
+      // No handler (left out of SUBMISSION_PROCESSORS, or an instance on
+      // another deploy) fails like a delivery: SQS retries it, then it
+      // dead-letters with the terminal-failure alert, whatever its type, so
+      // it can be redriven once the handler is back (#224).
+      if (!processor)
+        throw Object.assign(
+          new Error(`No handler registered for processor="${processorType}"`),
+          { name: "NoHandlerError" },
+        );
       await processor.process(this.toEvent(payload));
 
       // Success — remove from queue.
@@ -275,7 +277,13 @@ export class SqsConsumerService
       // is the terminal attempt, the un-deleted message is about to dead-letter
       // — alert an operator (#2168).
       if (receiveCount >= this.config.maxReceiveCount) {
-        await this.alertTerminalFailure(payload, receiveCount, "delivery", err);
+        await this.alertTerminalFailure(
+          payload,
+          receiveCount,
+          "delivery",
+          err,
+          !processor,
+        );
       }
     }
   }
@@ -292,13 +300,15 @@ export class SqsConsumerService
    * catchment, contact or fixed staff address, #2302 — a failed MDA email went
    * unnoticed for a month). Other processors (spreadsheet/opencrvs/payment)
    * and the citizen confirmation still retry / dead-letter / drop exactly as
-   * before — just without a Slack alert.
+   * before — just without a Slack alert. An `unhandled` type (no handler
+   * registered, #224) is alerted whatever it is: every entry of it fails.
    */
   private async alertTerminalFailure(
     payload: SubmissionSqsMessage,
     receiveCount: number,
     kind: "config" | "delivery",
     err: unknown,
+    unhandled = false,
   ): Promise<void> {
     // A smoke/E2E submission must produce zero operator-facing side-effects
     // (ADR 0087, #3795). A kept test-programme webhook failing is a real E2E
@@ -306,6 +316,7 @@ export class SqsConsumerService
     // failing E2E job — but it must never page an operator, so skip the alert.
     if (payload.isSmokeSubmission) return;
     if (
+      !unhandled &&
       !(ALERTED_PROCESSOR_TYPES as readonly string[]).includes(
         payload.processorType,
       )
@@ -315,7 +326,7 @@ export class SqsConsumerService
       payload.processorType === "email"
         ? this.emailRecipientKind(payload)
         : null;
-    if (recipientKind === "submitted") return;
+    if (recipientKind === "submitted" && !unhandled) return;
 
     const reason =
       kind === "config"

@@ -207,9 +207,16 @@ describe("SubmissionProcessorListener — SQS disabled", () => {
     expect(payment.process).not.toHaveBeenCalled();
   });
 
-  it("skips entries whose type has no registered handler, preserving sibling indices", async () => {
+  it("records an entry whose type has no registered handler failed, preserving sibling indices (#224)", async () => {
     const email = makeProcessor("email");
-    const listener = makeListener(makeFactory([email]), makeProducer(), false);
+    const repo = makeRepo();
+    const listener = makeListener(
+      makeFactory([email]),
+      makeProducer(),
+      false,
+      expressions,
+      repo,
+    );
 
     await listener.handleSubmissionCreated(
       eventWith([entry("ghost"), entry("email")]),
@@ -220,6 +227,7 @@ describe("SubmissionProcessorListener — SQS disabled", () => {
     expect(email.process).toHaveBeenCalledWith(
       expect.objectContaining({ processorIndex: 1 }),
     );
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
   });
 
   it("continues running subsequent entries when one fails", async () => {
@@ -321,10 +329,17 @@ describe("SubmissionProcessorListener — SQS enabled", () => {
     expect(payment.process).not.toHaveBeenCalled();
   });
 
-  it("skips entries with no registered handler when enqueuing, preserving sibling indices", async () => {
+  it("records an entry with no registered handler failed instead of enqueuing it, preserving sibling indices (#224)", async () => {
     const email = makeProcessor("email");
     const producer = makeProducer();
-    const listener = makeListener(makeFactory([email]), producer, true);
+    const repo = makeRepo();
+    const listener = makeListener(
+      makeFactory([email]),
+      producer,
+      true,
+      expressions,
+      repo,
+    );
 
     await listener.handleSubmissionCreated(
       eventWith([entry("ghost"), entry("email")]),
@@ -336,6 +351,7 @@ describe("SubmissionProcessorListener — SQS enabled", () => {
       "email",
       1,
     );
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
   });
 
   it("continues enqueuing subsequent entries when one enqueue fails", async () => {
@@ -702,7 +718,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
     expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1, 3]);
   });
 
-  it("records every non-gating entry failed when the form's v2 definition is gone", async () => {
+  it("records every non-gating entry failed, with or without a handler, when the form's v2 definition is gone (#224)", async () => {
     const producer = makeProducer();
     const repo = makeRepo();
     const payment = {
@@ -721,7 +737,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
     );
 
     expect(producer.enqueue).not.toHaveBeenCalled();
-    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 3]);
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 2, 3]);
   });
 
   it("records no failure for a gating entry, which payment resolves at submit", async () => {

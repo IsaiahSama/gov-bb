@@ -598,7 +598,9 @@ describe("SqsConsumerService", () => {
       expect(deleteCallArgs).toBeDefined();
     });
 
-    it("deletes the message when no handler is registered for the processor type", async () => {
+    // #224: a missing handler retries, then dead-letters, so it can be
+    // redriven once the handler is back.
+    it("leaves a message with no registered handler for SQS to retry, with no alert before the final attempt", async () => {
       factory.resolveByType.mockReturnValue(undefined);
       sendMock.mockResolvedValue({});
 
@@ -610,7 +612,50 @@ describe("SqsConsumerService", () => {
       const deleteCalls = sendMock.mock.calls.filter(
         ([cmd]) => cmd instanceof DeleteMessageCommand,
       );
-      expect(deleteCalls).toHaveLength(1);
+      expect(deleteCalls).toHaveLength(0);
+      expect(slackNotify).not.toHaveBeenCalled();
+    });
+
+    it("Slack-alerts when a message with no registered handler hits the terminal attempt, whatever its type, non-PII (#224)", async () => {
+      factory.resolveByType.mockReturnValue(undefined);
+      sendMock.mockResolvedValue({});
+
+      await service.processMessage(
+        QUEUE_URL,
+        sqsMessage(
+          {
+            processorType: "spreadsheet",
+            referenceCode: "JPP-20260604-9JZRZC",
+            values: { applicant: { email: "citizen@example.com" } },
+          },
+          "3",
+        ),
+      );
+
+      expect(slackNotify).toHaveBeenCalledTimes(1);
+      const msg = slackNotify.mock.calls[0][0] as string;
+      expect(msg).toContain("processor=spreadsheet");
+      expect(msg).toContain("reference=JPP-20260604-9JZRZC");
+      expect(msg).toContain("error=NoHandlerError");
+      expect(msg).toContain("routed to the DLQ");
+      expect(msg).not.toContain("citizen@example.com");
+      expect(
+        sendMock.mock.calls.filter(
+          ([cmd]) => cmd instanceof DeleteMessageCommand,
+        ),
+      ).toHaveLength(0);
+    });
+
+    it("Slack-alerts the citizen's confirmation email when no handler is registered for email (#224)", async () => {
+      factory.resolveByType.mockReturnValue(undefined);
+
+      await service.processMessage(
+        QUEUE_URL,
+        emailMessage("applicant.applicant-email"),
+      );
+
+      expect(slackNotify).toHaveBeenCalledTimes(1);
+      expect(slackNotify.mock.calls[0][0]).toContain("recipient=submitted");
     });
 
     it("defaults receiveCount to 1 when Attributes are absent", async () => {
