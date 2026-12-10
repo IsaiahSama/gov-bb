@@ -44,7 +44,8 @@ export function CreateSubmissionDocs() {
       description:
         "Finalises a draft into a form submission. The `Idempotency-Key` header ensures " +
         "duplicate requests are safely detected — repeat calls with the same key for the " +
-        "same form return the original submission without creating a new one; a key " +
+        "same form return the original submission's `id`, `referenceCode`, `formId`, " +
+        "`status` and `submittedAt`, never its answers, without creating a new one; a key " +
         "already used by another form gets 409.",
     }),
     ApiHeader({
@@ -85,11 +86,19 @@ export function CreateSubmissionDocs() {
     }),
     ApiResponse({
       status: 200,
-      description: "Duplicate — submission already exists",
+      description:
+        "Either a new submission to a form that takes payment (`data.status` is `pending_payment`): " +
+        "the whole stored submission, as for 201, with the payment link in `meta.deferred`. " +
+        "Or a replay of an `Idempotency-Key` already used for this form: `data` has only `id`, " +
+        "`referenceCode`, `formId`, `status` and `submittedAt`, never the stored answers or audit " +
+        "trail. Until #199 a replay also carries `createdAt`, `updatedAt`, `idempotencyKey`, " +
+        "`values: {}` and `meta: null`, for forms bundles built before #187.",
     }),
     ApiResponse({
       status: 202,
-      description: "Submission is currently being processed",
+      description:
+        "A replay of an `Idempotency-Key` whose submission is still being processed: the same " +
+        "`data` as a 200 replay.",
     }),
     ApiResponse({
       status: 400,

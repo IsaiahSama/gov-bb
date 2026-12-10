@@ -9,7 +9,7 @@ import { CreateSubmissionDocs } from "./submissions.docs";
 import { ApiResponse } from "@/common/response";
 import { isValidSecretToken } from "@/common/secret-token";
 import type { ApiResponseShape } from "@/common/response";
-import type { FormSubmissionEntity } from "@/database/entities/form-submission.entity";
+import type { SubmitResult } from "./submissions.types";
 import { SubmissionPayloadSizePipe } from "./submission-payload-size.pipe";
 
 @ApiTags("Submissions")
@@ -48,7 +48,7 @@ export class SubmissionsController {
     @Headers("x-recipe-preview") previewToken: string | undefined,
     @Body(SubmissionPayloadSizePipe) body: CreateSubmissionDto,
     @Headers("x-journey-id") journeyIdHeader?: string,
-  ): Promise<ApiResponseShape<FormSubmissionEntity>> {
+  ): Promise<ApiResponseShape<SubmitResult["data"]>> {
     // Drop every processor for a smoke-originated submission — but only when
     // the header carries the configured SMOKE_SUBMISSION_TOKEN. Fail-closed:
     // when the secret is unset (every ordinary environment / public caller),
