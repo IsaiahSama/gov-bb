@@ -126,7 +126,7 @@ describe("POST /submissions — wire HTTP status", () => {
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ journeyId }));
   });
 
-  it("documents the body with a v1 and a v2 example, and the v2 501 (#57)", () => {
+  it("documents the body with a v1 and a v2 example, and the 501 for a catchment-routed v2 form (#57, #219)", () => {
     const document = SwaggerModule.createDocument(
       app,
       new DocumentBuilder().build(),

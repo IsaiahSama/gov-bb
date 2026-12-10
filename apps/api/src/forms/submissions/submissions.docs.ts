@@ -75,7 +75,7 @@ export function CreateSubmissionDocs() {
         v2: {
           summary: "A v2 form",
           description:
-            "Answers by page key, then question key. A repeating page is a list of entries under its key, and a repeated question's answer is a list. Dates are ISO, numbers are numbers, a choice is its option's value, and a file is `{ key, name, size, type, confirmToken }`, with the `confirmToken` presign returned for the key (it is checked, never stored). Until v2 processors are dispatched, a v2 submission that passes its checks is refused with a 501.",
+            "Answers by page key, then question key. A repeating page is a list of entries under its key, and a repeated question's answer is a list. Dates are ISO, numbers are numbers, a choice is its option's value, and a file is `{ key, name, size, type, confirmToken }`, with the `confirmToken` presign returned for the key (it is checked, never stored).",
           value: V2_EXAMPLE,
         },
       },
@@ -103,7 +103,8 @@ export function CreateSubmissionDocs() {
     }),
     ApiResponse({
       status: 400,
-      description: "Idempotency-Key header missing or request body invalid",
+      description:
+        "Idempotency-Key header missing, request body invalid, the form has closed, or a payment that can't be worked out from the answers",
     }),
     ApiResponse({
       status: 409,
@@ -112,7 +113,7 @@ export function CreateSubmissionDocs() {
     ApiResponse({
       status: 501,
       description:
-        "A v2 form: its processors are not dispatched yet, so nothing is stored",
+        "A v2 form whose CAMS connector routes by catchment (until #82): nothing is stored",
     }),
     ApiResponse({
       status: 429,
