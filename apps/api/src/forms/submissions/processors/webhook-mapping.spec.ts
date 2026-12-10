@@ -4,10 +4,17 @@ import {
   buildMappedCasePayload,
   readPath,
   isTestProgrammeCode,
+  programmeCodeFromProcessors,
   smokeAllowedProcessors,
   sendsToCams,
 } from "./webhook-mapping";
-import type { ServiceContract, WebhookMapping } from "@govtech-bb/form-types";
+import {
+  v2,
+  type ServiceContract,
+  type WebhookMapping,
+} from "@govtech-bb/form-types";
+import { v2Definition } from "@/forms/form-definitions/__fixtures__/v2-definition";
+import { referencePrefixFromProcessors } from "../reference-code";
 import type { SubmissionValues } from "../submissions.types";
 
 const VALUES: SubmissionValues = {
@@ -607,6 +614,99 @@ describe("webhook-mapping", () => {
 
     it("is false for no processors", () => {
       expect(sendsToCams([])).toBe(false);
+    });
+  });
+
+  describe("the v2 CAMS connector (#73)", () => {
+    type Processors = { type: string; config?: any }[];
+
+    /**
+     * The processors of #5's worked example (#88), a v2 definition with a CAMS
+     * connector, and of its v1 recipe, whose mapped webhook it converts.
+     */
+    async function twins(): Promise<{ v1: Processors; v2: Processors }> {
+      const recipe = JSON.parse(
+        fs.readFileSync(
+          path.resolve(
+            __dirname,
+            "../../form-definitions/recipes/apply-for-offensive-matter-licence.json",
+          ),
+          "utf8",
+        ),
+      );
+      return {
+        v1: recipe.processors,
+        v2: (await v2Definition()).processors,
+      };
+    }
+
+    it("gives a v2 form the tracking, programme code and prefix its v1 twin gets", async () => {
+      const { v1, v2 } = await twins();
+      const answers = (processors: Processors) => [
+        sendsToCams(processors),
+        programmeCodeFromProcessors(processors),
+        referencePrefixFromProcessors(processors),
+      ];
+
+      expect(answers(v2)).toEqual(answers(v1));
+      expect(answers(v2)).toEqual([
+        true,
+        "OFFENSIVE_MATTER_LICENCE",
+        "MOH-OMT",
+      ]);
+    });
+
+    it("keeps a v2 form's connector for a smoke submission exactly when it keeps its twin's webhook", async () => {
+      const { v1, v2 } = await twins();
+      const webhook = v1.find((p) => p.type === "webhook")!;
+      const cams = v2.find((p) => p.type === "cams")!;
+
+      // A real programme, or a catchment code composed from one: dropped.
+      expect(smokeAllowedProcessors(v1)).toEqual([]);
+      expect(smokeAllowedProcessors(v2)).toEqual([]);
+      expect(smokeAllowedProcessors(v1, "OFFENSIVE_MATTER_LICENCE_X")).toEqual(
+        [],
+      );
+      expect(smokeAllowedProcessors(v2, "OFFENSIVE_MATTER_LICENCE_X")).toEqual(
+        [],
+      );
+      // A test code sent by catchment routing: only the CAMS hand-off is kept.
+      expect(smokeAllowedProcessors(v1, "E2E_X_BRANFORD_TAITT")).toEqual([
+        webhook,
+      ]);
+      expect(smokeAllowedProcessors(v2, "E2E_X_BRANFORD_TAITT")).toEqual([
+        cams,
+      ]);
+      // A test programme on the hand-off itself: the same.
+      webhook.config.mapping.programmeCode = "E2E_X";
+      cams.config.programmeCode = "E2E_X";
+      expect(smokeAllowedProcessors(v1)).toEqual([webhook]);
+      expect(smokeAllowedProcessors(v2)).toEqual([cams]);
+    });
+
+    it("never treats a v2 generic webhook as CAMS, and always drops it for a smoke submission", async () => {
+      const webhook = v2.processorSchema.parse({
+        type: "webhook",
+        config: { url: "https://hooks.example.com/permits" },
+      });
+      // A v2 webhook can't carry a CAMS mapping.
+      expect(
+        v2.processorSchema.safeParse({
+          type: "webhook",
+          config: { ...webhook.config, mapping: { programmeCode: "E2E_X" } },
+        }).success,
+      ).toBe(false);
+
+      expect(sendsToCams([webhook])).toBe(false);
+      expect(programmeCodeFromProcessors([webhook])).toBeUndefined();
+      expect(referencePrefixFromProcessors([webhook])).toBeUndefined();
+      expect(smokeAllowedProcessors([webhook], "E2E_X")).toEqual([]);
+
+      // Beside a CAMS connector on a test programme, only the connector stays.
+      const { v2: processors } = await twins();
+      const cams = processors.find((p) => p.type === "cams")!;
+      cams.config.programmeCode = "E2E_X";
+      expect(smokeAllowedProcessors([webhook, ...processors])).toEqual([cams]);
     });
   });
 });

@@ -2,7 +2,8 @@ import { canonicalizeReferenceCode } from "./reference-code";
 
 export interface FormReferencePrefix {
   formId: string;
-  /** `mapping.mdaCode` from the recipe; undefined for an unmigrated form. */
+  /** `mapping.mdaCode` from the recipe, or the v2 CAMS connector's `mdaCode`;
+   * undefined for an unmigrated form. */
   mdaCode: string | undefined;
   /** Resolved `form_config → mda_contact.ministry_key`; null when unlinked. */
   ministryKey: string | null;

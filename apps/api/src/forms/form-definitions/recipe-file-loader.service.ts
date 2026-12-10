@@ -395,4 +395,10 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
     const recipe = this.recipes.get(formId);
     return recipe && !("schemaVersion" in recipe) ? recipe : null;
   }
+
+  /** The v2 definition stored as `formId`; null for a v1 recipe or none. */
+  findV2ByFormId({ formId }: { formId: string }): v2.FormDefinition | null {
+    const definition = this.recipes.get(formId);
+    return definition && "schemaVersion" in definition ? definition : null;
+  }
 }
