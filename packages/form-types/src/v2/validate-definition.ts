@@ -1,4 +1,4 @@
-import type { Condition } from "./expressions";
+import type { Condition, Expression } from "./expressions";
 import type { z } from "zod";
 import { formDefinitionSchema, formShapeSchema } from "./form";
 import { effectiveId } from "./ids";
@@ -18,6 +18,7 @@ import {
   type ContentBlock,
   type displayFormatSchema,
 } from "./rich-text";
+import { ruleKinds } from "./validation";
 
 /*
  * The definition validator (#90): every check on a v2 definition that needs
@@ -46,6 +47,18 @@ import {
  *   a number, date a date (`today` and `submittedAt` are dates), choice-label
  *   a choice's answer, boolean-label a boolean. An answer is typed by its
  *   question's kind, a calculated value by its `valueType`.
+ * - Answers carry no type at runtime, so a condition is checked by the types
+ *   of what it reads (#153). A choice reads as its option values: a single
+ *   choice of numbers as a number, any other as text. gt, gte, lt and lte
+ *   never read text or a boolean; eq and ne never compare text with a date
+ *   or time, or an answer with "", which no answer is; and `selected` never
+ *   tests a repeated question.
+ * - A rule type applies only to the kinds validation.ts's `ruleKinds` gives
+ *   it, and a fileTypes entry names an extension or a whole MIME type.
+ * - No element sits under itself, no rule hides the review or confirmation
+ *   page or skips the review page, and a hidden question sits on a page
+ *   that always shows: no enabled rule hides it or skips it. CAMS
+ *   catchment routing reads hidden coordinates and a single-choice parish.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -88,7 +101,17 @@ export type DefinitionIssue = {
     | "hidden-without-source"
     | "inline-secret"
     | "bad-format"
-    | "file-types-missing";
+    | "file-types-missing"
+    | "rule-kind"
+    | "layout-cycle"
+    | "fixed-page-hidden"
+    | "hidden-on-hideable-page"
+    | "catchment-target"
+    | "ordered-type"
+    | "text-date-compare"
+    | "selected-repeat"
+    | "empty-literal"
+    | "bad-file-type";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -127,11 +150,12 @@ type Read = {
 };
 
 type DisplayFormat = z.infer<typeof displayFormatSchema>;
-type ValueType = "string" | "number" | "boolean" | "date" | "choice";
+type ValueType = "string" | "number" | "boolean" | "date" | "time" | "choice";
 // The kinds whose answer isn't text (questions.ts).
 const kindTypes: Partial<Record<Question["kind"], ValueType>> = {
   number: "number",
   date: "date",
+  time: "time",
   boolean: "boolean",
   choice: "choice",
 };
@@ -182,6 +206,24 @@ function* reads(value: unknown, path: Path): Generator<[Read, Path]> {
       yield* reads(child, [...path, Array.isArray(value) ? Number(key) : key]);
 }
 
+type Comparison = Extract<Condition, { left: unknown }>;
+// Every comparison in a condition, with its path.
+function* comparisons(
+  value: unknown,
+  path: Path,
+): Generator<[Comparison, Path]> {
+  if (!value || typeof value !== "object") return;
+  if ("left" in value) yield [value as Comparison, path];
+  else
+    for (const [key, child] of Object.entries(value))
+      yield* comparisons(child, [
+        ...path,
+        Array.isArray(value) ? Number(key) : key,
+      ]);
+}
+// What the runtime never orders (form-runtime's evaluate-condition.ts).
+const unordered = new Set<ValueType | undefined>(["string", "boolean"]);
+
 // What each action but setVisible targets (logic.ts).
 const actionTargets = {
   setRequired: ["question"],
@@ -194,6 +236,12 @@ const actionTargets = {
   goTo: ["page"],
 } satisfies Record<Exclude<LogicAction["type"], "setVisible">, What[]>;
 
+// A fileTypes entry: an extension, or a whole MIME type but the one a
+// browser sends for any file it can't type. form-runtime's
+// isAllowedFileType reads "." and "image/" as no extension.
+const fileType =
+  /^(?!application\/octet-stream$)(?:\.?[a-z0-9]+|[a-z]+\/[a-z0-9][\w.+-]*)$/i;
+
 // The question an address lookup's target names (questions.ts).
 const fills = {
   line2: ["a text question", (q: Question) => q.kind === "text"],
@@ -203,6 +251,16 @@ const fills = {
       q.kind === "choice" && q.config.presentation === "dropdown",
   ],
   coordinates: ["a hidden question", (q: Question) => q.kind === "hidden"],
+} as const;
+
+// The question CAMS catchment routing reads (processors.ts): the "lat,lon"
+// an address lookup fills, then a parish's one value.
+const routes = {
+  coordinates: fills.coordinates,
+  parish: [
+    "a single choice",
+    (q: Question) => q.kind === "choice" && q.config.selection === "single",
+  ],
 } as const;
 
 // Credentials go through a webhook's `auth` and a `secretEnv` (#9). A name
@@ -232,6 +290,14 @@ const queryNames = (target: string) =>
           hex ? String.fromCharCode(parseInt(hex, 16)) : " ",
         ),
     );
+
+// What an element's layout places it under, and that element's id.
+const underOf = (node: Found["node"]) => {
+  const under = node && "layout" in node ? node.layout?.under : undefined;
+  return (
+    under && { under, id: "block" in under ? under.block : under.question }
+  );
+};
 
 const hasOption = (node: Found["node"], option: string) =>
   !node ||
@@ -537,7 +603,33 @@ export function validateDefinition(
     const found = resolve(id, [what], path, context, { scope });
     if (found && option !== undefined && !hasOption(found.node, option))
       report("unknown-option", path, `"${id}" has no option "${option}"`);
+    if (
+      option !== undefined &&
+      found?.node &&
+      "repeat" in found.node &&
+      found.node.repeat
+    )
+      report(
+        "selected-repeat",
+        path,
+        `"${id}" is repeated, so it has no one answer to test with selected`,
+      );
     checkFormat(format, found?.valueType, id, path);
+  };
+  // The type of what a comparison's side reads. A choice compares as its
+  // option values: a single choice of numbers as a number, any other as
+  // text. ponytail: a literal or an op is left untyped; type ops when a
+  // check needs them.
+  const typeOf = (side: Expression): ValueType | undefined => {
+    if (typeof side !== "object" || "op" in side) return undefined;
+    if ("context" in side) return contextTypes[side.context];
+    const found = index.get("answer" in side ? side.answer : side.value);
+    if (found?.node?.kind !== "choice") return found?.valueType;
+    const { config, options } = found.node;
+    return config.selection === "single" &&
+      options.every(({ value }) => typeof value === "number")
+      ? "number"
+      : "string";
   };
 
   // Elements: what they read, where they sit, and address lookups' targets.
@@ -559,6 +651,25 @@ export function validateDefinition(
           `A component carries no logic, but this one reads "${r.id}"`,
         );
     }
+    if (node && "validation" in node)
+      node.validation?.forEach((rule, k) => {
+        const { type } = rule;
+        if (type !== "equals" && !ruleKinds[type].includes(node.kind))
+          report(
+            "rule-kind",
+            locate?.(["validation", k, "type"]) ?? [...path, "ref"],
+            `A ${type} rule doesn't apply to a ${node.kind} question`,
+          );
+        if (type === "fileTypes")
+          rule.value.forEach((entry, e) => {
+            if (!fileType.test(entry))
+              report(
+                "bad-file-type",
+                locate?.(["validation", k, "value", e]) ?? [...path, "ref"],
+                `Name a file type by its extension, such as .pdf, or its whole MIME type, such as application/pdf`,
+              );
+          });
+      });
     // v1's `checkFileFieldsDeclareTypes` (#2494): the API's upload gate
     // refuses a file it can't type, which can strand a required upload.
     if (
@@ -604,9 +715,9 @@ export function validateDefinition(
         path,
         `A hidden question needs a source: name it as an address lookup's coordinates`,
       );
-    const under = node && "layout" in node ? node.layout?.under : undefined;
-    if (!under) continue;
-    const id = "block" in under ? under.block : under.question;
+    const placement = underOf(node);
+    if (!node || !placement) continue;
+    const { under, id } = placement;
     const target = index.get(id);
     const whats: What[] =
       "block" in under ? ["question", "content block"] : ["question"];
@@ -623,14 +734,71 @@ export function validateDefinition(
         where,
         `"${id}" has no option "${under.option}"`,
       );
+    else {
+      // What it sits under must not sit under it.
+      const seen = new Set<string>();
+      let up: string | undefined = id;
+      while (up && up !== node.id && !seen.has(up)) {
+        seen.add(up);
+        up = underOf(index.get(up)?.node)?.id;
+      }
+      if (up === node.id)
+        report("layout-cycle", where, `"${node.id}" is placed under itself`);
+    }
   }
+
+  // The pages that can hide (logic.ts), by their place: one that starts
+  // hidden, one a rule hides, and those a goTo skips.
+  const hideable = new Set(
+    form.steps.flatMap((page, at) =>
+      "visible" in page && page.visible === false ? [at] : [],
+    ),
+  );
 
   // Logic: what each rule reads and changes (logic.ts).
   form.logic?.forEach((rule, i) => {
     const path = ["logic", i];
     const context = homeOf(rule.scope);
+    // A rule turned off never runs, so it hides nothing.
+    const runs = rule.enabled !== false;
     checkScope(rule.scope, [...path, "scope"]);
     for (const r of reads(rule, path)) read(r, context);
+    for (const [comparison, at] of comparisons(rule.when, [...path, "when"])) {
+      const { op } = comparison;
+      const types = (["left", "right"] as const).map((side) => {
+        const type = typeOf(comparison[side]);
+        const other = comparison[side === "left" ? "right" : "left"];
+        if (["gt", "gte", "lt", "lte"].includes(op) && unordered.has(type))
+          report(
+            "ordered-type",
+            [...at, side],
+            `${op} orders numbers, dates and times, never a ${type} value`,
+          );
+        // An op, such as coalesce's fallback, can give "".
+        if (
+          (op === "eq" || op === "ne") &&
+          comparison[side] === "" &&
+          typeof other === "object" &&
+          "answer" in other
+        )
+          report(
+            "empty-literal",
+            [...at, side],
+            `An answer is never "": test it with empty`,
+          );
+        return type;
+      });
+      if (
+        (op === "eq" || op === "ne") &&
+        types.includes("string") &&
+        (types.includes("date") || types.includes("time"))
+      )
+        report(
+          "text-date-compare",
+          at,
+          `${op} can't tell text from a date or time: compare like with like`,
+        );
+    }
     rule.actions.forEach((action, j) => {
       const at = [...path, "actions", j];
       if (action.type === "setVisible") {
@@ -645,6 +813,16 @@ export function validateDefinition(
             );
             if (found?.what === "page" && found.at === 0)
               report("first-page-hidden", where, "The first page always shows");
+            if (found?.page && !action.value && runs) hideable.add(found.at);
+            if (
+              found?.page?.role === "review" ||
+              found?.page?.role === "confirmation"
+            )
+              report(
+                "fixed-page-hidden",
+                where,
+                "The review and confirmation pages always show",
+              );
             if (found?.node?.kind === "hidden")
               report(
                 "hidden-target",
@@ -744,8 +922,28 @@ export function validateDefinition(
           where,
           "goTo leads to a later page, never a confirmation or repeating page",
         );
+      else if (from && found)
+        for (let skipped = from.at + 1; skipped < found.at; skipped++) {
+          if (runs) hideable.add(skipped);
+          if (form.steps[skipped]?.role === "review")
+            report(
+              "fixed-page-hidden",
+              where,
+              "The review page always shows: no goTo skips it",
+            );
+        }
     });
   });
+
+  // A hidden question is always submitted (questions.ts), even on a page
+  // logic hides, so it sits on a page that always shows.
+  for (const { node, path, at } of index.values())
+    if (node?.kind === "hidden" && hideable.has(at))
+      report(
+        "hidden-on-hideable-page",
+        path,
+        "A hidden question is always submitted, so it sits on a page that always shows",
+      );
 
   form.calculated?.forEach((value, i) => {
     checkScope(value.scope, ["calculated", i, "scope"]);
@@ -784,8 +982,19 @@ export function validateDefinition(
           ],
         ),
       ];
-      for (const [id, what, at] of ids)
-        resolve(id, [what], [...path, ...at], "");
+      for (const [id, what, at] of ids) {
+        const found = resolve(id, [what], [...path, ...at], "");
+        const route =
+          at[0] === "catchmentRouting"
+            ? routes[at[1] as keyof typeof routes]
+            : undefined;
+        if (route && found?.node && !route[1](found.node as Question))
+          report(
+            "catchment-target",
+            [...path, ...at],
+            `CAMS catchment routing reads its ${String(at[1])} from ${route[0]}`,
+          );
+      }
     }
     if (processor.type === "webhook") checkSecrets(processor.config, path);
   });

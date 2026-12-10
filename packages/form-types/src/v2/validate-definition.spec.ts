@@ -717,6 +717,29 @@ describe("v2 validateDefinition", () => {
         ["unknown-option", ["logic", 0, "when", "conditions", 2]],
       ]));
 
+    // A repeated question has no one answer: `not(selected)` on
+    // [["yes"], ["no"]] is true.
+    it("reports selected on a repeated choice", () =>
+      expect(
+        issues(
+          form(
+            [
+              page("about", [
+                choice("colour", { repeat: { min: 1 } }),
+                text("name"),
+              ]),
+            ],
+            {
+              logic: [
+                rule("a", [show("name")], {
+                  when: { op: "selected", question: "colour", option: "yes" },
+                }),
+              ],
+            },
+          ),
+        ),
+      ).toEqual([["selected-repeat", ["logic", 0, "when"]]]));
+
     // `applicant` is a plain page, `vehicles` a repeating one.
     const repeat = (
       applicant: unknown[],
@@ -1066,6 +1089,12 @@ describe("v2 validateDefinition", () => {
     it.each<[string, unknown, Issue["0"]]>([
       ["names nothing", "nothing", "unknown-reference"],
       ["is the first page", "about", "first-page-hidden"],
+      ["is the review page", "check-your-answers", "fixed-page-hidden"],
+      [
+        "is the confirmation page",
+        "submission-confirmation",
+        "fixed-page-hidden",
+      ],
       ["is a hidden question", "coordinates", "hidden-target"],
       [
         "is a hidden question's part",
@@ -1178,6 +1207,23 @@ describe("v2 validateDefinition", () => {
       expect(issues(logic([rule("a", [action])]))).toEqual([expected]),
     );
 
+    // The pages a goTo skips count as hidden (logic.ts).
+    it("reports a goTo that skips the review page", () => {
+      const definition = form([page("about", [text("name")])], {
+        logic: [
+          rule("a", [{ type: "goTo", from: "about", target: "declaration" }]),
+        ],
+      });
+      definition.steps.splice(
+        -1,
+        0,
+        page("declaration", [], { role: "declaration" }),
+      );
+      expect(issues(definition)).toEqual([
+        ["fixed-page-hidden", target(0, "target")],
+      ]);
+    });
+
     it.each<[string, unknown, Issue[]]>([
       [
         "a rule scoped to a page that doesn't repeat",
@@ -1250,6 +1296,27 @@ describe("v2 validateDefinition", () => {
     ])("reports an element placed under %s", (_, layout, code) =>
       expect(under(layout)).toEqual([[code, where]]),
     );
+
+    it("reports an element placed under itself", () =>
+      expect(under({ block: "name" })).toEqual([["layout-cycle", where]]));
+
+    it("reports each element of a cycle, but not one placed under it", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              choice("a", { layout: { under: { block: "b" } } }),
+              text("b", {
+                layout: { under: { question: "a", option: "yes" } },
+              }),
+              text("c", { layout: { under: { block: "a" } } }),
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["layout-cycle", at(0, 0, "layout", "under")],
+        ["layout-cycle", at(0, 1, "layout", "under")],
+      ]));
 
     it("checks content blocks nested in an element", () => {
       const misplaced = { layout: { under: { block: "nothing" } } };
@@ -1369,6 +1436,59 @@ describe("v2 validateDefinition", () => {
         ["hidden-without-source", at(0, 0)],
       ]));
 
+    // A hidden question is always submitted (questions.ts); a page logic
+    // hides takes its answers with it.
+    const onSite = (rest: object, logic: unknown[] = []) =>
+      issues(
+        form(
+          [
+            page("about", [text("name")]),
+            page(
+              "site",
+              [
+                lookup("address", { coordinates: "coordinates" }),
+                hidden("coordinates"),
+              ],
+              rest,
+            ),
+          ],
+          { logic },
+        ),
+      );
+
+    it.each<[string, object, unknown[]]>([
+      ["starts hidden", { visible: false }, []],
+      ["a rule hides", {}, [rule("a", [{ ...show("site"), value: false }])]],
+      [
+        "a goTo skips",
+        {},
+        [
+          rule("a", [
+            { type: "goTo", from: "about", target: "check-your-answers" },
+          ]),
+        ],
+      ],
+    ])("reports a hidden question on a page that %s", (_, rest, logic) =>
+      expect(onSite(rest, logic)).toEqual([
+        ["hidden-on-hideable-page", at(1, 1)],
+      ]),
+    );
+
+    it("accepts a hidden question on a page a rule only shows", () =>
+      expect(onSite({}, [rule("a", [show("site")])])).toEqual([]));
+
+    // A rule with `enabled: false` never runs (form-runtime's evaluate-logic).
+    it.each<[string, object]>([
+      ["hides", { ...show("site"), value: false }],
+      ["skips", { type: "goTo", from: "about", target: "check-your-answers" }],
+    ])(
+      "accepts a hidden question on a page only a disabled rule %s",
+      (_, action) =>
+        expect(onSite({}, [rule("a", [action], { enabled: false })])).toEqual(
+          [],
+        ),
+    );
+
     // Only `coordinates` fills a hidden question.
     it.each(["line2", "parish"])(
       "reports a hidden question named only as %s",
@@ -1398,6 +1518,131 @@ describe("v2 validateDefinition", () => {
           ]),
         ),
       ).toEqual([["unknown-component", at(0, 0, "ref")]]));
+  });
+
+  // Answers carry no type at runtime, so a comparison is checked by the
+  // types of what it reads (#155's review).
+  describe("comparisons", () => {
+    const rooms = [1, 2].map((n) => ({ id: `r${n}`, label: `${n}`, value: n }));
+    const when = (condition: unknown) =>
+      issues(
+        form(
+          [
+            page("about", [
+              text("name"),
+              text("count", { kind: "number" }),
+              text("born", { kind: "date" }),
+              text("opens", { kind: "time" }),
+              text("agree", { kind: "boolean" }),
+              choice("colour"),
+              choice("rooms", { options: rooms }),
+              choice("all-rooms", {
+                options: rooms,
+                config: { selection: "multiple", presentation: "checkboxes" },
+              }),
+            ]),
+          ],
+          {
+            logic: [rule("a", [show("name")], { when: condition })],
+            calculated: [{ id: "label", valueType: "string", expression: "A" }],
+          },
+        ),
+      );
+    const side = (...rest: PropertyKey[]) => ["logic", 0, "when", ...rest];
+
+    it.each<[string, unknown, unknown]>([
+      ["a number", { answer: "count" }, 1],
+      ["a date", { answer: "born" }, { context: "today" }],
+      ["a time", { answer: "opens" }, "09:00"],
+      ["a single choice of numbers", { answer: "rooms" }, 1],
+    ])("accepts an ordered op on %s", (_, left, right) =>
+      expect(when({ op: "gte", left, right })).toEqual([]),
+    );
+
+    // The runtime orders only numbers, or two dates or two times.
+    it.each(["colour", "all-rooms"])(
+      "reports an ordered op on the choice %s",
+      (id) =>
+        expect(when({ op: "gt", left: { answer: id }, right: 1 })).toEqual([
+          ["ordered-type", side("left")],
+        ]),
+    );
+
+    it("reports an ordered op on text or a boolean", () =>
+      expect(
+        when({
+          op: "not",
+          condition: {
+            op: "any",
+            conditions: [
+              {
+                op: "lt",
+                left: { answer: "name" },
+                right: { context: "today" },
+              },
+              { op: "gt", left: 1, right: { answer: "agree" } },
+              { op: "lte", left: { value: "label" }, right: "B" },
+            ],
+          },
+        }),
+      ).toEqual([
+        ["ordered-type", side("condition", "conditions", 0, "left")],
+        ["ordered-type", side("condition", "conditions", 1, "right")],
+        ["ordered-type", side("condition", "conditions", 2, "left")],
+      ]));
+
+    // The runtime can't tell a date from text that looks like one.
+    it.each<[string, unknown, unknown]>([
+      ["a date", { answer: "name" }, { answer: "born" }],
+      ["a time", { answer: "opens" }, { answer: "name" }],
+      ["today", { context: "today" }, { answer: "name" }],
+    ])("reports eq or ne between text and %s", (_, left, right) =>
+      expect(
+        when({
+          op: "all",
+          conditions: [
+            { op: "eq", left, right },
+            { op: "ne", left, right },
+          ],
+        }),
+      ).toEqual([
+        ["text-date-compare", side("conditions", 0)],
+        ["text-date-compare", side("conditions", 1)],
+      ]),
+    );
+
+    it.each<[string, unknown, unknown]>([
+      ["text with text", { answer: "name" }, "09:00"],
+      ["a date with a date", { answer: "born" }, { context: "today" }],
+      ["a number with a date", { answer: "count" }, { answer: "born" }],
+    ])("accepts eq on %s", (_, left, right) =>
+      expect(when({ op: "eq", left, right })).toEqual([]),
+    );
+
+    // An answer is never "": it reads as missing (#106).
+    it('reports eq or ne with ""', () =>
+      expect(
+        when({
+          op: "any",
+          conditions: [
+            { op: "eq", left: { answer: "name" }, right: "" },
+            { op: "ne", left: "", right: { answer: "name" } },
+          ],
+        }),
+      ).toEqual([
+        ["empty-literal", side("conditions", 0, "right")],
+        ["empty-literal", side("conditions", 1, "left")],
+      ]));
+
+    // An op can give "": coalesce's fallback, or a lookup's.
+    it('accepts "" against what isn\'t an answer', () =>
+      expect(
+        when({
+          op: "eq",
+          left: { op: "coalesce", args: [{ answer: "name" }, ""] },
+          right: "",
+        }),
+      ).toEqual([]));
   });
 
   // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.
@@ -1450,6 +1695,157 @@ describe("v2 validateDefinition", () => {
         fits ? [] : [["file-types-missing", at(0, 0)]],
       ),
     );
+
+    // form-runtime's isAllowedFileType reads "." and "image/" as no
+    // extension, and a browser sends application/octet-stream for any file
+    // it can't type (#160's review).
+    it("reports a file type that would let other files through, at its entry", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("upload", {
+                kind: "file",
+                validation: [
+                  {
+                    id: "fileTypes",
+                    ...fileTypes.fileTypes,
+                    value: [
+                      ".pdf",
+                      "PDF",
+                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                      ".",
+                      "image/",
+                      "image/*",
+                      "Application/Octet-Stream",
+                    ],
+                  },
+                ],
+              }),
+              ref("upload-document", {
+                overrides: {
+                  validation: {
+                    fileTypes: { ...fileTypes.fileTypes, value: [".pdf", "/"] },
+                  },
+                },
+              }),
+              ref("any-upload"),
+            ]),
+          ]),
+          {
+            ...withUpload,
+            "components/any-upload": {
+              kind: "file",
+              label: "Upload",
+              validation: [
+                { id: "fileTypes", ...fileTypes.fileTypes, value: ["."] },
+              ],
+            } as v2.Component,
+          },
+        ),
+      ).toEqual([
+        ...[3, 4, 5, 6].map((e) => [
+          "bad-file-type",
+          at(0, 0, "validation", 0, "value", e),
+        ]),
+        [
+          "bad-file-type",
+          at(0, 1, "overrides", "validation", "fileTypes", "value", 1),
+        ],
+        // The component's own.
+        ["bad-file-type", at(0, 2, "ref")],
+      ]));
+  });
+
+  // Each rule type applies to the kinds validation.ts gives it.
+  describe("validation rules", () => {
+    const check = (type: string, rest: object = {}) => ({
+      id: type,
+      type,
+      message: "Check it",
+      ...rest,
+    });
+
+    // Every rule type: kinds it applies to, then kinds it doesn't.
+    it.each<[string, object, string[], string[]]>([
+      ["minLength", { value: 1 }, ["text", "address-lookup"], ["number"]],
+      ["maxLength", { value: 9 }, ["long-text"], ["time"]],
+      [
+        "pattern",
+        { pattern: "a", flags: "u" },
+        ["text", "opening-hours"],
+        ["date"],
+      ],
+      ["email", {}, ["email"], ["time", "number"]],
+      ["phone", {}, ["phone"], ["choice"]],
+      ["integer", {}, ["number"], ["text"]],
+      ["maxDecimalPlaces", { value: 2 }, ["number"], ["text"]],
+      ["minimum", { value: 1 }, ["number"], ["date"]],
+      ["maximum", { value: 9 }, ["number"], ["time"]],
+      ["dateBefore", { value: "2030-01-01" }, ["date"], ["text"]],
+      ["dateAfter", { value: "2000-01-01" }, ["date"], ["time"]],
+      ["dateIn", { value: ["2030-01-01"] }, ["date"], ["text"]],
+      ["minAge", { value: 18 }, ["date"], ["number"]],
+      ["maxAge", { value: 65 }, ["date"], ["number"]],
+      ["minSelections", { value: 1 }, ["choice"], ["text"]],
+      ["maxSelections", { value: 2 }, ["choice"], ["file"]],
+      ["fileTypes", { value: [".pdf"] }, ["file"], ["text"]],
+      ["minFiles", { value: 1 }, ["file"], ["text"]],
+      ["maxFiles", { value: 2 }, ["file"], ["choice"]],
+      ["maxFileSize", { value: 5, unit: "MB" }, ["file"], ["text"]],
+      ["maxTotalFileSize", { value: 25, unit: "MB" }, ["file"], ["boolean"]],
+      ["equals", { value: "yes" }, ["text", "boolean", "choice", "time"], []],
+    ])("applies %s to its kinds only", (type, fields, fits, misfits) => {
+      const ruleKind = (kind: string) => {
+        const rest = { kind, validation: [check(type, fields)] };
+        return issues(
+          form([
+            page("about", [
+              kind === "choice" ? choice("q", rest) : text("q", rest),
+            ]),
+          ]),
+        ).filter(([code]) => code === "rule-kind");
+      };
+      for (const kind of fits) expect(ruleKind(kind)).toEqual([]);
+      for (const kind of misfits)
+        expect(ruleKind(kind)).toEqual([
+          ["rule-kind", at(0, 0, "validation", 0, "type")],
+        ]);
+    });
+
+    it("reports a rule its question's kind doesn't take, at the rule", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("name", {
+                validation: [check("minSelections", { value: 1 })],
+              }),
+              ref("first-name", {
+                overrides: {
+                  validation: {
+                    integer: { type: "integer", message: "Whole" },
+                  },
+                },
+              }),
+              ref("odd"),
+            ]),
+          ]),
+          {
+            ...registry,
+            "components/odd": {
+              kind: "number",
+              label: "A number",
+              validation: [minLength],
+            },
+          },
+        ),
+      ).toEqual([
+        ["rule-kind", at(0, 0, "validation", 0, "type")],
+        ["rule-kind", at(0, 1, "overrides", "validation", "integer", "type")],
+        // The component's own rule.
+        ["rule-kind", at(0, 2, "ref")],
+      ]));
   });
 
   describe("processors", () => {
@@ -1505,6 +1901,41 @@ describe("v2 validateDefinition", () => {
         ["repeat-scope", config("applicant", "phone")],
         ["unknown-reference", config("excludeSteps", 0)],
         ["unknown-reference", config("catchmentRouting", "coordinates")],
+        ["catchment-target", config("catchmentRouting", "parish")],
+      ]));
+
+    // What the router reads (processors.ts), as an address lookup fills it.
+    it("accepts catchment routing from hidden coordinates and a parish choice", () =>
+      expect(
+        cams(
+          {
+            catchmentRouting: { coordinates: "coordinates", parish: "parish" },
+          },
+          [
+            page("site", [
+              lookup("address", { coordinates: "coordinates" }),
+              hidden("coordinates"),
+              ref("parish"),
+            ]),
+          ],
+        ),
+      ).toEqual([]));
+
+    it("reports catchment routing from questions of the wrong kind", () =>
+      expect(
+        cams(
+          { catchmentRouting: { coordinates: "name", parish: "parishes" } },
+          [
+            page("site", [
+              choice("parishes", {
+                config: { selection: "multiple", presentation: "checkboxes" },
+              }),
+            ]),
+          ],
+        ),
+      ).toEqual([
+        ["catchment-target", config("catchmentRouting", "coordinates")],
+        ["catchment-target", config("catchmentRouting", "parish")],
       ]));
 
     it("resolves the answers and values a processor reads", () =>
