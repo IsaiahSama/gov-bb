@@ -2001,16 +2001,25 @@ describe("v2 validateDefinition", () => {
           processors: [
             {
               type: "webhook",
-              config: { url: "https://hooks.example.com/in", ...rest },
+              config: {
+                endpoint: { env: "FORM_WEBHOOK_BASE", path: "in" },
+                ...rest,
+              },
             },
           ],
         }),
       );
 
+    // #170: a secret in a URL's path can't be told apart by name.
+    it("refuses a literal url, at the url", () =>
+      expect(
+        webhook({ url: "https://hooks.example.com/services/T0/B0/X" }),
+      ).toEqual([["schema", config("url")]]));
+
     it("accepts a webhook that names its secrets", () =>
       expect(
         webhook({
-          url: "https://hooks.example.com/in?form=a-form",
+          endpoint: { env: "FORM_WEBHOOK_BASE", path: "in?form=a-form" },
           headers: { "X-Form": "a-form", "X-Name": { answer: "name" } },
           auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_SECRET" },
         }),
@@ -2052,30 +2061,18 @@ describe("v2 validateDefinition", () => {
       "?pwd=abc123",
       "?pass=abc123",
       "?auth=abc123",
-      "?form=a-form;token=abc123",
       "?form=a-form&api_key=abc123",
       "?form=a-form&api+key=abc123",
-    ])("reports a url query %s", (query) =>
-      expect(webhook({ url: `https://hooks.example.com/in${query}` })).toEqual([
-        ["inline-secret", config("url")],
-      ]),
-    );
-
-    it.each(["in?api%5Fkey=abc123", "in?form=a-form&token=abc123"])(
-      "reports an endpoint path %s",
-      (path) =>
-        expect(
-          webhook({
-            url: undefined,
-            endpoint: { env: "FORM_WEBHOOK_BASE", path },
-          }),
-        ).toEqual([["inline-secret", config("endpoint", "path")]]),
+    ])("reports an endpoint path query %s", (query) =>
+      expect(
+        webhook({ endpoint: { env: "FORM_WEBHOOK_BASE", path: `in${query}` } }),
+      ).toEqual([["inline-secret", config("endpoint", "path")]]),
     );
 
     it.each<[string, object]>([
       [
         "a query of other names",
-        { url: "https://hooks.example.com/in?page=2&lang=en" },
+        { endpoint: { env: "FORM_WEBHOOK_BASE", path: "in?page=2&lang=en" } },
       ],
       [
         "other headers",
@@ -2090,15 +2087,9 @@ describe("v2 validateDefinition", () => {
       ],
       [
         "an endpoint with no query, or no path",
-        {
-          url: undefined,
-          endpoint: { env: "FORM_WEBHOOK_BASE", path: "in/hooks" },
-        },
+        { endpoint: { env: "FORM_WEBHOOK_BASE", path: "in/hooks" } },
       ],
-      [
-        "an endpoint with no path",
-        { url: undefined, endpoint: { env: "FORM_WEBHOOK_BASE" } },
-      ],
+      ["an endpoint with no path", { endpoint: { env: "FORM_WEBHOOK_BASE" } }],
     ])("accepts %s", (_, config) => expect(webhook(config)).toEqual([]));
   });
 });
