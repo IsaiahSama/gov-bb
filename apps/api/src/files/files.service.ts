@@ -14,7 +14,12 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { Primitive, ServiceContract } from "@govtech-bb/form-types";
+import {
+  v2,
+  type Primitive,
+  type ServiceContract,
+} from "@govtech-bb/form-types";
+import type { PlacedForm, PlacedPage } from "@govtech-bb/form-runtime";
 import {
   fileTypesRunner,
   UNVERIFIED_CONTENT_TYPE,
@@ -71,6 +76,9 @@ const SCAN_POLL_INTERVAL_MS = 400;
  * revisit this if UPLOAD_MAX_SIZE_BYTES goes above ~15MB.
  */
 const SCAN_WAIT_MS = 4000;
+
+/** v2's `maxFileSize` is in MB of 1,048,576 bytes (form-types v2 validation). */
+const MB = 1_048_576;
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -637,7 +645,15 @@ export class FilesService {
     // the citizen/reviewer loaded: bypassVisibility serves a non-public
     // published recipe (#1682).
     bypassVisibility = false,
-  ): Promise<Primitive> {
+  ): Promise<Pick<Primitive, "validations">> {
+    // A v2 form, which findByFormId 404s (#63).
+    const v2Form = await this.formDefs.findV2ByFormId({
+      formId,
+      bypassVisibility,
+    });
+    if (v2Form)
+      return this.findFileQuestion(v2Form.definition, stepId, fieldId);
+
     let contract;
     try {
       contract = await this.formDefs.findByFormId({
@@ -665,8 +681,53 @@ export class FilesService {
     return field;
   }
 
+  /**
+   * A v2 form's file question (#63). The wire format is v1's: `stepId` and
+   * `fieldId` carry the page key and question key, as the answers do, never
+   * their ids (#7, B7). So a repeating page's question resolves the same way,
+   * and the upload key keeps today's layout. Its `fileTypes` and
+   * `maxFileSize` rules come back as the v1 rules the checks below read.
+   */
+  private findFileQuestion(
+    definition: PlacedForm,
+    pageKey: string,
+    questionKey: string,
+  ): Pick<Primitive, "validations"> {
+    const page = definition.steps.find((p) => v2.effectiveKey(p) === pageKey);
+    if (!page) {
+      throw new BadRequestException(`Unknown step: ${pageKey}`);
+    }
+    // Placed, so no component ref is left: each is a question.
+    const elements: PlacedPage["elements"][number][] = page.elements;
+    const question = elements.find(
+      (e): e is v2.Question =>
+        e.type === "question" && v2.effectiveKey(e) === questionKey,
+    );
+    if (!question) {
+      throw new BadRequestException(
+        `Unknown file field: ${pageKey}.${questionKey}`,
+      );
+    }
+    if (question.kind !== "file") {
+      throw new BadRequestException(
+        `Field is not a file field: ${pageKey}.${questionKey}`,
+      );
+    }
+    const validations: Primitive["validations"] = {};
+    for (const rule of question.validation ?? []) {
+      if (rule.type === "fileTypes")
+        validations.fileTypes = {
+          value: rule.value,
+          error: typeof rule.message === "string" ? rule.message : undefined,
+        };
+      if (rule.type === "maxFileSize")
+        validations.itemMaxSize = { value: rule.value * MB };
+    }
+    return { validations };
+  }
+
   private assertContentTypeAllowed(
-    field: Primitive,
+    field: Pick<Primitive, "validations">,
     contentType: string,
     fileName: string,
   ): void {
@@ -708,7 +769,7 @@ export class FilesService {
     if (error) throw new BadRequestException(error);
   }
 
-  private resolveMaxSize(field: Primitive): number {
+  private resolveMaxSize(field: Pick<Primitive, "validations">): number {
     const fromValidation = field.validations?.itemMaxSize?.value as
       | number
       | undefined;

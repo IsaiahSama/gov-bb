@@ -17,6 +17,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { mockClient } from "aws-sdk-client-mock";
 import { FormSubmissionEntity } from "@/database/entities/form-submission.entity";
+import { buildSubmissionKey } from "../files/submission-key";
 import {
   collectReferencedUploadKeys,
   UploadCleanupService,
@@ -308,6 +309,22 @@ describe("collectReferencedUploadKeys", () => {
           { proof: [{ key: k2, name: "b", size: 2, type: "y" }] },
           { proof: [] },
         ],
+      },
+    ];
+
+    expect(collectReferencedUploadKeys(rows)).toEqual(new Set([k1, k2]));
+  });
+
+  it("collects keys from a v2 stored value, a repeating page's entries included (#63)", () => {
+    // Uploaded under v2 page and question keys (#7, B7).
+    const k1 = buildSubmissionKey("small-form", "applicant", "proof", "ID.pdf");
+    const k2 = buildSubmissionKey("small-form", "persons", "photo", "me.jpg");
+    const file = (key: string) => ({ key, name: "f", size: 1, type: "x" });
+    // By page key, then question key; a repeating page is a list of entries.
+    const rows = [
+      {
+        applicant: { age: 42, proof: [file(k1)] },
+        persons: [{ name: "Ann", photo: [file(k2)] }, { name: "Bo" }],
       },
     ];
 

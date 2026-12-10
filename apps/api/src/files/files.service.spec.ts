@@ -16,9 +16,13 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import type { ServiceContract } from "@govtech-bb/form-types";
+import type { ServiceContract, v2 } from "@govtech-bb/form-types";
 import { FilesService } from "./files.service";
-import { buildSubmissionKey } from "./submission-key";
+import {
+  buildSubmissionKey,
+  questionKeyPrefix,
+  SUBMISSION_KEY_PATTERN,
+} from "./submission-key";
 import {
   INFECTED_FILE_MESSAGE,
   UNSCANNABLE_FILE_MESSAGE,
@@ -67,7 +71,7 @@ function makeContract(): ServiceContract {
 
 describe("FilesService", () => {
   let service: FilesService;
-  let formDefs: { findByFormId: Mock };
+  let formDefs: { findByFormId: Mock; findV2ByFormId: Mock };
   // Per-test overrides go here before the module compiles (beforeEach).
   let cfg: Record<string, unknown>;
 
@@ -80,6 +84,7 @@ describe("FilesService", () => {
     s3Mock.reset();
     formDefs = {
       findByFormId: vi.fn().mockResolvedValue(makeContract()),
+      findV2ByFormId: vi.fn().mockResolvedValue(null),
     };
 
     cfg = {
@@ -500,6 +505,214 @@ describe("FilesService", () => {
           expect.objectContaining({ bypassVisibility: false }),
         );
       });
+    });
+  });
+
+  describe("v2 forms (#63)", () => {
+    const MB = 1_048_576;
+    const question = (id: string, fields: object) => ({
+      type: "question",
+      id,
+      label: id,
+      ...fields,
+    });
+    // Its page's and file question's keys aren't their ids: presign and
+    // confirm name a question by its keys, as the answers do (#7, B7).
+    const definition = {
+      schemaVersion: 2,
+      id: "small-form",
+      steps: [
+        {
+          id: "about",
+          key: "applicant",
+          role: "questions",
+          title: "About you",
+          elements: [
+            question("full-name", { key: "name", kind: "text" }),
+            question("documents", {
+              key: "proof",
+              kind: "file",
+              validation: [
+                {
+                  id: "fileTypes",
+                  type: "fileTypes",
+                  value: [".pdf"],
+                  message: "Upload a PDF",
+                },
+                {
+                  id: "itemMaxSize",
+                  type: "maxFileSize",
+                  value: 2,
+                  unit: "MB",
+                  message: "The file must be 2MB or less",
+                },
+              ],
+            }),
+          ],
+        },
+        {
+          id: "people",
+          key: "persons",
+          role: "questions",
+          title: "People",
+          repeat: { min: 1 },
+          elements: [question("photo", { kind: "file" })],
+        },
+      ],
+    } as unknown as v2.FormDefinition;
+    const dto = {
+      formId: "small-form",
+      stepId: "applicant",
+      fieldId: "proof",
+      fileName: "ID.pdf",
+      contentType: "application/pdf",
+      size: 1024,
+    };
+    const confirmFor = (key: string) => ({
+      key,
+      formId: "small-form",
+      stepId: "applicant",
+      fieldId: "proof",
+    });
+
+    beforeEach(() => {
+      formDefs.findV2ByFormId.mockResolvedValue({ definition, served: {} });
+    });
+
+    it("presigns a file question by its page and question keys, in today's key layout", async () => {
+      const r = await service.presignUpload(dto);
+
+      expect(r.key).toMatch(
+        /^uploads\/small-form\/applicant\/proof\/\d{4}\/\d{2}\/[0-9a-f-]+-id\.pdf$/,
+      );
+      expect(r.key).toMatch(SUBMISSION_KEY_PATTERN);
+      expect(r.maxSize).toBe(2 * MB);
+      expect(formDefs.findByFormId).not.toHaveBeenCalled();
+    });
+
+    it("presigns a repeating page's file question the same way", async () => {
+      const r = await service.presignUpload({
+        ...dto,
+        stepId: "persons",
+        fieldId: "photo",
+        fileName: "me.jpg",
+        contentType: "image/jpeg",
+      });
+
+      expect(r.key).toMatch(/^uploads\/small-form\/persons\/photo\//);
+      // No maxFileSize rule: the global limit.
+      expect(r.maxSize).toBe(10 * 1024 * 1024);
+    });
+
+    it.each([
+      ["its page's id", { stepId: "about" }, "Unknown step: about"],
+      [
+        "its own id",
+        { fieldId: "documents" },
+        "Unknown file field: applicant.documents",
+      ],
+    ])(
+      "refuses a question named by %s, not the key, as unknown",
+      async (_, ids, message) => {
+        await expect(service.presignUpload({ ...dto, ...ids })).rejects.toThrow(
+          new BadRequestException(message),
+        );
+      },
+    );
+
+    it("refuses a question that isn't a file question", async () => {
+      await expect(
+        service.presignUpload({ ...dto, fieldId: "name" }),
+      ).rejects.toThrow(
+        new BadRequestException("Field is not a file field: applicant.name"),
+      );
+    });
+
+    it("allows only the fileTypes rule's types", async () => {
+      await expect(
+        service.presignUpload({
+          ...dto,
+          fileName: "id.png",
+          contentType: "image/png",
+        }),
+      ).rejects.toThrow(new BadRequestException("Upload a PDF"));
+    });
+
+    it("limits each file to the maxFileSize rule's MB", async () => {
+      await expect(
+        service.presignUpload({ ...dto, size: 2 * MB }),
+      ).resolves.toBeTruthy();
+      await expect(
+        service.presignUpload({ ...dto, size: 2 * MB + 1 }),
+      ).rejects.toThrow(`File exceeds max size (${2 * MB} bytes)`);
+    });
+
+    it("confirms a key under the question it was presigned for, against the v2 rules", async () => {
+      const { key } = await service.presignUpload(dto);
+      s3Mock.on(HeadObjectCommand).resolves({
+        ContentLength: 1234,
+        ContentType: "application/pdf",
+      });
+
+      await expect(
+        service.confirmUpload(confirmFor(key)),
+      ).resolves.toMatchObject({ key, name: "id.pdf", size: 1234 });
+
+      s3Mock.on(HeadObjectCommand).resolves({
+        ContentLength: 2 * MB + 1,
+        ContentType: "application/pdf",
+      });
+      await expect(service.confirmUpload(confirmFor(key))).rejects.toThrow(
+        `Uploaded file exceeds max size (${2 * MB} bytes)`,
+      );
+    });
+
+    it("refuses a key confirmed under another question", async () => {
+      const { key } = await service.presignUpload(dto);
+
+      await expect(
+        service.confirmUpload({
+          ...confirmFor(key),
+          stepId: "persons",
+          fieldId: "photo",
+        }),
+      ).rejects.toThrow("Upload key does not match the confirmed field");
+    });
+
+    it("issues keys the submit check accepts for this form (#183)", async () => {
+      const presign = async (stepId: string, fieldId: string) => {
+        const { key } = await service.presignUpload({
+          ...dto,
+          stepId,
+          fieldId,
+        });
+        expect(
+          key.startsWith(questionKeyPrefix(dto.formId, stepId, fieldId)),
+        ).toBe(true);
+        return { key, name: "id.pdf", size: 1024, type: "application/pdf" };
+      };
+      const values = {
+        applicant: { proof: [await presign("applicant", "proof")] },
+        persons: [
+          { photo: [await presign("persons", "photo")] },
+          { photo: [await presign("persons", "photo")] },
+        ],
+      };
+      s3Mock.on(HeadObjectCommand).resolves({});
+      s3Mock.on(GetObjectTaggingCommand).resolves(scanTag("NO_THREATS_FOUND"));
+
+      // As runV2 calls it: file question keys by page key (#179).
+      await expect(
+        service.verifySubmissionFiles(
+          dto.formId,
+          new Map([
+            ["applicant", new Set(["proof"])],
+            ["persons", new Set(["photo"])],
+          ]),
+          values,
+        ),
+      ).resolves.toEqual({});
+      expect(s3Mock.commandCalls(HeadObjectCommand)).toHaveLength(3);
     });
   });
 
