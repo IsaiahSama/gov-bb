@@ -13,6 +13,7 @@ import {
   checkCatchmentRoutingHasMapping,
   serviceContractRecipeSchema,
   getRecipeVisibility,
+  v2,
   type PublicFormSummary,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
@@ -87,6 +88,57 @@ export function parseRecipe(
   return recipe;
 }
 
+/** A loaded form: a v1 recipe or a v2 definition (#49). */
+export type LoadedDefinition = ServiceContractRecipe | v2.FormDefinition;
+
+/**
+ * The checks a v2 definition gets before api v1 loads it (#49): the v2
+ * schema, whose refinements check ids and keys and the CAMS connector's keys,
+ * an `id` equal to the name it is stored under, and nothing the API doesn't
+ * serve yet (`checkServable`, #10). v1's catchment-routing check has nothing
+ * to add: v2 routing sits on the CAMS connector, whose schema requires the
+ * programme code. Throws on the first failure.
+ */
+export function parseV2Definition(
+  value: unknown,
+  formId: string,
+  source = `"${formId}"`,
+): v2.FormDefinition {
+  const result = v2.formDefinitionSchema.safeParse(value);
+  if (!result.success) {
+    throw new Error(
+      `Definition ${source} failed validation: ${result.error.message}`,
+    );
+  }
+  const definition = result.data;
+  if (definition.id !== formId) {
+    throw new Error(
+      `Definition ${source}: name "${formId}" does not match definition.id "${definition.id}"`,
+    );
+  }
+  const unservable = v2.checkServable(definition);
+  if (unservable.length > 0) {
+    throw new Error(`Definition ${source}: ${unservable.join("; ")}`);
+  }
+  // TODO(#90): run the definition validator here, so a definition whose ids
+  // or `components/…` refs name nothing in this build is refused.
+  return definition;
+}
+
+/**
+ * Parse a stored form as the format it is in (`formSchemaVersion`), with that
+ * format's checks: `parseRecipe` for v1, `parseV2Definition` for v2.
+ */
+export function parseDefinition(
+  value: unknown,
+  formId: string,
+  source?: string,
+): LoadedDefinition {
+  return v2.formSchemaVersion(value) === 2
+    ? parseV2Definition(value, formId, source)
+    : parseRecipe(value, formId, source);
+}
+
 /** A form's id and the SHA-256 of its recipe file's text, as written. */
 export interface RecipeTextHash {
   formId: string;
@@ -99,8 +151,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   private readonly recipesRoot: string;
   // formId → recipe, built from the flat `recipes/{formId}.json` files. Recipe
   // versioning was removed (#1196): there is one canonical file per form and no
-  // legacy versioned fallback (the Phase 2 decommission deleted it).
-  private recipes = new Map<string, ServiceContractRecipe>();
+  // legacy versioned fallback (the Phase 2 decommission deleted it). A file
+  // holds a v1 recipe or a v2 definition (#49).
+  private recipes = new Map<string, LoadedDefinition>();
   // formId → SHA-256 of the file's text, for the comparison with api_v2's
   // stored recipes (#3214). It describes the files, whatever `recipes` holds.
   private fileSha256 = new Map<string, string>();
@@ -194,7 +247,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   }
 
   async loadAll(): Promise<void> {
-    const next = new Map<string, ServiceContractRecipe>();
+    const next = new Map<string, LoadedDefinition>();
     const nextSha256 = new Map<string, string>();
 
     let entries: import("node:fs").Dirent[];
@@ -224,13 +277,12 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       const filePath = path.join(this.recipesRoot, file);
+      // The parse refuses a form whose own id isn't this name.
+      const formId = file.replace(/\.json$/, "");
       try {
-        const { recipe, sha256 } = await this.parseRecipeFile(
-          filePath,
-          file.replace(/\.json$/, ""),
-        );
-        next.set(recipe.formId, recipe);
-        nextSha256.set(recipe.formId, sha256);
+        const { recipe, sha256 } = await this.parseRecipeFile(filePath, formId);
+        next.set(formId, recipe);
+        nextSha256.set(formId, sha256);
       } catch (err) {
         const e = err as Error;
         this.logger.error(
@@ -245,7 +297,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Read, JSON-parse and check a recipe file (`parseRecipe`), and hash its
+   * Read, JSON-parse and check a recipe file (`parseDefinition`), and hash its
    * text. Throws with a descriptive message on any failure. Loads the
    * canonical flat `recipes/{formId}.json` (#1196: the versioned directory
    * path was removed).
@@ -253,7 +305,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
   private async parseRecipeFile(
     filePath: string,
     formId: string,
-  ): Promise<{ recipe: ServiceContractRecipe; sha256: string }> {
+  ): Promise<{ recipe: LoadedDefinition; sha256: string }> {
     const raw = await fs.readFile(filePath, "utf8");
     let parsed: unknown;
     try {
@@ -265,7 +317,7 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
       );
     }
     return {
-      recipe: parseRecipe(parsed, formId, filePath),
+      recipe: parseDefinition(parsed, formId, filePath),
       sha256: createHash("sha256").update(raw).digest("hex"),
     };
   }
@@ -277,9 +329,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Serve `recipes` in place of what was loaded. The caller has already put
-   * each one through `parseRecipe`.
+   * each one through `parseDefinition`.
    */
-  replaceAll(recipes: ReadonlyMap<string, ServiceContractRecipe>): void {
+  replaceAll(recipes: ReadonlyMap<string, LoadedDefinition>): void {
     this.recipes = new Map(recipes);
   }
 
@@ -289,11 +341,16 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
    * longer this loader's job — FormDefinitionsService applies one shared gate
    * (recipe visibility overridden by any `service_status` row) over these raw
    * (formId, visibility) pairs, for both the public list (#1646/#1835) and
-   * the maintenance list (#1694).
+   * the maintenance list (#1694). A v2 definition's entry comes from its own
+   * fields (`toFormSummary`, #49).
    */
   findAll(): PublicFormSummary[] {
     const out: PublicFormSummary[] = [];
     for (const [formId, recipe] of this.recipes) {
+      if ("schemaVersion" in recipe) {
+        out.push(v2.toFormSummary(recipe));
+        continue;
+      }
       out.push({
         formId,
         title: recipe.title,
@@ -317,7 +374,13 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
     return out;
   }
 
+  /**
+   * The v1 recipe stored as `formId`. A v2 definition resolves to null, so
+   * every reader of a recipe (the contract endpoint, drafts, submissions)
+   * treats it as missing until the API hydrates and serves v2 (#53, #55).
+   */
   findByFormId({ formId }: { formId: string }): ServiceContractRecipe | null {
-    return this.recipes.get(formId) ?? null;
+    const recipe = this.recipes.get(formId);
+    return recipe && !("schemaVersion" in recipe) ? recipe : null;
   }
 }

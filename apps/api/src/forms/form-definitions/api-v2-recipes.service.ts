@@ -7,11 +7,11 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { z } from "zod";
-import type { ServiceContractRecipe } from "@govtech-bb/form-types";
 import { RegistryService } from "@/registry/registry.service";
 import {
-  parseRecipe,
+  parseDefinition,
   RecipeFileLoaderService,
+  type LoadedDefinition,
   type RecipeTextHash,
 } from "./recipe-file-loader.service";
 
@@ -98,10 +98,11 @@ export function compareRecipeTextHashes(
  * Reads api_v2's stored form recipes once a minute (#3214), when
  * `RECIPE_SOURCE` is `shadow` or `api_v2`.
  *
- * It takes a whole set or nothing: every recipe gets the checks a file gets
- * (`parseRecipe`) and a trial expansion against this build's registry, and
- * the first failure rejects the set, so what was served stays. A failed read
- * is recorded and the next one tries again; it never stops the API.
+ * It takes a whole set or nothing: every recipe, v1 or v2, gets the checks a
+ * file gets (`parseDefinition`), a v1 recipe a trial expansion against this
+ * build's registry too, and the first failure rejects the set, so what was
+ * served stays. A failed read is recorded and the next one tries again; it
+ * never stops the API.
  */
 @Injectable()
 export class ApiV2RecipesService
@@ -223,15 +224,18 @@ export class ApiV2RecipesService
     const { forms } = storedFormRecipes.parse(await response.json());
     if (forms.length === 0) throw new Error("api_v2 returned no recipes");
 
-    const candidate = new Map<string, ServiceContractRecipe>();
+    const candidate = new Map<string, LoadedDefinition>();
     for (const { form_id: formId, recipe } of forms) {
       if (candidate.has(formId)) {
         throw new Error(`api_v2 returned ${formId} twice`);
       }
-      const parsed = parseRecipe(recipe, formId, `${formId} from api_v2`);
+      const parsed = parseDefinition(recipe, formId, `${formId} from api_v2`);
       // A recipe that names a component this build lacks must not replace
-      // one that works.
-      await this.registryService.hydrateForm(parsed);
+      // one that works. v1 hydration can't read a v2 definition.
+      // TODO(#53): trial-hydrate a v2 definition with the v2 path here.
+      if (!("schemaVersion" in parsed)) {
+        await this.registryService.hydrateForm(parsed);
+      }
       candidate.set(formId, parsed);
     }
 

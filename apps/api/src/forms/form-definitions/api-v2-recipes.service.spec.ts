@@ -20,6 +20,17 @@ const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
 const REAL_RECIPES_ROOT = path.join(__dirname, "recipes");
 const REFRESH_MS = 60_000;
 
+// #5's worked example (#88), a v2 definition, from form-types' fixtures.
+const V2_ID = "apply-for-offensive-matter-licence";
+const V2_FIXTURE = path.join(
+  path.dirname(require.resolve("@govtech-bb/form-types/package.json")),
+  `src/v2/fixtures/${V2_ID}.json`,
+);
+const v2Definition = async (changes: Record<string, unknown> = {}) => ({
+  ...JSON.parse(await fs.readFile(V2_FIXTURE, "utf8")),
+  ...changes,
+});
+
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
 
@@ -501,9 +512,55 @@ describe("ApiV2RecipesService", () => {
       expect(titlesServed(loader)).toEqual({ permit: "From the file" });
       expect(service.status().lastFailure?.message).toBe("database is down");
     });
+
+    it("installs nothing when a v2 definition fails its checks (#49)", async () => {
+      const good = await recipeText("permit");
+      const malformed = JSON.stringify(
+        await v2Definition({ settings: { visibility: "public" } }),
+      );
+
+      const result = await afterRejected(() =>
+        answer([stored("permit", good), stored(V2_ID, malformed)]),
+      );
+
+      expect(result.servedAfterRejected).toEqual(FILES);
+      expect(result.statusAfterRejected.lastFailure?.message).toContain(
+        `Definition ${V2_ID} from api_v2 failed validation`,
+      );
+      expect(result.secondRequest.has("if-none-match")).toBe(false);
+      expect(result.servedAfterGood).toEqual({ permit: "From api_v2" });
+    });
   });
 
   describe("in api_v2 mode", () => {
+    it("installs a set that mixes v1 and v2 definitions, trial-hydrating only the v1 ones (#49)", async () => {
+      const loader = await loaderOver({ permit: await recipeText("permit") });
+      const registry = registryWithBuiltins();
+      const hydrateForm = vi.spyOn(registry, "hydrateForm");
+      const service = serviceOver(loader, remote("api_v2"), registry);
+      const v1 = await recipeText("permit", { title: "From api_v2" });
+      const definition = await v2Definition();
+      fetchMock.mockResolvedValueOnce(
+        answer([
+          stored("permit", v1),
+          stored(V2_ID, JSON.stringify(definition)),
+        ]),
+      );
+
+      await started(service);
+
+      expect(titlesServed(loader)).toEqual({
+        permit: "From api_v2",
+        [V2_ID]: definition.title,
+      });
+      expect(service.status()).toMatchObject({
+        installed: { forms: 2 },
+        lastFailure: null,
+      });
+      expect(hydrateForm).toHaveBeenCalledTimes(1);
+      expect(hydrateForm.mock.calls[0]![0]).toMatchObject({ formId: "permit" });
+    });
+
     it("serves the set from api_v2, without a form the set no longer has", async () => {
       const loader = await loaderOver({
         permit: await recipeText("permit", { title: "From the file" }),
