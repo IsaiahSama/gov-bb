@@ -1,6 +1,6 @@
 import type { Logger } from "@nestjs/common";
 import { classifyRecipientField } from "@govtech-bb/form-types";
-import type { RecipientKind } from "@govtech-bb/form-types";
+import type { Processor, RecipientKind, v2 } from "@govtech-bb/form-types";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import {
   type SlackNotifierService,
@@ -11,6 +11,17 @@ import {
   formSchemaVersionOf,
   type SubmissionCreatedEvent,
 } from "./submissions.types";
+
+/** Operator Slack alerts cover the dispatches whose failure means staff never
+ *  hear about an application: the CaMS webhook (#2168), a v2 form's CAMS
+ *  connector (#77) and email (#2302). The consumer and the listener's
+ *  unresolved entries (#252) further narrow emails to skip the citizen's own
+ *  confirmation. Typed as the processor unions' types so a rename breaks the
+ *  build here rather than silently disabling an alert. */
+export const ALERTED_PROCESSOR_TYPES: readonly (
+  | Processor["type"]
+  | v2.Processor["type"]
+)[] = ["webhook", "cams", "email"];
 
 /** Who the indexed email entry sends to, classified the same way
  *  EmailProcessor resolves it (`submitted` is the citizen). Only the kind

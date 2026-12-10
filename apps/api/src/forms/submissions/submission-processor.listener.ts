@@ -10,6 +10,7 @@ import { FormDefinitionsService } from "@/forms/form-definitions/form-definition
 import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import sqsConfig from "@/config/sqs.config";
 import {
+  ALERTED_PROCESSOR_TYPES,
   emailRecipientKind,
   sendTerminalFailureAlert,
 } from "./terminal-failure-alert";
@@ -117,6 +118,7 @@ export class SubmissionProcessorListener {
       if (handler.gatesPipeline) continue;
 
       if (unresolved.has(index)) {
+        await this.alertUnresolved(payload, index);
         failures.push(index);
         continue;
       }
@@ -177,6 +179,37 @@ export class SubmissionProcessorListener {
       errName: "NoHandlerError",
       action:
         "Nothing was queued — nothing to redrive. Register the handler, then re-submit.",
+    });
+  }
+
+  /**
+   * Operator alert for a v2 entry that couldn't be resolved (#252), such as an
+   * MDA email whose recipient or subject is Missing or Invalid. Scoped as the
+   * consumer's terminal-failure alert is: alerted types only, never the
+   * citizen's receipt, never a smoke submission. The recipient kind is read
+   * from the snapshot entry, as an unresolved one has no resolved config: a
+   * bare `{ answer }` is the receipt. The message never holds a value.
+   */
+  private async alertUnresolved(
+    event: SubmissionCreatedEvent,
+    index: number,
+  ): Promise<void> {
+    if (event.isSmokeSubmission) return;
+    const { type } = event.processors[index];
+    if (!(ALERTED_PROCESSOR_TYPES as readonly string[]).includes(type)) return;
+    const recipientKind =
+      type === "email" ? emailRecipientKind(event, index) : null;
+    if (recipientKind === "submitted") return;
+    await sendTerminalFailureAlert(this.slack, this.logger, {
+      queueUrl: this.sqsConf.queueUrl,
+      formId: event.formId,
+      reference: event.referenceCode,
+      processorType: type,
+      index,
+      recipientKind,
+      reason: "a value couldn't be resolved — not sent",
+      errName: "UnresolvedProcessorError",
+      action: "Nothing was queued. Fix the definition, then re-submit.",
     });
   }
 

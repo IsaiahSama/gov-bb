@@ -157,6 +157,8 @@ Processors are declared per-form (inside the contract's `processors` array) and 
 
    In both modes, an entry whose type has no registered handler is not sent: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert (never for a smoke submission). Gating entries are never recorded or alerted here.
 
+   A v2 entry that can't be resolved (a Missing or Invalid value, such as an MDA email's recipient or subject, or a config that fails v2's resolved schema) is not sent either: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert, with a fixed reason and no value (#252). As in the consumer, only a webhook, CAMS or email entry is alerted, never the citizen's receipt (a bare `{ answer }` recipient), and never a smoke submission.
+
 ---
 
 ## 5. Persistence
@@ -250,7 +252,7 @@ Optional / conditionally required:
 - `SPREADSHEET_EXPORT_DIR` (defaults to `<cwd>/exports`)
 - `SQS_ENABLED`, `SQS_REGION`, `SQS_QUEUE_URL`, `SQS_ENDPOINT` (LocalStack)
 - `SQS_MAX_RECEIVE_COUNT` (default `3`; must mirror the queue's AWS-side redrive policy — the consumer uses it to detect the terminal attempt that fires the operator alert)
-- `SLACK_ALERTS_WEBHOOK_URL` (Slack incoming webhook for operator alerts: a submission dispatch that permanently failed, #2168; a processor with no registered handler, #224; a paid submission not sent on, #229. Unset ⇒ silent no-op, logged once at boot)
+- `SLACK_ALERTS_WEBHOOK_URL` (Slack incoming webhook for operator alerts: a submission dispatch that permanently failed, #2168; a processor with no registered handler, #224; a v2 entry that can't be resolved, #252; a paid submission not sent on, #229. Unset ⇒ silent no-op, logged once at boot)
 - `EZPAY_WEBHOOK_VERIFY_SIGNATURE`, `EZPAY_WEBHOOK_SECRET`
 - `TRACKER_LOOKUP_API_URL` (the application tracker's lookup API, its `lookup_api_endpoint`. Calls are SigV4-signed with the task role, except to `localhost`. Unset ⇒ CaMS status lookups answer `503`; everything else works)
 - `CHAT_CALLER_TOKEN` (the chat's caller token, #3623: the same value as the chat's `chat-caller-token` secret. Status lookups carrying it are throttled as one caller, §6.2. Unset ⇒ every lookup is throttled per IP. Never logged)
