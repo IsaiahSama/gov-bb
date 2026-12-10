@@ -41,9 +41,16 @@ import type { PageRepeat } from "./pages";
  *   one, and `endpoint.env` the one that holds a base URL. Both names start
  *   `FORM_WEBHOOK_`, so ops provision form webhooks' env vars under that
  *   prefix, and a definition can't send the API's own (`DB_PASSWORD`,
- *   `MDA_WEBHOOK_DESTINATIONS`) anywhere. Ops set every webhook's host, so
- *   a definition can't point one at a host that collects a form webhook's
- *   key. An endpoint's `path` stays on its base URL: it can't start
+ *   `MDA_WEBHOOK_DESTINATIONS`) anywhere. Ops set every webhook's host, and
+ *   an `apiKey` goes only to its own endpoint (#208): with `apiKey` auth,
+ *   `endpoint.env` must be named `FORM_WEBHOOK_<NAME>_URL` and `secretEnv`
+ *   exactly `FORM_WEBHOOK_<NAME>_KEY`. So a definition can't send one
+ *   endpoint's key to another endpoint's host, as long as ops provision
+ *   each key under its own endpoint's name. An `hmac` `secretEnv` isn't
+ *   paired: a signature doesn't send its secret, and a definition could
+ *   already sign for a host by naming that host's own endpoint. An
+ *   endpoint without `apiKey` auth may have any `FORM_WEBHOOK_` name.
+ *   An endpoint's `path` stays on its base URL: it can't start
  *   `//` or hold a `.` or `..` segment (`%2e` included), since endpoints
  *   skip the runtime URL check. Other inline secrets, such as a literal
  *   `Authorization` header, are #90's to reject.
@@ -79,7 +86,7 @@ import type { PageRepeat } from "./pages";
  * | webhook without `mapping`                     | `webhook`                                       | Kept |
  * | webhook `url`                                 | an `endpoint` whose env var holds its base URL  | Kept once ops set the env var per environment (#170) |
  * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
- * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`                | Kept once ops rename the env var |
+ * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`; with `apiKey` auth, `FORM_WEBHOOK_<NAME>_URL` and `FORM_WEBHOOK_<NAME>_KEY` (#208) | Kept once ops rename the env var |
  * | `endpoint.path`                               | the same, if it stays on the base URL           | Kept. A path that replaces the host has no v2 form |
  * | inline `secret` (top level or in `auth`), or credentials in `url` | `auth` with a `secretEnv`, to an `endpoint` | Kept once the secret is in an env var |
  * | `url` as json-logic                           | none: an `endpoint`                             | No recipe uses it, and it skipped the static URL check |
@@ -159,48 +166,69 @@ const processorSchemas = <
   z.discriminatedUnion("type", [
     z.strictObject({
       type: z.literal("webhook"),
-      config: z.strictObject({
-        // Refused, so a secret in a URL's path stays in env config (#170).
-        url: z
-          .never({
-            error:
-              "A webhook takes an endpoint, never a literal url: name its base URL's FORM_WEBHOOK_ env var",
-          })
-          .optional(),
-        // A base URL from an env var, plus an optional path on it.
-        endpoint: z.strictObject({
-          env: formWebhookEnv,
-          path: z
-            .string()
-            .regex(
-              /^(?!\/\/)[\w\-.~%/?&=+]*$/,
-              "path must be a relative path on the endpoint",
-            )
-            .refine(
-              (path) => !/(^|\/)(\.|%2e){1,2}(\/|\?|$)/i.test(path),
-              "path must not hold a . or .. segment",
-            )
+      config: z
+        .strictObject({
+          // Refused, so a secret in a URL's path stays in env config (#170).
+          url: z
+            .never({
+              error:
+                "A webhook takes an endpoint, never a literal url: name its base URL's FORM_WEBHOOK_ env var",
+            })
             .optional(),
+          // A base URL from an env var, plus an optional path on it.
+          endpoint: z.strictObject({
+            env: formWebhookEnv,
+            path: z
+              .string()
+              .regex(
+                /^(?!\/\/)[\w\-.~%/?&=+]*$/,
+                "path must be a relative path on the endpoint",
+              )
+              .refine(
+                (path) => !/(^|\/)(\.|%2e){1,2}(\/|\?|$)/i.test(path),
+                "path must not hold a . or .. segment",
+              )
+              .optional(),
+          }),
+          method: z.enum(["POST", "PUT", "PATCH"]).optional(),
+          headers: z.record(z.string().min(1), text).optional(),
+          auth: z
+            .discriminatedUnion("scheme", [
+              z.strictObject({
+                scheme: z.literal("hmac"),
+                secretEnv: formWebhookEnv,
+                signatureHeader: z.string().min(1).optional(),
+              }),
+              z.strictObject({
+                scheme: z.literal("apiKey"),
+                header: z.string().min(1),
+                secretEnv: formWebhookEnv,
+              }),
+              z.strictObject({ scheme: z.literal("none") }),
+            ])
+            .optional(),
+          timeoutMs: z.number().int().positive().max(30_000).optional(),
+        })
+        // An API key goes only to its own endpoint's host (#208).
+        .superRefine(({ endpoint, auth }, ctx) => {
+          if (auth?.scheme !== "apiKey") return;
+          if (!endpoint.env.endsWith("_URL")) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["endpoint", "env"],
+              message:
+                "An endpoint that gets an API key is named FORM_WEBHOOK_<NAME>_URL, and its key FORM_WEBHOOK_<NAME>_KEY",
+            });
+            return;
+          }
+          const key = `${endpoint.env.slice(0, -"_URL".length)}_KEY`;
+          if (auth.secretEnv !== key)
+            ctx.addIssue({
+              code: "custom",
+              path: ["auth", "secretEnv"],
+              message: `An API key goes only to its own endpoint: with ${endpoint.env}, secretEnv must be ${key}`,
+            });
         }),
-        method: z.enum(["POST", "PUT", "PATCH"]).optional(),
-        headers: z.record(z.string().min(1), text).optional(),
-        auth: z
-          .discriminatedUnion("scheme", [
-            z.strictObject({
-              scheme: z.literal("hmac"),
-              secretEnv: formWebhookEnv,
-              signatureHeader: z.string().min(1).optional(),
-            }),
-            z.strictObject({
-              scheme: z.literal("apiKey"),
-              header: z.string().min(1),
-              secretEnv: formWebhookEnv,
-            }),
-            z.strictObject({ scheme: z.literal("none") }),
-          ])
-          .optional(),
-        timeoutMs: z.number().int().positive().max(30_000).optional(),
-      }),
     }),
     z.strictObject({ type: z.literal("cams"), config: camsConfigSchema }),
     z.strictObject({

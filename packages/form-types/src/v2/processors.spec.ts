@@ -48,7 +48,7 @@ describe("v2 processorSchema", () => {
         auth: {
           scheme: "apiKey",
           header: "X-API-Key",
-          secretEnv: "FORM_WEBHOOK_CASE_KEY",
+          secretEnv: "FORM_WEBHOOK_CASE_API_KEY",
         },
       },
     },
@@ -183,6 +183,65 @@ describe("v2 processorSchema", () => {
           "A webhook takes an endpoint, never a literal url: name its base URL's FORM_WEBHOOK_ env var",
       }),
     ]);
+  });
+
+  // #208: an API key goes only to the host its own endpoint names, so one
+  // MDA's endpoint can't collect another's key.
+  const apiKey = (env: string, secretEnv: string) =>
+    webhook({
+      endpoint: { env },
+      auth: { scheme: "apiKey", header: "X-API-Key", secretEnv },
+    });
+
+  it("accepts an API key paired with its endpoint", () => {
+    ok(v2.processorSchema)(
+      apiKey("FORM_WEBHOOK_MDA_A_URL", "FORM_WEBHOOK_MDA_A_KEY"),
+    );
+  });
+
+  it.each([
+    // Another endpoint's key.
+    ["FORM_WEBHOOK_MDA_B_KEY"],
+    // A name that only starts with the endpoint's stem.
+    ["FORM_WEBHOOK_MDA_A_KEY_2"],
+    ["FORM_WEBHOOK_MDA_A_SECRET"],
+  ])(
+    "refuses an API key %s on FORM_WEBHOOK_MDA_A_URL, at its secretEnv",
+    (secretEnv) => {
+      const { error } = v2.processorSchema.safeParse(
+        apiKey("FORM_WEBHOOK_MDA_A_URL", secretEnv),
+      );
+      expect(error?.issues).toEqual([
+        expect.objectContaining({
+          path: ["config", "auth", "secretEnv"],
+          message:
+            "An API key goes only to its own endpoint: with FORM_WEBHOOK_MDA_A_URL, secretEnv must be FORM_WEBHOOK_MDA_A_KEY",
+        }),
+      ]);
+    },
+  );
+
+  it("refuses an API key on an endpoint whose name doesn't end _URL, at its env", () => {
+    const { error } = v2.processorSchema.safeParse(
+      apiKey("FORM_WEBHOOK_MDA_A", "FORM_WEBHOOK_MDA_A_KEY"),
+    );
+    expect(error?.issues).toEqual([
+      expect.objectContaining({
+        path: ["config", "endpoint", "env"],
+        message:
+          "An endpoint that gets an API key is named FORM_WEBHOOK_<NAME>_URL, and its key FORM_WEBHOOK_<NAME>_KEY",
+      }),
+    ]);
+  });
+
+  // A signature doesn't send its secret, so hmac isn't paired.
+  it("accepts an hmac secret not named after its endpoint", () => {
+    ok(v2.processorSchema)(
+      webhook({
+        endpoint: { env: "FORM_WEBHOOK_MDA_A_URL" },
+        auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_MDA_B_HMAC" },
+      }),
+    );
   });
 
   it.each([
@@ -645,7 +704,7 @@ describe("v1 processors convert to v2 processors", () => {
           auth: {
             scheme: "apiKey",
             header: "X-Key",
-            secretEnv: "FORM_WEBHOOK_CASE_KEY",
+            secretEnv: "FORM_WEBHOOK_CASE_API_KEY",
           },
         },
       },
