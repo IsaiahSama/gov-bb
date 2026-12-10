@@ -160,6 +160,17 @@ const feeForm = {
       when: { op: "selected", question: "band", option: "b" },
       actions: [{ type: "setValue", target: "inbox", value: "b@mes.gov.bb" }],
     },
+    {
+      id: "band-a-own-inbox",
+      when: { op: "selected", question: "band", option: "a" },
+      actions: [
+        {
+          type: "setValue",
+          target: "set-inbox",
+          value: { op: "concat", args: [{ answer: "name" }, "@mes.gov.bb"] },
+        },
+      ],
+    },
   ],
   calculated: [
     {
@@ -183,6 +194,14 @@ const feeForm = {
         fallback: "other@mes.gov.bb",
       },
     },
+    // Addresses an applicant chooses, which the definition check refuses
+    // (#240): one by its expression, one by the rule above.
+    {
+      id: "own-inbox",
+      valueType: "string",
+      expression: { op: "concat", args: [{ answer: "name" }, "@mes.gov.bb"] },
+    },
+    { id: "set-inbox", valueType: "string", expression: "unit@mes.gov.bb" },
   ],
 } as unknown as PlacedForm;
 
@@ -859,32 +878,29 @@ describe("SubmissionProcessorListener — v2 form", () => {
 
   // The definition check refuses this when it loads (#240). Here the
   // address is valid, so only the listener's own check stops it.
-  it("fails an email whose recipient reads an answer, though it resolves to an address", async () => {
-    const event = await store([
-      {
-        type: "email",
-        config: {
-          recipient: {
-            op: "concat",
-            args: [{ answer: "name" }, "@mes.gov.bb"],
-          },
-        },
-      },
-    ]);
-    const logged = vi
-      .spyOn(Logger.prototype, "error")
-      .mockImplementation(() => undefined);
+  it.each([
+    ["directly", { op: "concat", args: [{ answer: "name" }, "@mes.gov.bb"] }],
+    ["through a calculated value's expression", { value: "own-inbox" }],
+    ["through a setValue rule on a calculated value", { value: "set-inbox" }],
+  ])(
+    "fails an email whose recipient reads an answer %s, though it resolves to an address",
+    async (_, recipient) => {
+      const event = await store([{ type: "email", config: { recipient } }]);
+      const logged = vi
+        .spyOn(Logger.prototype, "error")
+        .mockImplementation(() => undefined);
 
-    const { enqueue, repo } = await dispatch(event);
+      const { enqueue, repo } = await dispatch(event);
 
-    const [[, error]] = logged.mock.calls;
-    logged.mockRestore();
-    expect(error).toEqual(
-      new Error("Processor[0] (email) recipient reads an answer"),
-    );
-    expect(enqueue).not.toHaveBeenCalled();
-    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
-  });
+      const [[, error]] = logged.mock.calls;
+      logged.mockRestore();
+      expect(error).toEqual(
+        new Error("Processor[0] (email) recipient reads an answer"),
+      );
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+    },
+  );
 
   it("records every non-gating entry failed, with or without a handler, when the form's v2 definition is gone (#224)", async () => {
     const producer = makeProducer();

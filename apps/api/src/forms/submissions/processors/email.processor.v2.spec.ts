@@ -125,7 +125,7 @@ async function run(
   const config = {
     get: (key: string) =>
       ({
-        "email.defaultRecipient": "testing@govtech.bb",
+        "email.defaultRecipient": "default-inbox@govtech.bb",
         "email.requireResolvedRecipient": require,
       })[key],
   } as unknown as ConfigService;
@@ -610,7 +610,7 @@ describe("the textbook grant's emails go where v1 sends them", () => {
     expect(runs.map(({ to, templates }) => ({ to, templates }))).toEqual([
       { to: [["jane@example.com"]], templates: [RECEIPT] },
       { to: [[address]], templates: [SUMMARY] },
-      { to: [["testing@govtech.bb"]], templates: [SUMMARY] },
+      { to: [["default-inbox@govtech.bb"]], templates: [SUMMARY] },
     ]);
   });
 });

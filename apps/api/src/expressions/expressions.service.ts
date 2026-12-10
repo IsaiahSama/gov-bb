@@ -131,14 +131,7 @@ function evaluateV2(
     case "email": {
       const { recipient, subject } = p.config;
       const config = { ...p.config };
-      if (
-        typeof recipient === "object" &&
-        !(
-          "answer" in recipient ||
-          "context" in recipient ||
-          "contact" in recipient
-        )
-      ) {
+      if (v2.isExpressionRecipient(recipient)) {
         const address = value(recipient);
         // Never the value in the message: it can be any text.
         if (!z.email().safeParse(address).success)

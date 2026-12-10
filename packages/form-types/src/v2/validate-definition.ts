@@ -317,6 +317,26 @@ const hasOption = (node: Found["node"], option: string) =>
   !node ||
   (node.kind === "choice" && node.options.some(({ id }) => id === option));
 
+type EmailRecipient = Extract<
+  Processor,
+  { type: "email" }
+>["config"]["recipient"];
+
+/**
+ * Whether an email recipient is an expression the API evaluates on submit
+ * (#247), such as a lookup or a calculated value: not a fixed address, the
+ * bare `{ answer }` receipt, `departmentEmail` or the contact, which the
+ * email handler reads.
+ */
+export function isExpressionRecipient(
+  recipient: EmailRecipient,
+): recipient is Extract<EmailRecipient, { value: string } | { op: string }> {
+  return (
+    typeof recipient === "object" &&
+    !("answer" in recipient || "context" in recipient || "contact" in recipient)
+  );
+}
+
 /**
  * Whether an email recipient other than the bare `{ answer }` receipt can
  * hold an answer's text, directly or through calculated values: their
@@ -327,16 +347,10 @@ const hasOption = (node: Found["node"], option: string) =>
  * (#247).
  */
 export function recipientCarriesAnswer(
-  recipient: Extract<Processor, { type: "email" }>["config"]["recipient"],
+  recipient: EmailRecipient,
   form: Pick<FormDefinition, "calculated" | "logic">,
 ): boolean {
-  if (
-    typeof recipient !== "object" ||
-    "answer" in recipient ||
-    "context" in recipient ||
-    "contact" in recipient
-  )
-    return false;
+  if (!isExpressionRecipient(recipient)) return false;
   // `seen` stops a loop of values.
   const carries = (value: Expression, seen: Set<string>): boolean => {
     if (typeof value !== "object" || "context" in value) return false;
