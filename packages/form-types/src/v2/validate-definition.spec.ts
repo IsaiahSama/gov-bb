@@ -2030,7 +2030,7 @@ describe("v2 validateDefinition", () => {
       ]),
     ];
 
-    it.each<[string, unknown, unknown[]?]>([
+    it.each<[string, unknown, unknown[]?, unknown[]?]>([
       ["the applicant's receipt", { answer: "email" }],
       ["the department", { context: "departmentEmail" }],
       ["the form's contact", { contact: "email" }],
@@ -2058,8 +2058,18 @@ describe("v2 validateDefinition", () => {
         { value: "a" },
         [calc("a", toText({ value: "b" })), calc("b", toText({ value: "a" }))],
       ],
-    ])("accepts an email to %s", (_, recipient, calculated) =>
-      expect(emailTo(recipient, calculated)).toEqual([]),
+      [
+        "a value beside one a rule sets from an answer",
+        { value: "office" },
+        [...office, calc("other", "other@example.invalid")],
+        [
+          rule("set-other", [
+            { type: "setValue", target: "other", value: { answer: "email" } },
+          ]),
+        ],
+      ],
+    ])("accepts an email to %s", (_, recipient, calculated, logic) =>
+      expect(emailTo(recipient, calculated, logic)).toEqual([]),
     );
 
     it.each<[string, unknown, unknown[]?, unknown[]?]>([
@@ -2098,6 +2108,12 @@ describe("v2 validateDefinition", () => {
         { value: "office" },
         office,
         setOffice,
+      ],
+      [
+        "a value a disabled rule sets from an answer",
+        { value: "office" },
+        office,
+        setOffice.map((r) => ({ ...r, enabled: false })),
       ],
       [
         "a lookup that gives a value a rule sets from an answer",
