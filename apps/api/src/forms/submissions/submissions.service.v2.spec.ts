@@ -1,4 +1,9 @@
-import { BadRequestException, HttpStatus, Logger } from "@nestjs/common";
+import {
+  BadRequestException,
+  HttpStatus,
+  Logger,
+  NotImplementedException,
+} from "@nestjs/common";
 import type { PlacedForm } from "@govtech-bb/form-runtime";
 import type { v2 } from "@govtech-bb/form-types";
 import { FormSubmissionStatus } from "@/database/entities/form-submission.entity";
@@ -237,6 +242,28 @@ describe("SubmissionsService.submit, v2 (#219)", () => {
       expect(ezpay.createPayment).not.toHaveBeenCalled();
     },
   );
+
+  // Until #82 routes v2 catchments. `cams` above has no routing, so it's taken.
+  it("refuses a v2 form whose CAMS connector routes by catchment with a 501, storing and emitting nothing", async () => {
+    const routed = {
+      ...cams,
+      config: {
+        ...cams.config,
+        catchmentRouting: { coordinates: "email", parish: "name" },
+      },
+    } as v2.Processor;
+    const { service, repo, emitted, ezpay } = setUp(
+      makeForm([email, routed, payment]),
+    );
+
+    const err = await submit(service).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(NotImplementedException);
+    expect((err as NotImplementedException).getStatus()).toBe(501);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(emitted()).toEqual([]);
+    expect(ezpay.createPayment).not.toHaveBeenCalled();
+  });
 
   it("gates a v2 payment: PENDING_PAYMENT, EZPay opened with the evaluated payment, and the deferred result returned", async () => {
     const { service, saved, emitted, ezpay } = setUp(

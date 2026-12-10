@@ -1,4 +1,9 @@
-import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotImplementedException,
+} from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { DeepPartial } from "typeorm";
 import {
@@ -82,6 +87,18 @@ export class SubmissionsService {
     // its payment is decided by `resolvePaymentV2` (#21), and it has no
     // catchment routing until its CAMS connector routes (#82).
     const definition = "schemaVersion" in contract ? contract : undefined;
+
+    // Until #82 routes v2 catchments, a form whose CAMS connector routes by
+    // catchment stays refused with a 501, as every v2 form was: otherwise its
+    // MDA would get the base programme code, not the polyclinic's. Nothing is
+    // stored. Remove this with #82.
+    if (
+      definition?.processors?.some(
+        (p) => p.type === "cams" && p.config.catchmentRouting,
+      )
+    ) {
+      throw new NotImplementedException("This form can't take submissions yet");
+    }
 
     // #1936: reject a submission whose form has closed. The UI gates this too,
     // but a direct POST would otherwise slip through. Smoke submissions bypass
