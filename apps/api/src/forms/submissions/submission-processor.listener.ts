@@ -10,6 +10,7 @@ import { FormDefinitionsService } from "@/forms/form-definitions/form-definition
 import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import sqsConfig from "@/config/sqs.config";
 import {
+  ALERTED_PROCESSOR_TYPES,
   emailRecipientKind,
   sendTerminalFailureAlert,
 } from "./terminal-failure-alert";
@@ -67,14 +68,16 @@ export class SubmissionProcessorListener {
         err,
       );
       // v2 (#218): no definition, or its logic threw, so no entry can run.
-      // Record each non-gating one, and alert one with no handler, as the
-      // loop below does (#224). v1 records none.
+      // Record each non-gating one, and alert it as the loop below does:
+      // one with no handler (#224), else as unresolved (#252). v1 records
+      // none.
       if (formSchemaVersionOf(payload.meta) === 2) {
         const failed: number[] = [];
         for (const [index, { type }] of payload.processors.entries()) {
           const handler = this.processorFactory.resolveByType(type);
           if (handler?.gatesPipeline) continue;
           if (!handler) await this.alertUnhandled(payload, index);
+          else await this.alertUnresolved(payload, index, "definition");
           failed.push(index);
         }
         if (failed.length > 0)
@@ -117,6 +120,7 @@ export class SubmissionProcessorListener {
       if (handler.gatesPipeline) continue;
 
       if (unresolved.has(index)) {
+        await this.alertUnresolved(payload, index);
         failures.push(index);
         continue;
       }
@@ -177,6 +181,49 @@ export class SubmissionProcessorListener {
       errName: "NoHandlerError",
       action:
         "Nothing was queued — nothing to redrive. Register the handler, then re-submit.",
+    });
+  }
+
+  /**
+   * Operator alert for a v2 entry that couldn't be resolved (#252), such as an
+   * MDA email whose recipient or subject is Missing or Invalid. Scoped as the
+   * consumer's terminal-failure alert is: alerted types only, never the
+   * citizen's receipt, never a smoke submission. The recipient kind is read
+   * from the snapshot entry, as an unresolved one has no resolved config: a
+   * bare `{ answer }` is the receipt. The message never holds a value.
+   * `definition`: the whole list failed, as the definition couldn't be
+   * loaded (missing, or a database error) or its logic threw.
+   */
+  private async alertUnresolved(
+    event: SubmissionCreatedEvent,
+    index: number,
+    cause: "entry" | "definition" = "entry",
+  ): Promise<void> {
+    if (event.isSmokeSubmission) return;
+    const { type } = event.processors[index];
+    if (!(ALERTED_PROCESSOR_TYPES as readonly string[]).includes(type)) return;
+    const recipientKind =
+      type === "email" ? emailRecipientKind(event, index) : null;
+    if (recipientKind === "submitted") return;
+    await sendTerminalFailureAlert(this.slack, this.logger, {
+      queueUrl: this.sqsConf.queueUrl,
+      formId: event.formId,
+      reference: event.referenceCode,
+      processorType: type,
+      index,
+      recipientKind,
+      errName: "UnresolvedProcessorError",
+      ...(cause === "entry"
+        ? {
+            reason: "a value couldn't be resolved — not sent",
+            action: "Nothing was queued. Fix the definition, then re-submit.",
+          }
+        : {
+            reason:
+              "the form's v2 definition couldn't be loaded or its logic threw — not sent",
+            action:
+              "Nothing was queued. Check the form's v2 definition and the API logs for the cause, then re-submit.",
+          }),
     });
   }
 

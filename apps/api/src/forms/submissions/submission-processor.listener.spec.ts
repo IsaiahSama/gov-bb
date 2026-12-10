@@ -687,7 +687,10 @@ describe("SubmissionProcessorListener — v2 form", () => {
       },
       { processors: processors as Processor[] },
     );
-  const dispatch = async (event: SubmissionCreatedEvent) => {
+  const dispatch = async (
+    event: SubmissionCreatedEvent,
+    slack = makeSlack(),
+  ) => {
     const producer = makeProducer();
     const repo = makeRepo();
     await makeListener(
@@ -696,13 +699,15 @@ describe("SubmissionProcessorListener — v2 form", () => {
         makeProcessor("cams"),
         makeProcessor("email"),
         makeProcessor("payment", true),
+        makeProcessor("spreadsheet"),
       ]),
       producer,
       true,
       new ExpressionsService(),
       repo,
+      slack,
     ).handleSubmissionCreated(event);
-    return { enqueue: producer.enqueue, repo };
+    return { enqueue: producer.enqueue, repo, slack };
   };
 
   afterEach(() => vi.useRealTimers());
@@ -923,12 +928,69 @@ describe("SubmissionProcessorListener — v2 form", () => {
     );
 
     expect(producer.enqueue).not.toHaveBeenCalled();
-    // Only the entry with no handler is alerted; payment is neither.
-    expect(slack.notify).toHaveBeenCalledTimes(1);
-    expect(slack.notify.mock.calls[0][0]).toContain("processor=ghost");
-    expect(slack.notify.mock.calls[0][0]).toContain("index=2");
+    // Each non-gating entry is alerted (#224, #252); payment is neither.
+    const alerts = slack.notify.mock.calls.map(([msg]) => String(msg));
+    expect(alerts).toHaveLength(3);
+    expect(alerts[0]).toContain("processor=webhook index=1");
+    expect(alerts[0]).toContain("error=UnresolvedProcessorError");
+    expect(alerts[1]).toContain("processor=ghost index=2");
+    expect(alerts[1]).toContain("error=NoHandlerError");
+    expect(alerts[2]).toContain("processor=webhook index=3");
     expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 2, 3]);
   });
+
+  // #252: the whole list fails, so each alerted entry is told, with this
+  // path's own reason. The receipt is still never alerted.
+  it.each([
+    ["is gone", async () => null],
+    [
+      "can't be loaded",
+      async () => {
+        throw new Error("connection refused");
+      },
+    ],
+  ])(
+    "alerts an MDA email and a CAMS entry, not the receipt, when the form's v2 definition %s",
+    async (_, findV2ByFormId) => {
+      const repo = makeRepo();
+      const slack = makeSlack();
+      await new SubmissionProcessorListener(
+        makeFactory([makeProcessor("email"), makeProcessor("cams")]),
+        makeProducer(),
+        makeSqsConfig(true) as any,
+        new ExpressionsService(),
+        repo as any,
+        { findV2ByFormId } as never,
+        slack as any,
+      ).handleSubmissionCreated(
+        await store([
+          { type: "email", config: { recipient: "mda@example.gov.bb" } },
+          { type: "cams", config: {} },
+          { type: "email", config: { recipient: { answer: "name" } } },
+        ]),
+      );
+
+      const alerts = slack.notify.mock.calls.map(([msg]) => String(msg));
+      expect(alerts).toHaveLength(2);
+      expect(alerts[0]).toContain("processor=email index=0 recipient=literal");
+      expect(alerts[1]).toContain("processor=cams index=1");
+      for (const msg of alerts) {
+        expect(msg).toContain(
+          "the form's v2 definition couldn't be loaded or its logic threw",
+        );
+        expect(msg).toContain("error=UnresolvedProcessorError");
+        expect(msg).toContain(
+          "Check the form's v2 definition and the API logs",
+        );
+        expect(msg).not.toContain("mda@example.gov.bb");
+        expect(msg).not.toContain("Jane");
+      }
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith(
+        "sub-1",
+        [0, 1, 2],
+      );
+    },
+  );
 
   it("records no failure for a gating entry, which payment resolves at submit", async () => {
     const event = await store([
@@ -989,5 +1051,108 @@ describe("SubmissionProcessorListener — v2 form", () => {
     expect(process).toHaveBeenCalledWith(
       expect.objectContaining({ processors: [cams], processorIndex: 0 }),
     );
+  });
+
+  describe("alerts an entry that can't be resolved (#252)", () => {
+    // Hidden on submit, so Missing.
+    const mdaEmail = {
+      type: "email",
+      config: {
+        recipient: "mda@example.gov.bb",
+        subject: { answer: "hidden" },
+      },
+    };
+    // A school lookup that picks "Jane", no email address (#247).
+    const schoolEmail = {
+      type: "email",
+      config: { recipient: { op: "toText", args: [{ answer: "name" }] } },
+    };
+    const receipt = {
+      type: "email",
+      config: { recipient: { answer: "name" }, subject: { answer: "hidden" } },
+    };
+    const unresolvedCams = {
+      type: "cams",
+      config: { applicant: { name: ["name"], email: "email" } },
+    };
+
+    const expectAlert = (slack: { notify: Mock }, ...parts: string[]): void => {
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      const msg = slack.notify.mock.calls[0][0] as string;
+      for (const part of [
+        "couldn't be resolved",
+        "form=fees",
+        "reference=REF-1",
+        "error=UnresolvedProcessorError",
+        "Fix the definition, then re-submit.",
+        ...parts,
+      ])
+        expect(msg).toContain(part);
+      // Never an answer or an address.
+      for (const value of ["Jane", "Never shown", "mda@example.gov.bb"])
+        expect(msg).not.toContain(value);
+    };
+
+    it.each([
+      ["a fixed MDA address with a Missing subject", mdaEmail, "literal"],
+      ["a school address that isn't one", schoolEmail, "unknown"],
+    ])("alerts an email to %s", async (_, email, kind) => {
+      const { enqueue, repo, slack } = await dispatch(await store([email]));
+
+      expectAlert(slack, "processor=email", "index=0", `recipient=${kind}`);
+      expect(enqueue).not.toHaveBeenCalled();
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+    });
+
+    it("alerts a CAMS entry", async () => {
+      const { slack, repo } = await dispatch(await store([unresolvedCams]));
+
+      expectAlert(slack, "processor=cams", "index=0");
+      expect(slack.notify.mock.calls[0][0]).not.toContain("recipient=");
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+    });
+
+    it("doesn't alert the citizen's receipt, but records it", async () => {
+      const { slack, repo } = await dispatch(await store([receipt, mdaEmail]));
+
+      expectAlert(slack, "index=1");
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1]);
+    });
+
+    it("doesn't alert a type outside the alerted ones, but records it", async () => {
+      // Defensive only: v2's schema has no spreadsheet, so a real v2
+      // snapshot never holds one. Here it can't be resolved.
+      const spreadsheet = { type: "spreadsheet", config: {} };
+      const { slack, repo } = await dispatch(
+        await store([spreadsheet, unresolvedCams]),
+      );
+
+      expectAlert(slack, "processor=cams", "index=1");
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1]);
+    });
+
+    it("doesn't alert a smoke submission, but records it", async () => {
+      const event = await store([mdaEmail, unresolvedCams]);
+      const { slack, repo } = await dispatch({
+        ...event,
+        isSmokeSubmission: true,
+      });
+
+      expect(slack.notify).not.toHaveBeenCalled();
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1]);
+    });
+
+    it("still queues the other entries when Slack fails", async () => {
+      const slack = makeSlack();
+      slack.notify.mockRejectedValue(new Error("Slack is down"));
+      const { enqueue, repo } = await dispatch(
+        await store([mdaEmail, webhook]),
+        slack,
+      );
+
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      expect(enqueue).toHaveBeenCalledWith(expect.anything(), "webhook", 1);
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+    });
   });
 });

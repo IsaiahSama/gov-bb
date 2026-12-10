@@ -15,26 +15,15 @@ import {
 } from "@aws-sdk/client-sqs";
 import sqsConfig from "@/config/sqs.config";
 import { SlackNotifierService } from "@/notifications/slack-notifier.service";
-import type { Processor, v2 } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
 import type { SubmissionCreatedEvent } from "../submissions.types";
 import {
+  ALERTED_PROCESSOR_TYPES,
   emailRecipientKind,
   sendTerminalFailureAlert,
 } from "../terminal-failure-alert";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
-
-/** Operator Slack alerts cover the dispatches whose failure means staff never
- *  hear about an application: the CaMS webhook (#2168), a v2 form's CAMS
- *  connector (#77) and email (#2302). Emails are further narrowed in
- *  alertTerminalFailure to skip the citizen's own confirmation. Typed as the
- *  processor unions' types so a rename breaks the build here rather than
- *  silently disabling an alert. */
-const ALERTED_PROCESSOR_TYPES: readonly (
-  | Processor["type"]
-  | v2.Processor["type"]
-)[] = ["webhook", "cams", "email"];
 
 @Injectable()
 export class SqsConsumerService
