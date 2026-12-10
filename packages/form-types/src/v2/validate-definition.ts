@@ -954,9 +954,16 @@ export function validateDefinition(
           where,
           "goTo leads to a later page, never a confirmation or repeating page",
         );
-      if (from && found)
-        for (let skipped = from.at + 1; skipped < found.at; skipped++)
+      else if (from && found)
+        for (let skipped = from.at + 1; skipped < found.at; skipped++) {
           hideable.add(skipped);
+          if (form.steps[skipped]?.role === "review")
+            report(
+              "fixed-page-hidden",
+              where,
+              "The review page always shows: no goTo skips it",
+            );
+        }
     });
   });
 

@@ -1207,6 +1207,23 @@ describe("v2 validateDefinition", () => {
       expect(issues(logic([rule("a", [action])]))).toEqual([expected]),
     );
 
+    // The pages a goTo skips count as hidden (logic.ts).
+    it("reports a goTo that skips the review page", () => {
+      const definition = form([page("about", [text("name")])], {
+        logic: [
+          rule("a", [{ type: "goTo", from: "about", target: "declaration" }]),
+        ],
+      });
+      definition.steps.splice(
+        -1,
+        0,
+        page("declaration", [], { role: "declaration" }),
+      );
+      expect(issues(definition)).toEqual([
+        ["fixed-page-hidden", target(0, "target")],
+      ]);
+    });
+
     it.each<[string, unknown, Issue[]]>([
       [
         "a rule scoped to a page that doesn't repeat",
