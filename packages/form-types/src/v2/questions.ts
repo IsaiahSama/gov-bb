@@ -123,8 +123,9 @@ import {
  *   question. The registry (#61, #71, #75) holds `Component`s: a question
  *   without what places it (`type`, `id`, `key`, `visible`, `layout`).
  * - The ref sets those itself. With no `id`, its id is the component's name
- *   (#8): read it with `effectiveId` (ids.ts). Parsing leaves a ref as it is,
- *   so a stored definition reads back byte for byte (#92). Everything else
+ *   (#8): read it with `effectiveId` (ids.ts). Parsing adds nothing to a
+ *   ref, so a definition already in schema order (#92's canonical form)
+ *   reads back unchanged. Everything else
  *   comes from the component, as changed by `overrides`. Their schema and
  *   merge are #8's. Neither carries logic.
  * - Refs name built-in components only (G6): no recipe uses a DB-backed
@@ -155,7 +156,7 @@ import {
  * | select (270 in 83)                          | choice, single, dropdown                              | Kept |
  * | checkbox with several options (26 in 17)    | choice, multiple, checkboxes                          | Kept |
  * | checkbox with one option (234 in 93)        | choice, single, checkboxes                            | Kept: the answer is still the value as a string |
- * | checkbox with no options (1: jobstart-plus-programme's `previous-working-here`, "I am currently working here") | a one-option checkbox: choice, single, checkboxes, optional as today. Ticked, it submits its option's value as a string | Changed (owner decision on #84, a bug fix): today it shows its label with nothing to tick and is always empty. Ticked, the MDA email shows it |
+ * | checkbox with no options (1: jobstart-plus-programme's `previous-working-here`, "I am currently working here") | a one-option checkbox: choice, single, checkboxes, optional as today. Its option is value `currently-working-here`, label "I am currently working here", and the question's label is hidden (`parts.label.visible: false`), so the text shows once. Ticked, it submits that value | Changed (owner decision on #84, a bug fix): today it shows its label with nothing to tick and is always empty. Ticked, the MDA email shows it |
  * | bullets in a one-option checkbox's label (2) | a content block above it; the option keeps a short label (#81) | Kept |
  * | checkbox-accordion (2 in 2)                 | choice, multiple, accordion. The groups' options become the question's, in order; each group lists their ids | Kept |
  * | show-hide (17 in 13)                        | boolean, disclosure, `review: false`                  | Kept |

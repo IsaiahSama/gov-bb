@@ -58,6 +58,7 @@ describe("v2 optionSchema", () => {
     },
     // v1's disabled: nothing reads it, so it goes.
     { id: "friend", label: "Friend", value: "friend", disabled: true },
+    { id: "yes", label: "Yes", value: "yes", visible: "no" },
   ])("rejects %j", bad(v2.optionSchema));
 });
 
@@ -540,6 +541,16 @@ describe("v2 questionSchema", () => {
       { hint: "Where it is" },
       { required: required("Enter it") },
     ].map((rest) => text("a", { kind: "hidden", ...rest })),
+    text("Coordinates", { kind: "hidden" }),
+    text("a", { kind: "hidden", key: "a.b" }),
+    // Every question's own fields keep their types.
+    text("a", { label: 42 }),
+    text("a", { visible: "no" }),
+    text("a", { validation: { required: true } }),
+    text("a", { parts: { label: { visible: false, hidden: true } } }),
+    text("a", { kind: "number", config: { mask: "999" } }),
+    text("a", { kind: "number", config: { prefix: "" } }),
+    text("a", { kind: "date", config: { width: "short" } }),
     text("a", { repeat: { min: 0, max: 4 } }),
     text("a", { parts: { legend: { visible: false } } }),
     text("a", { layout: { under: { question: "q", option: "Yes" } } }),
@@ -552,6 +563,12 @@ describe("v2 questionSchema", () => {
     },
     { ...choice({}), config: undefined },
     choice({ selection: "single" }),
+    choice({ selection: "multiple", presentation: "grid" }),
+    choice({ selection: "some", presentation: "radio" }),
+    // A one-option checkbox takes either selection, so only the enum stops this.
+    choice({ selection: "some", presentation: "checkboxes" }, [
+      option("asthma"),
+    ]),
     choice({ selection: "multiple", presentation: "radio" }),
     choice({ selection: "multiple", presentation: "dropdown" }),
     choice({ selection: "single", presentation: "checkboxes" }),
@@ -604,6 +621,10 @@ describe("v2 questionSchema", () => {
       [
         "a group id that isn't kebab-case",
         accordion([group("Group_A", "yes", "no")]),
+      ],
+      [
+        "a group label that isn't rich text",
+        accordion([{ ...group("a", "yes", "no"), label: 42 }]),
       ],
       [
         "a higherRisk that isn't a boolean",
@@ -695,6 +716,8 @@ describe("v2 componentRefSchema", () => {
     { type: "question", ref: "components/email", label: "Your email" },
     { type: "question", ref: "components/email", kind: "email" },
     { type: "question", ref: "components/email", overrides: [] },
+    { type: "question", ref: "components/email", key: "a.b" },
+    { type: "component", ref: "components/email" },
   ])("rejects %j", bad(v2.componentRefSchema));
 });
 
