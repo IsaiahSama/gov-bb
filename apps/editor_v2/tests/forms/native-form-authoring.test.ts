@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { nativeDefinition } from "../helpers/native-definition";
+import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 import {
   $createParagraphNode,
   $createTextNode,
@@ -163,6 +165,45 @@ test("a new page takes a readable id from its title, in one namespace with quest
   } finally {
     editor.dispose();
   }
+});
+
+test("a new page's id, its submitted key too, avoids the form-level keys as well as ids (#42)", () => {
+  const pageNamed = (value: AnyFormDefinition, title: string, before?: string) => {
+    const editor = setup(value);
+
+    try {
+      editor.update(
+        () => {
+          const nodes = [
+              $createWidgetNode("page-break"),
+              $createPageTitleNode().append($createTextNode(title)),
+            ],
+            next = $getRoot()
+              .getChildren()
+              .find((node) => before && $native(node).page?.id === before);
+
+          if (next) for (const node of nodes) next.insertBefore(node);
+          else $getRoot().append(...nodes);
+        },
+        { discrete: true },
+      );
+
+      return exported(editor).steps.map((step) => step.id);
+    } finally {
+      editor.dispose();
+    }
+  };
+
+  // The calculated value "score" submits under the key "amount"
+  expect(pageNamed(form, "Amount")).toEqual(["page", "amount-2"]);
+  // The household page repeats under the key "members"
+  expect(pageNamed(nativeDefinition(repeat), "Members", "review-page")).toEqual([
+    "requester-page",
+    "household-members-page",
+    "members-2",
+    "review-page",
+    "confirmation-page",
+  ]);
 });
 
 // A page made with "---": a page break and an empty title, with the caret in the title

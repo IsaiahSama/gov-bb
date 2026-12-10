@@ -359,7 +359,7 @@ describe("native reference, type and dependency validation", () => {
     rejects((value) => {
       Object.assign(value, { blocks: nativeBlocks(value) });
       Reflect.deleteProperty(value, "steps");
-    }, "missing-property");
+    }, "flat-blocks");
   });
   test("submitted keys follow v2's scopes, as checkIdsAndKeys reads them (#42)", () => {
     // The canvas's own scopes: a repeating page's key is its repeat key, and a calculated value is scoped to the
@@ -424,6 +424,30 @@ describe("native reference, type and dependency validation", () => {
         key: "total",
       });
     }, false);
+    // A calculated value on a repeating page is scoped to it, so two such pages may share a calculated key. v2
+    // accepts this only with the value's `scope` (#43)
+    agree((value) => {
+      value.steps.splice(
+        1,
+        0,
+        ...["first", "second"].map((id) => ({
+          id,
+          type: "page" as const,
+          role: "questions" as const,
+          title: id,
+          repeat: { key: `${id}-entries`, min: 1, addLabel: "Add" },
+          elements: [
+            {
+              id: `${id}-total`,
+              type: "calculated" as const,
+              valueType: "number" as const,
+              key: "total",
+              expression: 1,
+            },
+          ],
+        })),
+      );
+    }, true);
   });
   test("validates references in disabled rules", () => {
     rejects((value) => {

@@ -31,11 +31,14 @@ export function autoId(text: string, fallback: string, prefix: string) {
   return /^[0-9]/.test(value) ? prefix + value : value;
 }
 
-/** The first of base, base-2, base-3… not taken, which it then takes: the one suffix rule for every new id (#41). */
-export function claimId(base: string, taken: Set<string>) {
+/**
+ * The first of base, base-2, base-3… not taken, which it then takes: the one suffix rule for every new id (#41).
+ * It also avoids `keys` without taking them: the form-level keys a page's or calculated value's id would clash with (#42).
+ */
+export function claimId(base: string, taken: Set<string>, keys: ReadonlySet<string> = new Set()) {
   let id = base;
 
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  for (let n = 2; taken.has(id) || keys.has(id); n++) id = `${base}-${n}`;
   taken.add(id);
 
   return id;

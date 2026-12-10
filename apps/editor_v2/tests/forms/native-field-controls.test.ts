@@ -21,6 +21,9 @@ import { remapNativeForm } from "../../src/forms/formats/native/schema";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
+import { checkId, RESERVED_PAGE_IDS } from "../../src/forms/model/identities";
+import { nativeDefinition } from "../helpers/native-definition";
+import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 
 function setup(question: QuestionBase) {
   const form: AnyFormDefinition = {
@@ -561,6 +564,27 @@ test("a key that comes to equal its id is dropped, so it moves with the next ren
       ["hue", undefined],
       ["notes", undefined],
     ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("Page ID refuses another page's repeat key: a page's id is its submitted key too (#42)", () => {
+  const imported = formSchemaToLexical(nativeDefinition(repeat), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error("Import failed");
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    editor.read(() => {
+      const button = $pageButtons().find((button) => button.pageId.id === "requester-page")!;
+      expect(checkId("members", new Set(button.takenIds), RESERVED_PAGE_IDS, "page")).toBe(
+        "Another page already uses this ID",
+      );
+      expect(checkId("members-list", new Set(button.takenIds), RESERVED_PAGE_IDS, "page")).toBe(
+        null,
+      );
+    });
   } finally {
     editor.dispose();
   }

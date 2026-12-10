@@ -19,6 +19,7 @@ import { $formDefinition } from "../../canvas/form-context";
 import { $native, $setNative, nativeBlockId, type NativeNodeData } from "./native-state";
 import {
   $blockGroup,
+  $formKeys,
   $isInput,
   $listRun,
   $questionKey,
@@ -66,7 +67,8 @@ export function unusedOptionValue(
 export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   const nodes = $getRoot().getChildren(),
     copies = new Set(pairs.map(([, copy]) => copy.getKey())),
-    taken = $takenIds();
+    taken = $takenIds(),
+    formKeys = $formKeys();
 
   const blocks = new Map<string, string>(),
     keys = new Map<string, string>();
@@ -112,7 +114,14 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
     )
       partialLists.add(id);
 
-    if (!blocks.has(id)) blocks.set(id, state.question ? $questionKey(copy) : claimId(id, taken));
+    // A page's or calculated value's id is its key too, so it also avoids the form-level keys (#42)
+    if (!blocks.has(id))
+      blocks.set(
+        id,
+        state.question
+          ? $questionKey(copy)
+          : claimId(id, taken, state.page || state.calculated ? formKeys : undefined),
+      );
 
     if (state.question && state.option) allocateLocal(options, id, state.option.id);
 

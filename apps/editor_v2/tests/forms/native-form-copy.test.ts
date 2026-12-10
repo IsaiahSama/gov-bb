@@ -279,6 +279,95 @@ test("a copy pasted above its original takes the next id, and a cut question pas
   }
 });
 
+test("a question pasted onto another page keeps its submitted key; a copy on its own page takes the next (#42)", () => {
+  const form = example();
+  form.steps.push({
+    id: "other",
+    type: "page",
+    role: "questions",
+    title: "Other",
+    elements: [{ id: "email", type: "question", kind: "email", label: "Email" }],
+  });
+
+  // Pastes a copy of the choice question before its label, or after the other page's email question
+  const paste = (onOtherPage: boolean) => {
+    const editor = setup(form);
+
+    try {
+      editor.update(
+        () => {
+          const nodes = $getRoot().getChildren(),
+            label = nodes.find(
+              (node) => $isQuestionNode(node) && $native(node).owner === "choice",
+            )!,
+            pairs = $blockGroup(label).map((node): [LexicalNode, LexicalNode] => [
+              node,
+              $deepCopy(node),
+            ]);
+
+          let at = nodes.find((node) => $native(node).question?.id === "email")!;
+
+          for (const [, copy] of pairs)
+            if (onOtherPage) at = at.insertAfter(copy);
+            else label.insertBefore(copy);
+          $restoreCopiedOptionValues(pairs);
+          $remapCopies(pairs);
+        },
+        { discrete: true },
+      );
+
+      return questions(exported(editor)).map((question) => [question.id, question.key]);
+    } finally {
+      editor.dispose();
+    }
+  };
+
+  // Keys are unique per page, so another page can submit the same name
+  expect(paste(true)).toEqual([
+    ["choice", undefined],
+    ["email", undefined],
+    ["choice-2", "choice"],
+  ]);
+  // On its own page the key moves on with the id
+  expect(paste(false)).toEqual([
+    ["choice-2", undefined],
+    ["choice", undefined],
+    ["email", undefined],
+  ]);
+});
+
+test("a copied keyless calculated value's id, its submitted key too, avoids other values' keys (#42)", () => {
+  const form = example();
+  form.steps[0]!.elements.push(
+    { id: "total", type: "calculated", valueType: "number", expression: 1 },
+    { id: "other", type: "calculated", valueType: "number", key: "total-2", expression: 2 },
+  );
+  const editor = setup(form);
+
+  try {
+    editor.update(
+      () =>
+        $duplicateBlocks([
+          $getRoot()
+            .getChildren()
+            .find((node) => $native(node).calculated?.id === "total")!,
+        ]),
+      { discrete: true },
+    );
+    expect(
+      nativeBlocks(exported(editor)).flatMap((block) =>
+        block.type === "calculated" ? [[block.id, block.key]] : [],
+      ),
+    ).toEqual([
+      ["total", undefined],
+      ["total-3", undefined],
+      ["other", "total-2"],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("a single copied option stays in its question and allocates a distinct value of the same type", () => {
   const editor = setup();
 

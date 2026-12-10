@@ -79,11 +79,15 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   const blocks = new Map(all.map((block) => [block.id, block]));
   assert.equal(blocks.size, all.length, `${form.id}: duplicate block ID`);
   const questions = all.filter((block): block is Question => block.type === "question");
-  assert.equal(
-    new Set(questions.map((question) => question.key ?? question.id)).size,
-    questions.length,
-    `${form.id}: duplicate answer key`,
-  );
+
+  // Answer keys are unique per page, as the validator holds them (#42)
+  for (const step of form.steps) {
+    const keys = step.elements.flatMap((block) =>
+      block.type === "question" ? [block.key ?? block.id] : [],
+    );
+
+    assert.equal(new Set(keys).size, keys.length, `${form.id}: duplicate answer key on ${step.id}`);
+  }
 
   const rules = all.flatMap((block) =>
     block.type === "logic" ? block.rules.filter((rule) => rule.enabled !== false) : [],

@@ -27,6 +27,7 @@ import {
   $isQuestionNode,
   $listRun,
   $pageHead,
+  $formKeys,
   $settings,
   $takenIds,
   $typedPageTitle,
@@ -62,8 +63,10 @@ function $untitledPages() {
 export function $bindNativeAuthoring(root = $getRoot()) {
   if (!root.getFirstChild() || !$native(root.getFirstChild()!).form) return;
 
+  // A page's or calculated value's id is its key too, so it also avoids the form-level keys (#42)
   const nodes = $formBlocks(root),
-    taken = $takenIds();
+    taken = $takenIds(),
+    formKeys = $formKeys();
 
   // Bind page ownership before questions so new repeated pages get their own submitted-key namespace.
   for (const node of nodes)
@@ -78,6 +81,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
               "page-",
             ),
             taken,
+            formKeys,
           ),
           type: "page",
           role: settings.confirmation
@@ -114,7 +118,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
 
     if (!node || page?.id !== bound || !text || $pageHead(node)[0]?.is(typing)) continue;
     taken.delete(page.id);
-    const id = claimId(autoId(text, "page", "page-"), taken);
+    const id = claimId(autoId(text, "page", "page-"), taken, formKeys);
 
     if (id !== page.id) $renameNativeIds(new Map([[page.id, id]]));
   }
@@ -328,7 +332,11 @@ export function $bindNativeAuthoring(root = $getRoot()) {
 
     if (content.native.blockType === "calculated") {
       $setNative(node, {
-        calculated: { id: claimId("calculated", taken), type: "calculated", valueType: "number" },
+        calculated: {
+          id: claimId("calculated", taken, formKeys),
+          type: "calculated",
+          valueType: "number",
+        },
       });
       continue;
     }

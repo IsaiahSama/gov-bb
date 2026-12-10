@@ -306,6 +306,52 @@ test("native complete-form registry creation keeps the entry's readable block id
   }
 });
 
+test("a fragment inserted on another plain page keeps a key an earlier page submits (#42)", () => {
+  const destination = {
+    ...structuredClone(emptyNativeForm),
+    steps: [
+      {
+        ...emptyNativeForm.steps[0]!,
+        elements: [question({ id: "name", key: "name", kind: "text", label: "Name" })],
+      },
+      {
+        id: "more",
+        type: "page" as const,
+        role: "questions" as const,
+        title: "More",
+        elements: [],
+      },
+    ],
+  };
+
+  const editor = nativeHost(govbbFormEditor, destination),
+    entry = fragment([question({ id: "name", key: "name", kind: "text", label: "Name" })]);
+
+  try {
+    // The host's trailing paragraph is on the second page
+    editor.update(
+      () =>
+        $getRoot().append(
+          ...$instantiateRegistryEntry(prepareRegistryEntry(entry, govbbFormEditor)),
+        ),
+      { discrete: true },
+    );
+    expect(
+      nativeOutput(editor).steps.map((step) => [
+        step.id,
+        step.elements.flatMap((block) =>
+          block.type === "question" ? [[block.id, block.key]] : [],
+        ),
+      ]),
+    ).toEqual([
+      ["details", [["name", undefined]]],
+      ["more", [["name-2", "name"]]],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("multiple copies created in one editor update allocate keys from pending live insertions", () => {
   const editor = nativeHost(),
     entry = fragment([question({ id: "name", key: "name", kind: "text", label: "Name" })]);

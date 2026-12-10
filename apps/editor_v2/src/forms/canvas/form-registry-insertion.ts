@@ -38,7 +38,7 @@ import {
 import { $native } from "../formats/native/native-state";
 import { v2 } from "../formats/native/schema/engine";
 import { claimId } from "../model/identities";
-import { $takenIds } from "./form-nodes";
+import { $formKeys, $takenIds } from "./form-nodes";
 
 export type PreparedRegistryFragment = {
   readonly entryKey: string;
@@ -348,8 +348,20 @@ export function $instantiateRegistryEntry(
   if (consumed.has(prepared))
     return fail(prepared.entryKey, "prepare a new fragment for each insertion");
 
+  // A page's or calculated value's id is its key too, so it also avoids the form-level keys (#42)
   const taken = $takenIds(),
-    identities = new Map(prepared.identities.map((id) => [id, claimId(id, taken)]));
+    formKeys = $formKeys(),
+    keyed = new Set(
+      prepared.blocks.flatMap((block) =>
+        block.type === "page" || block.type === "calculated" ? [block.id] : [],
+      ),
+    ),
+    identities = new Map(
+      prepared.identities.map((id) => [
+        id,
+        claimId(id, taken, keyed.has(id) ? formKeys : undefined),
+      ]),
+    );
 
   let destination: AnyFormDefinition | undefined;
 

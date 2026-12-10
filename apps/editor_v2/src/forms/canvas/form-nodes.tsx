@@ -892,6 +892,19 @@ export const $formBlocks = (root: ElementNode = $getRoot()): LexicalNode[] => ro
 export const $takenIds = () =>
   new Set($formBlocks().flatMap((node) => nativeBlockId($native(node)) ?? []));
 
+/**
+ * The keys beside page ids in the form's key scope (#42): repeating pages' keys and calculated values' keys. A page's
+ * or keyless calculated value's id is its key, so a new one avoids these as well as ids; a question's id needn't.
+ */
+export const $formKeys = () =>
+  new Set(
+    $formBlocks().flatMap((node) => {
+      const { page, calculated } = $native(node);
+
+      return [page?.repeat?.key ?? [], calculated?.key ?? []].flat();
+    }),
+  );
+
 /** Blocks other blocks can sit under: an option (its follow-ups) and a show/hide (its content). */
 export const $isHost = (node: LexicalNode | null | undefined) =>
   $isOptionNode(node) ||

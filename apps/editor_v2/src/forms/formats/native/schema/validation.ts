@@ -1322,6 +1322,13 @@ export function validateFormDefinition(
 
   if (!form) return { status: "blocked", schema: null, diagnostics };
 
+  if (own(form, "blocks"))
+    issue(
+      "flat-blocks",
+      "This is the older flat shape: put each page's blocks in its elements, in steps.",
+      ["blocks"],
+    );
+
   if (form.schemaVersion !== 2)
     issue(
       "schema-version",
