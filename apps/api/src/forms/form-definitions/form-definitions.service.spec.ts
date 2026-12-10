@@ -1,9 +1,13 @@
 import type { Mock, Mocked } from "vitest";
 import { NotFoundException } from "@nestjs/common";
-import type { PublicFormSummary } from "@govtech-bb/form-types";
+import type { PublicFormSummary, v2 } from "@govtech-bb/form-types";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
 import { RegistryService } from "@/registry/registry.service";
-import { RecipeFileLoaderService } from "./recipe-file-loader.service";
+import {
+  parseDefinition,
+  RecipeFileLoaderService,
+} from "./recipe-file-loader.service";
+import { v2Definition } from "./__fixtures__/v2-definition";
 import { FormConfigService } from "../form-config/form-config.service";
 import { ServiceStatusService } from "@/services/service-status.service";
 import {
@@ -827,5 +831,152 @@ describe("FormDefinitionsService — service_status overrides (#1896)", () => {
 
       expect(serviceStatus.getStatus).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("FormDefinitionsService — v2 definitions (#49)", () => {
+  /**
+   * The service over a real loader holding the worked example once per entry
+   * of `forms`, under that id with those settings, and `rows` as
+   * `service_status`.
+   */
+  async function serviceOver(
+    forms: Record<string, Partial<v2.FormDefinition["settings"]>>,
+    rows: Record<string, ServiceStatus> = {},
+  ) {
+    const definition = await v2Definition();
+    const loader = new RecipeFileLoaderService();
+    loader.replaceAll(
+      new Map(
+        Object.entries(forms).map(([id, settings]) => [
+          id,
+          parseDefinition(
+            {
+              ...definition,
+              id,
+              settings: { ...definition.settings, ...settings },
+            },
+            id,
+          ),
+        ]),
+      ),
+    );
+    const { registry, formConfig, serviceStatus } = makeMocks();
+    serviceStatus.list.mockResolvedValue(
+      Object.entries(rows).map(([slug, status]) => ({ slug, status })) as never,
+    );
+    serviceStatus.getStatus.mockImplementation(
+      async (slug: string) => rows[slug] ?? null,
+    );
+    const service = new FormDefinitionsService(
+      registry,
+      loader,
+      formConfig,
+      serviceStatus,
+    );
+    return { title: definition.title as string, registry, service };
+  }
+
+  it("lists a public v2 form from its settings, and a preview one only with a token", async () => {
+    const { title, service } = await serviceOver({
+      "public-form": {
+        visibility: "public",
+        contact: { title: "Environmental Health" },
+      },
+      "preview-form": { visibility: "preview" },
+    });
+
+    expect(await service.findAll()).toEqual([
+      {
+        formId: "public-form",
+        title,
+        version: "",
+        category: "Environmental Health",
+      },
+    ]);
+    expect(
+      (await service.findAll(true)).map(({ formId, visibility }) => [
+        formId,
+        visibility,
+      ]),
+    ).toEqual([
+      ["public-form", "public"],
+      ["preview-form", "preview"],
+    ]);
+  });
+
+  it("lets a service_status row override a v2 form's visibility in the list", async () => {
+    const { service } = await serviceOver(
+      {
+        "public-form": { visibility: "public" },
+        "preview-form": { visibility: "preview" },
+      },
+      {
+        "public-form": ServiceStatus.DISABLED,
+        "preview-form": ServiceStatus.ENABLED,
+      },
+    );
+
+    expect((await service.findAll()).map((form) => form.formId)).toEqual([
+      "preview-form",
+    ]);
+  });
+
+  it("lists a v2 form under maintenance by its settings or by a form_disabled row", async () => {
+    const { service } = await serviceOver(
+      {
+        "maintenance-form": { visibility: "maintenance" },
+        "public-form": { visibility: "public" },
+        "lifted-form": { visibility: "maintenance" },
+      },
+      {
+        "public-form": ServiceStatus.FORM_DISABLED,
+        "lifted-form": ServiceStatus.ENABLED,
+      },
+    );
+
+    expect(await service.findMaintenanceFormIds()).toEqual([
+      "maintenance-form",
+      "public-form",
+    ]);
+  });
+
+  it("lists a public v2 form whose closingDateTime has passed as closed", async () => {
+    const { service } = await serviceOver({
+      "closed-form": {
+        visibility: "public",
+        closingDateTime: "2026-07-09T23:59:00-04:00",
+      },
+      "open-form": {
+        visibility: "public",
+        closingDateTime: "2030-01-01T00:00:00-04:00",
+      },
+      "hidden-form": {
+        visibility: "preview",
+        closingDateTime: "2026-07-09T23:59:00-04:00",
+      },
+    });
+
+    expect(
+      await service.findClosedFormIds(new Date("2026-07-10T12:00:00-04:00")),
+    ).toEqual(["closed-form"]);
+  });
+
+  it("serves no v2 form until #55: getRecipe is null, with a token too, and its contract is a 404", async () => {
+    const { registry, service } = await serviceOver({
+      "public-form": { visibility: "public" },
+    });
+
+    expect(await service.getRecipe({ formId: "public-form" })).toBeNull();
+    expect(
+      await service.getRecipe({
+        formId: "public-form",
+        bypassVisibility: true,
+      }),
+    ).toBeNull();
+    await expect(
+      service.findByFormId({ formId: "public-form", bypassVisibility: true }),
+    ).rejects.toThrow(NotFoundException);
+    expect(registry.hydrateForm).not.toHaveBeenCalled();
   });
 });

@@ -22,8 +22,10 @@ import { createHash } from "node:crypto";
 import {
   RecipeFileLoaderService,
   isLeafName,
+  parseDefinition,
   parseRecipe,
 } from "./recipe-file-loader.service";
+import { V2_ID, v2Definition } from "./__fixtures__/v2-definition";
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
 
@@ -713,6 +715,159 @@ describe("RecipeFileLoaderService", () => {
 
       expect(() => parseRecipe(recipe, "passport-renewal")).toThrow(
         /catchmentRouting/,
+      );
+    });
+  });
+
+  describe("v1 and v2 side by side (#49)", () => {
+    /** The worked example, changed by `edit`, written as `name`.json. */
+    async function writeV2(
+      root: string,
+      name: string,
+      edit: (definition: Record<string, any>) => void = () => {},
+    ): Promise<void> {
+      const definition = await v2Definition();
+      edit(definition);
+      await fs.writeFile(
+        path.join(root, `${name}.json`),
+        JSON.stringify(definition),
+      );
+    }
+
+    it("loads a v2 file beside a v1 one, lists it from its settings and hashes it", async () => {
+      const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+      await writeV2(root, V2_ID, (definition) => {
+        definition.settings = {
+          ...definition.settings,
+          visibility: "maintenance",
+          closingDateTime: "2027-01-31T23:59:00-04:00",
+          contact: { title: "Environmental Health" },
+        };
+      });
+      const loader = new RecipeFileLoaderService(root);
+
+      await loader.loadAll();
+
+      expect(
+        loader.findAll().sort((a, b) => a.formId.localeCompare(b.formId)),
+      ).toEqual([
+        {
+          formId: V2_ID,
+          title:
+            "Apply to Environmental Health for an offensive matter licence to move sewage and other harmful waste",
+          version: "",
+          category: "Environmental Health",
+          visibility: "maintenance",
+          closingDateTime: "2027-01-31T23:59:00-04:00",
+        },
+        {
+          formId: "passport-renewal",
+          title: "Passport Renewal",
+          version: "",
+          visibility: "public",
+        },
+      ]);
+      expect(
+        loader
+          .fileHashes()
+          .map((file) => file.formId)
+          .sort(),
+      ).toEqual([V2_ID, "passport-renewal"]);
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it("resolves no recipe for a v2 form, so nothing reads it as v1 until #55", async () => {
+      const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+      await writeV2(root, V2_ID);
+      const loader = new RecipeFileLoaderService(root);
+
+      await loader.loadAll();
+
+      expect(loader.findAll().map((form) => form.formId)).toContain(V2_ID);
+      expect(loader.findByFormId({ formId: V2_ID })).toBeNull();
+      expect(loader.findByFormId({ formId: "passport-renewal" })?.formId).toBe(
+        "passport-renewal",
+      );
+    });
+
+    it.each<
+      [string, string, (definition: Record<string, any>) => void, RegExp]
+    >([
+      [
+        "a wrong schemaVersion",
+        V2_ID,
+        (d) => (d.schemaVersion = 3),
+        /failed validation/,
+      ],
+      [
+        "two pages with one id",
+        V2_ID,
+        (d) => (d.steps[1].id = d.steps[0].id),
+        /failed validation/,
+      ],
+      [
+        "an id that isn't its name",
+        "another-form",
+        () => {},
+        /name "another-form" does not match definition.id/,
+      ],
+      [
+        // v1's catchment boot check, which v2 keeps in the CAMS schema.
+        "catchment routing and no programme code",
+        V2_ID,
+        (d) => delete d.processors[1].config.programmeCode,
+        /failed validation[\s\S]*programmeCode/,
+      ],
+      [
+        "a rule action the API doesn't serve yet",
+        V2_ID,
+        (d) =>
+          d.logic[0].actions.push({
+            type: "goTo",
+            from: "applying-for",
+            target: "check-your-answers",
+          }),
+        /uses goTo, which the API doesn't serve yet/,
+      ],
+    ])(
+      "refuses a v2 file with %s, and still loads the v1 one",
+      async (_name, name, edit, message) => {
+        const root = await newRoot({ "passport-renewal": "valid-recipe.json" });
+        await writeV2(root, name, edit);
+        const loader = new RecipeFileLoaderService(root);
+
+        await loader.loadAll();
+
+        expect(loader.findAll().map((form) => form.formId)).toEqual([
+          "passport-renewal",
+        ]);
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(message));
+      },
+    );
+
+    it("parses a document as the format its schemaVersion says", async () => {
+      const { version: _version, ...recipe } = JSON.parse(
+        await fs.readFile(
+          path.join(FIXTURES_ROOT, "valid-recipe.json"),
+          "utf8",
+        ),
+      );
+      const definition = await v2Definition();
+
+      expect(parseDefinition(recipe, "passport-renewal")).toEqual(
+        parseRecipe(recipe, "passport-renewal"),
+      );
+      expect(parseDefinition(definition, V2_ID)).toMatchObject({
+        schemaVersion: 2,
+        id: V2_ID,
+      });
+      // Any schemaVersion reads as v2, so a v1 recipe carrying one is refused
+      // rather than read as v1 with the key dropped.
+      expect(() =>
+        parseDefinition({ ...recipe, schemaVersion: 1 }, "passport-renewal"),
+      ).toThrow(/Definition "passport-renewal" failed validation/);
+      expect(() => parseDefinition({}, V2_ID, `${V2_ID} from api_v2`)).toThrow(
+        `Recipe ${V2_ID} from api_v2 failed validation`,
       );
     });
   });
