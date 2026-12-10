@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
+  dayIn,
   evaluateLogic,
   evaluateSubmission,
   type EntryResult,
@@ -238,13 +239,9 @@ export class SubmissionPipelineService {
 
     // Pinned once, with the audit trail's `submittedAt`, so logic re-run
     // later over the stored answers reads the same day (#181).
-    const submittedAt = new Date().toISOString();
-    const context = {
-      submittedAt,
-      today: new Date(submittedAt).toLocaleDateString("en-CA", {
-        timeZone: definition.timeZone,
-      }),
-    };
+    const now = Date.now();
+    const submittedAt = new Date(now).toISOString();
+    const context = { submittedAt, today: dayIn(definition.timeZone, now) };
     const verdict = evaluateSubmission(definition, dto.values, context);
     if (!verdict.valid) throw AppError.unprocessable(verdict.errors);
 

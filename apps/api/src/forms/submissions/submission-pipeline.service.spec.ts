@@ -1063,6 +1063,32 @@ describe("SubmissionPipelineService", () => {
       );
     });
 
+    it("stores a file item on a repeating page as only its key, name, size and type", async () => {
+      resolveV2(
+        smallForm([
+          {
+            ...people,
+            elements: [
+              question("documents", { key: "proof", kind: "file", config: {} }),
+            ],
+          },
+        ]),
+      );
+
+      const { normalizedValues } = await service.run(
+        v2Dto({
+          persons: [
+            { proof: [{ ...upload, confirmToken: "secret", url: "u" }] },
+            { proof: [{ ...upload, confirmToken: "secret2" }] },
+          ],
+        }),
+      );
+
+      expect(normalizedValues).toStrictEqual({
+        persons: [{ proof: [upload] }, { proof: [upload] }],
+      });
+    });
+
     it("keys the stored values and the audit trail by page and question key, never id", async () => {
       resolveV2(
         smallForm(
@@ -1532,6 +1558,14 @@ describe("SubmissionPipelineService", () => {
         vi.useFakeTimers({ toFake: ["Date"] });
         // 10 December in Barbados, 11 December in UTC.
         vi.setSystemTime(new Date("2026-12-11T02:00:00.000Z"));
+        // The clock moves between the verdict and the audit trail: the trail
+        // keeps the moment the verdict was given.
+        vi.mocked(
+          module.get(FilesService).verifySubmissionFiles,
+        ).mockImplementationOnce(async () => {
+          vi.setSystemTime(new Date("2026-12-11T05:00:00.000Z"));
+          return {};
+        });
 
         try {
           const { normalizedValues, auditTrail } = await service.run(

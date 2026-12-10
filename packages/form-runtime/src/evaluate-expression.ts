@@ -65,8 +65,8 @@ export type ExpressionContext = Resolvers & {
 const DAY = 86_400_000;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-// The ISO date a moment falls on in a time zone.
-const dayIn = (timeZone: string, moment: number) => {
+/** The ISO date a moment falls on in a time zone: `today` there. */
+export const dayIn = (timeZone: string, moment: number) => {
   const { year, month, day } = Object.fromEntries(
     new Intl.DateTimeFormat("en", {
       timeZone,
