@@ -1,12 +1,15 @@
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
 import { FormConfigService } from "@/forms/form-config/form-config.service";
 import { RecipeFileLoaderService } from "@/forms/form-definitions/recipe-file-loader.service";
+import { camsTarget } from "./processors/webhook-mapping";
 import { auditReferencePrefixes } from "./reference-prefix-audit";
 import type { FormReferencePrefix } from "./reference-prefix-audit";
 
 /**
  * Boot-time audit of the MDA codes recipes declare for the submission
- * reference prefix (#2318).
+ * reference prefix (#2318), v1 and v2 forms alike, run again whenever api_v2
+ * installs a new set (#73).
  *
  * A wrong `mdaCode` mints permanently wrong citizen-facing references, so the
  * cross-checks run at deploy rather than surfacing later from a case list.
@@ -17,7 +20,7 @@ import type { FormReferencePrefix } from "./reference-prefix-audit";
 @Injectable()
 export class ReferencePrefixAuditService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ReferencePrefixAuditService.name);
-  /** Populated at boot; surfaced for the monitoring endpoint and tests. */
+  /** Populated by each audit; surfaced for the monitoring endpoint and tests. */
   issues: string[] = [];
 
   constructor(
@@ -31,7 +34,7 @@ export class ReferencePrefixAuditService implements OnApplicationBootstrap {
       ministryKeys = await this.formConfig.listMinistryKeysByForm();
     } catch (err) {
       this.logger.warn(
-        `[reference-prefix] audit skipped — could not read mda_contact at boot: ${
+        `[reference-prefix] audit skipped — could not read mda_contact: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
@@ -42,7 +45,10 @@ export class ReferencePrefixAuditService implements OnApplicationBootstrap {
       .findAll()
       .map(({ formId }) => ({
         formId,
-        mdaCode: mdaCodeOf(this.recipes.findByFormId({ formId })),
+        mdaCode: mdaCodeOf(
+          this.recipes.findByFormId({ formId }) ??
+            this.recipes.findV2ByFormId({ formId }),
+        ),
         ministryKey: ministryKeys.get(formId) ?? null,
       }));
 
@@ -57,14 +63,17 @@ export class ReferencePrefixAuditService implements OnApplicationBootstrap {
       );
     }
   }
+
+  /** api v1 now serves another set from api_v2 (#3214): audit it (#73). */
+  @OnEvent("form-recipes.installed")
+  auditInstalledSet(): Promise<void> {
+    return this.onApplicationBootstrap();
+  }
 }
 
+/** The `mdaCode` on a form's CAMS hand-off, v1 or v2 (#73). */
 function mdaCodeOf(
-  recipe: { processors?: unknown } | null,
+  recipe: { processors?: readonly { type: string; config?: unknown }[] } | null,
 ): string | undefined {
-  const processors = (recipe?.processors ?? []) as {
-    type: string;
-    config?: { mapping?: { mdaCode?: string } };
-  }[];
-  return processors.find((p) => p.type === "webhook")?.config?.mapping?.mdaCode;
+  return (recipe?.processors ?? []).map(camsTarget).find(Boolean)?.mdaCode;
 }

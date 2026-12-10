@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { camsTarget } from "./processors/webhook-mapping";
 
 // Crockford Base32: excludes I, L, O, U so the code survives being read aloud
 // and retyped. https://www.crockford.com/base32.html
@@ -88,22 +89,18 @@ export function canonicalizeReferenceCode(code: string): string {
  * it declares none — in which case the prefix falls back to the formId
  * initials, which is what every pre-migration form still does.
  *
- * Read straight off the recipe's webhook mapping, so minting costs no DB read
- * and the prefix is identical in every environment. Both segments are required
- * together: a half-migrated recipe falls back rather than minting a third shape
- * of code.
+ * Read straight off the recipe's webhook mapping or v2 CAMS connector (#73),
+ * so minting costs no DB read and the prefix is identical in every
+ * environment. Both segments are required together: a half-migrated recipe
+ * falls back rather than minting a third shape of code.
  */
 export function referencePrefixFromProcessors(
   processors: readonly { type: string; config?: unknown }[],
 ): string | undefined {
   for (const processor of processors) {
-    if (processor.type !== "webhook") continue;
-    const mapping = (processor.config as { mapping?: unknown } | undefined)
-      ?.mapping as
-      | { mdaCode?: string; programmeShortCode?: string }
-      | undefined;
-    if (mapping?.mdaCode && mapping.programmeShortCode) {
-      return `${mapping.mdaCode}-${mapping.programmeShortCode}`;
+    const cams = camsTarget(processor);
+    if (cams?.mdaCode && cams.programmeShortCode) {
+      return `${cams.mdaCode}-${cams.programmeShortCode}`;
     }
   }
   return undefined;
