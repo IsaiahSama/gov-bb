@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { expressionSchema } from "./expressions";
+import type { Question } from "./questions";
 import { richTextSchema } from "./rich-text";
 
 /*
@@ -75,6 +76,7 @@ import { richTextSchema } from "./rich-text";
  * - minFiles, maxFiles: how many files. maxFileSize: each file's size is at
  *   most the value. maxTotalFileSize: the files' total size is at most the
  *   value. An MB is 1,048,576 bytes.
+ * - `ruleKinds`, below, says which question kinds each rule applies to.
  *
  * From v1 (`packages/form-validation/src/rules/`), every rule type and option
  * in the 95 recipes and the registry. `today` is `{ context: "today" }`, and
@@ -252,6 +254,48 @@ export const validationRuleSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ValidationRule = z.infer<typeof validationRuleSchema>;
+
+const texts: Question["kind"][] = [
+  "text",
+  "long-text",
+  "email",
+  "phone",
+  "address-lookup",
+];
+
+/**
+ * The question kinds each rule type applies to; `equals` applies to any. The
+ * definition validator (#90, #153) reports a rule on any other kind. These
+ * are the canvas's `allowedKinds` (apps/editor_v2/src/forms/formats/native/
+ * schema/validation.ts), plus the two rules beyond its set.
+ */
+export const ruleKinds: Record<
+  Exclude<ValidationRule["type"], "equals">,
+  Question["kind"][]
+> = {
+  minLength: texts,
+  maxLength: texts,
+  // components/opening-hours checks each line with one.
+  pattern: [...texts, "opening-hours"],
+  email: texts,
+  phone: texts,
+  integer: ["number"],
+  maxDecimalPlaces: ["number"],
+  minimum: ["number"],
+  maximum: ["number"],
+  dateBefore: ["date"],
+  dateAfter: ["date"],
+  dateIn: ["date"],
+  minAge: ["date"],
+  maxAge: ["date"],
+  minSelections: ["choice"],
+  maxSelections: ["choice"],
+  fileTypes: ["file"],
+  minFiles: ["file"],
+  maxFiles: ["file"],
+  maxFileSize: ["file"],
+  maxTotalFileSize: ["file"],
+};
 
 /** A question's `validation`: its rules, in the order they run. */
 export const validationSchema = z

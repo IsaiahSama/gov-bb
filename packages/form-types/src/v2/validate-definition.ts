@@ -18,7 +18,7 @@ import {
   type ContentBlock,
   type displayFormatSchema,
 } from "./rich-text";
-import type { ValidationRule } from "./validation";
+import { ruleKinds } from "./validation";
 
 /*
  * The definition validator (#90): every check on a v2 definition that needs
@@ -52,8 +52,8 @@ import type { ValidationRule } from "./validation";
  *   boolean; eq and ne never compare text with a date or time, or anything
  *   with "", which no answer is; and `selected` never tests a repeated
  *   question.
- * - A rule type applies only to the kinds validation.ts gives it, and a
- *   fileTypes entry names an extension or a whole MIME type.
+ * - A rule type applies only to the kinds validation.ts's `ruleKinds` gives
+ *   it, and a fileTypes entry names an extension or a whole MIME type.
  * - No element sits under itself, no rule hides the review or confirmation
  *   page, and a hidden question sits on a page that always shows. CAMS
  *   catchment routing reads hidden coordinates and a single-choice parish.
@@ -233,42 +233,6 @@ const actionTargets = {
   setCompletionEnabled: ["page"],
   goTo: ["page"],
 } satisfies Record<Exclude<LogicAction["type"], "setVisible">, What[]>;
-
-// The kinds each rule type applies to (validation.ts), as the canvas allows
-// them; `equals` applies to any.
-const texts: Question["kind"][] = [
-  "text",
-  "long-text",
-  "email",
-  "phone",
-  "address-lookup",
-];
-const ruleKinds: Record<
-  Exclude<ValidationRule["type"], "equals">,
-  Question["kind"][]
-> = {
-  minLength: texts,
-  maxLength: texts,
-  pattern: [...texts, "opening-hours"],
-  email: texts,
-  phone: texts,
-  integer: ["number"],
-  maxDecimalPlaces: ["number"],
-  minimum: ["number"],
-  maximum: ["number"],
-  dateBefore: ["date"],
-  dateAfter: ["date"],
-  dateIn: ["date"],
-  minAge: ["date"],
-  maxAge: ["date"],
-  minSelections: ["choice"],
-  maxSelections: ["choice"],
-  fileTypes: ["file"],
-  minFiles: ["file"],
-  maxFiles: ["file"],
-  maxFileSize: ["file"],
-  maxTotalFileSize: ["file"],
-};
 
 // A fileTypes entry: an extension, or a whole MIME type but the one a
 // browser sends for any file it can't type. form-runtime's
