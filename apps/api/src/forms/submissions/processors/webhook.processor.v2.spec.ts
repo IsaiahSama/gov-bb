@@ -17,7 +17,7 @@ import type { FormSubmissionRepository } from "../form-submission.repository";
 
 // A v2 form's generic webhook (#19). Everything a log or error could leak.
 const BASE = "https://mda.example.gov.bb/intake";
-const KEY = "key-0123456789abcdef";
+const KEY = "not-a-real-key";
 const ANSWER = "Sam Lee";
 
 const request = vi.fn();
