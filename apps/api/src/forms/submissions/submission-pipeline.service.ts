@@ -43,7 +43,7 @@ const UNPUBLISHED_PREVIEW =
 export interface PipelineResult {
   draft: FormDraftEntity | null;
   /** A v1 recipe, or a v2 definition as `findV2ByFormId` hydrates it (#57). */
-  contract: ServiceContract | v2.FormDefinition;
+  contract: ServiceContract | PlacedForm;
   auditTrail: SubmissionAuditTrailV2;
   normalizedValues: SubmissionValues;
 }

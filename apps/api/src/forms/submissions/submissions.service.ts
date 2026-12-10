@@ -1,9 +1,4 @@
-import {
-  HttpStatus,
-  Injectable,
-  Logger,
-  NotImplementedException,
-} from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { DeepPartial } from "typeorm";
 import {
@@ -12,7 +7,7 @@ import {
 } from "@/database/entities/form-submission.entity";
 import { AppError } from "@/common/errors";
 import { writeBusinessLog } from "@/common/business-log";
-import { isFormClosed, v2 } from "@govtech-bb/form-types";
+import { isFormClosed, v2, type Processor } from "@govtech-bb/form-types";
 import { evaluateExpression, type PlacedForm } from "@govtech-bb/form-runtime";
 import { ExpressionsService } from "@/expressions/expressions.service";
 import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
@@ -81,25 +76,24 @@ export class SubmissionsService {
       normalizedValues: pipelineValues,
     } = await this.pipeline.run(dto);
 
-    // A checked v2 submission stops here, before it is stored or
-    // acknowledged (#57). The exception filter logs the 501. Lift this only
-    // when v2 processors dispatch: CAMS #77, webhook #19, payment #21, email
-    // #22. v1's handlers can't read v2 config, so until then the applicant
-    // would be told it went through while its processors are dropped. The
-    // answers are already judged and cleaned by the shared runtime (#59).
-    // The v2 path decides its payment with `resolvePaymentV2` (#21).
-    if ("schemaVersion" in contract) {
-      throw new NotImplementedException(
-        "This form cannot take submissions yet",
-      );
-    }
+    // A v2 form (#57, #219), whose answers the shared runtime has already
+    // judged and cleaned (#59). It differs from v1 in four places: its
+    // closing date is in its settings, its processors are its definition's,
+    // its payment is decided by `resolvePaymentV2` (#21), and it has no
+    // catchment routing until its CAMS connector routes (#82).
+    const definition = "schemaVersion" in contract ? contract : undefined;
 
     // #1936: reject a submission whose form has closed. The UI gates this too,
     // but a direct POST would otherwise slip through. Smoke submissions bypass
     // so the live-smoke gate is never blocked by a form's deadline.
     if (
       !dto.isSmokeSubmission &&
-      isFormClosed(contract.closingDateTime, new Date())
+      isFormClosed(
+        "schemaVersion" in contract
+          ? contract.settings.closingDateTime
+          : contract.closingDateTime,
+        new Date(),
+      )
     ) {
       throw AppError.badRequest("Applications for this form have closed");
     }
@@ -111,17 +105,17 @@ export class SubmissionsService {
     // from the parish the citizen selected, and reject the submission when there
     // is no routable parish either, rather than routing it nowhere and telling
     // the citizen to contact "your local polyclinic".
-    const normalizedValues = contract.catchmentRouting
-      ? fillParishRoutingCoordinate(pipelineValues, contract.catchmentRouting)
+    const routing =
+      "schemaVersion" in contract ? undefined : contract.catchmentRouting;
+    const normalizedValues = routing
+      ? fillParishRoutingCoordinate(pipelineValues, routing)
       : pipelineValues;
 
     if (
-      contract.catchmentRouting &&
-      !isRoutingCoordinate(
-        readPath(normalizedValues, contract.catchmentRouting.coordinatesField),
-      )
+      routing &&
+      !isRoutingCoordinate(readPath(normalizedValues, routing.coordinatesField))
     ) {
-      const { parishField } = contract.catchmentRouting;
+      const { parishField } = routing;
       const dot = parishField.indexOf(".");
       throw AppError.unprocessable({
         [parishField.slice(0, dot)]: {
@@ -153,7 +147,6 @@ export class SubmissionsService {
     // resolves, that is the catchment-composed override (applied to every mapped
     // webhook, webhook.processor.ts), not the static mapping code — so resolve
     // catchment BEFORE the filter and pass the override in.
-    const routing = contract.catchmentRouting;
     const resolvedCatchment = routing
       ? (this.catchmentRouting.resolve({
           formId: dto.formId,
@@ -168,10 +161,28 @@ export class SubmissionsService {
         }) ?? undefined)
       : undefined;
 
-    const allProcessors = contract.processors ?? [];
-    const rawProcessors = dto.isSmokeSubmission
+    // A v2 snapshot rides as `Processor[]`; its handlers read it as v2 by
+    // the audit trail's `formSchemaVersion`.
+    const allProcessors = (contract.processors ?? []) as Processor[];
+    const allowedProcessors = dto.isSmokeSubmission
       ? smokeAllowedProcessors(allProcessors, resolvedCatchment?.programmeCode)
       : allProcessors;
+    // v2's payment (#21), decided before anything is stored: a 400 stores
+    // nothing and opens no EZPay session. A smoke submission has none left
+    // to decide, as in v1. A waived fee's entry leaves the snapshot, so the
+    // listener doesn't evaluate it again.
+    const paymentV2 =
+      definition && allowedProcessors.some((p) => p.type === "payment")
+        ? this.resolvePaymentV2(definition, {
+            values: normalizedValues,
+            meta: auditTrail,
+            resolvedCatchment,
+          })
+        : undefined;
+    const rawProcessors =
+      definition && !paymentV2
+        ? allowedProcessors.filter((p) => p.type !== "payment")
+        : allowedProcessors;
     const split = this.processorFactory.resolveSplit(rawProcessors);
 
     // A payment whose fee resolves to 0 (a fee-waiver branch / dynamic
@@ -186,7 +197,9 @@ export class SubmissionsService {
     // (rather than clearing all gating) leaves any other gating processor
     // intact — payment is the only gatesPipeline type today, but this does not
     // rely on that.
-    const paymentConfig = rawProcessors.find((p) => p.type === "payment");
+    const paymentConfig = definition
+      ? undefined
+      : rawProcessors.find((p) => p.type === "payment");
     const paymentIsNoOp =
       paymentConfig !== undefined &&
       this.expressions.resolveConfig(
@@ -262,18 +275,20 @@ export class SubmissionsService {
     };
 
     if (hasGating) {
-      const resolvedForGating = this.expressions.resolveProcessors(
-        rawProcessors,
-        {
-          values: normalizedValues,
-          meta: auditTrail as unknown as Record<string, unknown>,
-          submission: {
-            id: saved.id,
-            formId: dto.formId,
-            idempotencyKey: dto.idempotencyKey,
-          },
-        },
-      );
+      // v2's payment entry is the one `resolvePaymentV2` returned.
+      const resolvedForGating = paymentV2
+        ? rawProcessors.map((p) =>
+            p.type === "payment" ? (paymentV2 as unknown as Processor) : p,
+          )
+        : this.expressions.resolveProcessors(rawProcessors, {
+            values: normalizedValues,
+            meta: auditTrail as unknown as Record<string, unknown>,
+            submission: {
+              id: saved.id,
+              formId: dto.formId,
+              idempotencyKey: dto.idempotencyKey,
+            },
+          });
       const gatingEvent: SubmissionCreatedEvent = {
         ...event,
         processors: resolvedForGating,
@@ -320,10 +335,9 @@ export class SubmissionsService {
 
   /**
    * A v2 submission's payment (#21), decided before the submission is
-   * stored, as v1's is. Unreachable behind the 501 gate until the v2 path
-   * (#219) calls it: a payment it returns gates the submission
+   * stored, as v1's is. A payment it returns gates the submission
    * (PENDING_PAYMENT) and goes to the payment processor in place of the
-   * definition's entry; undefined stores it as SUBMITTED.
+   * definition's entry; undefined stores it as SUBMITTED (#219).
    *
    * - No payment, or an amount of exactly 0 (a fee waiver, #1449):
    *   undefined. The amount is read on its own first, so a waived fee needs
