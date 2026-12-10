@@ -101,9 +101,10 @@ import {
  * Its hint, and the questions placed under it with `layout.under: { block }`,
  * show only while it is open; setVisible rules on its answer show those
  * questions (#72). Other rules read the answer, as 13 recipes do today. It is
- * submitted, but has no review row, so conversion writes `review: false`.
- * This departs from canvas ADR 0004 for this one kind. Other disclosures stay
- * content (#81's expandable), and so do the 3 that hold only notices.
+ * submitted, but has no review row: `components/show-hide` carries
+ * `review: false`, so a ref needn't repeat it (#75). This departs from
+ * canvas ADR 0004 for this one kind. Other disclosures stay content (#81's
+ * expandable), and so do the 3 that hold only notices.
  *
  * Hidden inputs (decided on #84). The `hidden` kind has no UI and no review
  * row. It is always submitted, never cleared by the hidden-answer rule and
@@ -132,7 +133,7 @@ import {
  * - Refs name built-in components only (G6): no recipe uses a DB-backed
  *   custom component, and nothing has written one since the old builder went.
  *   A component is a question, so `components/content` has no v2 form (G5):
- *   content is written inline. Retiring other components is #75's.
+ *   content is written inline. #75 retires no other component.
  *
  * Overrides (#8). They change the component's own properties, never its
  * `kind` or what places it. `applyOverrides` merges them into the inline

@@ -163,6 +163,29 @@ describe("REGISTRY_COMPONENTS_V2", () => {
   it("leaves components/sex optional", () =>
     expect(registry["components/sex"]).not.toHaveProperty("required"));
 
+  // The converter writes no `review` on a show-hide ref (#31), so the
+  // question it places takes the component's.
+  describe("components/show-hide placed by a ref", () => {
+    const place = (overrides: v2.Overrides) =>
+      v2.applyOverrides(registry["components/show-hide"], {
+        type: "question",
+        ref: "components/show-hide",
+        id: "passport-toggle",
+        overrides,
+      });
+
+    it("has no review row", () =>
+      expect(
+        place({
+          label: "Use passport number instead",
+          hint: "If you do not have a National ID",
+        }),
+      ).toMatchObject({ kind: "boolean", review: false }));
+
+    it("lets a form give it one", () =>
+      expect(place({ review: true })).toMatchObject({ review: true }));
+  });
+
   describe("the check", () => {
     const base: v2.Component = { kind: "text", label: "A" };
     const rule = {
