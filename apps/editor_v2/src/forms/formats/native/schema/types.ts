@@ -92,7 +92,7 @@ export type Layout = { under: { block: string } | { question: string; option: st
 export type LogicAction =
   | { type: "setVisible"; targets: VisibilityTarget[]; value: boolean }
   | { type: "setRequired"; target: string; value: boolean }
-  | { type: "setLabel" | "setTitle"; target: string; value: RichText }
+  | { type: "setLabel" | "setHint" | "setTitle"; target: string; value: RichText }
   | { type: "setValue"; target: string; value: Expression }
   | { type: "error"; target: string; message: string }
   | { type: "goTo"; target: string }

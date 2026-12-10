@@ -635,6 +635,22 @@
     },
     {
       "category": "action",
+      "name": "setHint",
+      "native": {
+        "type": "setHint"
+      },
+      "owner": "src/forms/conditional-logic/conditional-logic-module.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-set-hint.test.tsx",
+        "tests/forms/native-capability-fixtures.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/features.json"
+      ]
+    },
+    {
+      "category": "action",
       "name": "setTitle",
       "native": {
         "type": "setTitle"
