@@ -2,6 +2,7 @@ import type {
   CatchmentRouting,
   SubmissionValues,
 } from "@govtech-bb/form-types";
+import { readAnswer, writeAnswer } from "@/forms/submissions/answers";
 import { parishAt } from "./parish-at";
 
 /**
@@ -70,15 +71,6 @@ export function isRoutingCoordinate(value: unknown): boolean {
   return typeof value === "string" && /^-?\d+\.\d+,-?\d+\.\d+$/.test(value);
 }
 
-/** Read a `"stepId.fieldId"` path out of the step-nested submission values. */
-function readPath(values: SubmissionValues, path: string): unknown {
-  const dot = path.indexOf(".");
-  if (dot === -1) return undefined;
-  const step = values[path.slice(0, dot)];
-  if (!step || Array.isArray(step)) return undefined;
-  return step[path.slice(dot + 1)];
-}
-
 /**
  * Ensure the catchment coordinate is populated so routing always resolves.
  *
@@ -100,21 +92,16 @@ export function fillParishRoutingCoordinate(
   values: SubmissionValues,
   routing: CatchmentRouting,
 ): SubmissionValues {
-  if (isRoutingCoordinate(readPath(values, routing.coordinatesField))) {
+  if (isRoutingCoordinate(readAnswer(values, routing.coordinatesField))) {
     return values;
   }
 
-  const parish = readPath(values, routing.parishField);
+  const parish = readAnswer(values, routing.parishField);
   const point =
     typeof parish === "string" ? PARISH_ROUTING_POINTS[parish] : undefined;
   if (!point) return values;
 
-  const dot = routing.coordinatesField.indexOf(".");
-  const stepId = routing.coordinatesField.slice(0, dot);
-  const fieldId = routing.coordinatesField.slice(dot + 1);
-  const step = values[stepId];
-  const stepValues = step && !Array.isArray(step) ? step : {};
-  return { ...values, [stepId]: { ...stepValues, [fieldId]: point } };
+  return writeAnswer(values, routing.coordinatesField, point);
 }
 
 /**
@@ -134,19 +121,14 @@ export function fillRoutingParish(
   values: SubmissionValues,
   routing: CatchmentRouting,
 ): SubmissionValues {
-  const parish = readPath(values, routing.parishField);
+  const parish = readAnswer(values, routing.parishField);
   if (typeof parish === "string" && parish !== "") return values;
-  const coordinate = readPath(values, routing.coordinatesField);
+  const coordinate = readAnswer(values, routing.coordinatesField);
   if (!isRoutingCoordinate(coordinate)) return values;
 
   const [lat, lon] = (coordinate as string).split(",").map(Number);
   const found = parishAt(lat, lon);
   if (!found) return values;
 
-  const dot = routing.parishField.indexOf(".");
-  const stepId = routing.parishField.slice(0, dot);
-  const fieldId = routing.parishField.slice(dot + 1);
-  const step = values[stepId];
-  const stepValues = step && !Array.isArray(step) ? step : {};
-  return { ...values, [stepId]: { ...stepValues, [fieldId]: found } };
+  return writeAnswer(values, routing.parishField, found);
 }

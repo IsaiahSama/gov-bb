@@ -13,6 +13,7 @@ import type {
   PaymentRequiredEvent,
   SubmissionCreatedEvent,
 } from "@/forms/submissions/submissions.types";
+import { readAnswer } from "@/forms/submissions/answers";
 import { EzpayClient } from "./ezpay/ezpay.client";
 import { DepartmentKeyResolver } from "./ezpay/department-keys";
 import { PaymentRepository } from "@/payments/payment.repository";
@@ -59,14 +60,14 @@ export class PaymentProcessor implements ISubmissionProcessor {
       );
     }
 
-    const customerEmail = readPath(payload.values, cfg.customerEmailPath);
-    const customerName = readPath(payload.values, cfg.customerNamePath);
-    if (!customerEmail) {
+    const customerEmail = readAnswer(payload.values, cfg.customerEmailPath);
+    const customerName = readAnswer(payload.values, cfg.customerNamePath);
+    if (typeof customerEmail !== "string" || !customerEmail) {
       throw new Error(
         `PaymentProcessor: customerEmailPath "${cfg.customerEmailPath}" not found in values`,
       );
     }
-    if (!customerName) {
+    if (typeof customerName !== "string" || !customerName) {
       throw new Error(
         `PaymentProcessor: customerNamePath "${cfg.customerNamePath}" not found in values`,
       );
@@ -168,17 +169,4 @@ function isPaymentProcessor(
   p: Processor,
 ): p is Extract<Processor, { type: "payment" }> {
   return p.type === "payment";
-}
-
-function readPath(obj: unknown, path: string): string | undefined {
-  const result = path
-    .split(".")
-    .reduce<unknown>(
-      (acc, k) =>
-        acc && typeof acc === "object"
-          ? (acc as Record<string, unknown>)[k]
-          : undefined,
-      obj,
-    );
-  return typeof result === "string" ? result : undefined;
 }

@@ -3,6 +3,7 @@ import type {
   ServiceContract,
   WebhookMapping,
 } from "@govtech-bb/form-types";
+import { answerText, readAnswer } from "../answers";
 import type { SubmissionValues } from "../submissions.types";
 import {
   buildSubmissionSections,
@@ -23,38 +24,12 @@ import {
  * config alone.
  */
 
-function asString(value: unknown): string | null {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  }
-  // fieldArray answers are string arrays (#2317): join the non-blank entries
-  // comma-space separated, the same shape the review screen renders. Returning
-  // null here instead would lose the answer entirely — an applicant path is
-  // also dropped from `form_data`, so a phone field that allows "add another"
-  // would reach the case system nowhere.
-  if (Array.isArray(value)) {
-    const entries = value
-      .filter((v): v is string => typeof v === "string")
-      .map((v) => v.trim())
-      .filter((v) => v.length > 0);
-    return entries.length > 0 ? entries.join(", ") : null;
-  }
-  return null;
-}
-
-/** Reads a `"stepId.fieldId"` path out of the submission values. */
+/** Reads a `"stepId.fieldId"` path out of the submission values, as text. */
 export function readPath(
   values: SubmissionValues,
   path: string,
 ): string | null {
-  const dot = path.indexOf(".");
-  if (dot === -1) return null;
-  const stepId = path.slice(0, dot);
-  const fieldId = path.slice(dot + 1);
-  const step = values[stepId];
-  if (!step || Array.isArray(step)) return null;
-  return asString(step[fieldId]);
+  return answerText(readAnswer(values, path));
 }
 
 /** Joins one or more paths (e.g. first + last name) into a single string. */
