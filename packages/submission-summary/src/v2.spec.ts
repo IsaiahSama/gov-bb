@@ -1,0 +1,457 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import { evaluateLogic } from "@govtech-bb/form-runtime";
+import {
+  type FieldOverrides,
+  type FormStep,
+  type Primitive,
+  type v2,
+  applyFieldOverrides,
+} from "@govtech-bb/form-types";
+import {
+  REGISTRY_COMPONENTS,
+  REGISTRY_COMPONENTS_V2,
+} from "@govtech-bb/registry";
+import {
+  type SubmissionVisibility,
+  buildSubmissionSections,
+  buildSubmissionSectionsV2,
+  resolveOptionDisplayV2,
+} from "./index";
+
+/* ── fixtures ─────────────────────────────────────────────────────────────── */
+
+const question = (id: string, fields: object = {}) => ({
+  type: "question",
+  id,
+  label: `Label ${id}`,
+  kind: "text",
+  ...fields,
+});
+const choice = (
+  id: string,
+  presentation: "radio" | "dropdown" | "checkboxes",
+  values: string[],
+  selection = presentation === "checkboxes" ? "multiple" : "single",
+) =>
+  question(id, {
+    kind: "choice",
+    options: values.map((value) => ({
+      id: value,
+      label: `Label ${value}`,
+      value,
+    })),
+    config: { selection, presentation },
+  });
+const page = (id: string, elements: unknown[], fields: object = {}) => ({
+  id,
+  title: `Title ${id}`,
+  role: "questions",
+  elements,
+  ...fields,
+});
+
+/** Sections for raw answers, with the logic the runtime leaves them in. */
+function build(
+  steps: unknown[],
+  answers: Record<string, unknown>,
+  logic: unknown[] = [],
+) {
+  const definition = {
+    timeZone: "America/Barbados",
+    locale: "en-GB",
+    steps,
+    logic,
+  } as unknown as v2.FormDefinition;
+  return buildSubmissionSectionsV2({
+    definition,
+    logic: evaluateLogic(definition, answers),
+  });
+}
+
+/* ── tests ────────────────────────────────────────────────────────────────── */
+
+describe("buildSubmissionSectionsV2", () => {
+  it("names a section by its page key and a field by its question key", () => {
+    const sections = build(
+      [page("about", [question("full-name", { key: "name" })], { key: "you" })],
+      { you: { name: "Addie" } },
+    );
+
+    expect(sections).toEqual([
+      {
+        stepId: "you",
+        title: "Title about",
+        fields: [{ fieldId: "name", label: "Label full-name", value: "Addie" }],
+      },
+    ]);
+  });
+
+  it("shows option labels, joining several", () => {
+    const [section] = build(
+      [
+        page("about", [
+          choice("gender", "radio", ["male", "female"]),
+          choice("parish", "dropdown", ["st-michael"]),
+          choice("interests", "checkboxes", ["sports", "music"]),
+          choice("confirm", "checkboxes", ["confirmed"], "single"),
+        ]),
+      ],
+      {
+        about: {
+          gender: "female",
+          parish: "st-michael",
+          interests: ["sports", "music"],
+          confirm: "confirmed",
+        },
+      },
+    );
+
+    expect(section.fields.map((f) => f.value)).toEqual([
+      "Label female",
+      "Label st-michael",
+      "Label sports, Label music",
+      "Label confirmed",
+    ]);
+  });
+
+  it("formats a date as today's answers read", () => {
+    const [section] = build(
+      [page("about", [question("dob", { kind: "date" })])],
+      {
+        about: { dob: "2026-06-05" },
+      },
+    );
+
+    expect(section.fields[0].value).toBe("5 June 2026");
+  });
+
+  it("joins a repeated question's answers with a comma and a space", () => {
+    const [section] = build(
+      [page("about", [question("phone", { repeat: { min: 1 } })])],
+      { about: { phone: ["555-0100", "555-0101"] } },
+    );
+
+    expect(section.fields[0].value).toBe("555-0100, 555-0101");
+  });
+
+  it("lists each entry of a repeating page, numbered when there are several", () => {
+    const vehicles = page("vehicles", [question("reg")], {
+      repeat: { min: 1, addLabel: "Add another?" },
+    });
+
+    expect(
+      build([vehicles], { vehicles: [{ reg: "M 1" }, { reg: "M 2" }] }).map(
+        (s) => [s.stepId, s.title, s.fields[0].value],
+      ),
+    ).toEqual([
+      ["vehicles", "Title vehicles (1)", "M 1"],
+      ["vehicles", "Title vehicles (2)", "M 2"],
+    ]);
+    expect(
+      build([vehicles], { vehicles: [{ reg: "M 1" }] }).map((s) => s.title),
+    ).toEqual(["Title vehicles"]);
+  });
+
+  it("leaves out hidden questions, hidden pages and pages a goTo skips", () => {
+    const sections = build(
+      [
+        page("first", [
+          question("shown"),
+          question("hidden", { visible: false }),
+        ]),
+        page("hidden-page", [question("a")], { visible: false }),
+        page("skipped", [question("b")]),
+        page("last", [question("c")]),
+      ],
+      {
+        first: { shown: "yes", hidden: "stale" },
+        "hidden-page": { a: "stale" },
+        skipped: { b: "stale" },
+        last: { c: "kept" },
+      },
+      [
+        {
+          id: "skip",
+          when: true,
+          actions: [{ type: "goTo", from: "first", target: "last" }],
+        },
+      ],
+    );
+
+    expect(
+      sections.map((s) => [s.stepId, s.fields.map((f) => f.fieldId)]),
+    ).toEqual([
+      ["first", ["shown"]],
+      ["last", ["c"]],
+    ]);
+  });
+
+  it("leaves out hidden inputs, questions with review false and empty pages", () => {
+    const sections = build(
+      [
+        page("first", [
+          question("coords", { kind: "hidden" }),
+          question("more", { kind: "boolean", review: false }),
+          question("name"),
+        ]),
+        page("unanswered", [question("other")]),
+      ],
+      { first: { coords: "13.09,-59.57", more: true, name: "Addie" } },
+    );
+
+    expect(
+      sections.map((s) => [s.stepId, s.fields.map((f) => f.fieldId)]),
+    ).toEqual([["first", ["name"]]]);
+  });
+
+  it("keeps only the file items that were durably uploaded", () => {
+    const docs = page("docs", [question("cert", { kind: "file" })]);
+    const uploaded = { key: "uploads/a", name: "cert.pdf", size: 120 };
+
+    expect(
+      build([docs], {
+        docs: { cert: [uploaded, { name: "x.pdf", size: 1 }] },
+      })[0].fields[0].value,
+    ).toEqual([uploaded]);
+    expect(
+      build([docs], { docs: { cert: [{ name: "x.pdf", size: 1 }] } }),
+    ).toEqual([]);
+  });
+
+  it("takes titles and labels from logic, with their answer references filled", () => {
+    const [, section] = build(
+      [
+        page("who", [choice("for", "radio", ["self", "other"])]),
+        page("details", [
+          question("name", { label: ["Name of ", { answer: "for" }] }),
+        ]),
+      ],
+      { who: { for: "self" }, details: { name: "Addie" } },
+      [
+        {
+          id: "retitle",
+          when: { op: "selected", question: "for", option: "self" },
+          actions: [
+            { type: "setTitle", target: "details", value: "Your details" },
+          ],
+        },
+      ],
+    );
+
+    expect(section.title).toBe("Your details");
+    expect(section.fields[0].label).toBe("Name of self");
+  });
+
+  it("fills an entry's labels from its own answers", () => {
+    const people = page(
+      "people",
+      [
+        question("name"),
+        question("age", { label: ["Age of ", { answer: "name" }] }),
+      ],
+      { repeat: { min: 1, addLabel: "Add another?" } },
+    );
+
+    expect(
+      build([people], {
+        people: [
+          { name: "Tom", age: "7" },
+          { name: "Ann", age: "19" },
+        ],
+      }).map((s) => s.fields[1].label),
+    ).toEqual(["Age of Tom", "Age of Ann"]);
+  });
+
+  it("fills a title's references", () => {
+    const [, section] = build(
+      [
+        page("who", [choice("for", "radio", ["self", "other"])]),
+        page("details", [question("name")], {
+          title: [
+            "Details for ",
+            { answer: "for", format: { type: "choice-label" } },
+          ],
+        }),
+      ],
+      { who: { for: "other" }, details: { name: "Addie" } },
+    );
+
+    expect(section.title).toBe("Details for Label other");
+  });
+});
+
+describe("resolveOptionDisplayV2", () => {
+  const context = {
+    answer: () => undefined as never,
+    value: () => undefined as never,
+    question: () => undefined as never,
+  };
+  const one = (presentation: "radio" | "checkboxes", selection = "single") =>
+    choice("q", presentation, ["confirmed", "other"], selection) as never;
+
+  // #157: CAMS form_data gets a ticked declaration as a list of labels, as v1.
+  it("lists a ticked one-option checkbox's label, keyed on presentation", () => {
+    expect(
+      resolveOptionDisplayV2(one("checkboxes"), "confirmed", context),
+    ).toEqual(["Label confirmed"]);
+  });
+
+  it("gives a radio its label, and falls back to the raw value", () => {
+    expect(resolveOptionDisplayV2(one("radio"), "confirmed", context)).toBe(
+      "Label confirmed",
+    );
+    expect(resolveOptionDisplayV2(one("radio"), "gone", context)).toBe("gone");
+  });
+
+  it("gives an accordion its labels", () => {
+    const food = question("food", {
+      kind: "choice",
+      options: [
+        { id: "a", label: "Apple", value: "a" },
+        { id: "b", label: "Bun", value: "b" },
+      ],
+      config: {
+        selection: "multiple",
+        presentation: "accordion",
+        groups: [{ id: "g", label: "G", optionIds: ["a", "b"] }],
+      },
+    });
+
+    expect(
+      build([page("p", [food])], { p: { food: ["a", "b"] } })[0].fields[0]
+        .value,
+    ).toBe("Apple, Bun");
+    expect(resolveOptionDisplayV2(food as never, ["a"], context)).toEqual([
+      "Apple",
+    ]);
+    // A bare value still gives a list, as v1 wraps it for CAMS.
+    expect(resolveOptionDisplayV2(food as never, "a", context)).toEqual([
+      "Apple",
+    ]);
+  });
+
+  it("lists each answer of a repeated choice", () => {
+    const pets = {
+      ...choice("pets", "radio", ["cat", "dog"]),
+      repeat: { min: 1 },
+    };
+
+    expect(
+      build([page("p", [pets])], { p: { pets: ["cat", "dog"] } })[0].fields[0]
+        .value,
+    ).toBe("Label cat, Label dog");
+    expect(
+      resolveOptionDisplayV2(pets as never, ["cat", "dog"], context),
+    ).toEqual(["Label cat", "Label dog"]);
+  });
+});
+
+/* ── parity: #88's worked example against its v1 recipe ───────────────────── */
+
+describe("a converted recipe", () => {
+  const read = (file: string) =>
+    JSON.parse(readFileSync(path.resolve(__dirname, "../../..", file), "utf8"));
+  const v1Recipe = read(
+    "apps/api/src/forms/form-definitions/recipes/apply-for-offensive-matter-licence.json",
+  );
+  const definition: v2.FormDefinition = read(
+    "packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
+  );
+
+  // Hydrated as the API hydrates a recipe: each ref is its component with the
+  // overrides applied.
+  type RecipeStep = Omit<FormStep, "elements"> & {
+    elements: { ref: string; overrides: FieldOverrides }[];
+  };
+  const steps: FormStep[] = (v1Recipe.steps as RecipeStep[]).map((step) => ({
+    ...step,
+    elements: step.elements.map(({ ref, overrides }) =>
+      applyFieldOverrides(
+        REGISTRY_COMPONENTS[ref as `components/${string}`] as Primitive,
+        overrides,
+      ),
+    ),
+  }));
+
+  // The same answers under both: v2 keys equal v1's step and field ids. Stale
+  // answers to a hidden page and hidden questions are in too.
+  const values = {
+    "applying-for": {
+      "applying-for": "another-person",
+      "has-permission": "yes",
+    },
+    "personal-and-contact-details": {
+      "applicant-first-name": "Ada",
+      "applicant-middle-name": "",
+      "applicant-last-name": "Lovelace",
+      "applicant-telephone": ["(246) 555-0100", "(246) 555-0101"],
+      "applicant-email": "ada@example.com",
+      "applicant-address-line-1": "1 Bay Street",
+      "applicant-parish": "st-michael",
+    },
+    "person-details": {
+      "person-first-name": "Grace",
+      "person-last-name": "Hopper",
+      "person-same-address": "yes",
+      "person-address-line-1": "stale",
+    },
+    "business-details": { "business-name": "Stale Ltd" },
+    "operator-address": {
+      "operator-address-line-1": "2 Broad Street",
+      "operator-parish": "christ-church",
+      "operator-address-coordinates": "13.09,-59.57",
+    },
+    "vehicle-details": [
+      { "application-type": "new", "vehicle-registration-number": "M 123" },
+      { "application-type": "renew", "vehicle-registration-number": "M 456" },
+    ],
+    declaration: { "declaration-confirmed": "confirmed" },
+  };
+
+  // v1's visibility record, as the API writes it to the audit trail.
+  function visibility(): SubmissionVisibility {
+    const cond = evaluateFormConditions({ steps }, values as never);
+    const perStep = (byInstance: Map<string, Set<string>[]>) =>
+      Object.fromEntries(
+        [...byInstance].map(([stepId, sets]) => [
+          stepId,
+          sets.length === 1 ? [...sets[0]] : sets.map((s) => [...s]),
+        ]),
+      );
+    return {
+      activeStepIds: [...cond.activeStepIds],
+      hiddenStepIds: [...cond.hiddenStepIds],
+      activeFieldIds: perStep(cond.activeFieldsByInstance),
+      hiddenFieldIds: perStep(cond.hiddenFieldsByInstance),
+    };
+  }
+
+  it("gives the same sections through the v1 and v2 paths", () => {
+    const v1 = buildSubmissionSections({
+      contract: { steps },
+      values: values as never,
+      visibility: visibility(),
+    });
+    const registry = REGISTRY_COMPONENTS_V2;
+    const v2Sections = buildSubmissionSectionsV2({
+      definition,
+      logic: evaluateLogic(definition, values, { registry }),
+      registry,
+    });
+
+    expect(v2Sections).toEqual(v1);
+    // What the comparison covers: a hidden page left out, a repeating page's
+    // entries, a question repeat, option labels and the declaration.
+    expect(v1.map((s) => s.title)).toEqual([
+      "Who are you applying for?",
+      "Your details",
+      "Tell us about the person you are applying for",
+      "Where is the business or operator located?",
+      "Tell us about the vehicle (1)",
+      "Tell us about the vehicle (2)",
+      "Confirm and submit your application",
+    ]);
+  });
+});
