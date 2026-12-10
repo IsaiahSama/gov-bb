@@ -14,20 +14,15 @@ import {
   MessageSystemAttributeName,
 } from "@aws-sdk/client-sqs";
 import sqsConfig from "@/config/sqs.config";
-import { sanitizeForLog } from "@/common/log-sanitize";
-import {
-  SlackNotifierService,
-  mrkdwnEscape,
-} from "@/notifications/slack-notifier.service";
-import { classifyRecipientField } from "@govtech-bb/form-types";
-import type { Processor, RecipientKind, v2 } from "@govtech-bb/form-types";
+import { SlackNotifierService } from "@/notifications/slack-notifier.service";
+import type { Processor, v2 } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
-import { recipientKindV2 } from "../processors/email.processor";
+import type { SubmissionCreatedEvent } from "../submissions.types";
 import {
-  formSchemaVersionOf,
-  type SubmissionCreatedEvent,
-} from "../submissions.types";
+  emailRecipientKind,
+  sendTerminalFailureAlert,
+} from "../terminal-failure-alert";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
 /** Operator Slack alerts cover the dispatches whose failure means staff never
@@ -291,9 +286,9 @@ export class SqsConsumerService
   /**
    * Best-effort operator Slack alert for a submission dispatch that has
    * permanently failed — either heading to the DLQ (`delivery`, retries
-   * exhausted) or dropped as a permanent config error (`config`). Non-PII only:
-   * formId, reference, processor, attempt — never the submission `values`. The
-   * notifier never throws, so this cannot affect the delete/redrive decision.
+   * exhausted) or dropped as a permanent config error (`config`). Non-PII
+   * only, and never throws (`sendTerminalFailureAlert`), so it cannot affect
+   * the delete/redrive decision.
    *
    * Scoped to the dispatches staff depend on: the CaMS webhook (a failed case
    * hand-off) and every email except the citizen's own confirmation (an MDA,
@@ -301,7 +296,9 @@ export class SqsConsumerService
    * unnoticed for a month). Other processors (spreadsheet/opencrvs/payment)
    * and the citizen confirmation still retry / dead-letter / drop exactly as
    * before — just without a Slack alert. An `unhandled` type (no handler
-   * registered, #224) is alerted whatever it is: every entry of it fails.
+   * registered, #224) is alerted whatever it is: every entry of it fails. In
+   * the normal case the listener alerts that and never queues it, so this
+   * only sees one on deploy skew.
    */
   private async alertTerminalFailure(
     payload: SubmissionSqsMessage,
@@ -324,7 +321,7 @@ export class SqsConsumerService
       return;
     const recipientKind =
       payload.processorType === "email"
-        ? this.emailRecipientKind(payload)
+        ? emailRecipientKind(payload, payload.processorIndex)
         : null;
     if (recipientKind === "submitted" && !unhandled) return;
 
@@ -339,66 +336,20 @@ export class SqsConsumerService
       kind === "config"
         ? "The message was dropped — nothing to redrive. Fix the config, then re-submit."
         : "Fix the cause, then redrive the DLQ.";
-    const errName = err instanceof Error ? err.name : "UnknownError";
-    // Sanitize the user-influenced fields individually (control-char / length
-    // bound, CWE-117) rather than the whole message — the fixed scaffolding and
-    // the remediation action must survive intact, not be truncated away.
-    const form = sanitizeForLog(payload.formId);
-    const reference = sanitizeForLog(
-      payload.referenceCode ?? payload.submissionId,
-    );
-    const processor = sanitizeForLog(payload.processorType);
-    // env + index disambiguate: sandbox/staging/prod share one channel, and on a
-    // multi-processor form the index says which destination failed.
-    const summary =
-      `:rotating_light: Submission dispatch failed to deliver — ${reason}. ` +
-      `env=${this.environmentLabel()} form=${form} reference=${reference} ` +
-      `processor=${processor} index=${payload.processorIndex} ` +
-      (recipientKind ? `recipient=${recipientKind} ` : "") +
-      `error=${errName}. ${action}`;
-    // Guarded so a misbehaving notifier can never surface into the catch block
-    // and change the delete/redrive decision (SlackNotifierService already
-    // swallows, but this makes the guarantee independent of that contract).
-    try {
-      await this.slack.notify(mrkdwnEscape(summary));
-    } catch (alertErr) {
-      this.logger.warn(
-        `[slack] terminal-failure alert failed: ${
-          alertErr instanceof Error ? alertErr.message : String(alertErr)
-        }`,
-      );
-    }
+    await sendTerminalFailureAlert(this.slack, this.logger, {
+      queueUrl: this.config.queueUrl,
+      formId: payload.formId,
+      reference: payload.referenceCode ?? payload.submissionId,
+      processorType: payload.processorType,
+      index: payload.processorIndex,
+      recipientKind,
+      reason,
+      errName: err instanceof Error ? err.name : "UnknownError",
+      action,
+    });
   }
 
   /* Helpers */
-
-  /** Who the addressed email entry sends to, classified the same way
-   *  EmailProcessor resolves it (`submitted` is the citizen). Only the kind
-   *  name reaches the alert — never the address. `unknown` when the entry has
-   *  no recipientField, which EmailProcessor itself treats as a config error.
-   *  A v2 entry's kind is its `recipient`'s (#22). */
-  private emailRecipientKind(
-    payload: SubmissionSqsMessage,
-  ): RecipientKind | "unknown" {
-    const cfg = (payload.processors[payload.processorIndex]?.config ??
-      {}) as Record<string, unknown>;
-    if (formSchemaVersionOf(payload.meta) === 2)
-      return recipientKindV2(cfg["recipient"]);
-    const field = cfg["recipientField"];
-    return typeof field === "string"
-      ? classifyRecipientField(field)
-      : "unknown";
-  }
-
-  /** Best-effort environment label for alerts, derived from the configured queue
-   *  URL (…/modular-forms-submissions-<env>) so sandbox/staging/prod alerts that
-   *  share one Slack channel are distinguishable — without introducing another
-   *  env var that must be provisioned per environment. Falls back to NODE_ENV. */
-  private environmentLabel(): string {
-    const queueName = this.config.queueUrl.split("/").pop() ?? "";
-    const env = queueName.replace(/^modular-forms-submissions-/, "");
-    return env || process.env.NODE_ENV || "unknown";
-  }
 
   private async deleteMessage(
     queueUrl: string,

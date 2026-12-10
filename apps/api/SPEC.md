@@ -152,8 +152,10 @@ Processors are declared per-form (inside the contract's `processors` array) and 
 2. If a gating processor exists (currently only `payment`), it runs inline so the response can carry the deferred URL; non-gating processors are not emitted yet.
 3. Otherwise, `submission.created` is emitted on the in-process EventEmitter.
 4. `SubmissionProcessorListener` resolves processor configs (Expressions), and for each non-gating processor either:
-   - **`SQS_ENABLED=true`** — enqueues a `SubmissionSqsMessage` onto the shared queue. The `SqsConsumerService` long-polls (20 s), routes by `processorType`, deletes on success, and lets SQS auto-retry/DLQ on failure. Malformed messages and unknown processor types are deleted to prevent DLQ loops.
+   - **`SQS_ENABLED=true`** — enqueues a `SubmissionSqsMessage` onto the shared queue. The `SqsConsumerService` long-polls (20 s), routes by `processorType`, deletes on success, and lets SQS auto-retry/DLQ on failure. Malformed messages are deleted. A message whose type has no registered handler (only on deploy skew, since the listener never queues one) is retried like a delivery failure, then dead-letters with the terminal-failure Slack alert, so it can be redriven once the handler is back.
    - **Direct path** — invokes the processor in-process, logging failures (no automatic retry).
+
+   In both modes, an entry whose type has no registered handler is not sent: the listener records it with `markProcessorsFailed` and sends the terminal-failure Slack alert (never for a smoke submission). Gating entries are never recorded or alerted here.
 
 ---
 

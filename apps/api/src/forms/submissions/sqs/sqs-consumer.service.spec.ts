@@ -646,6 +646,17 @@ describe("SqsConsumerService", () => {
       ).toHaveLength(0);
     });
 
+    it("does NOT alert a SMOKE submission's message with no registered handler, even at the terminal attempt (#224)", async () => {
+      factory.resolveByType.mockReturnValue(undefined);
+
+      await service.processMessage(
+        QUEUE_URL,
+        sqsMessage({ processorType: "webhook", isSmokeSubmission: true }, "3"),
+      );
+
+      expect(slackNotify).not.toHaveBeenCalled();
+    });
+
     it("Slack-alerts the citizen's confirmation email when no handler is registered for email (#224)", async () => {
       factory.resolveByType.mockReturnValue(undefined);
 

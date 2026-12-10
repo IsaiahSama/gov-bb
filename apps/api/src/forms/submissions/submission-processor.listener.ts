@@ -7,7 +7,12 @@ import { SqsProducerService } from "./sqs/sqs-producer.service";
 import { FormSubmissionRepository } from "./form-submission.repository";
 import { readBackV2 } from "./read-back-v2";
 import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
+import { SlackNotifierService } from "@/notifications/slack-notifier.service";
 import sqsConfig from "@/config/sqs.config";
+import {
+  emailRecipientKind,
+  sendTerminalFailureAlert,
+} from "./terminal-failure-alert";
 import type { Processor } from "@govtech-bb/form-types";
 import {
   formSchemaVersionOf,
@@ -26,6 +31,7 @@ export class SubmissionProcessorListener {
     private readonly expressions: ExpressionsService,
     private readonly submissions: FormSubmissionRepository,
     private readonly definitions: FormDefinitionsService,
+    private readonly slack: SlackNotifierService,
   ) {}
 
   @OnEvent("submission.created", { async: true })
@@ -61,14 +67,16 @@ export class SubmissionProcessorListener {
         err,
       );
       // v2 (#218): no definition, or its logic threw, so no entry can run.
-      // Record each non-gating one, with or without a handler, as the loop
-      // below does (#224). v1 records none.
+      // Record each non-gating one, and alert one with no handler, as the
+      // loop below does (#224). v1 records none.
       if (formSchemaVersionOf(payload.meta) === 2) {
-        const failed = payload.processors.flatMap(({ type }, index) =>
-          this.processorFactory.resolveByType(type)?.gatesPipeline
-            ? []
-            : [index],
-        );
+        const failed: number[] = [];
+        for (const [index, { type }] of payload.processors.entries()) {
+          const handler = this.processorFactory.resolveByType(type);
+          if (handler?.gatesPipeline) continue;
+          if (!handler) await this.alertUnhandled(payload, index);
+          failed.push(index);
+        }
         if (failed.length > 0)
           await this.submissions.markProcessorsFailed(
             payload.submissionId,
@@ -94,12 +102,14 @@ export class SubmissionProcessorListener {
       const entry = resolvedPayload.processors[index];
       const handler = this.processorFactory.resolveByType(entry.type);
 
-      // A missing handler (left out of SUBMISSION_PROCESSORS) is recorded,
-      // not dropped silently (#224).
+      // A missing handler (left out of SUBMISSION_PROCESSORS) is recorded and
+      // alerted, not dropped silently (#224). It is never queued, so the
+      // consumer doesn't alert it a second time.
       if (!handler) {
         this.logger.error(
           `No processor registered for type "${entry.type}" — recording it failed (submissionId="${payload.submissionId}", index=${index})`,
         );
+        await this.alertUnhandled(resolvedPayload, index);
         failures.push(index);
         continue;
       }
@@ -142,6 +152,32 @@ export class SubmissionProcessorListener {
         failures,
       );
     }
+  }
+
+  /**
+   * Operator alert for an entry whose type has no handler (#224): every entry
+   * of that type fails until it is registered. Same message as the consumer's
+   * terminal-failure alert, so non-PII only. Never for a smoke submission
+   * (ADR 0087, #3795).
+   */
+  private async alertUnhandled(
+    event: SubmissionCreatedEvent,
+    index: number,
+  ): Promise<void> {
+    if (event.isSmokeSubmission) return;
+    const { type } = event.processors[index];
+    await sendTerminalFailureAlert(this.slack, this.logger, {
+      queueUrl: this.sqsConf.queueUrl,
+      formId: event.formId,
+      reference: event.referenceCode,
+      processorType: type,
+      index,
+      recipientKind: type === "email" ? emailRecipientKind(event, index) : null,
+      reason: "no handler is registered for this processor type — not sent",
+      errName: "NoHandlerError",
+      action:
+        "Nothing was queued — nothing to redrive. Register the handler, then re-submit.",
+    });
   }
 
   /**
