@@ -546,7 +546,7 @@ export function nativeNotifications(processors: readonly v2.Processor[] = []) {
 /**
  * The processors export writes (#69): the definition's own, each where it was and as it was, but the two notification
  * emails written from the canvas's settings, and left out when turned off. One turned on that the definition didn't
- * send goes last, so no other processor moves: the API addresses each by its index.
+ * send goes last, so no other processor moves and the definition round-trips as written (#69).
  */
 export function nativeProcessors(
   processors: readonly v2.Processor[] = [],
@@ -699,17 +699,75 @@ export function visitNativeReferences(
       path: ["settings", "notifications", "applicant", "recipient", "answer"],
     });
 
-  // In a definition the applicant's notification is an email processor (C5)
+  // What each processor reads (#69), so a rename or copy follows into the processors the canvas keeps. In a
+  // definition the applicant's notification is an email processor (C5).
   form.processors?.forEach((processor, index) => {
-    const recipient = processor.type === "email" ? processor.config.recipient : undefined;
+    const at = ["processors", index, "config"],
+      id = (kind: "question" | "page", value: string, path: NativePath) =>
+        visitor({ kind, id: value, path: [...at, ...path] });
 
-    if (typeof recipient === "object" && "answer" in recipient)
-      visitor({
-        kind: "answer",
-        id: recipient.answer,
-        scope: "form",
-        path: ["processors", index, "config", "recipient", "answer"],
-      });
+    // An expression visits as a calculated value's, its paths from the processor's field
+    const expression = (value: Expression, path: NativePath) =>
+      visitNativeBlockReferences(
+        { id: form.id, type: "calculated", valueType: "string", expression: value },
+        (reference) =>
+          visitor({
+            ...reference,
+            path: [...at, ...path, ...reference.path.slice(1)],
+            blockId: undefined,
+          }),
+      );
+
+    switch (processor.type) {
+      case "cams": {
+        const { applicant, excludeSteps, catchmentRouting } = processor.config;
+
+        applicant.name.forEach((name, k) => id("question", name, ["applicant", "name", k]));
+        id("question", applicant.email, ["applicant", "email"]);
+        id("question", applicant.phone, ["applicant", "phone"]);
+        excludeSteps?.forEach((page, k) => id("page", page, ["excludeSteps", k]));
+
+        if (catchmentRouting) {
+          id("question", catchmentRouting.coordinates, ["catchmentRouting", "coordinates"]);
+          id("question", catchmentRouting.parish, ["catchmentRouting", "parish"]);
+        }
+
+        break;
+      }
+
+      case "payment":
+        for (const field of [
+          "paymentCode",
+          "amount",
+          "description",
+          "customerEmail",
+          "customerName",
+        ] as const)
+          expression(processor.config[field], [field]);
+        break;
+      case "webhook":
+        for (const [name, value] of Object.entries(processor.config.headers ?? {}))
+          expression(value, ["headers", name]);
+        break;
+      case "email": {
+        const { recipient, subject } = processor.config;
+
+        if (typeof recipient === "object" && "answer" in recipient)
+          visitor({
+            kind: "answer",
+            id: recipient.answer,
+            scope: "form",
+            path: [...at, "recipient", "answer"],
+          });
+        else if (
+          typeof recipient === "object" &&
+          !("contact" in recipient || "context" in recipient)
+        )
+          expression(recipient, ["recipient"]);
+
+        if (subject !== undefined) expression(subject, ["subject"]);
+      }
+    }
   });
 }
 

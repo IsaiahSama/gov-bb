@@ -319,10 +319,10 @@ export function validateFormDefinition(
 
 /**
  * What the contract accepts but the canvas can't keep yet, each where it is: component refs (#74), rich-text
- * validation messages, the maxDecimalPlaces and maxTotalFileSize
- * rules, an expression bound on minimum, maximum or equals, list items read from a context or nested in another item,
- * a callout's further paragraphs, a link to a context, and an address lookup's targets, which the canvas would not
- * rename. No installed module claims a hidden question, so its import reports a missing module.
+ * validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum, maximum or
+ * equals, list items read from a context or nested in another item, a callout's further paragraphs, a link to a
+ * context, and an address lookup's targets, which the canvas would not rename. No installed module claims a hidden
+ * question, so its import reports a missing module.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];

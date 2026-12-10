@@ -154,7 +154,7 @@ test("the department's notification email may come before the applicant's (#65)"
   expect(prepareNativeImport(JSON.stringify(form), govbbFormEditor, govbbFormCodec).status).toBe(
     "ready",
   );
-  // Export writes each processor back where it was: the API addresses each by its index (#69)
+  // Export writes each processor back where it was, so the definition round-trips as written (#69)
   expect(roundTrip(form).schema!.processors).toEqual(form.processors);
 });
 

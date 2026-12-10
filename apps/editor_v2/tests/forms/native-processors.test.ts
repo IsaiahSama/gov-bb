@@ -14,11 +14,13 @@ import { $formSettings, $setFormSettings } from "../../src/forms/canvas/form-met
 import { $createWidgetNode } from "../../src/forms/canvas/answer-nodes";
 import { $createPageTitleNode, $createQuestionNode } from "../../src/forms/canvas/form-nodes";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
+import { $renameNativeIds, $renameQuestion } from "../../src/forms/formats/native/native-copy";
+import { remapNativeForm } from "../../src/forms/formats/native/schema";
 
 /*
  * The canvas keeps a definition's processors unchanged (#69): it neither shows nor edits them, and writes each back
- * where it was, since the API addresses a processor by its index. Its two notification settings are email
- * processors among them (C5).
+ * where it was, so the definition round-trips as written (#69). Its two notification settings are email processors
+ * among them (C5).
  */
 
 const processors: v2.Processor[] = [
@@ -308,6 +310,223 @@ test("the notification settings are written as email processors in their own pla
     ]);
   } finally {
     other.dispose();
+  }
+});
+
+test("a rename follows every reference a processor holds (#69)", () => {
+  const definition = form();
+  definition.processors = [
+    {
+      type: "cams",
+      config: {
+        programmeCode: "TEST_PROGRAMME",
+        applicant: { name: ["full-name", "notes"], email: "email", phone: "telephone" },
+        excludeSteps: ["check-your-answers"],
+        catchmentRouting: { coordinates: "notes", parish: "telephone" },
+      },
+    },
+    {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_CASE_API_URL" },
+        headers: { "X-Form": "processors", "X-Applicant": { answer: "email" } },
+      },
+    },
+    {
+      type: "payment",
+      config: {
+        provider: "ezpay",
+        department: "oag-registration",
+        paymentCode: { op: "toText", args: [{ answer: "notes" }] },
+        amount: { op: "lookup", args: [{ answer: "notes" }], entries: [], fallback: 5 },
+        description: "Certificate copy",
+        customerEmail: { answer: "email" },
+        customerName: { op: "concat", args: [{ answer: "full-name" }, " "] },
+      },
+    },
+    {
+      type: "email",
+      config: {
+        recipient: { op: "toText", args: [{ answer: "email" }] },
+        subject: { op: "concat", args: ["Application from ", { answer: "full-name" }] },
+      },
+    },
+    { type: "email", config: { recipient: { contact: "email" } } },
+  ];
+
+  // Only the processors matter here
+  const renamed = remapNativeForm(
+    { ...definition, steps: [] },
+    {
+      blocks: new Map([
+        ["full-name", "name"],
+        ["email", "email-address"],
+        ["telephone", "phone"],
+        ["notes", "place"],
+        ["check-your-answers", "review"],
+      ]),
+    },
+  );
+
+  expect(renamed.processors).toEqual([
+    {
+      type: "cams",
+      config: {
+        programmeCode: "TEST_PROGRAMME",
+        applicant: { name: ["name", "place"], email: "email-address", phone: "phone" },
+        excludeSteps: ["review"],
+        catchmentRouting: { coordinates: "place", parish: "phone" },
+      },
+    },
+    {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_CASE_API_URL" },
+        headers: { "X-Form": "processors", "X-Applicant": { answer: "email-address" } },
+      },
+    },
+    {
+      type: "payment",
+      config: {
+        provider: "ezpay",
+        department: "oag-registration",
+        paymentCode: { op: "toText", args: [{ answer: "place" }] },
+        amount: { op: "lookup", args: [{ answer: "place" }], entries: [], fallback: 5 },
+        description: "Certificate copy",
+        customerEmail: { answer: "email-address" },
+        customerName: { op: "concat", args: [{ answer: "name" }, " "] },
+      },
+    },
+    {
+      type: "email",
+      config: {
+        recipient: { op: "toText", args: [{ answer: "email-address" }] },
+        subject: { op: "concat", args: ["Application from ", { answer: "name" }] },
+      },
+    },
+    { type: "email", config: { recipient: { contact: "email" } } },
+  ]);
+});
+
+test("renaming a question's Field ID in the canvas renames it in the processors that read it (#69)", () => {
+  const definition = form(),
+    details = definition.steps[0]!;
+
+  // A questions page takes questions
+  if (details.role === "questions")
+    details.elements.push({
+      id: "other-email",
+      type: "question",
+      kind: "email",
+      label: "Another email address",
+    });
+  const editor = open(definition);
+
+  // What the processors read once `email` is `email-old`
+  const old = structuredClone(processors);
+
+  for (const { type, config } of old) {
+    if (type === "cams") config.applicant.email = "email-old";
+
+    if (type === "payment") config.customerEmail = { answer: "email-old" };
+  }
+
+  old[1] = {
+    type: "email",
+    config: { recipient: { answer: "email-old" }, subject: "We have your application" },
+  };
+
+  try {
+    editor.update(() => $renameQuestion("email", "email-old"), { discrete: true });
+    expect(exported(editor).processors).toEqual(old);
+
+    // A second question then takes the freed id: the processors still read the first
+    editor.update(() => $renameQuestion("other-email", "email"), { discrete: true });
+    const swapped = exported(editor);
+    expect(swapped.steps[0]!.elements.map(({ id }) => id)).toEqual([
+      "full-name",
+      "email-old",
+      "telephone",
+      "notes",
+      "email",
+    ]);
+    expect(swapped.processors).toEqual(old);
+
+    // A page they exclude, renamed
+    editor.update(() => $renameNativeIds(new Map([["check-your-answers", "review"]])), {
+      discrete: true,
+    });
+    expect(exported(editor).processors![0]).toMatchObject({
+      config: { excludeSteps: ["review"] },
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("only the first unlabelled, plain-subject email to each recipient is a notification setting (C5, #69)", () => {
+  const notifications: v2.Processor[] = [
+    // Labelled, so kept as it is
+    {
+      type: "email",
+      config: { recipient: { answer: "email" }, subject: "Copy", label: "Applicant copy" },
+    },
+    // Its subject an expression, so kept as it is
+    {
+      type: "email",
+      config: {
+        recipient: { answer: "email" },
+        subject: { op: "concat", args: ["Application from ", { answer: "full-name" }] },
+      },
+    },
+    // The applicant's notification
+    { type: "email", config: { recipient: { answer: "email" }, subject: "Received" } },
+    // The department's notification
+    { type: "email", config: { recipient: { context: "departmentEmail" } } },
+    // A second of each, kept as it is
+    { type: "email", config: { recipient: { answer: "email" }, subject: "Second" } },
+    { type: "email", config: { recipient: { context: "departmentEmail" }, subject: "Again" } },
+  ];
+
+  const definition = form();
+  definition.processors = structuredClone(notifications);
+  const editor = open(definition);
+
+  try {
+    expect(editor.getEditorState().read(() => $formSettings())).toMatchObject({
+      applicantEmail: { question: "email", subject: "Received" },
+      departmentEmail: {},
+    });
+
+    editor.update(
+      () =>
+        $setFormSettings({
+          applicantEmail: { question: "email", subject: "Thank you" },
+          departmentEmail: { off: true },
+        }),
+      { discrete: true },
+    );
+
+    const [labelled, expression, , department, second, again] = notifications;
+    expect(exported(editor).processors).toEqual([
+      labelled,
+      expression,
+      { type: "email", config: { recipient: { answer: "email" }, subject: "Thank you" } },
+      second,
+      again,
+    ]);
+
+    editor.update(() => $setFormSettings({ departmentEmail: {} }), { discrete: true });
+    expect(exported(editor).processors).toEqual([
+      labelled,
+      expression,
+      { type: "email", config: { recipient: { answer: "email" }, subject: "Thank you" } },
+      department,
+      second,
+      again,
+    ]);
+  } finally {
+    editor.dispose();
   }
 });
 
