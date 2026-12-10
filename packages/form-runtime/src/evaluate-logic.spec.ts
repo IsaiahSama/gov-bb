@@ -790,42 +790,326 @@ describe("definition errors throw (#90's validator is the guarantee)", () => {
   });
 });
 
-describe("repeats are #110's", () => {
-  it("throws on a page repeat, a scoped rule or a scoped calculated value", () => {
-    const repeat = { min: 1, addLabel: "Add another?" };
-    expect(() =>
-      run({ steps: [page("p1"), page("people", [], { repeat })] }),
-    ).toThrow('Page "people" repeats');
-    const steps = [page("p1", [question("q")])];
-    expect(() =>
-      run({
-        steps,
-        logic: [{ ...rule("r", true, show("q")), scope: "people" }],
-      }),
-    ).toThrow('Rule "r" has a scope');
-    expect(() =>
-      run({
-        steps,
-        calculated: [
-          { id: "c", valueType: "number", expression: 1, scope: "people" },
+const REPEAT = { min: 1, addLabel: "Add another?" };
+const repeating = (id: string, elements: unknown[] = [], fields: object = {}) =>
+  page(id, elements, { repeat: REPEAT, ...fields });
+const scoped = (scope: string, ...rules: object[]) =>
+  rules.map((r) => ({ ...r, scope }));
+const fromForm = (id: string) => ({ answer: id, scope: "form" });
+
+describe("repeats (#110)", () => {
+  it("runs a scoped rule once per entry, so two entries differ in visibility, required state, text and errors", () => {
+    const steps = [
+      repeating("jobs", [
+        question("has-job"),
+        question("employer", {
+          visible: false,
+          required: { value: false, message: "Enter the employer" },
+          hint: "Hint",
+        }),
+      ]),
+    ];
+    const logic = scoped(
+      "jobs",
+      rule(
+        "employed",
+        eq(a("has-job"), "yes"),
+        show("employer"),
+        set("setRequired", "employer", true),
+        set("setLabel", "employer", "Employer name"),
+        set("setHint", "employer", "Where you work"),
+        error("employer", "Check the employer"),
+      ),
+    );
+    const result = run(
+      { steps, logic },
+      {
+        jobs: [
+          { "has-job": "yes", employer: "ACME" },
+          { "has-job": "no", employer: "Stale" },
         ],
-      }),
-    ).toThrow('Calculated value "c" has a scope');
+      },
+    );
+    const [first, second] = result.entries.jobs;
+    expect(first).toMatchObject({
+      visible: { "has-job": true, employer: true },
+      required: { employer: true },
+      labels: { employer: "Employer name" },
+      hints: { employer: "Where you work" },
+      errors: { employer: ["Check the employer"] },
+      answers: { "has-job": "yes", employer: "ACME" },
+    });
+    expect(second).toMatchObject({
+      visible: { "has-job": true, employer: false },
+      required: { employer: false },
+      labels: { employer: "employer" },
+      hints: { employer: "Hint" },
+      errors: {},
+      answers: { "has-job": "no", employer: Missing },
+    });
+    // The page itself is the form's; its questions are only its entries'.
+    expect(result.visible).toEqual({ jobs: true });
+    expect(result.answers).toEqual({});
   });
 
-  it("reads a repeated question's answer as its list (#106)", () => {
-    const steps = [page("p1", [question("phones", { repeat: { min: 1 } })])];
+  it("keys the entries by the page's key, as its answers are (#7)", () => {
+    const steps = [
+      repeating("jobs-page", [question("has-job")], { key: "jobs" }),
+    ];
+    const result = run(
+      { steps },
+      { jobs: [{ "has-job": "a" }, { "has-job": "b" }] },
+    );
+    expect(result.entries.jobs.map((entry) => entry.answers)).toEqual([
+      { "has-job": "a" },
+      { "has-job": "b" },
+    ]);
+    expect(result.visible).toEqual({ "jobs-page": true });
+  });
+
+  describe("references", () => {
+    const steps = [
+      page("about", [question("country")]),
+      repeating("people", [
+        question("name"),
+        question("passport", { visible: false }),
+      ]),
+      repeating("pets", [question("pet")]),
+      page("end", [question("done", { visible: false })]),
+    ];
+    const raw = {
+      about: { country: "BB" },
+      people: [{ name: "A" }, { name: "B" }],
+      pets: [{ pet: "cat" }],
+    };
+    const throws = (logic: unknown[], message: string) =>
+      expect(() => run({ steps, logic }, raw)).toThrow(message);
+
+    it('read the current entry when unscoped or `scope: "current"`, and the form with `scope: "form"`', () => {
+      const passport = (when: unknown) =>
+        run(
+          { steps, logic: scoped("people", rule("r", when, show("passport"))) },
+          raw,
+        ).entries.people.map((entry) => entry.visible.passport);
+      expect(passport(eq(a("name"), "B"))).toEqual([false, true]);
+      expect(passport(eq({ answer: "name", scope: "current" }, "B"))).toEqual([
+        false,
+        true,
+      ]);
+      expect(passport(eq(fromForm("country"), "BB"))).toEqual([true, true]);
+    });
+
+    it("throw when they cross a scope any other way: the definition is wrong (#90)", () => {
+      throws(
+        scoped("people", rule("r", eq(a("country"), "BB"), show("passport"))),
+        '"country" is outside the repeating page "people": read it with scope "form"',
+      );
+      throws(
+        scoped(
+          "people",
+          rule("r", eq(fromForm("name"), "A"), show("passport")),
+        ),
+        '"name" is on the repeating page "people": only what runs per entry of it reads it',
+      );
+      throws(
+        scoped("people", rule("r", eq(a("pet"), "cat"), show("passport"))),
+        '"pet" is on the repeating page "pets"',
+      );
+      throws(
+        [rule("r", eq(a("name"), "A"), show("done"))],
+        '"name" is on the repeating page "people"',
+      );
+      throws(
+        [
+          rule(
+            "r",
+            eq({ answer: "country", scope: "current" }, "BB"),
+            show("done"),
+          ),
+        ],
+        '"country" has scope "current" outside a repeat',
+      );
+    });
+
+    it("throw when a rule changes what is outside its scope", () => {
+      throws(
+        [rule("r", true, show("passport"))],
+        'Rule "r" changes a target outside its scope: setVisible passport',
+      );
+      throws(
+        scoped("people", rule("r", true, show("done"))),
+        'Rule "r" changes a target outside its scope: setVisible done',
+      );
+    });
+  });
+
+  it("a form rule hides a repeated page and every entry, and retitles it once for all", () => {
+    const steps = [
+      page("gate", [question("wants")]),
+      repeating(
+        "jobs",
+        [
+          question("employer", {
+            required: { value: true, message: "Enter the employer" },
+          }),
+          question("coordinates", { kind: "hidden" }),
+        ],
+        { visible: false },
+      ),
+    ];
+    const logic = [
+      rule(
+        "jobs",
+        eq(a("wants"), "yes"),
+        show("jobs"),
+        set("setTitle", "jobs", "Your jobs"),
+      ),
+    ];
+    const raw = {
+      jobs: [
+        { employer: "ACME", coordinates: "13.1,-59.6" },
+        { employer: "B" },
+      ],
+    };
+    const hidden = run({ steps, logic }, { ...raw, gate: { wants: "no" } });
+    expect(hidden.visible.jobs).toBe(false);
+    expect(hidden.titles.jobs).toBe("jobs");
+    // Required is decided whatever the visibility (#115 ANDs them), and a
+    // `hidden` question is never hidden (#84).
+    expect(hidden.entries.jobs).toEqual([
+      expect.objectContaining({
+        visible: { employer: false, coordinates: true },
+        required: { employer: true, coordinates: false },
+        answers: { employer: Missing, coordinates: "13.1,-59.6" },
+      }),
+      expect.objectContaining({
+        visible: { employer: false, coordinates: true },
+        required: { employer: true, coordinates: false },
+        answers: { employer: Missing, coordinates: Missing },
+      }),
+    ]);
+
+    const shown = run({ steps, logic }, { ...raw, gate: { wants: "yes" } });
+    expect(shown.titles.jobs).toBe("Your jobs");
+    expect(shown.entries.jobs.map((entry) => entry.answers.employer)).toEqual([
+      "ACME",
+      "B",
+    ]);
+  });
+
+  it('works out a scoped calculated value per entry, and a form one from inside an entry with `scope: "form"`', () => {
+    const steps = [
+      page("about", [question("surname")]),
+      repeating("kids", [
+        question("first"),
+        question("named-ann", { visible: false }),
+        question("lee", { visible: false }),
+      ]),
+      page("end"),
+    ];
+    const calculated = [
+      { id: "family", valueType: "string", expression: a("surname") },
+      {
+        id: "full",
+        valueType: "string",
+        scope: "kids",
+        expression: {
+          op: "concat",
+          args: [a("first"), " ", fromForm("surname")],
+        },
+      },
+    ];
+    const logic = scoped(
+      "kids",
+      rule("nick", eq(a("first"), "Bo"), set("setValue", "full", "Bobby")),
+      rule("ann", eq({ value: "full" }, "Ann Lee"), show("named-ann")),
+      rule("lee", eq({ value: "family", scope: "form" }, "Lee"), show("lee")),
+    );
+    const raw = {
+      about: { surname: "Lee" },
+      kids: [{ first: "Ann" }, { first: "Bo" }],
+    };
+    const result = run({ steps, calculated, logic }, raw);
+    expect(result.entries.kids).toEqual([
+      expect.objectContaining({
+        visible: { first: true, "named-ann": true, lee: true },
+        values: { full: "Ann Lee" },
+      }),
+      expect.objectContaining({
+        visible: { first: true, "named-ann": false, lee: true },
+        values: { full: "Bobby" },
+      }),
+    ]);
+    expect(result.values).toEqual({ family: "Lee" });
+    expect(() =>
+      run(
+        {
+          steps,
+          calculated,
+          logic: [rule("r", eq({ value: "full" }, "x"), hide("end"))],
+        },
+        raw,
+      ),
+    ).toThrow('"full" is on the repeating page "kids"');
+  });
+
+  it("reads a repeated question's answer as its list, in an entry too (#106)", () => {
+    const phones = question("phones", { repeat: { min: 1 } });
     expect(
-      run({ steps }, { p1: { phones: ["1", " ", "2"] } }).answers.phones,
+      run(
+        { steps: [page("p1", [phones])] },
+        { p1: { phones: ["1", " ", "2"] } },
+      ).answers.phones,
     ).toEqual(["1", "2"]);
+    const result = run(
+      { steps: [repeating("people", [phones])] },
+      { people: [{ phones: ["3"] }, { phones: [" "] }] },
+    );
+    expect(result.entries.people.map((entry) => entry.answers.phones)).toEqual([
+      ["3"],
+      Missing,
+    ]);
+  });
+
+  it("reports an entry count below `min` or above `max` on the repeat, not on a question", () => {
+    const steps = [
+      page("gate", [question("skip")]),
+      repeating(
+        "kids",
+        [question("name", { required: { value: true, message: "Enter it" } })],
+        { repeat: { min: 2, max: 3, addLabel: "Add another?" } },
+      ),
+    ];
+    const logic = [rule("skip", eq(a("skip"), "yes"), hide("kids"))];
+    const counts = (kids: unknown, gate = {}) => {
+      const result = run({ steps, logic }, { gate, kids });
+      expect(result.errors).toEqual({});
+      for (const entry of result.entries.kids) expect(entry.errors).toEqual({});
+      return result.counts;
+    };
+    const named = (n: number) =>
+      Array.from({ length: n }, () => ({ name: "A" }));
+    expect(counts(named(1))).toEqual({ kids: "below-min" });
+    expect(counts(named(2))).toEqual({});
+    expect(counts(named(3))).toEqual({});
+    expect(counts(named(4))).toEqual({ kids: "above-max" });
+    // A hidden page's entries aren't counted.
+    expect(counts(named(1), { skip: "yes" })).toEqual({});
+    expect(counts(named(4), { skip: "yes" })).toEqual({});
+    // Left out, or not a list, a shown page has no entries: below any `min`.
+    expect(counts(undefined)).toEqual({ kids: "below-min" });
+    expect(counts({ name: "A" })).toEqual({ kids: "below-min" });
+    // With no `max`, there is no limit.
+    const open = [repeating("kids", [question("name")])];
+    expect(run({ steps: open }, { kids: named(50) }).counts).toEqual({});
   });
 });
 
 /*
  * Ported from v1: the evaluateFormConditions, resolveStepTitle,
  * resolveFieldLabel and resolveFieldHint cases in
- * packages/form-conditions/src/index.spec.ts that don't repeat (#110 ports
- * those). Each v1 behaviour is written as the converter writes it (form-types'
+ * packages/form-conditions/src/index.spec.ts (the repeat cases are at the
+ * end of this file). Each v1 behaviour is written as the converter writes it (form-types'
  * v2/logic.ts table): a fieldConditionalOn or stepConditionalOn target starts
  * `visible: false` and one rule shows it; several conditions on one target are
  * one `all` rule; optionalIf is a rule setting `required` false; isHidden is
@@ -1296,5 +1580,221 @@ describe("ported from v1: answers the applicant can't see (#3948)", () => {
       "c-answer": Missing,
     });
     expect(raw).toEqual(before);
+  });
+});
+
+/*
+ * Ported from v1: the repeatable-step cases in
+ * packages/form-conditions/src/index.spec.ts, and the per-child cases in
+ * apps/api/src/forms/form-definitions/get-a-primary-school-textbook-grant.spec.ts.
+ * A field condition inside a repeatable step is a rule whose `scope` is that
+ * page, and v1's `min: 0` is v2's 1 (pages.ts).
+ */
+describe("ported from v1 evaluateFormConditions: repeatable steps", () => {
+  const jobs = repeating("jobs", [
+    question("has-job"),
+    question("employer", { visible: false }),
+  ]);
+  const employer = scoped(
+    "jobs",
+    rule("employer", eq(a("has-job"), "yes"), show("employer")),
+  );
+
+  it("resolves fieldConditionalOn per entry", () => {
+    const result = run(
+      { steps: [jobs], logic: employer },
+      { jobs: [{ "has-job": "yes" }, { "has-job": "no" }] },
+    );
+    expect(result.entries.jobs.map((entry) => entry.visible)).toEqual([
+      { "has-job": true, employer: true },
+      { "has-job": true, employer: false },
+    ]);
+  });
+
+  it("hides the whole repeat when its stepConditionalOn is false: v1 gave no per-entry result, v2 an entry with nothing shown", () => {
+    const steps = [
+      page("gate", [question("wants-jobs")]),
+      repeating("jobs", [question("employer")], {
+        visible: false,
+        repeat: { min: 1, max: 3, addLabel: "Add another?" },
+      }),
+    ];
+    const logic = [rule("jobs", eq(a("wants-jobs"), "yes"), show("jobs"))];
+    const result = run(
+      { steps, logic },
+      { gate: { "wants-jobs": "no" }, jobs: [{ employer: "ACME" }] },
+    );
+    expect(result.visible.jobs).toBe(false);
+    expect(result.entries.jobs.map((entry) => entry.visible)).toEqual([
+      { employer: false },
+    ]);
+  });
+
+  it("judges optionalIf per entry, and never hides the question", () => {
+    const steps = [
+      repeating("jobs", [
+        question("has-end-date"),
+        question("end-date", { required: { value: true, message: "Enter" } }),
+      ]),
+    ];
+    const logic = scoped(
+      "jobs",
+      rule(
+        "optional",
+        eq(a("has-end-date"), "no"),
+        set("setRequired", "end-date", false),
+      ),
+    );
+    const result = run(
+      { steps, logic },
+      { jobs: [{ "has-end-date": "no" }, { "has-end-date": "yes" }] },
+    );
+    expect(
+      result.entries.jobs.map((entry) => [
+        entry.required["end-date"],
+        entry.visible["end-date"],
+      ]),
+    ).toEqual([
+      [false, true],
+      [true, true],
+    ]);
+  });
+
+  it("CHANGED: drops a hidden answer only from its own entry, read as Missing where v1 returned the visible values (#115 cleans them)", () => {
+    const result = run(
+      { steps: [jobs], logic: employer },
+      {
+        jobs: [
+          { "has-job": "yes", employer: "ACME" },
+          { "has-job": "no", employer: "Stale" },
+        ],
+      },
+    );
+    expect(result.entries.jobs.map((entry) => entry.answers)).toEqual([
+      { "has-job": "yes", employer: "ACME" },
+      { "has-job": "no", employer: Missing },
+    ]);
+  });
+
+  it("CHANGED: doesn't read another page's answer for a hidden question in an entry; answers as rules read them, as above", () => {
+    const result = run(
+      {
+        steps: [
+          repeating("people", [
+            question("trigger"),
+            question("f", { visible: false }),
+            question("g", { visible: false }),
+          ]),
+          page("t", [question("t-f", { key: "f" })]),
+        ],
+        logic: scoped(
+          "people",
+          rule("f", eq(a("trigger"), "show"), show("f")),
+          rule("g", eq(a("f"), "yes"), show("g")),
+        ),
+      },
+      {
+        people: [
+          { trigger: "show", f: "yes", g: "kept" },
+          { trigger: "hide", f: "yes", g: "stale" },
+        ],
+        t: { f: "yes" },
+      },
+    );
+    expect(result.entries.people.map((entry) => entry.visible)).toEqual([
+      { trigger: true, f: true, g: true },
+      { trigger: true, f: false, g: false },
+    ]);
+    expect(result.entries.people.map((entry) => entry.answers)).toEqual([
+      { trigger: "show", f: "yes", g: "kept" },
+      { trigger: "hide", f: Missing, g: Missing },
+    ]);
+    expect(result.answers).toEqual({ "t-f": "yes" });
+  });
+});
+
+describe("ported from the API's textbook grant spec: each child answers its own follow-ups", () => {
+  // The recipe's child-details page as the converter writes it, with the
+  // questions its rules read or change. Whether the applicant is the parent
+  // or guardian is asked once, outside the repeat (#131).
+  const grant = {
+    steps: [
+      page("parent-or-guardian", [
+        question("is-parent-or-guardian", {
+          kind: "choice",
+          options: [
+            { id: "yes", label: "Yes", value: "yes" },
+            { id: "no", label: "No", value: "no" },
+          ],
+          config: { selection: "single", presentation: "radio" },
+        }),
+      ]),
+      repeating(
+        "child-details",
+        [
+          question("child-id-number", {
+            required: { value: true, message: "ID number is required" },
+          }),
+          question("child-passport-toggle", {
+            kind: "boolean",
+            config: { presentation: "disclosure" },
+          }),
+          question("child-passport-number", { visible: false }),
+          question("relationship-description", { visible: false }),
+        ],
+        { repeat: { min: 1, max: 5, addLabel: "Another child?" } },
+      ),
+    ],
+    logic: scoped(
+      "child-details",
+      rule(
+        "id-optional",
+        eq(a("child-passport-toggle"), true),
+        set("setRequired", "child-id-number", false),
+      ),
+      rule(
+        "passport",
+        eq(a("child-passport-toggle"), true),
+        show("child-passport-number"),
+      ),
+      rule(
+        "relationship",
+        {
+          op: "selected",
+          question: "is-parent-or-guardian",
+          option: "no",
+          scope: "form",
+        },
+        show("relationship-description"),
+      ),
+    ),
+  };
+  const perChild = (children: object[], isParentOrGuardian?: string) =>
+    run(grant, {
+      "parent-or-guardian": { "is-parent-or-guardian": isParentOrGuardian },
+      "child-details": children,
+    }).entries["child-details"].map((entry) => ({
+      passportAsked: entry.visible["child-passport-number"],
+      idOptional: !entry.required["child-id-number"],
+      relationshipAsked: entry.visible["relationship-description"],
+    }));
+
+  it("asks every child for the relationship when the applicant is not the parent or guardian", () => {
+    const relationship = (answer: string) =>
+      perChild([{}, {}, {}], answer).map((child) => child.relationshipAsked);
+    expect(relationship("no")).toEqual([true, true, true]);
+    expect(relationship("yes")).toEqual([false, false, false]);
+  });
+
+  it("follows each child's own passport toggle", () => {
+    expect(
+      perChild(
+        [{ "child-passport-toggle": false }, { "child-passport-toggle": true }],
+        "yes",
+      ),
+    ).toEqual([
+      { passportAsked: false, idOptional: false, relationshipAsked: false },
+      { passportAsked: true, idOptional: true, relationshipAsked: false },
+    ]);
   });
 });

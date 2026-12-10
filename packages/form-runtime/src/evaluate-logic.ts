@@ -13,10 +13,10 @@ import {
 } from "./parse-answer";
 
 /*
- * Evaluating logic rules (#109).
+ * Evaluating logic rules (#109), and inside page repeats (#110).
  *
  * What rules mean is form-types' v2/logic.ts (#72, canvas ADR 0004), and so
- * is its v1 → v2 table. This runs them over a form without repeats.
+ * is its v1 → v2 table.
  *
  * - A rule fires only when its condition is true (#108): Unknown never does.
  *   `enabled: false` turns it off.
@@ -38,12 +38,31 @@ import {
  *   rules judged then. A result that isn't its `valueType` is Invalid.
  *   Calculated values that read each other in a cycle throw, naming them.
  * - Answers are raw, grouped by page key then question key (#7), and parsed
- *   by kind (#106). A question's `default` is the browser's to fill in, as
+ *   by kind (#106), so a question `repeat`'s answer is a list. A repeating
+ *   page's answers are a list of entries under its key, each holding its
+ *   questions' keys. A question's `default` is the browser's to fill in, as
  *   v1's `defaultValues`: this reads only the answers it is given.
  * - `today` is pinned once per pass (#108). Component refs are placed from
  *   `context.registry`. A ref the registry lacks, or a reference to no
- *   question or calculated value, throws: the definition is wrong (#90). So
- *   do a page repeat and a `scope`, until #110 runs them.
+ *   question or calculated value, throws: the definition is wrong (#90).
+ *
+ * Repeats (#110)
+ * - A rule or calculated value with a `scope` runs once per entry of the
+ *   repeating page it names, in the entry's document order. An unscoped or
+ *   `scope: "current"` reference reads that entry, `scope: "form"` the form.
+ *   Each entry's state is in `entries`, under the page's key as its answers
+ *   are: entry i there is entry i of the answers.
+ * - What runs in one scope (the form, or the entries of one repeating page)
+ *   reads and changes only that scope. A reference that crosses scopes any
+ *   other way throws, as does a rule judged at a target outside its scope:
+ *   the definition is wrong (#90).
+ * - The page itself is the form's: rules with no scope decide its
+ *   visibility, title and errors once, for every entry. A hidden page hides
+ *   every entry; a hidden question reads as Missing in its own entry only.
+ * - A shown repeating page with fewer entries than its `min`, or more than
+ *   its `max`, is reported in `counts` under its key, not on a question. A
+ *   hidden page's entries aren't counted. A question repeat's `min` is the
+ *   inputs it shows at first, so its items aren't counted, as today.
  */
 
 export type LogicContext = Pick<
@@ -86,7 +105,45 @@ export type LogicResult = {
   answers: Record<string, Parsed>;
   /** Each calculated value, from those answers. */
   values: Record<string, Parsed>;
+  /**
+   * Each repeating page's entries, under its key as its answers are (#7):
+   * entry i is what the rules leave entry i of the answers in. The records
+   * above hold the page itself, but none of its elements.
+   */
+  entries: Record<string, EntryResult[]>;
+  /** Each shown repeating page whose entries are out of its `min` or `max`. */
+  counts: Record<string, "below-min" | "above-max">;
 };
+
+/** The state the rules leave one entry of a repeating page in, by id. */
+export type EntryResult = Pick<
+  LogicResult,
+  | "visible"
+  | "options"
+  | "parts"
+  | "items"
+  | "required"
+  | "labels"
+  | "hints"
+  | "errors"
+  | "answers"
+  | "values"
+>;
+
+const records = (): EntryResult => ({
+  visible: {},
+  options: {},
+  parts: {},
+  items: {},
+  required: {},
+  labels: {},
+  hints: {},
+  errors: {},
+  answers: {},
+  values: {},
+});
+
+type Group = Record<string, unknown> | undefined;
 
 // What a question may carry that the `hidden` kind doesn't.
 type Asked = {
@@ -119,13 +176,17 @@ export const evaluateLogic = (
   answers: Readonly<Record<string, unknown>>,
   { registry = {}, ...pinned }: LogicContext = {},
 ): LogicResult => {
-  // What the enabled rules change, by action, target and part, in order.
-  const changes = new Map<string, { when: v2.Condition; value: unknown }[]>();
-  const change = (key: string, when: v2.Condition, value: unknown) =>
-    changes.set(key, [...(changes.get(key) ?? []), { when, value }]);
-  for (const { id, when, actions, enabled, scope } of definition.logic ?? []) {
+  // What the enabled rules change, by action, target and part, in order,
+  // each with its rule: the scope it runs in is its repeating page, or ""
+  // for the form.
+  type Rule = { id: string; scope: string; when: v2.Condition };
+  const changes = new Map<string, { rule: Rule; value: unknown }[]>();
+  const change = (key: string, rule: Rule, value: unknown) =>
+    changes.set(key, [...(changes.get(key) ?? []), { rule, value }]);
+  for (const { id, when, actions, enabled, scope = "" } of definition.logic ??
+    []) {
     if (enabled === false) continue;
-    if (scope) throw new Error(`Rule "${id}" has a scope: repeats are #110's`);
+    const rule = { id, scope, when };
     for (const action of actions)
       if (action.type === "setVisible")
         for (const t of action.targets)
@@ -137,56 +198,65 @@ export const evaluateLogic = (
                 : "part" in t
                   ? `setVisible ${t.question} part ${t.part}`
                   : `setVisible ${t.list} item ${t.item}`,
-            when,
+            rule,
             action.value,
           );
       else if (action.type === "goTo")
-        change(`goTo ${action.from}`, when, action.target);
+        change(`goTo ${action.from}`, rule, action.target);
       else
         change(
           `${action.type} ${action.target}`,
-          when,
+          rule,
           action.type === "error" ? action.message : action.value,
         );
   }
 
   // Each page with its elements, refs placed as questions.
   const pages = definition.steps.map((page) => {
-    if (page.role === "questions" && page.repeat)
-      throw new Error(`Page "${page.id}" repeats: repeats are #110's`);
     const elements = page.elements.map((element) => {
       if (!("ref" in element)) return element;
       const component = registry[element.ref];
       if (!component) throw new Error(`The registry has no "${element.ref}"`);
       return v2.applyOverrides(component, element);
     });
-    return { page, elements };
+    const repeat = page.role === "questions" && page.repeat;
+    return { page, elements, repeat };
   });
+  // Each question with the scope it is answered in, and its page's key.
   const questions = new Map(
-    pages.flatMap(({ page, elements }) =>
-      elements.flatMap((element) => {
-        if (element.type !== "question") return [];
-        const group = answers[v2.effectiveKey(page)] as
-          | Record<string, unknown>
-          | undefined;
-        const raw = group?.[v2.effectiveKey(element)];
-        return [[element.id, { question: element, raw }] as const];
-      }),
+    pages.flatMap(({ page, elements, repeat }) =>
+      elements.flatMap((element) =>
+        element.type === "question"
+          ? [
+              [
+                element.id,
+                {
+                  question: element,
+                  home: repeat ? page.id : "",
+                  group: v2.effectiveKey(page),
+                },
+              ] as const,
+            ]
+          : [],
+      ),
     ),
   );
   const calculated = new Map(
-    (definition.calculated ?? []).map((value) => {
-      if (value.scope)
-        throw new Error(
-          `Calculated value "${value.id}" has a scope: repeats are #110's`,
-        );
-      return [value.id, value] as const;
-    }),
+    (definition.calculated ?? []).map((value) => [value.id, value] as const),
   );
   const find = <T>(map: Map<string, T>, id: string, what: string) => {
     const found = map.get(id);
     if (!found) throw new Error(`The form has no ${what} "${id}"`);
     return found;
+  };
+  // What runs in a scope reads only what is answered or worked out there.
+  const inScope = (id: string, home: string, scope: string) => {
+    if (home !== scope)
+      throw new Error(
+        home
+          ? `"${id}" is on the repeating page "${home}": only what runs per entry of it reads it`
+          : `"${id}" is outside the repeating page "${scope}": read it with scope "form"`,
+      );
   };
 
   // Each calculated value reads only values that don't read it back.
@@ -204,139 +274,201 @@ export const evaluateLogic = (
   };
   for (const id of calculated.keys()) check(id, []);
 
-  const visible: Record<string, boolean> = {};
-  const context: ConditionContext = {
-    timeZone: definition.timeZone,
-    ...pinned,
-    answer: (id) => {
-      const { question, raw } = find(questions, id, "question");
-      return visible[id] === false ? Missing : parseAnswer(question, raw);
-    },
-    value: (id) => {
-      const { expression, valueType } = find(
-        calculated,
-        id,
-        "calculated value",
-      );
-      const value = evaluateExpression(
-        decide(`setValue ${id}`, expression),
-        context,
-      );
-      const fits =
-        valueType === "date" ? isDate(value) : typeof value === valueType;
-      return fits || value === Missing || value === Invalid ? value : Invalid;
-    },
-    question: (id) => find(questions, id, "question").question,
-  };
-  // Pinned once, so rules judged around midnight agree (#108).
-  context.today = evaluateExpression({ context: "today" }, context) as string;
+  // Judging rules in one scope, into its state: the form's (""), or, given
+  // the form's context, one entry's of a repeating page. `group` gives the
+  // raw answers under a page key.
+  const judge = (
+    scope: string,
+    state: EntryResult,
+    group: (key: string) => Group,
+    form?: ConditionContext,
+  ) => {
+    const { visible } = state;
+    const own = {
+      answer: (id: string) => {
+        const { question, home, group: key } = find(questions, id, "question");
+        inScope(id, home, scope);
+        return visible[id] === false
+          ? Missing
+          : parseAnswer(question, group(key)?.[v2.effectiveKey(question)]);
+      },
+      value: (id: string) => {
+        const {
+          expression,
+          valueType,
+          scope: home = "",
+        } = find(calculated, id, "calculated value");
+        inScope(id, home, scope);
+        const value = evaluateExpression(
+          decide(`setValue ${id}`, expression),
+          context,
+        );
+        const fits =
+          valueType === "date" ? isDate(value) : typeof value === valueType;
+        return fits || value === Missing || value === Invalid ? value : Invalid;
+      },
+    };
+    const context: ConditionContext = form
+      ? { ...form, entry: own }
+      : {
+          timeZone: definition.timeZone,
+          ...pinned,
+          ...own,
+          question: (id) => find(questions, id, "question").question,
+        };
 
-  // The values of the changes to `key` whose rule matches now, in order.
-  const matches = (key: string) =>
-    (changes.get(key) ?? []).flatMap(({ when, value }) =>
-      evaluateCondition(when, context) === true ? [value] : [],
-    );
-  // The last match wins; with none, the starting value holds.
-  const decide = <T>(key: string, start: T) =>
-    (matches(key).at(-1) as T | undefined) ?? start;
-  const show = (start: boolean, ...target: string[]) =>
-    decide(["setVisible", ...target].join(" "), start);
+    // The values of the changes to `key` whose rule matches now, in order.
+    const matches = (key: string) =>
+      (changes.get(key) ?? []).flatMap(({ rule, value }) => {
+        if (rule.scope !== scope)
+          throw new Error(
+            `Rule "${rule.id}" changes a target outside its scope: ${key}`,
+          );
+        return evaluateCondition(rule.when, context) === true ? [value] : [];
+      });
+    // The last match wins; with none, the starting value holds.
+    const decide = <T>(key: string, start: T) =>
+      (matches(key).at(-1) as T | undefined) ?? start;
+    const show = (start: boolean, ...target: string[]) =>
+      decide(["setVisible", ...target].join(" "), start);
+
+    const addErrors = (id: string, shown: boolean) => {
+      const messages = shown ? (matches(`error ${id}`) as string[]) : [];
+      if (messages.length > 0) state.errors[id] = messages;
+    };
+
+    const showBlock = (block: v2.ContentBlock, holder: boolean) => {
+      const shown = holder && show(block.visible ?? true, block.id);
+      visible[block.id] = shown;
+      if (block.kind === "list" && Array.isArray(block.config.items)) {
+        const items: Record<string, boolean> = {};
+        state.items[block.id] = items;
+        for (const item of block.config.items) {
+          const itemShown =
+            shown && show(item.visible ?? true, block.id, "item", item.id);
+          items[item.id] = itemShown;
+          for (const child of item.items ?? [])
+            items[child.id] =
+              itemShown &&
+              show(child.visible ?? true, block.id, "item", child.id);
+        }
+      }
+      if (block.kind === "callout" || block.kind === "expandable")
+        for (const inner of block.config?.blocks ?? []) showBlock(inner, shown);
+    };
+
+    const showQuestion = (question: v2.Question, page: boolean) => {
+      const {
+        id,
+        label,
+        visible: start = true,
+        required,
+        hint,
+        parts = {},
+        options,
+      }: Asked = question;
+      const part = (name: Part) =>
+        show(parts[name]?.visible ?? true, id, "part", name);
+      const shown =
+        question.kind === "hidden" ||
+        (page && show(start, id) && part("input"));
+      visible[id] = shown;
+      const hintShown = shown && part("hint");
+      state.parts[id] = {
+        label: shown && part("label"),
+        hint: hintShown,
+        input: shown,
+      };
+      if (options)
+        state.options[id] = Object.fromEntries(
+          options.map((option) => [
+            option.id,
+            shown && show(option.visible ?? true, id, "option", option.id),
+          ]),
+        );
+      state.required[id] = decide(
+        `setRequired ${id}`,
+        required?.value ?? false,
+      );
+      state.labels[id] = decide(`setLabel ${id}`, label);
+      state.hints[id] = decide(`setHint ${id}`, hint);
+      addErrors(id, shown);
+      // A hint of blocks; inline rich text has no `type`.
+      for (const block of Array.isArray(hint) ? hint : [])
+        if (typeof block === "object" && "type" in block)
+          showBlock(block, hintShown);
+    };
+
+    return {
+      context,
+      decide,
+      show,
+      addErrors,
+      walk: (elements: (v2.Question | v2.ContentBlock)[], page: boolean) => {
+        for (const element of elements)
+          if (element.type === "question") showQuestion(element, page);
+          else showBlock(element, page);
+      },
+      // Each answer and value of the scope, as the rules leave them.
+      settle: () => {
+        for (const [id, { home }] of questions)
+          if (home === scope) state.answers[id] = own.answer(id);
+        for (const [id, { scope: home = "" }] of calculated)
+          if (home === scope) state.values[id] = own.value(id);
+      },
+    };
+  };
 
   const result: LogicResult = {
-    visible,
-    options: {},
-    parts: {},
-    items: {},
-    required: {},
-    labels: {},
-    hints: {},
+    ...records(),
     titles: {},
-    errors: {},
     goTo: {},
     completion: {},
-    answers: {},
-    values: {},
+    entries: {},
+    counts: {},
   };
-  const addErrors = (id: string, shown: boolean) => {
-    const messages = shown ? (matches(`error ${id}`) as string[]) : [];
-    if (messages.length > 0) result.errors[id] = messages;
-  };
-
-  const showBlock = (block: v2.ContentBlock, holder: boolean) => {
-    const shown = holder && show(block.visible ?? true, block.id);
-    visible[block.id] = shown;
-    if (block.kind === "list" && Array.isArray(block.config.items)) {
-      const items: Record<string, boolean> = {};
-      result.items[block.id] = items;
-      for (const item of block.config.items) {
-        const itemShown =
-          shown && show(item.visible ?? true, block.id, "item", item.id);
-        items[item.id] = itemShown;
-        for (const child of item.items ?? [])
-          items[child.id] =
-            itemShown &&
-            show(child.visible ?? true, block.id, "item", child.id);
-      }
-    }
-    if (block.kind === "callout" || block.kind === "expandable")
-      for (const inner of block.config?.blocks ?? []) showBlock(inner, shown);
-  };
-
-  const showQuestion = (question: v2.Question, page: boolean) => {
-    const {
-      id,
-      label,
-      visible: start = true,
-      required,
-      hint,
-      parts = {},
-      options,
-    }: Asked = question;
-    const part = (name: Part) =>
-      show(parts[name]?.visible ?? true, id, "part", name);
-    const shown =
-      question.kind === "hidden" || (page && show(start, id) && part("input"));
-    visible[id] = shown;
-    const hintShown = shown && part("hint");
-    result.parts[id] = {
-      label: shown && part("label"),
-      hint: hintShown,
-      input: shown,
-    };
-    if (options)
-      result.options[id] = Object.fromEntries(
-        options.map((option) => [
-          option.id,
-          shown && show(option.visible ?? true, id, "option", option.id),
-        ]),
-      );
-    result.required[id] = decide(`setRequired ${id}`, required?.value ?? false);
-    result.labels[id] = decide(`setLabel ${id}`, label);
-    result.hints[id] = decide(`setHint ${id}`, hint);
-    addErrors(id, shown);
-    // A hint of blocks; inline rich text has no `type`.
-    for (const block of Array.isArray(hint) ? hint : [])
-      if (typeof block === "object" && "type" in block)
-        showBlock(block, hintShown);
-  };
+  const form = judge("", result, (key) => answers[key] as Group);
+  // Pinned once, so rules judged around midnight agree (#108).
+  form.context.today = evaluateExpression(
+    { context: "today" },
+    form.context,
+  ) as string;
+  const scopes = [form];
 
   // The page a goTo leads to: the pages it skips on the way count as hidden.
   let skipTo: string | undefined;
-  for (const { page, elements } of pages) {
+  for (const { page, elements, repeat } of pages) {
     if (page.id === skipTo) skipTo = undefined;
     const start = !(page.role === "questions" && page.visible === false);
-    const shown = !skipTo && show(start, page.id);
-    visible[page.id] = shown;
-    for (const element of elements)
-      if (element.type === "question") showQuestion(element, shown);
-      else showBlock(element, shown);
-    result.titles[page.id] = decide(`setTitle ${page.id}`, page.title);
-    addErrors(page.id, shown);
-    result.completion[page.id] = decide(
+    const shown = !skipTo && form.show(start, page.id);
+    result.visible[page.id] = shown;
+    if (!repeat) form.walk(elements, shown);
+    else {
+      const key = v2.effectiveKey(page);
+      const raw = answers[key];
+      const entries = (Array.isArray(raw) ? raw : []).map((group) => {
+        const entry = records();
+        const scope = judge(page.id, entry, () => group, form.context);
+        scope.walk(elements, shown);
+        scopes.push(scope);
+        return entry;
+      });
+      result.entries[key] = entries;
+      const { length } = entries;
+      if (shown && length < repeat.min) result.counts[key] = "below-min";
+      else if (shown && length > (repeat.max ?? Infinity))
+        result.counts[key] = "above-max";
+    }
+    result.titles[page.id] = form.decide(`setTitle ${page.id}`, page.title);
+    form.addErrors(page.id, shown);
+    result.completion[page.id] = form.decide(
       `setCompletionEnabled ${page.id}`,
       true,
     );
-    const target = decide<string | undefined>(`goTo ${page.id}`, undefined);
+    const target = form.decide<string | undefined>(
+      `goTo ${page.id}`,
+      undefined,
+    );
     if (target) {
       result.goTo[page.id] = target;
       // A hidden page's Continue never runs.
@@ -344,7 +476,6 @@ export const evaluateLogic = (
     }
   }
 
-  for (const id of questions.keys()) result.answers[id] = context.answer(id);
-  for (const id of calculated.keys()) result.values[id] = context.value(id);
+  for (const scope of scopes) scope.settle();
   return result;
 };
