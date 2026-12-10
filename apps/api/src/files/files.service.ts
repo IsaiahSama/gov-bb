@@ -459,6 +459,23 @@ export class FilesService {
   }
 
   /**
+   * `collectFileFieldsByStep` for a v2 definition: each page's key → its
+   * file questions' keys (#63), as v2 answers are grouped (#7).
+   */
+  static collectFileFieldsByPage(
+    definition: PlacedForm,
+  ): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    for (const page of definition.steps) {
+      const keys = page.elements.flatMap((e) =>
+        e.type === "question" && e.kind === "file" ? [v2.effectiveKey(e)] : [],
+      );
+      if (keys.length > 0) out.set(v2.effectiveKey(page), new Set(keys));
+    }
+    return out;
+  }
+
+  /**
    * The single walk over `fileFieldsByStep × values` — one row per item in a
    * file field's array, across repeatable-step instances. Keyless items
    * (incomplete uploads) are yielded too; each consumer applies its own key

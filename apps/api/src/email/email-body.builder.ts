@@ -17,6 +17,7 @@ import {
 } from "@govtech-bb/form-conditions";
 import {
   type LogicResult,
+  type PlacedForm,
   type RichTextContext,
   polyclinicContactItems,
   resolveRichText,
@@ -301,13 +302,7 @@ export class EmailBodyBuilder {
    * in `SUPPRESSED_ROLES`.
    */
   private async bodyV2(payload: SubmissionCreatedEvent): Promise<EmailBody> {
-    const form = await this.formDefinitionsService.findV2ByFormId({
-      formId: payload.formId,
-      bypassVisibility: true,
-    });
-    if (!form)
-      throw AppError.notFound("Form definition", { formId: payload.formId });
-    const { definition } = form;
+    const definition = await this.resolveDefinition(payload.formId);
     const { logic, context } = readBackV2(definition, payload);
 
     const roles = SUPPRESSED_ROLES.get(definition.id);
@@ -446,6 +441,20 @@ export class EmailBodyBuilder {
       this.contractCache.set(formId, contract);
     }
     return contract;
+  }
+
+  /**
+   * A v2 form's definition, whatever its visibility, as `resolveContract`
+   * reads v1's. `findV2ByFormId` keeps each loaded definition's form, so
+   * this needs no cache of its own. Public for the email processor (#22).
+   */
+  async resolveDefinition(formId: string): Promise<PlacedForm> {
+    const form = await this.formDefinitionsService.findV2ByFormId({
+      formId,
+      bypassVisibility: true,
+    });
+    if (!form) throw AppError.notFound("Form definition", { formId });
+    return form.definition;
   }
 
   /** api v1 now serves another set of recipes from api_v2 (#3214). */

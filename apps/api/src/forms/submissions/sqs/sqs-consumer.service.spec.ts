@@ -373,6 +373,46 @@ describe("SqsConsumerService", () => {
       expect(slackNotify).not.toHaveBeenCalled();
     });
 
+    // A v2 entry (#22) names its kind by its `recipient`, not a recipientField.
+    it.each([
+      [{ answer: "applicant-email" }, null],
+      [{ context: "departmentEmail" }, "recipient=config"],
+      [{ contact: "email" }, "recipient=contact"],
+      ["staff@gov.bb", "recipient=literal"],
+    ])(
+      "alerts a failed v2 email to %j as v1 does its kind",
+      async (recipient, alert) => {
+        factory.resolveByType.mockReturnValue(
+          makeProcessor(
+            "email",
+            vi.fn().mockRejectedValue(new Error("SES down")),
+          ),
+        );
+
+        await service.processMessage(
+          QUEUE_URL,
+          sqsMessage(
+            {
+              processorType: "email",
+              processors: [
+                { type: "email", config: { recipient } },
+              ] as unknown as SubmissionSqsMessage["processors"],
+              meta: {
+                ...BASE_MSG.meta,
+                schemaVersion: 2,
+                pinnedFormVersion: null,
+                formSchemaVersion: 2,
+              },
+            },
+            "3",
+          ),
+        );
+
+        if (alert === null) expect(slackNotify).not.toHaveBeenCalled();
+        else expect(slackNotify.mock.calls[0][0]).toContain(alert);
+      },
+    );
+
     it("does NOT alert on a non-final attempt of an MDA email", async () => {
       factory.resolveByType.mockReturnValue(
         makeProcessor(

@@ -246,7 +246,7 @@ export class SubmissionPipelineService {
     if (!verdict.valid) throw AppError.unprocessable(verdict.errors);
 
     const logic = evaluateLogic(definition, dto.values, context);
-    const fileFields = new Map<string, Set<string>>();
+    const fileFields = FilesService.collectFileFieldsByPage(definition);
     const shown: Shown = {
       activeStepIds: [],
       hiddenStepIds: [],
@@ -265,12 +265,6 @@ export class SubmissionPipelineService {
       (logic.visible[id] ? shown.activeStepIds : shown.hiddenStepIds).push(key);
       shown.activeFieldIds[key] = perScope((scope) => keys(scope, true));
       shown.hiddenFieldIds[key] = perScope((scope) => keys(scope, false));
-
-      const files = questions.filter(
-        ({ question }) => question.kind === "file",
-      );
-      if (files.length > 0)
-        fileFields.set(key, new Set(files.map(({ key }) => key)));
     }
 
     const fileBundle = await this.filesService.verifySubmissionFiles(

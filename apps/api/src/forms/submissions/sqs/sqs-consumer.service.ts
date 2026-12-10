@@ -23,7 +23,11 @@ import { classifyRecipientField } from "@govtech-bb/form-types";
 import type { Processor, RecipientKind } from "@govtech-bb/form-types";
 import { ProcessorFactory } from "../processors/processor-factory.service";
 import { NonRetryableError } from "../processors/non-retryable-error";
-import type { SubmissionCreatedEvent } from "../submissions.types";
+import { recipientKindV2 } from "../processors/email.processor";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "../submissions.types";
 import type { SubmissionSqsMessage } from "./submission-sqs-message.interface";
 
 /** Operator Slack alerts cover the dispatches whose failure means staff never
@@ -359,12 +363,15 @@ export class SqsConsumerService
   /** Who the addressed email entry sends to, classified the same way
    *  EmailProcessor resolves it (`submitted` is the citizen). Only the kind
    *  name reaches the alert — never the address. `unknown` when the entry has
-   *  no recipientField, which EmailProcessor itself treats as a config error. */
+   *  no recipientField, which EmailProcessor itself treats as a config error.
+   *  A v2 entry's kind is its `recipient`'s (#22). */
   private emailRecipientKind(
     payload: SubmissionSqsMessage,
   ): RecipientKind | "unknown" {
     const cfg = (payload.processors[payload.processorIndex]?.config ??
       {}) as Record<string, unknown>;
+    if (formSchemaVersionOf(payload.meta) === 2)
+      return recipientKindV2(cfg["recipient"]);
     const field = cfg["recipientField"];
     return typeof field === "string"
       ? classifyRecipientField(field)
