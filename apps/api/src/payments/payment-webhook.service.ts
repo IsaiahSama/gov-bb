@@ -120,9 +120,10 @@ export class PaymentWebhookService {
 
   /**
    * Server-to-server EzPay webhook (push). Returns `{ acknowledged }` whatever
-   * the payment's outcome, but an error confirming it (EzPay unreachable, the
-   * paid submission can't be sent on) propagates, so the route answers 5xx and
-   * EzPay may retry. EzPay's retry policy isn't documented in this repo.
+   * the payment's outcome, but an error confirming it propagates: the route
+   * answers 404 when a v1 form's definition is gone, and 5xx for other errors
+   * (a missing v2 definition, EzPay unreachable, a database error). EzPay may
+   * retry; its retry policy, including for a 404, isn't documented here.
    */
   async handleEzpayCallback(
     body: EzpayCallbackBody,

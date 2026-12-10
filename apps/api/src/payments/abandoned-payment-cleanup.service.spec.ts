@@ -207,6 +207,17 @@ describe("AbandonedPaymentCleanupService.runOnce", () => {
       expect(runner.release).toHaveBeenCalled();
     });
 
+    it("holds the lock for a minute even when the sweep is quick", async () => {
+      const done = service.reportPaidNotSent();
+      const unlocked = () =>
+        runner.query.mock.calls.some(([sql]) => sql.includes("unlock"));
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(unlocked()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(unlocked()).toBe(true);
+    });
+
     it("lists the oldest 50, then how many more", async () => {
       qb.getMany.mockResolvedValue(
         Array.from({ length: 52 }, (_, i) => ({
