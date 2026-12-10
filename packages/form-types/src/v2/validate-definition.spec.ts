@@ -1634,6 +1634,54 @@ describe("v2 validateDefinition", () => {
         fits ? [] : [["file-types-missing", at(0, 0)]],
       ),
     );
+
+    // form-runtime's isAllowedFileType reads "." and "image/" as no
+    // extension, and a browser sends application/octet-stream for any file
+    // it can't type (#160's review).
+    it("reports a file type that would let other files through, at its entry", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("upload", {
+                kind: "file",
+                validation: [
+                  {
+                    id: "fileTypes",
+                    ...fileTypes.fileTypes,
+                    value: [
+                      ".pdf",
+                      "PDF",
+                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                      ".",
+                      "image/",
+                      "image/*",
+                      "Application/Octet-Stream",
+                    ],
+                  },
+                ],
+              }),
+              ref("upload-document", {
+                overrides: {
+                  validation: {
+                    fileTypes: { ...fileTypes.fileTypes, value: [".pdf", "/"] },
+                  },
+                },
+              }),
+            ]),
+          ]),
+          withUpload,
+        ),
+      ).toEqual([
+        ...[3, 4, 5, 6].map((e) => [
+          "bad-file-type",
+          at(0, 0, "validation", 0, "value", e),
+        ]),
+        [
+          "bad-file-type",
+          at(0, 1, "overrides", "validation", "fileTypes", "value", 1),
+        ],
+      ]));
   });
 
   // Each rule type applies to the kinds validation.ts gives it.

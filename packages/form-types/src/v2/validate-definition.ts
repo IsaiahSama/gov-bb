@@ -98,7 +98,8 @@ export type DefinitionIssue = {
     | "ordered-type"
     | "text-date-compare"
     | "selected-repeat"
-    | "empty-literal";
+    | "empty-literal"
+    | "bad-file-type";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -258,6 +259,12 @@ const ruleKinds: Record<
   maxFileSize: ["file"],
   maxTotalFileSize: ["file"],
 };
+
+// A fileTypes entry: an extension, or a whole MIME type but the one a
+// browser sends for any file it can't type. form-runtime's
+// isAllowedFileType reads "." and "image/" as no extension.
+const fileType =
+  /^(?!application\/octet-stream$)(?:\.?[a-z0-9]+|[a-z]+\/[a-z0-9][\w.+-]*)$/i;
 
 // The question an address lookup's target names (questions.ts).
 const fills = {
@@ -662,13 +669,23 @@ export function validateDefinition(
         );
     }
     if (node && "validation" in node)
-      node.validation?.forEach(({ type }, k) => {
+      node.validation?.forEach((rule, k) => {
+        const { type } = rule;
         if (type !== "equals" && !ruleKinds[type].includes(node.kind))
           report(
             "rule-kind",
             locate?.(["validation", k, "type"]) ?? [...path, "ref"],
             `A ${type} rule doesn't apply to a ${node.kind} question`,
           );
+        if (type === "fileTypes")
+          rule.value.forEach((entry, e) => {
+            if (!fileType.test(entry))
+              report(
+                "bad-file-type",
+                locate?.(["validation", k, "value", e]) ?? [...path, "ref"],
+                `Name a file type by its extension, such as .pdf, or its whole MIME type, such as application/pdf`,
+              );
+          });
       });
     // v1's `checkFileFieldsDeclareTypes` (#2494): the API's upload gate
     // refuses a file it can't type, which can strand a required upload.
