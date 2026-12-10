@@ -550,6 +550,8 @@ export function validateDefinition(
     for (const [r, sub] of reads(node, [])) {
       const at = locate?.(sub);
       if (at) read([r, at], home);
+      // A context value (`today`, …) names nothing in the form.
+      else if (r.what === "context") read([r, [...path, "ref"]], home);
       else
         report(
           "component-logic",

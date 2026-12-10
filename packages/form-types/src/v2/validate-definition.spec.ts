@@ -584,6 +584,26 @@ describe("v2 validateDefinition", () => {
         ).toEqual([["component-logic", at(0, 1, "ref")]]),
     );
 
+    // components/date-of-birth's v1 `past` rule (#154): the date names
+    // nothing in the form.
+    it("accepts a component that reads the date", () =>
+      expect(
+        issues(form([page("about", [ref("odd")])]), {
+          "components/odd": {
+            kind: "date",
+            label: "Date of birth",
+            validation: [
+              {
+                id: "past",
+                type: "dateBefore",
+                value: { context: "today" },
+                message: "Enter a date in the past",
+              },
+            ],
+          },
+        }),
+      ).toEqual([]));
+
     it.each<[string, object, PropertyKey[]]>([
       [
         "required",
