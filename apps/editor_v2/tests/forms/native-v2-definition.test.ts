@@ -29,6 +29,8 @@ import { declarationInsertion } from "../../src/forms/fields/declaration";
 import { $fillingLookup } from "../../src/forms/fields/hidden";
 import { $canHide } from "../../src/forms/canvas/form-nodes";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
+import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
+import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import pension from "../fixtures/forms/v2/pension.json";
 
 /*
@@ -399,6 +401,12 @@ test("a hidden question can't be hidden, isn't optional and isn't inserted: it i
 
       expect(members.map((node) => $native(node).part)).toEqual(["label", "input"]);
       expect(members.map($canHide)).toEqual([false, false]);
+
+      // Nor does logic offer to show or hide it, though a condition may still read it
+      const offered = $nativeTargets();
+
+      expect(JSON.stringify(offered.visibility)).not.toContain("operator-address-coordinates");
+      expect(offered.questions.map(({ value }) => value)).toContain("operator-address-coordinates");
       // The question before it still can
       expect($canHide(members[0]!.getPreviousSibling()!)).toBe(true);
       // Which lookup fills it, as the menu tells the author
@@ -410,6 +418,39 @@ test("a hidden question can't be hidden, isn't optional and isn't inserted: it i
 
   expect(govbbFormEditor.actions.filter(({ id }) => /hidden/i.test(id))).toEqual([]);
 });
+
+test.each([
+  ["alone", ["operator-address-line-1"]],
+  ["with its hidden coordinates", ["operator-address-line-1", "operator-address-coordinates"]],
+])(
+  "a copied address lookup, %s, still fills the original's questions, so export refuses it (#191)",
+  (_, owners) => {
+    const imported = formSchemaToLexical(keepable(), govbbFormEditor);
+
+    if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+    const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+    let exported;
+
+    try {
+      editor.update(
+        () =>
+          $duplicateBlocks(
+            $getRoot()
+              .getChildren()
+              .filter((node) => owners.includes($native(node).owner!)),
+          ),
+        { discrete: true },
+      );
+      exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    } finally {
+      editor.dispose();
+    }
+
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics.map(({ code }) => code)).toContain("address-target");
+  },
+);
 
 test("the JSON dialog round-trips the worked example (#65)", async () => {
   const start = formSchemaToLexical(pension, govbbFormEditor);

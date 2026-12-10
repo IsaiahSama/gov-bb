@@ -1,9 +1,12 @@
+import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getRoot } from "lexical";
 import { createElement } from "react";
 import { EyeSlash } from "@phosphor-icons/react";
 import mark from "@phosphor-icons/core/assets/bold/eye-slash-bold.svg?raw";
 import { $static } from "@/editor/react";
+import { cn } from "../../cn";
+import { row } from "../../ui/surface";
 import { fieldModule } from "../canvas/field-module";
 import { SettingsGroup } from "../canvas/settings-controls";
 import { $native } from "../formats/native/native-state";
@@ -14,7 +17,7 @@ import type { FieldControlsProps } from "./field-controls";
 
 /** What the canvas says about a hidden question: people never see it, and what fills it. */
 export const hiddenHelp =
-  "Not shown on the form. An address lookup fills it with the coordinates of the address chosen.";
+  "Not shown on the form. An address lookup can fill it with the coordinates of the address the applicant chooses.";
 
 /**
  * A hidden question (#84, #191): the form never shows it and it has no review row, but it is always submitted. An
@@ -73,19 +76,22 @@ export function $fillingLookup(id: string): string | undefined {
   return label?.getTextContent().trim() || "Unlabelled address lookup";
 }
 
-function HiddenControls({ m }: FieldControlsProps) {
+export function HiddenControls({ m }: FieldControlsProps) {
   const [editor] = useLexicalComposerContext();
   const id = m.fieldId?.id;
   const lookup = id ? editor.getEditorState().read(() => $fillingLookup(id)) : undefined;
 
+  // An item, though it does nothing, so arrow keys reach it and a screen reader reads it out
   return (
     <SettingsGroup>
-      <p className="max-w-72 px-3.5 py-1.5 text-14 leading-5">
-        Not shown on the form.{" "}
+      <BaseMenu.Item
+        disabled
+        className={cn(row, "cursor-default leading-5 data-disabled:opacity-100")}
+      >
         {lookup
-          ? `The address lookup “${lookup}” fills it with the coordinates of the address chosen.`
-          : "No address lookup fills it yet, so the form can’t be saved: an address lookup must name it as its coordinates."}
-      </p>
+          ? `Not shown on the form. The address lookup “${lookup}” fills it with the coordinates of the address the applicant chooses.`
+          : "No address lookup fills it, so you can’t save the form. Undo the change that removed its address lookup, or delete this hidden answer."}
+      </BaseMenu.Item>
     </SettingsGroup>
   );
 }

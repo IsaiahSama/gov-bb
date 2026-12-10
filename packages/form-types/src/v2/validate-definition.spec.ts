@@ -1402,6 +1402,28 @@ describe("v2 validateDefinition", () => {
         ["address-target", at(0, 0, "config", "targets", "coordinates")],
       ]));
 
+    // A copied lookup still names the original's questions (#191).
+    it("reports a question that two lookups fill", () =>
+      expect(
+        targets(
+          { line2: "line-2", parish: "parish", coordinates: "coordinates" },
+          [
+            text("line-2"),
+            ref("parish"),
+            hidden("coordinates"),
+            lookup("copy", {
+              line2: "line-2",
+              parish: "parish",
+              coordinates: "coordinates",
+            }),
+          ],
+        ),
+      ).toEqual([
+        ["address-target", at(0, 4, "config", "targets", "line2")],
+        ["address-target", at(0, 4, "config", "targets", "parish")],
+        ["address-target", at(0, 4, "config", "targets", "coordinates")],
+      ]));
+
     it("reports a target that is no question, or sits in another repeat", () =>
       expect(
         targets(

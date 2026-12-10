@@ -502,6 +502,9 @@ export function validateDefinition(
 
   // The hidden questions address lookups fill.
   const sources = new Set<string>();
+  // Every question an address lookup fills: one lookup each, or two would
+  // overwrite each other's answers (#191).
+  const filled = new Set<string>();
   form.steps.forEach((page, at) => {
     const path = ["steps", at];
     const home = homeOf(page.id);
@@ -722,6 +725,13 @@ export function validateDefinition(
           at,
           `An address lookup's ${slot} fills ${noun}`,
         );
+      else if (filled.has(id))
+        report(
+          "address-target",
+          at,
+          `Another address lookup already fills "${id}"`,
+        );
+      filled.add(id);
       if (slot === "coordinates") sources.add(id);
     }
   }

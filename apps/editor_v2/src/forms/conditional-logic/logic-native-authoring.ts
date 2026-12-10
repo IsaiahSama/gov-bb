@@ -67,10 +67,14 @@ export function $nativeTargets(): NativeTargets {
             }));
 
       targets.questions.push({ value: question.id, label, kind: question.kind, options });
-      addVisibility(question.id, label);
 
-      for (const part of ["label", "hint", "input"] as const)
-        addVisibility({ question: question.id, part }, `${label} — ${part}`);
+      // A hidden question is never shown, so logic doesn't show or hide it either (#191)
+      if (question.kind !== "hidden") {
+        addVisibility(question.id, label);
+
+        for (const part of ["label", "hint", "input"] as const)
+          addVisibility({ question: question.id, part }, `${label} — ${part}`);
+      }
 
       for (const option of options)
         addVisibility(
