@@ -28,9 +28,10 @@ import { richTextSchema } from "./rich-text";
  *   `<a>` in `<a>`. The runtime writes no wording of its own, with two
  *   exceptions. One is the Invalid messages, in the owner's wording (#112):
  *   "Enter a number, like 1250 or 0.50" for a number, and "Check your answer"
- *   for any other kind. The other is the date kind's input errors ("must be a
- *   real date", "Year must include 4 numbers", "Year must be 1900 or later"),
- *   which belong to reading a date (#113). Where v1 falls back to
+ *   for any other kind. The other is the date kind's input errors ("{label}
+ *   must include a {part}", "must be a real date", "Year must include 4
+ *   numbers", "Year must be 1900 or later"), which belong to reading a date
+ *   (#113). Where v1 falls back to
  *   `defaultValidationMessage` or the GOV.UK date wording, the converter
  *   writes the sentence v1 shows, with a reference where v1 puts an answer in
  *   it (note 1). The cost: the API's 422 body and analytics' rebuilt messages
