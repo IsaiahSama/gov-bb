@@ -95,7 +95,8 @@ export type DefinitionIssue = {
     | "fixed-page-hidden"
     | "hidden-on-hideable-page"
     | "catchment-target"
-    | "ordered-type";
+    | "ordered-type"
+    | "text-date-compare";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -747,19 +748,29 @@ export function validateDefinition(
     const context = homeOf(rule.scope);
     checkScope(rule.scope, [...path, "scope"]);
     for (const r of reads(rule, path)) read(r, context);
-    for (const [comparison, at] of comparisons(rule.when, [...path, "when"]))
-      for (const side of ["left", "right"] as const) {
+    for (const [comparison, at] of comparisons(rule.when, [...path, "when"])) {
+      const { op } = comparison;
+      const types = (["left", "right"] as const).map((side) => {
         const type = typeOf(comparison[side]);
-        if (
-          ["gt", "gte", "lt", "lte"].includes(comparison.op) &&
-          unordered.has(type)
-        )
+        if (["gt", "gte", "lt", "lte"].includes(op) && unordered.has(type))
           report(
             "ordered-type",
             [...at, side],
-            `${comparison.op} orders numbers, dates and times, never a ${type} value`,
+            `${op} orders numbers, dates and times, never a ${type} value`,
           );
-      }
+        return type;
+      });
+      if (
+        (op === "eq" || op === "ne") &&
+        types.includes("string") &&
+        (types.includes("date") || types.includes("time"))
+      )
+        report(
+          "text-date-compare",
+          at,
+          `${op} can't tell text from a date or time: compare like with like`,
+        );
+    }
     rule.actions.forEach((action, j) => {
       const at = [...path, "actions", j];
       if (action.type === "setVisible") {

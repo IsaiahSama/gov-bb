@@ -1516,6 +1516,34 @@ describe("v2 validateDefinition", () => {
         ["ordered-type", side("condition", "conditions", 0, "left")],
         ["ordered-type", side("condition", "conditions", 1, "right")],
       ]));
+
+    // The runtime can't tell a date from text that looks like one.
+    it.each<[string, unknown, unknown]>([
+      ["a date", { answer: "name" }, { answer: "born" }],
+      ["a time", { answer: "opens" }, { answer: "name" }],
+      ["today", { context: "today" }, { answer: "name" }],
+    ])("reports eq or ne between text and %s", (_, left, right) =>
+      expect(
+        when({
+          op: "all",
+          conditions: [
+            { op: "eq", left, right },
+            { op: "ne", left, right },
+          ],
+        }),
+      ).toEqual([
+        ["text-date-compare", side("conditions", 0)],
+        ["text-date-compare", side("conditions", 1)],
+      ]),
+    );
+
+    it.each<[string, unknown, unknown]>([
+      ["text with text", { answer: "name" }, "09:00"],
+      ["a date with a date", { answer: "born" }, { context: "today" }],
+      ["a number with a date", { answer: "count" }, { answer: "born" }],
+    ])("accepts eq on %s", (_, left, right) =>
+      expect(when({ op: "eq", left, right })).toEqual([]),
+    );
   });
 
   // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.
