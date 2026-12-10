@@ -62,7 +62,8 @@ import { ruleKinds } from "./validation";
  *   catchment routing reads hidden coordinates and a single-choice parish.
  * - An email recipient other than the bare `{ answer }` receipt gets every
  *   answer and file, so its value holds no answer, directly or through
- *   calculated values (#240). A lookup's key may read one: it only picks
+ *   calculated values, by their expressions or the setValue rules that set
+ *   them (#240). A lookup's key may read one: it only picks
  *   one of the lookup's own entries, as the textbook grant's school does.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
@@ -968,7 +969,8 @@ export function validateDefinition(
   });
 
   // Whether an expression's value can hold an answer's text, directly or
-  // through calculated values. A lookup's key only picks one of its entries,
+  // through calculated values: their expressions and the setValue rules that
+  // set them, enabled or not. A lookup's key only picks one of its entries,
   // so only the entries and fallback count. `seen` stops a loop of values.
   const carriesAnswer = (value: Expression, seen: Set<string>): boolean => {
     if (typeof value !== "object" || "context" in value) return false;
@@ -977,7 +979,14 @@ export function validateDefinition(
       if (seen.has(value.value)) return false;
       seen.add(value.value);
       const found = form.calculated?.find(({ id }) => id === value.value);
-      return !!found && carriesAnswer(found.expression, seen);
+      const set = (form.logic ?? []).flatMap(({ actions }) =>
+        actions.flatMap((a) =>
+          a.type === "setValue" && a.target === value.value ? [a.value] : [],
+        ),
+      );
+      return [...(found ? [found.expression] : []), ...set].some((v) =>
+        carriesAnswer(v, seen),
+      );
     }
     if (value.op === "lookup")
       return [...value.entries.map((e) => e.value), value.fallback].some((v) =>

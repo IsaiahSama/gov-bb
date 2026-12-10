@@ -1997,10 +1997,15 @@ describe("v2 validateDefinition", () => {
 
     // #240: an address other than the bare receipt gets every answer and
     // file, so an applicant can't choose it.
-    const emailTo = (recipient: unknown, calculated: unknown[] = []) =>
+    const emailTo = (
+      recipient: unknown,
+      calculated: unknown[] = [],
+      logic?: unknown[],
+    ) =>
       issues(
         form([page("about", [text("email"), choice("school")])], {
           calculated,
+          logic,
           processors: [{ type: "email", config: { recipient } }],
         }),
       );
@@ -2017,12 +2022,26 @@ describe("v2 validateDefinition", () => {
       entries: [{ key: "yes", value: "office@example.invalid" }],
       fallback: "textbooks@example.invalid",
     });
+    // A fixed value that a rule sets from an answer.
+    const office = [calc("office", "office@example.invalid")];
+    const setOffice = [
+      rule("set-office", [
+        { type: "setValue", target: "office", value: { answer: "email" } },
+      ]),
+    ];
 
     it.each<[string, unknown, unknown[]?]>([
       ["the applicant's receipt", { answer: "email" }],
       ["the department", { context: "departmentEmail" }],
       ["the form's contact", { contact: "email" }],
       ["a fixed address", "office@example.invalid"],
+      [
+        "a context value in an expression",
+        {
+          op: "concat",
+          args: [{ context: "submissionReference" }, "@example.invalid"],
+        },
+      ],
       ["a fixed lookup on an answer", schoolEmail({ answer: "school" })],
       [
         "a fixed lookup on a value that reads an answer",
@@ -2043,7 +2062,7 @@ describe("v2 validateDefinition", () => {
       expect(emailTo(recipient, calculated)).toEqual([]),
     );
 
-    it.each<[string, unknown, unknown[]?]>([
+    it.each<[string, unknown, unknown[]?, unknown[]?]>([
       ["an answer as text", toText({ answer: "email" })],
       [
         "an answer with a fallback",
@@ -2074,10 +2093,27 @@ describe("v2 validateDefinition", () => {
         "a lookup that falls back to an answer",
         { ...schoolEmail({ answer: "school" }), fallback: { answer: "email" } },
       ],
-    ])("refuses an email to %s, at its recipient", (_, recipient, calculated) =>
-      expect(emailTo(recipient, calculated)).toEqual([
-        ["answer-recipient", config("recipient")],
-      ]),
+      [
+        "a value a rule sets from an answer",
+        { value: "office" },
+        office,
+        setOffice,
+      ],
+      [
+        "a lookup that gives a value a rule sets from an answer",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: { value: "office" } }],
+        },
+        office,
+        setOffice,
+      ],
+    ])(
+      "refuses an email to %s, at its recipient",
+      (_, recipient, calculated, logic) =>
+        expect(emailTo(recipient, calculated, logic)).toEqual([
+          ["answer-recipient", config("recipient")],
+        ]),
     );
 
     const webhook = (rest: object) =>
