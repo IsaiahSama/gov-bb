@@ -1646,6 +1646,41 @@ describe("v2 validateDefinition", () => {
         ["repeat-scope", config("applicant", "phone")],
         ["unknown-reference", config("excludeSteps", 0)],
         ["unknown-reference", config("catchmentRouting", "coordinates")],
+        ["catchment-target", config("catchmentRouting", "parish")],
+      ]));
+
+    // What the router reads (processors.ts), as an address lookup fills it.
+    it("accepts catchment routing from hidden coordinates and a parish choice", () =>
+      expect(
+        cams(
+          {
+            catchmentRouting: { coordinates: "coordinates", parish: "parish" },
+          },
+          [
+            page("site", [
+              lookup("address", { coordinates: "coordinates" }),
+              hidden("coordinates"),
+              ref("parish"),
+            ]),
+          ],
+        ),
+      ).toEqual([]));
+
+    it("reports catchment routing from questions of the wrong kind", () =>
+      expect(
+        cams(
+          { catchmentRouting: { coordinates: "name", parish: "parishes" } },
+          [
+            page("site", [
+              choice("parishes", {
+                config: { selection: "multiple", presentation: "checkboxes" },
+              }),
+            ]),
+          ],
+        ),
+      ).toEqual([
+        ["catchment-target", config("catchmentRouting", "coordinates")],
+        ["catchment-target", config("catchmentRouting", "parish")],
       ]));
 
     it("resolves the answers and values a processor reads", () =>

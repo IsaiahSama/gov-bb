@@ -93,7 +93,8 @@ export type DefinitionIssue = {
     | "rule-kind"
     | "layout-cycle"
     | "fixed-page-hidden"
-    | "hidden-on-hideable-page";
+    | "hidden-on-hideable-page"
+    | "catchment-target";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -244,6 +245,16 @@ const fills = {
       q.kind === "choice" && q.config.presentation === "dropdown",
   ],
   coordinates: ["a hidden question", (q: Question) => q.kind === "hidden"],
+} as const;
+
+// The question CAMS catchment routing reads (processors.ts): the "lat,lon"
+// an address lookup fills, then a parish's one value.
+const routes = {
+  coordinates: fills.coordinates,
+  parish: [
+    "a single choice",
+    (q: Question) => q.kind === "choice" && q.config.selection === "single",
+  ],
 } as const;
 
 // Credentials go through a webhook's `auth` and a `secretEnv` (#9). A name
@@ -884,8 +895,19 @@ export function validateDefinition(
           ],
         ),
       ];
-      for (const [id, what, at] of ids)
-        resolve(id, [what], [...path, ...at], "");
+      for (const [id, what, at] of ids) {
+        const found = resolve(id, [what], [...path, ...at], "");
+        const route =
+          at[0] === "catchmentRouting"
+            ? routes[at[1] as keyof typeof routes]
+            : undefined;
+        if (route && found?.node && !route[1](found.node as Question))
+          report(
+            "catchment-target",
+            [...path, ...at],
+            `CAMS catchment routing reads its ${String(at[1])} from ${route[0]}`,
+          );
+      }
     }
     if (processor.type === "webhook") checkSecrets(processor.config, path);
   });
