@@ -21,6 +21,7 @@ import {
 } from "./form-query";
 import type { ClientServiceContract, FormMeta } from "@forms/types";
 import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
+import showcaseContract from "../../../contracts/showcase-contract.json";
 
 // ---------------------------------------------------------------------------
 // Minimal stubs — just enough fields for the query option factories
@@ -301,11 +302,12 @@ describe("contract schemaVersion and the FormMeta cache (#46)", () => {
   });
 
   it.each([
+    // With none cached, nothing shows what the FormMeta was built from (#172).
     [
-      "a published v1 contract drops neither",
+      "a published v1 contract with none cached drops only the published one",
       undefined,
       v1Contract,
-      [true, true],
+      [false, true],
     ],
     [
       "a published v2 contract drops only the published one",
@@ -347,4 +349,70 @@ describe("contract schemaVersion and the FormMeta cache (#46)", () => {
       );
     },
   );
+});
+
+// ---------------------------------------------------------------------------
+// A republished form reaches the citizen after staleTime (#172)
+// ---------------------------------------------------------------------------
+
+describe("a republished form after the contract's staleTime (#172)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["published", undefined],
+    ["preview", "tok"],
+  ])("shows its new FormMeta on the %s key", async (_key, preview) => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let title = "One";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "success",
+          data: { ...showcaseContract, title },
+        }),
+      })),
+    );
+    // What the route loader does on each navigation.
+    const load = async () => {
+      const contract = await qc.ensureQueryData(
+        contractQueryOptions("showcase", preview),
+      );
+      return qc.ensureQueryData(
+        formMetaQueryOptions(
+          "showcase",
+          contract as ClientServiceContract,
+          preview,
+        ),
+      );
+    };
+    const refetched = () => vi.waitFor(() => expect(qc.isFetching()).toBe(0));
+
+    expect((await load()).formTitle).toBe("One");
+    title = "Two";
+    await vi.advanceTimersByTimeAsync(60_000);
+    // Served once more while the contract refetches in the background.
+    expect((await load()).formTitle).toBe("One");
+    await refetched();
+    const two = await load();
+    expect(two.formTitle).toBe("Two");
+
+    // An unchanged contract keeps the FormMeta built from it (#1196). The
+    // showcase's address lookup is the case where buildForm marks the parish.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await load();
+    await refetched();
+    expect(await load()).toBe(two);
+  });
 });

@@ -67,21 +67,19 @@ export const Route = createFileRoute("/forms/$formId/")({
    *    ClientServiceContract, or a v2.ServedForm, which shows the error page
    *    until the v2 renderer lands (#46).
    *    Cache key: ["service-contract", formId, preview | null]
-   *    This gives us the current `version` without building the form first.
    *    The preview token (from `?preview=`) is forwarded here so an operator
    *    can preview a non-public form.
    *
-   * 2. Version check — The formMetaQueryOptions key includes the version.
-   *    If a FormMeta for this exact (formId, version) pair is already in the
-   *    TanStack Query cache, ensureQueryData returns it immediately (sub-ms).
-   *    If the version has changed (or this is the first load), the queryFn
-   *    runs buildForm() and the result is stored under the new key.
+   * 2. Tier 2 — If a FormMeta for this (formId, preview) pair is already in
+   *    the TanStack Query cache, ensureQueryData returns it immediately
+   *    (sub-ms). Otherwise the queryFn runs buildForm() on the contract.
    *
-   *    Cache key: ["form-schema", formId, version, preview | null]
+   *    Cache key: ["form-schema", formId, preview | null]
    *
-   * On navigation back to this route, the first call resolves from the
-   * in-memory cache; the contract re-validates after 60 s in the background
-   * so version bumps are caught on the next full navigation.
+   * Both calls resolve from the in-memory cache once it holds them. Once the
+   * contract is 60 s old, the next load still serves it and refetches it in
+   * the background. A refetch that brings a different contract drops the
+   * FormMeta, so the load after it builds the new one (#172).
    */
   loader: async ({ params, context, deps }): Promise<FormMeta> => {
     const { queryClient } = context;
@@ -98,7 +96,7 @@ export const Route = createFileRoute("/forms/$formId/")({
     // Analytics events tag the form with the category the API sends (#3250).
     rememberFormCategory(clientContract.formId, clientContract.category);
 
-    // Tier 2: get or build the FormMeta for this specific (version, preview) pair.
+    // Tier 2: get or build the FormMeta for this (formId, preview) pair.
     const formMeta = await queryClient.ensureQueryData(
       formMetaQueryOptions(params.formId, clientContract, deps.preview),
     );

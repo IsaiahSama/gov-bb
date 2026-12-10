@@ -6,15 +6,15 @@
  * Tier 1 — ServiceContract cache  (key: service-contract:<formId>)
  *   Fetches the raw API contract: a v1 one mapped to a ClientServiceContract,
  *   a v2 one as served (v2.ServedForm, #46).
- *   Stale after 60 seconds — version bumps are detected on next navigation.
+ *   Stale after 60 seconds: the next load serves it once more and refetches
+ *   it in the background (#172).
  *
- * Tier 2 — FormMeta cache  (key: form-schema:<formId>:<version>:<preview|null>)
+ * Tier 2 — FormMeta cache  (key: form-schema:<formId>:<preview|null>)
  *   Stores the fully-built FormMeta (Zod validation schema, step list,
- *   default values, idempotency key, etc.).  The version AND preview token
- *   are both part of the cache key so a version bump produces a new entry
- *   automatically, and a preview-built FormMeta can never be served to an
- *   untokened request at the same version.  staleTime: Infinity because a
- *   given (formId, version, preview) combination is deterministic.
+ *   default values, idempotency key, etc.).  The preview token is part of
+ *   the cache key so a preview-built FormMeta can never be served to an
+ *   untokened request.  It is built once per contract: a refetch that
+ *   brings a different contract drops it, and the next load builds it again.
  *
  * Usage in a TanStack Router loader:
  *
@@ -26,7 +26,11 @@
  *   );
  */
 
-import { queryOptions } from "@tanstack/react-query";
+import {
+  queryOptions,
+  replaceEqualDeep,
+  type EnsureQueryDataOptions,
+} from "@tanstack/react-query";
 import type { ClientServiceContract, FormMeta } from "@forms/types";
 import type { v2 } from "@govtech-bb/form-types";
 import { fetchContract } from "./form-fetcher";
@@ -85,8 +89,11 @@ export const formSchemaCacheKey = (
  * TanStack Query options for fetching and caching a contract: a v1
  * ClientServiceContract, or a v2.ServedForm, which isn't mapped (#46).
  *
- * - Stale after 60 s so version changes are picked up on the next page visit.
- * - GC'd from memory 10 minutes after the last subscriber dismounts.
+ * - Stale after 60 s. `revalidateIfStale` makes ensureQueryData honour that:
+ *   the next load serves the cached contract once more and refetches it in
+ *   the background, so a republish shows on the load after that (#172).
+ * - A refetch that brings a different contract drops this key's FormMeta.
+ * - GC'd from memory 10 minutes after its last fetch: nothing subscribes.
  * - For the synthetic "example" / "master" IDs, fetchContract loads a local
  *   JSON fixture and skips the network call entirely.
  *
@@ -101,17 +108,22 @@ export const formSchemaCacheKey = (
  *                 An empty or whitespace-only value is treated as no preview so
  *                 the cache key and the header guard can never disagree.
  */
-export const contractQueryOptions = (formId: string, preview?: string) => {
+export const contractQueryOptions = (
+  formId: string,
+  preview?: string,
+): EnsureQueryDataOptions<ClientServiceContract | v2.ServedForm> => {
   // Treat an empty/blank ?preview= the same as absent, so the cache key and the
   // header guard can never disagree.
   const previewToken = normalizePreviewToken(preview);
-  return queryOptions<ClientServiceContract | v2.ServedForm>({
+  return {
     queryKey: [CONTRACT_CACHE_KEY, formId, previewToken ?? null] as const,
-    queryFn: async ({ client }) => {
+    queryFn: async ({ client, queryKey }) => {
       const contract = await fetchContract(formId, previewToken);
-      // A FormMeta is built only from a v1 contract. Drop it when the form
-      // turns v2, so a later v1 contract gets a fresh one (#46).
-      if ("schemaVersion" in contract) {
+      // The cached FormMeta was built from the cached contract. Drop it when
+      // this one differs (a republish, or the form turning v2) or nothing is
+      // cached to compare, so the next load builds it again (#46, #172).
+      const cached = client.getQueryData(queryKey);
+      if (replaceEqualDeep(cached, contract) !== cached) {
         client.removeQueries({
           queryKey: formSchemaCacheKey(formId, previewToken),
         });
@@ -120,7 +132,10 @@ export const contractQueryOptions = (formId: string, preview?: string) => {
     },
     staleTime: 60_000,
     gcTime: 10 * 60_000,
-  });
+    // Without it ensureQueryData ignores staleTime and serves the cached
+    // contract until it is GC'd (#172).
+    revalidateIfStale: true,
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -132,20 +147,20 @@ export const contractQueryOptions = (formId: string, preview?: string) => {
  *
  * #1196: recipe versioning is retired, so the cache key is `(formId, preview)`
  * with no version. Version used to be the cache-busting signal — a publish bumped
- * it, producing a new key. Without it, the FormMeta must instead expire so a
- * republished recipe is picked up:
+ * it, producing a new key. Without it, the contract tier drops this FormMeta
+ * instead (#172):
  *
- *   recipe cached → admin republishes → contractQueryOptions goes stale after
- *   60 s → re-fetches the new contract → this query's staleTime elapses →
- *   buildForm() re-runs against the new contract under the same (formId, preview)
- *   key.
+ *   recipe cached → admin republishes → the contract goes stale after 60 s →
+ *   the next load refetches it in the background → the new contract differs,
+ *   so this FormMeta is dropped → the load after that runs buildForm() against
+ *   the new contract under the same (formId, preview) key.
  *
- * staleTime matches the contract tier (60 s) so the built FormMeta can never be
- * served fresher than the contract it was built from. (It is still deterministic
- * for a given contract; the bound just lets a republish propagate.)
+ * An unchanged refetch keeps it, so buildForm() runs once per contract. The
+ * loader reads it with ensureQueryData, which doesn't check staleTime, so a
+ * cached FormMeta lasts until it is dropped or GC'd.
  *
- * gcTime: 30 minutes — keeps recently-visited forms readily available without
- * holding memory indefinitely.
+ * gcTime: 30 minutes after it was built — keeps recently-visited forms readily
+ * available without holding memory indefinitely.
  *
  * @param formId          The form identifier.
  * @param clientContract  The already-fetched and locale-mapped contract that
@@ -163,8 +178,12 @@ export const formMetaQueryOptions = (
 ) =>
   queryOptions<FormMeta>({
     queryKey: formSchemaCacheKey(formId, preview),
+    // buildForm marks parish fields on the contract it's given. A copy keeps
+    // the cached contract as fetched, so an unchanged refetch compares equal.
     queryFn: () =>
-      import("./build-form").then((m) => m.buildForm(clientContract)),
+      import("./build-form").then((m) =>
+        m.buildForm(structuredClone(clientContract)),
+      ),
     staleTime: 60_000,
     gcTime: 30 * 60_000,
   });
