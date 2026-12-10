@@ -53,10 +53,10 @@ export function readBackV2(
     meta,
     referenceCode,
     resolvedCatchment,
-  }: Pick<
-    SubmissionCreatedEvent,
-    "values" | "meta" | "referenceCode" | "resolvedCatchment"
-  >,
+  }: Pick<SubmissionCreatedEvent, "values" | "meta" | "resolvedCatchment"> & {
+    /** None at submit, before the reference is minted (#21). */
+    referenceCode?: string;
+  },
 ): ReadBackV2 {
   const { submittedAt, activeStepIds, activeFieldIds } =
     meta as SubmissionAuditTrailV2;

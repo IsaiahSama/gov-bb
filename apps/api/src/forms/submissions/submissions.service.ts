@@ -12,7 +12,8 @@ import {
 } from "@/database/entities/form-submission.entity";
 import { AppError } from "@/common/errors";
 import { writeBusinessLog } from "@/common/business-log";
-import { isFormClosed } from "@govtech-bb/form-types";
+import { isFormClosed, v2 } from "@govtech-bb/form-types";
+import { evaluateExpression, type PlacedForm } from "@govtech-bb/form-runtime";
 import { ExpressionsService } from "@/expressions/expressions.service";
 import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
 import {
@@ -25,6 +26,7 @@ import {
 } from "@/catchment/parish-routing-point";
 import { FormSubmissionRepository } from "./form-submission.repository";
 import { SubmissionPipelineService } from "./submission-pipeline.service";
+import { readBackV2 } from "./read-back-v2";
 import { ProcessorFactory } from "./processors/processor-factory.service";
 import {
   generateReferenceCode,
@@ -85,6 +87,7 @@ export class SubmissionsService {
     // #22. v1's handlers can't read v2 config, so until then the applicant
     // would be told it went through while its processors are dropped. The
     // answers are already judged and cleaned by the shared runtime (#59).
+    // The v2 path decides its payment with `resolvePaymentV2` (#21).
     if ("schemaVersion" in contract) {
       throw new NotImplementedException(
         "This form cannot take submissions yet",
@@ -313,6 +316,47 @@ export class SubmissionsService {
         resolvedPolyclinicContact: resolvedCatchment.polyclinicContact,
       }),
     };
+  }
+
+  /**
+   * A v2 submission's payment (#21), decided before the submission is
+   * stored, as v1's is. Unreachable behind the 501 gate until the v2 path
+   * (#219) calls it: a payment it returns gates the submission
+   * (PENDING_PAYMENT) and goes to the payment processor in place of the
+   * definition's entry; undefined stores it as SUBMITTED.
+   *
+   * - No payment, or an amount of exactly 0 (a fee waiver, #1449):
+   *   undefined. The amount is read on its own first, so a waived fee needs
+   *   no customer details, as in v1.
+   * - Otherwise its expressions are evaluated as the listener's are (#218),
+   *   over the stored answers and audit trail. The reference isn't minted
+   *   yet, so `submissionReference` is missing. A payment that can't be
+   *   evaluated refuses the submission, so no EZPay session opens and
+   *   nothing is stored. The log names the failing fields, never a value:
+   *   they can hold answers.
+   */
+  resolvePaymentV2(
+    definition: PlacedForm,
+    submission: Pick<
+      SubmissionCreatedEvent,
+      "values" | "meta" | "resolvedCatchment"
+    >,
+  ): v2.ResolvedProcessor | undefined {
+    // At most one (`processorsSchema`).
+    const payment = definition.processors?.find((p) => p.type === "payment");
+    if (payment?.type !== "payment") return undefined;
+    const { context } = readBackV2(definition, submission);
+    if (evaluateExpression(payment.config.amount, context) === 0)
+      return undefined;
+    const [resolved] = this.expressions.resolveProcessorsV2([payment], context);
+    if (!(resolved instanceof Error)) return resolved;
+    this.logger.error(
+      `Payment could not be resolved for a submission to form ${definition.id}`,
+      resolved,
+    );
+    throw AppError.badRequest(
+      "The payment for this form could not be worked out from your answers",
+    );
   }
 
   /** The answer to a submission whose idempotency key is already stored. */

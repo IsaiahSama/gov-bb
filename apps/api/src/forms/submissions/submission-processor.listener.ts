@@ -40,7 +40,8 @@ export class SubmissionProcessorListener {
         ...payload,
         // A v2 snapshot rides the same field and queue message. The webhook
         // and email handlers read it as v2 by `formSchemaVersionOf(meta)` and
-        // parse their own entry again; payment (#21) is still to do the same.
+        // parse their own entry again. Payment resolves its own at submit
+        // (#21).
         processors:
           formSchemaVersionOf(payload.meta) === 2
             ? await this.resolveV2(payload, unresolved)

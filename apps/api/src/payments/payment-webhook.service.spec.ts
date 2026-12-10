@@ -77,7 +77,7 @@ describe("PaymentWebhookService", () => {
   const ezpay = { verifyPayment: vi.fn() };
   const paymentRepo = { findByReference: vi.fn(), save: vi.fn() };
   const deptKeys = { get: vi.fn().mockReturnValue("api-key") };
-  const formDefs = { findByFormId: vi.fn() };
+  const formDefs = { findByFormId: vi.fn(), findV2ByFormId: vi.fn() };
   const events = { emit: vi.fn() };
 
   const submissionRepo = { findOne: vi.fn(), save: vi.fn() };
@@ -108,6 +108,7 @@ describe("PaymentWebhookService", () => {
     vi.clearAllMocks();
     txRepo.create.mockImplementation((d) => d);
     deptKeys.get.mockReturnValue("api-key");
+    formDefs.findV2ByFormId.mockResolvedValue(null);
 
     module = await Test.createTestingModule({
       providers: [
@@ -526,6 +527,94 @@ describe("PaymentWebhookService", () => {
 
       expect(result).toEqual({ outcome: "not_found", formId: undefined });
       expect(ezpay.verifyPayment).not.toHaveBeenCalled();
+    });
+  });
+  describe("a v2 submission (#21)", () => {
+    // A v2 form whose confirmation page isn't called submission-confirmation,
+    // so only a lookup by role finds it.
+    const v2Form = {
+      definition: {
+        steps: [
+          { id: "about", role: "questions" },
+          { id: "all-done", role: "confirmation" },
+        ],
+        processors: [
+          { type: "cams", config: { programmeCode: "P" } },
+          { type: "payment", config: { provider: "ezpay" } },
+          { type: "email", config: { recipient: { answer: "email" } } },
+        ],
+      },
+    };
+    const v2Meta = {
+      schemaVersion: 2,
+      formSchemaVersion: 2,
+      pinnedFormVersion: null,
+    };
+
+    const succeed = (meta: object = v2Meta) => {
+      const submission = makeSubmission({ meta: meta as never });
+      paymentRepo.findByReference.mockResolvedValue(makePayment());
+      ezpay.verifyPayment.mockResolvedValue(makeVerified());
+      txRepo.findOne.mockResolvedValue(null);
+      submissionRepo.findOne.mockResolvedValue(submission);
+      return submission;
+    };
+
+    it("sends its other processors from the v2 definition, read as v2", async () => {
+      succeed();
+      formDefs.findV2ByFormId.mockResolvedValue(v2Form);
+
+      await service.handleEzpayCallback(callbackBody);
+
+      expect(formDefs.findByFormId).not.toHaveBeenCalled();
+      expect(formDefs.findV2ByFormId).toHaveBeenCalledWith({
+        formId: "passport-renewal",
+        bypassVisibility: true,
+      });
+      const [name, payload] = events.emit.mock.calls[0];
+      expect(name).toBe("submission.created");
+      expect(payload.meta).toEqual(v2Meta);
+      expect(payload.processors).toEqual([
+        { type: "cams", config: { programmeCode: "P" } },
+        { type: "email", config: { recipient: { answer: "email" } } },
+      ]);
+    });
+
+    it("leaves the submission waiting when its form has no v2 definition", async () => {
+      const submission = succeed();
+
+      await expect(service.handleEzpayCallback(callbackBody)).rejects.toThrow(
+        "No v2 definition for form passport-renewal",
+      );
+
+      expect(submission.status).toBe(FormSubmissionStatus.PENDING_PAYMENT);
+      expect(submissionRepo.save).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it("returns the v2 form's confirmation page, found by role", async () => {
+      succeed();
+      formDefs.findV2ByFormId.mockResolvedValue(v2Form);
+
+      const result = await service.confirmReturn({ reference: "ref-1" });
+
+      expect(result).toEqual({
+        outcome: "success",
+        formId: "passport-renewal",
+        confirmationStep: "all-done",
+      });
+    });
+
+    it("returns no confirmation page for a v1 form", async () => {
+      succeed({ schemaVersion: 1, pinnedFormVersion: "1.0.0" });
+      formDefs.findByFormId.mockResolvedValue({ processors: [] });
+
+      const result = await service.confirmReturn({ reference: "ref-1" });
+
+      expect(result).toStrictEqual({
+        outcome: "success",
+        formId: "passport-renewal",
+      });
     });
   });
 });

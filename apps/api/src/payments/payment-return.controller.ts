@@ -54,11 +54,14 @@ export class PaymentReturnController {
 
     let outcome: PaymentConfirmationOutcome = "pending";
     let formId: string | undefined;
+    let confirmationStep: string | undefined;
     try {
-      ({ outcome, formId } = await this.service.confirmReturn({
-        reference,
-        transactionNumber,
-      }));
+      ({ outcome, formId, confirmationStep } = await this.service.confirmReturn(
+        {
+          reference,
+          transactionNumber,
+        },
+      ));
     } catch (err) {
       // Never block the citizen's return on a confirmation error (e.g. EzPay
       // check_api unreachable). Land them on the payment step; the webhook and
@@ -72,7 +75,14 @@ export class PaymentReturnController {
       `EzPay return for reference ${reference}: outcome=${outcome} formId=${formId ?? "?"} declared=${paymentStatus ?? "?"}`,
     );
 
-    return { url: this.buildConfirmationUrl(baseUrl, formId, outcome) };
+    return {
+      url: this.buildConfirmationUrl(
+        baseUrl,
+        formId,
+        outcome,
+        confirmationStep,
+      ),
+    };
   }
 
   /**
@@ -96,12 +106,14 @@ export class PaymentReturnController {
     baseUrl: string,
     formId: string | undefined,
     outcome: PaymentConfirmationOutcome,
+    // A v2 form's confirmation page, found by role (#21).
+    confirmationStep = "submission-confirmation",
   ): string {
     // Without a formId we can't target the form's confirmation route (e.g. the
     // reference didn't resolve to a payment) — send the citizen to the site root.
     if (!formId) return baseUrl;
     const url = new URL(`/forms/${encodeURIComponent(formId)}/`, baseUrl);
-    url.searchParams.set("step", "submission-confirmation");
+    url.searchParams.set("step", confirmationStep);
     // Only success/failed drive a UI change; a still-pending outcome lands on
     // the confirmation step with its stored "Continue to payment" state intact.
     if (outcome === "success") url.searchParams.set("payment", "success");

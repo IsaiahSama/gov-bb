@@ -4,14 +4,16 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import type {
   Processor,
   ResolvedPaymentProcessorConfig,
+  v2,
 } from "@govtech-bb/form-types";
 import type {
   ISubmissionProcessor,
   ProcessorOutput,
 } from "../submission-processor.interface";
-import type {
-  PaymentRequiredEvent,
-  SubmissionCreatedEvent,
+import {
+  formSchemaVersionOf,
+  type PaymentRequiredEvent,
+  type SubmissionCreatedEvent,
 } from "@/forms/submissions/submissions.types";
 import { readAnswer } from "@/forms/submissions/answers";
 import { EzpayClient } from "./ezpay/ezpay.client";
@@ -60,8 +62,18 @@ export class PaymentProcessor implements ISubmissionProcessor {
       );
     }
 
-    const customerEmail = readAnswer(payload.values, cfg.customerEmailPath);
-    const customerName = readAnswer(payload.values, cfg.customerNamePath);
+    // A v2 payment arrives resolved (`resolvePaymentV2`, #21): its customer
+    // details are its evaluated expressions, not answer paths.
+    const v2Config =
+      formSchemaVersionOf(payload.meta) === 2
+        ? (cfg as unknown as V2PaymentConfig)
+        : undefined;
+    const customerEmail = v2Config
+      ? v2Config.customerEmail
+      : readAnswer(payload.values, cfg.customerEmailPath);
+    const customerName = v2Config
+      ? v2Config.customerName
+      : readAnswer(payload.values, cfg.customerNamePath);
     if (typeof customerEmail !== "string" || !customerEmail) {
       throw new Error(
         `PaymentProcessor: customerEmailPath "${cfg.customerEmailPath}" not found in values`,
@@ -164,6 +176,11 @@ export class PaymentProcessor implements ISubmissionProcessor {
     return p.config as ResolvedPaymentProcessorConfig;
   }
 }
+
+type V2PaymentConfig = Extract<
+  v2.ResolvedProcessor,
+  { type: "payment" }
+>["config"];
 
 function isPaymentProcessor(
   p: Processor,

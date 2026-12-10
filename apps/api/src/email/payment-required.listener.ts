@@ -46,11 +46,19 @@ export class PaymentRequiredListener {
       // Bypass visibility (#2125): the submission requiring payment already
       // exists, so resolve the published contract regardless of the form's
       // current visibility.
-      const contract = await this.formDefs.findByFormId({
+      // A v2 form's title is its definition's (#21): `findByFormId` 404s it.
+      const v2Form = await this.formDefs.findV2ByFormId({
         formId: event.formId,
         bypassVisibility: true,
       });
-      const formTitle = contract.title;
+      const formTitle = v2Form
+        ? v2Form.definition.title
+        : (
+            await this.formDefs.findByFormId({
+              formId: event.formId,
+              bypassVisibility: true,
+            })
+          ).title;
 
       const html = this.templateService.render(PAYMENT_REQUIRED_TEMPLATE, {
         formTitle,
