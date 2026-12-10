@@ -1,5 +1,5 @@
 import type { Condition, Expression } from "./expressions";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   formDefinitionSchema,
   formShapeSchema,
@@ -71,6 +71,8 @@ import { ruleKinds } from "./validation";
  *   calculated values, by their expressions or the setValue rules that set
  *   them (#240). A lookup's key may read one: it only picks
  *   one of the lookup's own entries, as the textbook grant's school does.
+ *   Each fixed address of a lookup recipient is an email address, as the
+ *   schema checks a fixed recipient: the API sends only to one (#253).
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -125,7 +127,8 @@ export type DefinitionIssue = {
     | "selected-repeat"
     | "empty-literal"
     | "bad-file-type"
-    | "answer-recipient";
+    | "answer-recipient"
+    | "recipient-not-email";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -1073,6 +1076,26 @@ export function validateDefinition(
         [...path, "recipient"],
         "An email recipient other than the applicant's own { answer } gets every answer and file, so it can't come from an answer. A lookup on an answer may pick one of its fixed addresses",
       );
+    // The API sends only to an email address (#247). The schema checks a
+    // fixed recipient; this checks a lookup's fixed addresses (#253).
+    if (
+      processor.type === "email" &&
+      typeof processor.config.recipient === "object" &&
+      "op" in processor.config.recipient &&
+      processor.config.recipient.op === "lookup"
+    ) {
+      const { entries, fallback } = processor.config.recipient;
+      const check = (value: Expression, at: Path) => {
+        if (typeof value === "string" && !z.email().safeParse(value).success)
+          report(
+            "recipient-not-email",
+            [...path, "recipient", ...at],
+            "A lookup's fixed recipient must be an email address",
+          );
+      };
+      entries.forEach(({ value }, k) => check(value, ["entries", k, "value"]));
+      check(fallback, ["fallback"]);
+    }
     if (processor.type === "cams") {
       const {
         applicant,

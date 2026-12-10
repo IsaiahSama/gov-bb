@@ -2258,6 +2258,51 @@ describe("v2 validateDefinition", () => {
         ]),
     );
 
+    // #253: the API sends only to an email address (#247), so a literal
+    // address that isn't one fails every submission that picks it.
+    it("refuses a fixed address that isn't an email, once, in the schema", () =>
+      expect(emailTo("not-an-email")).toEqual([
+        ["schema", config("recipient")],
+      ]));
+
+    it.each<[string, unknown, PropertyKey[]]>([
+      [
+        "a lookup entry",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [
+            { key: "no", value: "office@example.invalid" },
+            { key: "yes", value: "not-an-email" },
+          ],
+        },
+        ["entries", 1, "value"],
+      ],
+      [
+        "a lookup fallback",
+        { ...schoolEmail({ answer: "school" }), fallback: "not-an-email" },
+        ["fallback"],
+      ],
+    ])("refuses %s that isn't an email, at it", (_, recipient, at) =>
+      expect(emailTo(recipient)).toEqual([
+        ["recipient-not-email", config("recipient", ...at)],
+      ]),
+    );
+
+    it("leaves a lookup's other kinds of value alone", () =>
+      expect(
+        emailTo(
+          {
+            ...schoolEmail({ answer: "school" }),
+            entries: [
+              { key: "yes", value: { context: "submissionReference" } },
+              { key: "no", value: { value: "office" } },
+            ],
+            fallback: { op: "concat", args: ["office", "@example.invalid"] },
+          },
+          office,
+        ),
+      ).toEqual([]));
+
     const webhook = (rest: object) =>
       issues(
         form([page("about", [text("name")])], {
