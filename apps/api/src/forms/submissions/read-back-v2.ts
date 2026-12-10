@@ -39,6 +39,12 @@ type Answers = Record<string, unknown> | undefined;
  * in that entry's list, and reads its stored answer; a page shows only if
  * the trail lists it. So the email and the case list exactly the questions
  * the trail recorded.
+ *
+ * ponytail: everything else is the new run's: labels, titles, calculated
+ * values, and which content blocks and list items show. A rule reading a
+ * `submit: false` answer can set them otherwise than the applicant saw, for
+ * example hiding a confirmation paragraph. Fixing that means storing them
+ * at submit.
  */
 export function readBackV2(
   definition: PlacedForm,

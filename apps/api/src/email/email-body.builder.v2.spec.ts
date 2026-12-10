@@ -136,7 +136,7 @@ describe("the confirmation guidance", () => {
             id: "intro",
             type: "content",
             kind: "heading",
-            config: { level: 2 },
+            config: { level: 3 },
             content: ["Thanks, ", { answer: "name" }],
           },
           {
@@ -182,7 +182,7 @@ describe("the confirmation guidance", () => {
                   id: "more",
                   type: "content",
                   kind: "paragraph",
-                  content: "",
+                  content: "Ask at the desk.",
                 },
               ],
             },
@@ -232,12 +232,13 @@ describe("the confirmation guidance", () => {
     );
 
     expect(email.markdownHtml).toBe(
-      "<h2>Thanks, &lt;Ada&gt;</h2>\n" +
+      "<h3>Thanks, &lt;Ada&gt;</h3>\n" +
         "<p>Reference <strong>REF-1</strong></p>\n" +
         "<ol>\n" +
-        '<li><a href="https://forms.example/guide">Read the guide</a><ol>\n<li>Keep it</li>\n</ol>\n</li>\n' +
+        '<li><a href="https://forms.example/guide">Read the guide</a>\n<ol>\n<li>Keep it</li>\n</ol>\n</li>\n' +
         "</ol>\n" +
         "<p>Bring &lt;ID&gt; &amp; proof</p>\n" +
+        "<p>Ask at the desk.</p>\n" +
         '<ul>\n<li>St. Philip - <a href="tel:+1123">123</a></li>\n</ul>\n',
     );
   });

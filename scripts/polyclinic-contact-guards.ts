@@ -2,7 +2,7 @@
  * Lint the polyclinic contact list that landing service pages restate (#2721).
  *
  * The seven Environmental Health Office contacts have one source of truth:
- * `POLYCLINIC_CONTACTS` in `@govtech-bb/form-conditions`, which the
+ * `POLYCLINIC_CONTACTS` in `@govtech-bb/form-types`, which the
  * confirmation page and the applicant's email render from (via the
  * `{polyclinicContact}` token). Fourteen landing service pages restate the
  * same list as a markdown bullet run under "Need assistance", and by #2721
@@ -173,7 +173,7 @@ export function checkPolyclinicContactBlock(
         ? `"${expected[at]}"`
         : "nothing (the canonical list ends before this line)";
     errors.push(
-      `${file}:${span[at] + 1}: polyclinic contact line does not match POLYCLINIC_CONTACTS (packages/form-conditions) — expected ${want} but found "${actual[at]}"`,
+      `${file}:${span[at] + 1}: polyclinic contact line does not match POLYCLINIC_CONTACTS (packages/form-types) — expected ${want} but found "${actual[at]}"`,
     );
   }
 

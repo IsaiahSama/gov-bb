@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+import { AppError } from "@/common/errors";
 import { ConfigService } from "@nestjs/config";
 import { OnEvent } from "@nestjs/event-emitter";
 import NodeCache from "node-cache";
@@ -140,13 +141,14 @@ function blocksToHtml(
       case "list": {
         const tag = b.config.ordered ? "ol" : "ul";
         const shown = logic.items[b.id] ?? {};
+        // A nested list starts on its own line, as markdown-it writes it.
         const items = (entries: Item[]): string[] =>
           entries
             .filter((item) => shown[item.id])
-            .map(
-              (item) =>
-                `<li>${html(item.content)}${list(tag, items(item.items ?? []))}</li>\n`,
-            );
+            .map((item) => {
+              const nested = list(tag, items(item.items ?? []));
+              return `<li>${html(item.content)}${nested && `\n${nested}`}</li>\n`;
+            });
         return (
           paragraph(b.content) +
           list(
@@ -303,7 +305,8 @@ export class EmailBodyBuilder {
       formId: payload.formId,
       bypassVisibility: true,
     });
-    if (!form) throw new NotFoundException(`Form ${payload.formId} not found`);
+    if (!form)
+      throw AppError.notFound("Form definition", { formId: payload.formId });
     const { definition } = form;
     const { logic, context } = readBackV2(definition, payload);
 

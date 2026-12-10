@@ -70,16 +70,24 @@ const definition = {
       actions: [{ type: "setVisible", targets: ["note"], value: true }],
     },
     {
+      id: "title-new-year",
+      when: { op: "eq", left: { context: "today" }, right: "2026-01-01" },
+      actions: [{ type: "setTitle", target: "about", value: "New year's day" }],
+    },
+    {
       id: "label-today",
       when: true,
       actions: [
         {
           type: "setLabel",
           target: "today-label",
-          value: ["Asked on ", { context: "today" }],
+          value: ["Name on ", { value: "asked" }],
         },
       ],
     },
+  ],
+  calculated: [
+    { id: "asked", valueType: "string", expression: { context: "today" } },
   ],
 } as unknown as PlacedForm;
 
@@ -155,15 +163,11 @@ describe("readBackV2", () => {
       } as never,
     });
 
-    expect(logic.labels["today-label"]).toEqual([
-      "Asked on ",
-      { context: "today" },
-    ]);
-    expect(
-      buildSubmissionSectionsV2({ definition, logic, context })[0]?.fields.at(
-        -1,
-      )?.label,
-    ).toBe("Asked on 2026-01-01");
+    // A rule and a calculated value reading the clock see the day it was
+    // submitted.
+    const [about] = buildSubmissionSectionsV2({ definition, logic, context });
+    expect(about?.title).toBe("New year's day");
+    expect(about?.fields.at(-1)?.label).toBe("Name on 2026-01-01");
     expect(context).toMatchObject({
       today: "2026-01-01",
       submittedAt: "2026-01-02T01:00:00.000Z",
