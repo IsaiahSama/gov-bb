@@ -29,7 +29,7 @@ names must not contain a `.` (Amplify preview cert constraint). Full model:
 
 This section applies only in the fork `IsaiahSama/gov-bb`, to the v2 form
 engine work (umbrella issue IsaiahSama/gov-bb#1). Drop it when that work goes
-upstream. Below, a bare `#N` means an issue in the fork.
+upstream. In this section, a bare `#N` means an issue in the fork.
 
 - **Target the fork.** Pass `-R IsaiahSama/gov-bb` to every `gh` command and
   use `repos/IsaiahSama/gov-bb` in `gh api` calls, including the sub-issue
@@ -58,8 +58,8 @@ upstream. Below, a bare `#N` means an issue in the fork.
      `gh issue edit <n> -R IsaiahSama/gov-bb --add-label in-progress --add-assignee @me`,
      then comment `[<name>'s Claude] Claiming. Branch: <issue>-<slug>`.
      Re-read the comments. If another session's Claiming comment is earlier
-     than yours, it has the issue: remove your assignee, say you're backing
-     off, and pick another.
+     than yours, it has the issue: remove your assignee, leave the label,
+     say you're backing off, and pick another.
   4. Release it: after the PR merges, close the issue and remove the label.
      If you stop, remove the label and say why.
   5. Post cross-issue heads-ups and questions on #138, each comment starting
