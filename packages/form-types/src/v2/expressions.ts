@@ -31,7 +31,8 @@ import { idSchema, keySchema } from "./ids";
  * - Nothing reads one entry of a repeat from outside it. The one recipe that
  *   did (get-a-primary-school-textbook-grant, `guardian-details` on
  *   `child-details.is-parent-or-guardian`) was restructured in #131.
- * - `{ context: "today" }` is today's date in America/Barbados.
+ * - `{ context: "today" }` is today's date in the form's `timeZone` (#88),
+ *   America/Barbados in every converted form, as today.
  *   `submissionReference` and `submittedAt` exist once the form is submitted.
  *
  * Expression ops. Numbers in, a number out, unless said otherwise.

@@ -31,7 +31,7 @@ import { richTextSchema } from "./rich-text";
  *   `defaultValidationMessage` or the GOV.UK date wording, the converter
  *   writes the sentence v1 shows, with a reference where v1 puts an answer in
  *   it (note 1). The cost: the API's 422 body and analytics' rebuilt messages
- *   must resolve those references, and a date's locale comes from #88.
+ *   must resolve those references in the form's `locale` (#88).
  *
  * Running
  * - `required` with `value: true` fails an unanswered question with its
@@ -63,8 +63,8 @@ import { richTextSchema } from "./rich-text";
  * - dateBefore, dateAfter: the date is on or before, or on or after, the
  *   bound; strictly when `inclusive` is false. dateIn: one of the dates.
  * - minAge, maxAge: wholeYearsBetween(answer, today) is at least, or at most,
- *   the value (#68's count). `today` is #68's, in America/Barbados; if #88
- *   gives a form a time zone, it is the date there.
+ *   the value (#68's count). `today` is #68's: the date in the form's
+ *   `timeZone` (#88).
  * - minSelections, maxSelections: how many options are selected.
  * - fileTypes: each file's extension or MIME type is in the list. An entry is
  *   a MIME type, ".ext" or "ext", and jpeg and jpg match each other.

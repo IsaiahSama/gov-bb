@@ -1,0 +1,635 @@
+{
+  "schemaVersion": 2,
+  "id": "apply-for-offensive-matter-licence",
+  "title": "Apply to Environmental Health for an offensive matter licence to move sewage and other harmful waste",
+  "description": "Apply to Environmental Health for a new offensive matter licence, or renew your licence, for each vehicle you use to move sewage and other harmful waste.",
+  "mode": "application",
+  "locale": "en-GB",
+  "timeZone": "America/Barbados",
+  "settings": {
+    "visibility": "preview",
+    "hiddenAnswers": "retain"
+  },
+  "steps": [
+    {
+      "id": "applying-for",
+      "title": "Who are you applying for?",
+      "role": "questions",
+      "elements": [
+        {
+          "type": "question",
+          "id": "applying-for-who",
+          "key": "applying-for",
+          "label": "Who are you applying for?",
+          "required": {
+            "value": true,
+            "message": "Select who you are applying for."
+          },
+          "kind": "choice",
+          "options": [
+            { "id": "yourself", "label": "Yourself", "value": "yourself" },
+            {
+              "id": "another-person",
+              "label": "Another person",
+              "value": "another-person"
+            },
+            {
+              "id": "business",
+              "label": "A business or organisation",
+              "value": "business"
+            }
+          ],
+          "config": { "selection": "single", "presentation": "radio" }
+        },
+        {
+          "type": "question",
+          "id": "has-permission",
+          "visible": false,
+          "label": "Do you have permission to apply?",
+          "required": {
+            "value": true,
+            "message": "Select whether you have permission to apply."
+          },
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "You need permission from the person or business before you can apply.",
+              "type": "equals",
+              "value": "yes"
+            }
+          ],
+          "kind": "choice",
+          "options": [
+            { "id": "yes", "label": "Yes", "value": "yes" },
+            { "id": "no", "label": "No", "value": "no" }
+          ],
+          "config": { "selection": "single", "presentation": "radio" }
+        }
+      ]
+    },
+    {
+      "id": "personal-and-contact-details",
+      "title": "Your details",
+      "role": "questions",
+      "elements": [
+        {
+          "type": "question",
+          "ref": "components/first-name",
+          "id": "applicant-first-name",
+          "overrides": {
+            "required": { "value": true, "message": "Enter your first name." }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/middle-name",
+          "id": "applicant-middle-name",
+          "overrides": {
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order."
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/last-name",
+          "id": "applicant-last-name",
+          "overrides": {
+            "required": { "value": true, "message": "Enter your last name." }
+          }
+        },
+        {
+          "type": "question",
+          "id": "applicant-telephone",
+          "label": "Telephone number",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "required": {
+            "value": true,
+            "message": "Telephone number is required"
+          },
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "repeat": {
+            "min": 1,
+            "max": 3,
+            "addLabel": "Add another telephone number"
+          },
+          "kind": "phone"
+        },
+        {
+          "type": "question",
+          "ref": "components/email",
+          "id": "applicant-email",
+          "overrides": {
+            "hint": "We will send confirmation of your application to this email address.",
+            "required": {
+              "value": true,
+              "message": "Enter an email address in the correct format, such as name@example.com."
+            }
+          }
+        },
+        {
+          "id": "applicant-address-heading",
+          "type": "content",
+          "content": "Your address",
+          "kind": "heading",
+          "config": { "level": 2 }
+        },
+        {
+          "type": "question",
+          "ref": "components/address",
+          "id": "applicant-address-line-1",
+          "overrides": {
+            "label": "Address line 1",
+            "required": { "value": true, "message": "Enter your address." }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/address",
+          "id": "applicant-address-line-2",
+          "overrides": {
+            "label": "Address line 2",
+            "required": { "value": false }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/parish",
+          "id": "applicant-parish",
+          "overrides": {
+            "required": { "value": true, "message": "Select your parish." }
+          }
+        }
+      ]
+    },
+    {
+      "id": "person-details",
+      "title": "Tell us about the person you are applying for",
+      "role": "questions",
+      "visible": false,
+      "elements": [
+        {
+          "type": "question",
+          "ref": "components/first-name",
+          "id": "person-first-name",
+          "overrides": {
+            "required": { "value": true, "message": "Enter their first name." }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/middle-name",
+          "id": "person-middle-name",
+          "overrides": {
+            "label": "Middle name or names",
+            "hint": "Enter all middle names in order."
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/last-name",
+          "id": "person-last-name",
+          "overrides": {
+            "required": { "value": true, "message": "Enter their last name." }
+          }
+        },
+        {
+          "type": "question",
+          "id": "person-same-address",
+          "label": "Is their address the same as yours?",
+          "required": {
+            "value": true,
+            "message": "Select whether their address is the same as yours."
+          },
+          "kind": "choice",
+          "options": [
+            { "id": "yes", "label": "Yes", "value": "yes" },
+            { "id": "no", "label": "No", "value": "no" }
+          ],
+          "config": { "selection": "single", "presentation": "radio" }
+        },
+        {
+          "type": "question",
+          "ref": "components/address",
+          "id": "person-address-line-1",
+          "visible": false,
+          "layout": {
+            "under": { "question": "person-same-address", "option": "no" }
+          },
+          "overrides": {
+            "label": "Address line 1",
+            "required": {
+              "value": true,
+              "message": "Enter their address line 1."
+            }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/address",
+          "id": "person-address-line-2",
+          "visible": false,
+          "layout": {
+            "under": { "question": "person-same-address", "option": "no" }
+          },
+          "overrides": {
+            "label": "Address line 2",
+            "required": { "value": false }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/parish",
+          "id": "person-parish",
+          "visible": false,
+          "layout": {
+            "under": { "question": "person-same-address", "option": "no" }
+          },
+          "overrides": {
+            "required": {
+              "value": true,
+              "message": "Select the parish for their address."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "business-details",
+      "title": "Tell us about the business",
+      "role": "questions",
+      "visible": false,
+      "elements": [
+        {
+          "type": "question",
+          "id": "business-name",
+          "label": "Business or organisation name",
+          "required": {
+            "value": true,
+            "message": "Enter the name of the business or organisation."
+          },
+          "kind": "text"
+        },
+        {
+          "type": "question",
+          "id": "business-relationship",
+          "label": "What is your relationship to the business?",
+          "hint": "For example, owner, director, manager, employee or representative.",
+          "required": {
+            "value": true,
+            "message": "Enter your relationship to the business."
+          },
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "id": "operator-address",
+      "title": "Where is the business or operator located?",
+      "description": "We will send your application to the Environmental Health Service office for this area.",
+      "role": "questions",
+      "elements": [
+        {
+          "type": "question",
+          "ref": "components/address-lookup",
+          "id": "operator-address-line-1",
+          "overrides": {
+            "label": "Address line 1",
+            "hint": "Start typing the address of the property and choose it from the list.",
+            "required": {
+              "value": true,
+              "message": "Enter the address where the business or operator is located."
+            },
+            "config": {
+              "width": "long",
+              "targets": {
+                "line2": "operator-address-line-2",
+                "parish": "operator-parish",
+                "coordinates": "operator-address-coordinates"
+              }
+            }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/address",
+          "id": "operator-address-line-2",
+          "overrides": {
+            "label": "Address line 2",
+            "required": { "value": false }
+          }
+        },
+        {
+          "type": "question",
+          "ref": "components/parish",
+          "id": "operator-parish",
+          "overrides": {
+            "required": {
+              "value": true,
+              "message": "Select the parish where the business or operator is located."
+            }
+          }
+        },
+        {
+          "type": "question",
+          "id": "operator-address-coordinates",
+          "kind": "hidden",
+          "label": "Business or operator location coordinates"
+        }
+      ]
+    },
+    {
+      "id": "vehicle-details",
+      "title": "Tell us about the vehicle",
+      "role": "questions",
+      "repeat": {
+        "min": 1,
+        "max": 20,
+        "addLabel": "Do you need to add another vehicle?",
+        "itemLabel": "Vehicle"
+      },
+      "elements": [
+        {
+          "id": "vehicle-inspection-intro",
+          "type": "content",
+          "content": "You can include more than one vehicle if the licences are for the same person or business.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "vehicle-inspection-intro-2",
+          "type": "content",
+          "content": "Each vehicle will be inspected before a licence is issued.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "vehicle-inspection-intro-3",
+          "type": "content",
+          "content": "Each vehicle must:",
+          "kind": "paragraph"
+        },
+        {
+          "id": "vehicle-inspection-intro-4",
+          "type": "content",
+          "content": "",
+          "kind": "list",
+          "config": {
+            "items": [
+              {
+                "id": "sealed",
+                "content": "be completely sealed, leakproof and in good working order"
+              },
+              { "id": "hoses", "content": "have hoses in good condition" },
+              {
+                "id": "fresh-water",
+                "content": "have fresh water for washing down"
+              },
+              {
+                "id": "cleaning-tools",
+                "content": "have a bucket, shovel and broom"
+              }
+            ]
+          }
+        },
+        {
+          "type": "question",
+          "id": "application-type",
+          "label": "What are you applying to do for this vehicle?",
+          "required": {
+            "value": true,
+            "message": "Select whether you are applying for a new licence or renewing the licence for this vehicle."
+          },
+          "kind": "choice",
+          "options": [
+            { "id": "new", "label": "Apply for a new licence", "value": "new" },
+            { "id": "renew", "label": "Renew the licence", "value": "renew" }
+          ],
+          "config": { "selection": "single", "presentation": "radio" }
+        },
+        {
+          "type": "question",
+          "id": "vehicle-registration-number",
+          "label": "Vehicle registration number",
+          "hint": "Enter the number shown on the vehicle's registration documents.",
+          "required": {
+            "value": true,
+            "message": "Enter the vehicle registration number."
+          },
+          "kind": "text",
+          "config": { "width": "short" }
+        }
+      ]
+    },
+    {
+      "id": "check-your-answers",
+      "title": "Check your answers",
+      "description": "Check the information before you submit your application.",
+      "role": "review",
+      "elements": []
+    },
+    {
+      "id": "declaration",
+      "title": "Confirm and submit your application",
+      "role": "declaration",
+      "elements": [
+        {
+          "type": "question",
+          "ref": "components/confirmation",
+          "id": "declaration-confirmed",
+          "overrides": {
+            "label": "Agreement",
+            "required": {
+              "value": true,
+              "message": "You must confirm the declaration to continue."
+            },
+            "options": [
+              {
+                "id": "confirmed",
+                "label": "I confirm that the information I have provided is true and correct to the best of my knowledge.",
+                "value": "confirmed"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "submission-confirmation",
+      "title": "Application submitted",
+      "role": "confirmation",
+      "elements": [
+        {
+          "id": "application-received",
+          "type": "content",
+          "content": "We have received your application.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "confirmation-email-sent",
+          "type": "content",
+          "content": [
+            "We have sent a confirmation email to the email address you gave. A copy has also been sent to the Environmental Health Department at ",
+            {
+              "context": "polyclinic",
+              "fallback": "your local polyclinic",
+              "marks": ["bold"]
+            },
+            "."
+          ],
+          "kind": "paragraph"
+        },
+        {
+          "id": "what-happens-next",
+          "type": "content",
+          "content": "What happens next",
+          "kind": "heading",
+          "config": { "level": 2 }
+        },
+        {
+          "id": "review-application",
+          "type": "content",
+          "content": "Environmental Health will review your application.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "vehicles-inspected",
+          "type": "content",
+          "content": "Each vehicle will be inspected before a licence is issued.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "result-given",
+          "type": "content",
+          "content": "Environmental Health will tell you the result.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "get-each-licence",
+          "type": "content",
+          "content": "If your application is approved, they will tell you how to get each licence.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "get-help",
+          "type": "content",
+          "content": "Get help",
+          "kind": "heading",
+          "config": { "level": 2 }
+        },
+        {
+          "id": "contact-office",
+          "type": "content",
+          "content": "If you need help, contact the Environmental Health Service office for your area.",
+          "kind": "paragraph"
+        },
+        {
+          "id": "polyclinic-contact",
+          "type": "content",
+          "content": "",
+          "kind": "list",
+          "config": { "items": { "context": "polyclinicContact" } }
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "show-has-permission",
+      "when": {
+        "op": "any",
+        "conditions": [
+          {
+            "op": "selected",
+            "question": "applying-for-who",
+            "option": "another-person"
+          },
+          {
+            "op": "selected",
+            "question": "applying-for-who",
+            "option": "business"
+          }
+        ]
+      },
+      "actions": [
+        { "type": "setVisible", "targets": ["has-permission"], "value": true }
+      ]
+    },
+    {
+      "id": "show-person-details",
+      "when": {
+        "op": "selected",
+        "question": "applying-for-who",
+        "option": "another-person"
+      },
+      "actions": [
+        { "type": "setVisible", "targets": ["person-details"], "value": true }
+      ]
+    },
+    {
+      "id": "show-business-details",
+      "when": {
+        "op": "selected",
+        "question": "applying-for-who",
+        "option": "business"
+      },
+      "actions": [
+        { "type": "setVisible", "targets": ["business-details"], "value": true }
+      ]
+    },
+    {
+      "id": "show-person-address",
+      "when": {
+        "op": "selected",
+        "question": "person-same-address",
+        "option": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "person-address-line-1",
+            "person-address-line-2",
+            "person-parish"
+          ],
+          "value": true
+        }
+      ]
+    }
+  ],
+  "processors": [
+    {
+      "type": "email",
+      "config": {
+        "recipient": { "answer": "applicant-email" },
+        "subject": "Your application for an offensive matter licence to move sewage and other harmful waste has been received"
+      }
+    },
+    {
+      "type": "cams",
+      "config": {
+        "programmeCode": "OFFENSIVE_MATTER_LICENCE",
+        "mdaCode": "MOH",
+        "programmeShortCode": "OMT",
+        "applicant": {
+          "name": ["applicant-first-name", "applicant-last-name"],
+          "email": "applicant-email",
+          "phone": "applicant-telephone"
+        },
+        "excludeSteps": [
+          "check-your-answers",
+          "declaration",
+          "submission-confirmation"
+        ],
+        "groupByStep": true,
+        "catchmentRouting": {
+          "coordinates": "operator-address-coordinates",
+          "parish": "operator-parish"
+        }
+      }
+    }
+  ]
+}
