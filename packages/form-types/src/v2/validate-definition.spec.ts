@@ -1066,6 +1066,12 @@ describe("v2 validateDefinition", () => {
     it.each<[string, unknown, Issue["0"]]>([
       ["names nothing", "nothing", "unknown-reference"],
       ["is the first page", "about", "first-page-hidden"],
+      ["is the review page", "check-your-answers", "fixed-page-hidden"],
+      [
+        "is the confirmation page",
+        "submission-confirmation",
+        "fixed-page-hidden",
+      ],
       ["is a hidden question", "coordinates", "hidden-target"],
       [
         "is a hidden question's part",

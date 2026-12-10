@@ -91,7 +91,8 @@ export type DefinitionIssue = {
     | "bad-format"
     | "file-types-missing"
     | "rule-kind"
-    | "layout-cycle";
+    | "layout-cycle"
+    | "fixed-page-hidden";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -712,6 +713,15 @@ export function validateDefinition(
             );
             if (found?.what === "page" && found.at === 0)
               report("first-page-hidden", where, "The first page always shows");
+            if (
+              found?.page?.role === "review" ||
+              found?.page?.role === "confirmation"
+            )
+              report(
+                "fixed-page-hidden",
+                where,
+                "The review and confirmation pages always show",
+              );
             if (found?.node?.kind === "hidden")
               report(
                 "hidden-target",
