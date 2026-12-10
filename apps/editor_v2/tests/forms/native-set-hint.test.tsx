@@ -13,6 +13,7 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import {
   nativeSemanticEqual,
+  remapNativeForm,
   validateFormDefinition,
   type FormDefinitionV2,
   type FormLogicAction,
@@ -89,6 +90,35 @@ test("setHint validates its target as a question and its value as rich text, lik
   ]);
 });
 
+test("references inside a setHint value are checked and remapped (#44)", () => {
+  expect(
+    validate(form({ type: "setHint", target: "property", value: ["By ", { answer: "ghost" }] }))
+      .diagnostics,
+  ).toEqual([
+    expect.objectContaining({
+      code: "reference-missing",
+      path: ["logic", 1, "actions", 0, "value", 1, "answer"],
+    }),
+  ]);
+
+  expect(
+    remapNativeForm(form(), { blocks: new Map([["owner", "owner-2"]]) }).logic[0]!.actions[0],
+  ).toEqual({
+    type: "setHint",
+    target: "property",
+    value: ["Land owned by ", { answer: "owner-2" }],
+  });
+});
+
+test("setHint values compare by meaning, so split text runs equal one run (#44)", () => {
+  expect(
+    nativeSemanticEqual(
+      form(),
+      form({ type: "setHint", target: "property", value: ["Sec", "ond"] }),
+    ),
+  ).toBe(true);
+});
+
 test("setHint round-trips through native JSON and Markdown (#44)", () => {
   const imported = formSchemaToLexical(form(), govbbFormEditor);
 
@@ -156,6 +186,8 @@ test("authors can add a Change a question hint action, pick a question and write
   ]) {
     expect(markup).toContain("Change a question hint");
     expect(markup).toContain("New question hint");
+    // The selected question shows; a picker listing pages would show "Select target" instead
+    expect(markup).toContain("Property");
     expect(markup).not.toContain("Start page");
   }
 });
