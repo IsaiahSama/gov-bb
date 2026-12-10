@@ -1,6 +1,4 @@
 import type { Mock, Mocked } from "vitest";
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import { NotFoundException } from "@nestjs/common";
 import type { PublicFormSummary, v2 } from "@govtech-bb/form-types";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
@@ -9,6 +7,7 @@ import {
   parseDefinition,
   RecipeFileLoaderService,
 } from "./recipe-file-loader.service";
+import { v2Definition } from "./__fixtures__/v2-definition";
 import { FormConfigService } from "../form-config/form-config.service";
 import { ServiceStatusService } from "@/services/service-status.service";
 import {
@@ -836,12 +835,6 @@ describe("FormDefinitionsService — service_status overrides (#1896)", () => {
 });
 
 describe("FormDefinitionsService — v2 definitions (#49)", () => {
-  // #5's worked example (#88), a v2 definition, from form-types' fixtures.
-  const V2_FIXTURE = path.join(
-    path.dirname(require.resolve("@govtech-bb/form-types/package.json")),
-    "src/v2/fixtures/apply-for-offensive-matter-licence.json",
-  );
-
   /**
    * The service over a real loader holding the worked example once per entry
    * of `forms`, under that id with those settings, and `rows` as
@@ -851,7 +844,7 @@ describe("FormDefinitionsService — v2 definitions (#49)", () => {
     forms: Record<string, Partial<v2.FormDefinition["settings"]>>,
     rows: Record<string, ServiceStatus> = {},
   ) {
-    const definition = JSON.parse(await fs.readFile(V2_FIXTURE, "utf8"));
+    const definition = await v2Definition();
     const loader = new RecipeFileLoaderService();
     loader.replaceAll(
       new Map(

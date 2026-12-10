@@ -25,19 +25,9 @@ import {
   parseDefinition,
   parseRecipe,
 } from "./recipe-file-loader.service";
+import { V2_ID, v2Definition } from "./__fixtures__/v2-definition";
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
-
-// #5's worked example (#88), a v2 definition, from form-types' fixtures.
-const V2_ID = "apply-for-offensive-matter-licence";
-const V2_FIXTURE = path.join(
-  path.dirname(require.resolve("@govtech-bb/form-types/package.json")),
-  `src/v2/fixtures/${V2_ID}.json`,
-);
-const v2Definition = async (changes: Record<string, unknown> = {}) => ({
-  ...JSON.parse(await fs.readFile(V2_FIXTURE, "utf8")),
-  ...changes,
-});
 
 /**
  * Build a temporary recipes-root tree of flat canonical files
@@ -820,6 +810,13 @@ describe("RecipeFileLoaderService", () => {
         "another-form",
         () => {},
         /name "another-form" does not match definition.id/,
+      ],
+      [
+        // v1's catchment boot check, which v2 keeps in the CAMS schema.
+        "catchment routing and no programme code",
+        V2_ID,
+        (d) => delete d.processors[1].config.programmeCode,
+        /failed validation[\s\S]*programmeCode/,
       ],
       [
         "a rule action the API doesn't serve yet",

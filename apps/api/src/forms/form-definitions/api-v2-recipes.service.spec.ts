@@ -15,21 +15,11 @@ import {
 } from "./api-v2-recipes.service";
 import { FormDefinitionsService } from "./form-definitions.service";
 import { RecipeFileLoaderService } from "./recipe-file-loader.service";
+import { V2_ID, v2Definition } from "./__fixtures__/v2-definition";
 
 const FIXTURES_ROOT = path.join(__dirname, "__fixtures__");
 const REAL_RECIPES_ROOT = path.join(__dirname, "recipes");
 const REFRESH_MS = 60_000;
-
-// #5's worked example (#88), a v2 definition, from form-types' fixtures.
-const V2_ID = "apply-for-offensive-matter-licence";
-const V2_FIXTURE = path.join(
-  path.dirname(require.resolve("@govtech-bb/form-types/package.json")),
-  `src/v2/fixtures/${V2_ID}.json`,
-);
-const v2Definition = async (changes: Record<string, unknown> = {}) => ({
-  ...JSON.parse(await fs.readFile(V2_FIXTURE, "utf8")),
-  ...changes,
-});
 
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");

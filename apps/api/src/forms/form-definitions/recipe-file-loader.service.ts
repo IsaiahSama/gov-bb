@@ -120,7 +120,7 @@ export function parseV2Definition(
   if (unservable.length > 0) {
     throw new Error(`Definition ${source}: ${unservable.join("; ")}`);
   }
-  // TODO(#90): run the definition validator here, so a definition whose ids
+  // TODO(#151): run the definition validator here, so a definition whose ids
   // or `components/…` refs name nothing in this build is refused.
   return definition;
 }
@@ -267,8 +267,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
       .filter((e) => e.isFile() && e.name.endsWith(".json"))
       .map((e) => e.name);
 
-    // Each form is a flat `recipes/{formId}.json` file, keyed by the recipe's
-    // own formId. The filename (minus .json) must equal formId.
+    // Each form is a flat `recipes/{formId}.json` file, keyed by its file name
+    // (minus .json). The parse refuses a form whose own id (a v1 `formId`, a
+    // v2 `id`) isn't that name.
     for (const file of flatFiles) {
       if (!isLeafName(file)) {
         this.logger.error(
@@ -277,7 +278,6 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       const filePath = path.join(this.recipesRoot, file);
-      // The parse refuses a form whose own id isn't this name.
       const formId = file.replace(/\.json$/, "");
       try {
         const { recipe, sha256 } = await this.parseRecipeFile(filePath, formId);
