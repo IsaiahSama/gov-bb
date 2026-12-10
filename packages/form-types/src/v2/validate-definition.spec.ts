@@ -2078,7 +2078,6 @@ describe("v2 validateDefinition", () => {
         "other headers",
         {
           headers: {
-            "Content-Type": "application/json",
             Accept: "application/json",
             "X-Request-Id": "abc123",
             "X-Count": { op: "toText", args: [5] },

@@ -206,7 +206,9 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
     });
   });
 
-  it("doesn't let a custom header set a reserved one, in any case", async () => {
+  // The schema refuses a custom header with a reserved name (#227), so the
+  // auth header's is the one the dispatch filter still drops.
+  it("doesn't let a custom header set the auth header, in any case", async () => {
     await processor.process(
       payload({
         auth: {
@@ -214,17 +216,7 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
           header: "X-API-Key",
           secretEnv: "FORM_WEBHOOK_MDA_KEY",
         },
-        headers: {
-          "content-type": "text/plain",
-          "CONTENT-TYPE": "text/plain",
-          "x-idempotency-key": "spoofed",
-          "X-Idempotency-KEY": "spoofed",
-          "x-api-key": "spoofed",
-          "X-Api-Key": "spoofed",
-          " Content-Type": "text/plain",
-          "X-Idempotency-Key ": "spoofed",
-          "X-API-Key\t": "spoofed",
-        },
+        headers: { "x-api-key": "spoofed", "X-Api-Key": "spoofed" },
       }),
     );
     expect(sent().headers).toEqual({
@@ -294,6 +286,8 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
         "an unevaluated header expression",
         { headers: { "X-Name": { answer: "name" } } },
       ],
+      ["a custom header the API sets (#227)", { headers: { host: "x" } }],
+      ["a header name HTTP can't carry (#227)", { headers: { "X Name": "x" } }],
     ])("drops %s", async (_, config) => {
       const err = await failure(payload(config));
       expect(err).toBeInstanceOf(NonRetryableError);

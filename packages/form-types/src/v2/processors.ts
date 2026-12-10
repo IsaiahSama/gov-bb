@@ -84,7 +84,7 @@ import type { PageRepeat } from "./pages";
  * | form-level `catchmentRouting` paths           | the connector's `catchmentRouting` question ids | Kept |
  * | `method`, `signatureHeader`, `timeoutMs`, `headers` on a mapped webhook | none: the connector fixes them | Kept where they are v1's defaults, as in the 13 recipes that set them |
  * | `url`, `endpoint`, `auth` on a mapped webhook | none                                            | Kept: v1 ignores them there |
- * | webhook without `mapping`                     | `webhook`                                       | Kept, except an auth header named `Content-Type` or `X-Idempotency-Key` (any case, padded or not), which replaces that header in v1 and has no v2 form (#221), and a literal header value HTTP can't carry unchanged, which v1's HTTP client sends altered (#225) |
+ * | webhook without `mapping`                     | `webhook`                                       | Kept, except: an auth header named `Content-Type` or `X-Idempotency-Key` (any case, padded or not), which replaces that header in v1 (#221); an auth or custom header named `Host`, `Content-Length`, `Transfer-Encoding` or `Connection` (any case), or a custom one named `Content-Type` or `X-Idempotency-Key`, or a header name that isn't an HTTP token, which v1 sends, overrides or fails on at delivery (#227); and a literal header value HTTP can't carry unchanged, which v1's HTTP client sends altered (#225). None has a v2 form |
  * | webhook `url`                                 | an `endpoint` whose env var holds its base URL  | Kept once ops set the env var per environment (#170) |
  * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
  * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`; with `apiKey` auth, `FORM_WEBHOOK_<NAME>_URL` and `FORM_WEBHOOK_<NAME>_KEY` (#208) | Kept once ops rename the env var |
@@ -101,9 +101,9 @@ import type { PageRepeat } from "./pages";
  * each environment's rows for the v1 shapes with no v2 form: `opencrvs`,
  * `spreadsheet`, a json-logic `url`, `catchment.mdaEmail`, an
  * `endpoint.path` that leaves its base URL, a mapped webhook with delivery
- * settings or headers other than v1's defaults, and a webhook whose auth
- * header is named Content-Type or X-Idempotency-Key, and a literal header
- * value HTTP can't carry (`headerValue`). Generic webhooks' env
+ * settings or headers other than v1's defaults, a webhook whose auth or
+ * custom header name is reserved or isn't an HTTP token (`headerName`), and
+ * a literal header value HTTP can't carry (`headerValue`). Generic webhooks' env
  * vars are renamed `FORM_WEBHOOK_…`, inline secrets move into one, and
  * every `url` becomes an `endpoint`. None of the 95 recipes has a generic
  * webhook: their 36 mapped webhooks become `cams`, which has no URL.
@@ -115,23 +115,37 @@ const formWebhookEnv = z
   .regex(/^FORM_WEBHOOK_[A-Z0-9_]+$/, "Must name a FORM_WEBHOOK_ env var");
 
 /**
- * Headers the API sets on every webhook, lower-cased. An auth header is sent
- * after them, so it can't take one of these names (#221): a signature in
- * `X-Idempotency-Key` changes on every retry, and the receiver could no
- * longer de-duplicate. Custom headers with these names are dropped. Compare
- * a name trimmed and lower-cased, as axios sets it.
+ * Headers the API or its HTTP client sets on every webhook, lower-cased. A
+ * webhook's auth and custom headers can't take these names. An auth header is
+ * sent after them, so it would replace one (#221): a signature in
+ * `X-Idempotency-Key` changes on every retry, and the receiver could no longer
+ * de-duplicate. An API key in `Host` goes out in cleartext as the TLS server
+ * name, and the other three break delivery (#227). Compare a name trimmed and
+ * lower-cased, as axios sets it.
  */
 export const reservedWebhookHeaders: readonly string[] = [
   "content-type",
   "x-idempotency-key",
+  "host",
+  "content-length",
+  "transfer-encoding",
+  "connection",
 ];
 
-const authHeader = z
+/**
+ * A webhook header's name: an HTTP token (RFC 9110), so no spaces, colons or
+ * non-ASCII, which Node refuses only at delivery (#227), and not reserved, in
+ * any letter case.
+ */
+const headerName = z
   .string()
-  .min(1)
+  .regex(
+    /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/,
+    "A header name must be letters, digits or !#$%&'*+-.^_`|~, with no spaces or colons",
+  )
   .refine(
-    (name) => !reservedWebhookHeaders.includes(name.trim().toLowerCase()),
-    "An auth header can't be Content-Type or X-Idempotency-Key: the API sets those",
+    (name) => !reservedWebhookHeaders.includes(name.toLowerCase()),
+    "A webhook header can't be Content-Type, X-Idempotency-Key, Host, Content-Length, Transfer-Encoding or Connection: the API sets those",
   );
 
 // An expression whose literal, if it is one, already passes `literal`.
@@ -216,17 +230,25 @@ const processorSchemas = <
               .optional(),
           }),
           method: z.enum(["POST", "PUT", "PATCH"]).optional(),
-          headers: z.record(z.string().min(1), header).optional(),
+          headers: z
+            .record(headerName, header, {
+              // Say why a name is refused, not only "Invalid key in record".
+              error: (issue) =>
+                issue.code === "invalid_key"
+                  ? issue.issues[0]?.message
+                  : undefined,
+            })
+            .optional(),
           auth: z
             .discriminatedUnion("scheme", [
               z.strictObject({
                 scheme: z.literal("hmac"),
                 secretEnv: formWebhookEnv,
-                signatureHeader: authHeader.optional(),
+                signatureHeader: headerName.optional(),
               }),
               z.strictObject({
                 scheme: z.literal("apiKey"),
-                header: authHeader,
+                header: headerName,
                 secretEnv: formWebhookEnv,
               }),
               z.strictObject({ scheme: z.literal("none") }),
