@@ -26,6 +26,13 @@ import {
   type ToolEventRows,
   type ToolId,
 } from "@govtech-bb/umami-analytics";
+import { v2, type ServiceContract } from "@govtech-bb/form-types";
+import {
+  Missing,
+  resolveRichText,
+  segmentsToText,
+  type RichTextContext,
+} from "@govtech-bb/form-runtime";
 import { sanitizeForLog } from "@/common/log-sanitize";
 import { FormDefinitionsService } from "@/forms/form-definitions/form-definitions.service";
 import {
@@ -87,6 +94,80 @@ export function slackResponseUrl(raw: string): string | null {
   return `https://hooks.slack.com/commands/${encodeURIComponent(
     team,
   )}/${encodeURIComponent(id)}/${encodeURIComponent(token)}`;
+}
+
+/**
+ * What a form's reply names: its steps by ID, each field's label (or its ID
+ * when it has none) by field ID, and the "Add another?" question of each
+ * repeating step.
+ */
+interface FormNames {
+  title: string;
+  steps: { id: string; title: string }[];
+  labelByField: Map<string, string>;
+  addAnotherLabels: Set<string>;
+}
+
+function v1FormNames(contract: ServiceContract): FormNames {
+  const labelByField = new Map<string, string>();
+  const addAnotherLabels = new Set<string>();
+  for (const step of contract.steps) {
+    for (const el of (step.elements ?? []) as {
+      fieldId?: string;
+      label?: string;
+    }[]) {
+      if (el.fieldId) labelByField.set(el.fieldId, el.label || el.fieldId);
+    }
+    for (const b of step.behaviours ?? []) {
+      if (b.type === "repeatable") {
+        addAnotherLabels.add(b.addAnotherLabel ?? "Add another?");
+      }
+    }
+  }
+  return {
+    title: contract.title,
+    steps: contract.steps.map((s) => ({ id: s.stepId, title: s.title })),
+    labelByField,
+    addAnotherLabels,
+  };
+}
+
+// A title or label as plain text. With no answers to read, a reference in it
+// shows its fallback.
+const NO_ANSWERS: RichTextContext = {
+  answer: () => Missing,
+  value: () => Missing,
+  question: () => {
+    throw new Error("no answers to read");
+  },
+};
+const plainText = (text: v2.RichText) =>
+  segmentsToText(resolveRichText(text, NO_ANSWERS));
+
+/**
+ * A v2 form's pages and questions (#89), by page id and question id: a
+ * converted form keeps today's step and field ids, so its events and their
+ * history still match.
+ */
+function v2FormNames(form: v2.ServedForm): FormNames {
+  const labelByField = new Map<string, string>();
+  const addAnotherLabels = new Set<string>();
+  for (const page of form.steps) {
+    for (const el of page.elements) {
+      if (el.type !== "question") continue;
+      const id = v2.effectiveId(el);
+      labelByField.set(id, ("label" in el && plainText(el.label)) || id);
+    }
+    if (page.role === "questions" && page.repeat) {
+      addAnotherLabels.add(page.repeat.addLabel);
+    }
+  }
+  return {
+    title: form.title,
+    steps: form.steps.map((p) => ({ id: p.id, title: plainText(p.title) })),
+    labelByField,
+    addAnotherLabels,
+  };
 }
 
 interface UmamiConfig {
@@ -236,7 +317,11 @@ export class SlackStatsService {
     }
 
     const websiteId = this.umamiConfig().formsWebsiteId;
-    const contract = await this.formDefinitions.findByFormId({ formId });
+    // findByFormId reads v1 only: it 404s a v2 form.
+    const v2Form = await this.formDefinitions.findV2ByFormId({ formId });
+    const form = v2Form
+      ? v2FormNames(v2Form.served)
+      : v1FormNames(await this.formDefinitions.findByFormId({ formId }));
     const current = await this.formPeriod(client, formId, periods.current);
     const previous = await this.formPeriod(client, formId, periods.previous);
     const stepViews = await this.eventValues(
@@ -266,22 +351,7 @@ export class SlackStatsService {
       const id = String(v.value);
       viewsByStep.set(id, (viewsByStep.get(id) ?? 0) + v.total);
     }
-    // Every field in the form, by its label (or its ID when it has none).
-    const labelByField = new Map<string, string>();
-    const addAnotherLabels = new Set<string>();
-    for (const step of contract.steps) {
-      for (const el of (step.elements ?? []) as {
-        fieldId?: string;
-        label?: string;
-      }[]) {
-        if (el.fieldId) labelByField.set(el.fieldId, el.label || el.fieldId);
-      }
-      for (const b of step.behaviours ?? []) {
-        if (b.type === "repeatable") {
-          addAnotherLabels.add(b.addAnotherLabel ?? "Add another?");
-        }
-      }
-    }
+    const { labelByField, addAnotherLabels } = form;
     // apps/forms adds an "Add another?" radio to a repeatable step. Every
     // step's radio has the same ID, so they share one row: it keeps the
     // step's question only when every repeatable step asks the same one.
@@ -299,12 +369,12 @@ export class SlackStatsService {
 
     return formatFormStats(heading, {
       formId,
-      title: contract.title,
+      title: form.title,
       current,
       previous,
-      steps: contract.steps.map((s) => ({
+      steps: form.steps.map((s) => ({
         title: s.title,
-        count: viewsByStep.get(s.stepId) ?? 0,
+        count: viewsByStep.get(s.id) ?? 0,
       })),
       topErrors,
     });

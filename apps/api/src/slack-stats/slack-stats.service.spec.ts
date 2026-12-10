@@ -34,6 +34,7 @@ const config = { get: (k: string) => env[k] } as unknown as ConfigService;
 const formDefinitions = {
   findAll: vi.fn(),
   findByFormId: vi.fn(),
+  findV2ByFormId: vi.fn(),
 };
 
 const funnel = (...visitors: number[]) =>
@@ -706,6 +707,90 @@ describe("SlackStatsService.buildReply — one form", () => {
     });
     expect(await reply("/stats", "week", "passport-renewal", NOW)).toContain(
       "• ⁅Do you have another child?⁆: *3*",
+    );
+  });
+
+  it("labels a v2 form's pages and questions by their ids (#89)", async () => {
+    // Once: the other tests' forms are v1.
+    formDefinitions.findV2ByFormId.mockResolvedValueOnce({
+      served: {
+        schemaVersion: 2,
+        id: "passport-renewal",
+        title: "Renew a passport",
+        steps: [
+          {
+            id: "details",
+            role: "questions",
+            title: ["Your ", { text: "details", marks: ["bold"] }],
+            elements: [
+              { type: "content", id: "intro", content: "Tell us about you" },
+              {
+                type: "question",
+                id: "name",
+                kind: "text",
+                label: "Full name",
+              },
+              {
+                type: "question",
+                id: "over-18",
+                kind: "boolean",
+                // With no answers, a reference shows its fallback.
+                label: [
+                  "Is ",
+                  { answer: "name", fallback: "the applicant" },
+                  " over 18?",
+                ],
+              },
+              { type: "question", id: "dob", kind: "date", label: "" },
+            ],
+          },
+          {
+            id: "children",
+            role: "questions",
+            title: "Your children",
+            repeat: { min: 1, addLabel: "Do you have another child?" },
+            elements: [],
+          },
+          {
+            id: "check-your-answers",
+            role: "review",
+            title: "Check your answers",
+            elements: [],
+          },
+        ],
+      },
+    });
+    umami.reportFunnel.mockResolvedValue([]);
+    umami.eventDataValues.mockImplementation(
+      async (_site: string, _event: string, property: string) => {
+        if (property === "step")
+          return [
+            { value: "details", total: 100 },
+            { value: "children", total: 40 },
+          ];
+        if (property === "fieldErrors")
+          return [
+            { value: "over-18:required", total: 5 },
+            { value: "dob:date", total: 4 },
+            { value: "addAnother:required", total: 3 },
+          ];
+        return [];
+      },
+    );
+
+    const text = await reply("/stats", "week", "passport-renewal", NOW);
+
+    expect(formDefinitions.findV2ByFormId).toHaveBeenCalledWith({
+      formId: "passport-renewal",
+    });
+    // findByFormId reads v1 only: it 404s a v2 form.
+    expect(formDefinitions.findByFormId).not.toHaveBeenCalled();
+    expect(text).toContain("📝 Renew a passport");
+    expect(text).toContain(
+      "Your details        ████████████  100\\nYour children       █████░░░░░░░   40\\nCheck your answers  ░░░░░░░░░░░░    0",
+    );
+    expect(text).toContain(
+      "• ⁅Is the applicant over 18?⁆: *5*\\n• ⁅dob⁆: *4*\\n• ⁅Do you have another child?⁆: *3*",
     );
   });
 

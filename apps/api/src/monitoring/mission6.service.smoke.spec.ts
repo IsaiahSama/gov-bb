@@ -18,6 +18,11 @@ const HAS_DB = !!process.env.DB_HOST;
     const prefix = `__smoke-m6-${Date.now()}-`;
     const formA = `${prefix}a`;
     const formB = `${prefix}b`;
+    const formV2 = `${prefix}v2`;
+    // The definition format the API stamps on a v2 submission (#47). The
+    // queries don't read it: a v2 row's answers are keyed as a step-keyed
+    // row's (#7), so the same SQL reads both.
+    const V2 = { schemaVersion: 2, formSchemaVersion: 2 };
     // The survey's own form id here, so only this run's responses are read.
     const survey = `${prefix}survey`;
     // The services the feedback is about: real form ids (the feed only passes
@@ -32,13 +37,21 @@ const HAS_DB = !!process.env.DB_HOST;
       status: string,
       createdAtUtc: string,
       values: unknown,
+      meta: object | null = null,
     ): Promise<string> => {
       const id = randomUUID();
       await dataSource.query(
         `INSERT INTO "form_submissions"
-           ("id", "form_id", "status", "values", "created_at", "idempotency_key", "reference_code")
-         VALUES ($1::uuid, $2, $3, $4, $5, $1::text, $1::text)`,
-        [id, formId, status, JSON.stringify(values), createdAtUtc],
+           ("id", "form_id", "status", "values", "meta", "created_at", "idempotency_key", "reference_code")
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $1::text, $1::text)`,
+        [
+          id,
+          formId,
+          status,
+          JSON.stringify(values),
+          meta && JSON.stringify(meta),
+          createdAtUtc,
+        ],
       );
       return id;
     };
@@ -134,6 +147,38 @@ const HAS_DB = !!process.env.DB_HOST;
         kids: [{ "first-name": "Test" }],
       });
       await submission(formB, "submitted", "2026-11-01 04:30", []);
+      // v2 submissions (#7): answers by page key, then question key, with
+      // real numbers, ISO dates and booleans, and a repeating page as a list
+      // of entries, which is not read, like a repeatable step.
+      await submission(
+        formV2,
+        "submitted",
+        "2026-11-01 04:30",
+        {
+          applicant: {
+            email: "a.person@gmail.com",
+            age: 34,
+            "date-of-birth": "1992-03-04",
+            "is-resident": true,
+          },
+          children: [{ "first-name": "Test", "date-of-birth": "2020-01-02" }],
+        },
+        V2,
+      );
+      await submission(
+        formV2,
+        "submitted",
+        "2026-11-01 04:30",
+        { applicant: { email: "dev@govtech.bb", age: 34 } },
+        V2,
+      );
+      await submission(
+        formV2,
+        "submitted",
+        "2026-11-01 04:30",
+        { applicant: { "first-name": "John", "last-name": "Doe", age: 40 } },
+        V2,
+      );
 
       // Payments, form A. date_settled is Barbados local time: not shifted.
       await payment(formA, paid, [
@@ -261,6 +306,15 @@ const HAS_DB = !!process.env.DB_HOST;
         "clarity-rating": "unclear",
         "technical-problems": "no",
       });
+      // A v2 response: the same page and question keys as the recipe's step
+      // and field ids.
+      await submission(
+        survey,
+        "submitted",
+        "2026-11-03 05:00",
+        answer(svcB, "very-easy", "very-clear", "yes"),
+        V2,
+      );
       // No service recorded, an unknown answer, and a typed "service".
       await submission(
         survey,
@@ -326,6 +380,12 @@ const HAS_DB = !!process.env.DB_HOST;
         { formId: formA, month: "2026-10", applications: 1, leftOutAsTests: 0 },
         { formId: formA, month: "2026-11", applications: 2, leftOutAsTests: 2 },
         { formId: formB, month: "2026-11", applications: 2, leftOutAsTests: 0 },
+        {
+          formId: formV2,
+          month: "2026-11",
+          applications: 1,
+          leftOutAsTests: 2,
+        },
       ]);
     });
 
@@ -361,6 +421,7 @@ const HAS_DB = !!process.env.DB_HOST;
 
       const keys = ours(seen).flatMap((r) => Object.keys(r.identity ?? {}));
       expect(keys).toContain("you.email");
+      expect(keys).toContain("applicant.email");
       expect(keys.filter((k) => !/(email|name)/i.test(k))).toEqual([]);
     });
 
@@ -382,6 +443,14 @@ const HAS_DB = !!process.env.DB_HOST;
           ease: "difficult",
           clarity: "unclear",
           technicalProblem: "no",
+          responses: 1,
+        },
+        {
+          month: "2026-11",
+          service: svcB,
+          ease: "very-easy",
+          clarity: "very-clear",
+          technicalProblem: "yes",
           responses: 1,
         },
         {
