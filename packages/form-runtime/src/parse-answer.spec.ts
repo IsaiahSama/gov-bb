@@ -437,18 +437,18 @@ describe("ported from value-empty.spec.ts", () => {
   });
 });
 
-it("imports nothing from the v1 runtime packages, so #35 can delete them", () => {
+it("imports nothing from the v1 runtime packages outside the parity suite, so #35 can delete them", () => {
   const v1 = /@govtech-bb\/(form-conditions|expressions|form-validation)/;
   const sources = readdirSync(__dirname, {
     recursive: true,
     encoding: "utf8",
-  }).filter((f) => f.endsWith(".ts") && !f.endsWith(".spec.ts"));
+  }).filter((f) => f.endsWith(".ts") && !f.startsWith("parity" + path.sep));
   expect(sources).toContain("parse-answer.ts");
   for (const file of sources)
     expect(readFileSync(path.join(__dirname, file), "utf8")).not.toMatch(v1);
-  const manifest = readFileSync(
-    path.join(__dirname, "../package.json"),
-    "utf8",
+  // The parity suite's are devDependencies (#116).
+  const { dependencies } = JSON.parse(
+    readFileSync(path.join(__dirname, "../package.json"), "utf8"),
   );
-  expect(manifest).not.toMatch(v1);
+  expect(Object.keys(dependencies).join()).not.toMatch(v1);
 });

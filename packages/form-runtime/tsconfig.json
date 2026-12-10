@@ -13,6 +13,13 @@
   "references": [
     {
       "path": "../form-types"
+    },
+    // v1, for the parity suite in src/parity only (#116).
+    {
+      "path": "../form-conditions"
+    },
+    {
+      "path": "../form-validation"
     }
   ]
 }

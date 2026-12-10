@@ -14,5 +14,9 @@
     "@govtech-bb/form-types": "workspace:*",
     "libphonenumber-js": "^1.13.5",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@govtech-bb/form-conditions": "workspace:*",
+    "@govtech-bb/form-validation": "workspace:*"
   }
 }
