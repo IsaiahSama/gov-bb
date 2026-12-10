@@ -38,7 +38,9 @@ type Path = (string | number)[];
 // A v2 reference's question and the page it sits on.
 function find({ reference, form }: Exclude<AnswerAt, string>) {
   for (const page of form.steps) {
-    const question = page.elements.find(({ id }) => id === reference.answer);
+    const question = page.elements.find(
+      (element) => v2.effectiveId(element) === reference.answer,
+    );
     if (question) return { page, question };
   }
   return undefined;
