@@ -37,8 +37,8 @@ import { personNameRule } from "./person-name-pattern";
  * A choice takes its options from its v1 component, so each list has one
  * source until cutover (#71).
  *
- * Not here: content and show-hide (#75), and the `generic-*` components and
- * `blocks/…`, which never enter v2.
+ * Not here: content, which a form writes inline as content blocks (#75),
+ * and the `generic-*` components and `blocks/…`, which never enter v2.
  */
 
 const required = (message: string) => ({ value: true, message });
@@ -330,5 +330,13 @@ export const REGISTRY_COMPONENTS_V2: Readonly<
     kind: "choice",
     options: options(Confirmation.options),
     config: { selection: "single", presentation: "checkboxes" },
+  },
+  // A disclosure that answers whether it is open. Its hint and the questions
+  // under it show only while open. It has no review row, as in v1 (#75).
+  "components/show-hide": {
+    label: "Show / hide",
+    kind: "boolean",
+    config: { presentation: "disclosure" },
+    review: false,
   },
 };
