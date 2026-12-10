@@ -62,6 +62,11 @@ export class PaymentProcessor implements ISubmissionProcessor {
       );
     }
 
+    // Round once, then send and store this same value: EzPay is otherwise
+    // sent 10.005 while expectedAmount says "10.01", and the webhook's
+    // half-cent match fails on a real payment (#230).
+    const amount = roundToCents(cfg.amount);
+
     // A v2 payment arrives resolved (`resolvePaymentV2`, #21): its customer
     // details are its evaluated expressions, not answer paths.
     const v2Config =
@@ -92,7 +97,7 @@ export class PaymentProcessor implements ISubmissionProcessor {
       provider: PaymentProvider.EZPAY,
       department: cfg.department,
       paymentCode: cfg.paymentCode,
-      expectedAmount: cfg.amount.toFixed(2),
+      expectedAmount: amount.toFixed(2),
       description: cfg.description,
       providerToken: null,
       providerUrl: null,
@@ -120,7 +125,7 @@ export class PaymentProcessor implements ISubmissionProcessor {
     const { token, url } = await this.ezpay.createPayment(
       {
         paymentCode: cfg.paymentCode,
-        amount: cfg.amount,
+        amount,
         description: cfg.description,
         reference: payment.referenceNumber,
         customerEmail,
@@ -147,7 +152,7 @@ export class PaymentProcessor implements ISubmissionProcessor {
       formVersion: payload.formVersion,
       referenceCode: payload.referenceCode,
       submissionId: payload.submissionId,
-      amount: cfg.amount,
+      amount,
       description: cfg.description,
       paymentUrl: url,
     };
@@ -158,7 +163,7 @@ export class PaymentProcessor implements ISubmissionProcessor {
       data: {
         paymentUrl: url,
         paymentId: payment.id,
-        amount: cfg.amount,
+        amount,
         description: cfg.description,
       },
     };
@@ -175,6 +180,13 @@ export class PaymentProcessor implements ISubmissionProcessor {
     // resolvedProcessorSchema before dispatch, so this cast is sound.
     return p.config as ResolvedPaymentProcessorConfig;
   }
+}
+
+// Half-up to cents on the amount's decimal value. Plain toFixed(2) rounds the
+// binary float, so 1.005 becomes "1.00"; toPrecision(15) first drops the
+// float noise (1.005 * 100 is 100.49999999999999).
+function roundToCents(amount: number): number {
+  return Math.round(Number((amount * 100).toPrecision(15))) / 100;
 }
 
 type V2PaymentConfig = Extract<

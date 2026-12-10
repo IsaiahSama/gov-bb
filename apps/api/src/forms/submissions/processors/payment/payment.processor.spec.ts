@@ -120,6 +120,39 @@ describe("PaymentProcessor.process", () => {
     );
   });
 
+  // EzPay charges what it is sent, and the webhook matches that against the
+  // stored expectedAmount within half a cent. Sending and storing one value
+  // rounded once means a successful payment always matches (#230).
+  it.each([
+    [10.005, 10.01, "10.01"],
+    [1.005, 1.01, "1.01"],
+    [0.015, 0.02, "0.02"],
+    [2.675, 2.68, "2.68"],
+    [10 / 3, 3.33, "3.33"],
+    [50, 50, "50.00"],
+    [19.99, 19.99, "19.99"],
+  ])(
+    "sends and stores %s as the same cent amount %s",
+    async (amount, sent, stored) => {
+      ezpay.createPayment.mockResolvedValue({ token: "t", url: "https://e/p" });
+      const e = event();
+      (e.processors[0].config as Record<string, unknown>).amount = amount;
+
+      const result = await processor.process(e);
+
+      const sentAmount = ezpay.createPayment.mock.calls[0][0].amount;
+      const storedAmount = paymentRepo.create.mock.calls[0][0].expectedAmount;
+      expect(sentAmount).toBe(sent);
+      expect(storedAmount).toBe(stored);
+      expect(sentAmount).toBe(Number(storedAmount));
+      expect(result.kind === "deferred" && result.data.amount).toBe(sent);
+      expect(events.emit).toHaveBeenCalledWith(
+        "payment.required",
+        expect.objectContaining({ amount: sent }),
+      );
+    },
+  );
+
   it("emits payment.required with the pre-payment email details on fresh initiation", async () => {
     ezpay.createPayment.mockResolvedValue({
       token: "tok-1",
