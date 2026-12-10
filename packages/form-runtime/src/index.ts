@@ -1,2 +1,3 @@
 export * from "./parse-answer";
 export * from "./evaluate-expression";
+export * from "./evaluate-condition";

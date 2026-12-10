@@ -72,6 +72,9 @@ export const isDate = (raw: unknown): raw is string => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(raw);
 };
 
+export const isTime = (raw: unknown): raw is string =>
+  typeof raw === "string" && TIME.test(raw);
+
 const isFile = (entry: unknown): entry is FileAnswer => {
   const file = entry as Partial<FileAnswer> | null;
   return (
@@ -120,7 +123,7 @@ const one = (question: v2.Question, raw: unknown): Parsed => {
     case "date":
       return isDate(raw) ? raw : Invalid;
     case "time":
-      return typeof raw === "string" && TIME.test(raw) ? raw : Invalid;
+      return isTime(raw) ? raw : Invalid;
     case "boolean":
       return typeof raw === "boolean" ? raw : Invalid;
     case "choice": {
