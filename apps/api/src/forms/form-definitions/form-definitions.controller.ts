@@ -27,6 +27,7 @@ import type { ApiResponseShape } from "@/common/response";
 import type {
   PublicFormSummary,
   ServiceContract,
+  v2,
 } from "@govtech-bb/form-types";
 
 /**
@@ -135,7 +136,7 @@ export class FormDefinitionsController {
     // The shared `preview` cookie (set by landing's SSR or minted below). Its
     // presence grants the visibility bypass cross-app — see #1646 Phase 3.
     @Headers("cookie") cookieHeader?: string,
-  ): Promise<ApiResponseShape<ServiceContract>> {
+  ): Promise<ApiResponseShape<ServiceContract | v2.ServedForm>> {
     // No browser, CDN or proxy may store any response this handler sends
     // (#3903). On Back, Forward and restored tabs, Chrome reuses a stored copy
     // however old, and sends no request (#3886); `no-cache` does not stop
@@ -187,10 +188,19 @@ export class FormDefinitionsController {
       });
     }
 
-    const data = await this.formDefinitionsService.findByFormId({
-      formId,
-      bypassVisibility,
-    });
+    // A v2 form is served as its served contract (#55); otherwise the v1
+    // contract, or the 404.
+    const data =
+      (
+        await this.formDefinitionsService.findV2ByFormId({
+          formId,
+          bypassVisibility,
+        })
+      )?.served ??
+      (await this.formDefinitionsService.findByFormId({
+        formId,
+        bypassVisibility,
+      }));
     // The forms app tags its analytics events with this category (#3250). It
     // comes from the services index, so the form needs no copy of it. Always
     // set, so a `category` written into a recipe can't override it; undefined

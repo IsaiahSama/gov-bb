@@ -5,11 +5,22 @@ const { includeNonPublicFromAuth } = vi.hoisted(() => ({
 }));
 vi.mock("@/common/include-non-public", () => ({ includeNonPublicFromAuth }));
 
+import { NotFoundException } from "@nestjs/common";
+import { v2 } from "@govtech-bb/form-types";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
 import { FormDefinitionsController } from "./form-definitions.controller";
+import { FormDefinitionsService } from "./form-definitions.service";
+import {
+  parseDefinition,
+  RecipeFileLoaderService,
+} from "./recipe-file-loader.service";
+import { v2Definition } from "./__fixtures__/v2-definition";
 
 const mockService = {
   findAll: vi.fn(),
   findByFormId: vi.fn(),
+  // Default: not a v2 form, so get() takes the v1 path.
+  findV2ByFormId: vi.fn().mockResolvedValue(null),
   findMaintenanceFormIds: vi.fn(),
   findClosedFormIds: vi.fn(),
 };
@@ -40,6 +51,7 @@ describe("FormDefinitionsController", () => {
     vi.clearAllMocks();
     mockOverridesService.find.mockResolvedValue(null);
     mockOverridesService.findAllFormIds.mockResolvedValue([]);
+    mockService.findV2ByFormId.mockResolvedValue(null);
     // Default: feature disabled (empty token) so existing tests exercise non-preview path.
     mockConfigService.get.mockReturnValue("");
     // Default: no authorized GitHub caller.
@@ -574,6 +586,118 @@ describe("FormDefinitionsController", () => {
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
         expect(res.cookie).not.toHaveBeenCalled();
       });
+    });
+  });
+});
+
+// GET /form-definitions/:formId for a v2 form, through the real service (#55).
+describe("FormDefinitionsController — v2 forms (#55)", () => {
+  // Added to the worked example's email and CAMS connector (with catchment
+  // routing), so the form has one processor of each type.
+  const moreProcessors: v2.Processor[] = [
+    {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_CASE_API_URL", path: "/cases" },
+        auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_CASE_KEY" },
+      },
+    },
+    {
+      type: "payment",
+      config: {
+        provider: "ezpay",
+        department: "oag-registration",
+        paymentCode: "awR2Da5z7K",
+        amount: 5,
+        description: "Licence fee",
+        customerEmail: { answer: "applicant-email" },
+        customerName: { answer: "applicant-first-name" },
+      },
+    },
+  ];
+
+  /**
+   * GET for the worked example stored as `v2-form` with `visibility`, sent
+   * `previewToken`. No `service_status` row; the services index links it
+   * under "health". The registry and `form_config` are left out: v2 reads
+   * neither.
+   */
+  async function getV2Form(
+    visibility: v2.FormDefinition["settings"]["visibility"],
+    previewToken?: string,
+  ) {
+    const fixture = await v2Definition();
+    const definition = parseDefinition(
+      {
+        ...fixture,
+        id: "v2-form",
+        settings: { ...fixture.settings, visibility },
+        processors: [...fixture.processors, ...moreProcessors],
+      },
+      "v2-form",
+    ) as v2.FormDefinition;
+    const loader = new RecipeFileLoaderService();
+    loader.replaceAll(new Map([["v2-form", definition]]));
+    const controller = new FormDefinitionsController(
+      new FormDefinitionsService(
+        {} as never,
+        loader,
+        {} as never,
+        { getStatus: async () => null } as never,
+      ),
+      { find: async () => null } as never,
+      {
+        get: (key: string) => (key === "RECIPE_PREVIEW_TOKEN" ? "s3cret" : ""),
+      } as never,
+      { categoryForForm: async () => "health" } as never,
+    );
+    const res = { setHeader: vi.fn(), cookie: vi.fn() };
+    const { data } = await controller.get(
+      "v2-form",
+      previewToken,
+      res as never,
+    );
+    return { definition, data };
+  }
+
+  it("serves the served contract of the hydrated definition, with requiresPayment and category", async () => {
+    const { definition, data } = await getV2Form("public");
+
+    expect(data).toEqual({
+      ...v2.toServed(hydrateDefinition(definition)),
+      category: "health",
+    });
+    expect(data).toMatchObject({ schemaVersion: 2, requiresPayment: true });
+    expect(v2.servedFormSchema.safeParse(data).error).toBeUndefined();
+  });
+
+  it("serves no processor of any type, and no CAMS or catchment config", async () => {
+    const { definition, data } = await getV2Form("public");
+    const served = JSON.stringify(data);
+
+    expect(definition.processors?.map(({ type }) => type).sort()).toEqual([
+      "cams",
+      "email",
+      "payment",
+      "webhook",
+    ]);
+    for (const serverOnly of [
+      '"processors"',
+      "FORM_WEBHOOK_",
+      "oag-registration",
+      "awR2Da5z7K",
+      "programmeCode",
+      "OFFENSIVE_MATTER_LICENCE",
+      "catchmentRouting",
+      "Your application for an offensive matter licence",
+    ])
+      expect(served).not.toContain(serverOnly);
+  });
+
+  it("404s a preview v2 form, and serves it with the preview token", async () => {
+    await expect(getV2Form("preview")).rejects.toThrow(NotFoundException);
+    expect((await getV2Form("preview", "s3cret")).data).toMatchObject({
+      id: "v2-form",
     });
   });
 });

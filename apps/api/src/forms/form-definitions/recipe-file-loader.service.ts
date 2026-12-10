@@ -388,8 +388,9 @@ export class RecipeFileLoaderService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * The v1 recipe stored as `formId`. A v2 definition resolves to null, so
-   * every reader of a recipe (the contract endpoint, drafts, submissions)
-   * treats it as missing until the API hydrates and serves v2 (#53, #55).
+   * every reader of a v1 recipe (drafts, submissions, files, emails) treats
+   * it as missing until it reads v2 (#57). The contract endpoint reads v2
+   * through `findV2ByFormId` (#55).
    */
   findByFormId({ formId }: { formId: string }): ServiceContractRecipe | null {
     const recipe = this.recipes.get(formId);

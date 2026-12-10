@@ -27,7 +27,14 @@ describe("GET /form-definitions/:formId — wire Cache-Control", () => {
     const module = await Test.createTestingModule({
       controllers: [FormDefinitionsController],
       providers: [
-        { provide: FormDefinitionsService, useValue: { findByFormId } },
+        {
+          provide: FormDefinitionsService,
+          // Not a v2 form, so get() takes the v1 path.
+          useValue: {
+            findByFormId,
+            findV2ByFormId: vi.fn().mockResolvedValue(null),
+          },
+        },
         { provide: FormDisabledOverridesService, useValue: { find } },
         {
           provide: ConfigService,
