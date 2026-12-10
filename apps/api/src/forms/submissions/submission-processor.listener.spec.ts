@@ -82,7 +82,14 @@ function makeProducer(): Mocked<SqsProducerService> {
 }
 
 function makeSqsConfig(enabled: boolean) {
-  return { enabled };
+  return {
+    enabled,
+    queueUrl: "https://sqs.example/123/modular-forms-submissions-sandbox",
+  };
+}
+
+function makeSlack(): { notify: Mock } {
+  return { notify: vi.fn().mockResolvedValue(undefined) };
 }
 
 function makeRepo(): { markProcessorsFailed: Mock } {
@@ -95,6 +102,7 @@ function makeListener(
   sqsEnabled: boolean,
   exprs: ExpressionsService = expressions,
   repo: { markProcessorsFailed: Mock } = makeRepo(),
+  slack: { notify: Mock } = makeSlack(),
 ): SubmissionProcessorListener {
   return new SubmissionProcessorListener(
     factory,
@@ -103,6 +111,7 @@ function makeListener(
     exprs,
     repo as any,
     definitions,
+    slack as any,
   );
 }
 
@@ -207,9 +216,16 @@ describe("SubmissionProcessorListener — SQS disabled", () => {
     expect(payment.process).not.toHaveBeenCalled();
   });
 
-  it("skips entries whose type has no registered handler, preserving sibling indices", async () => {
+  it("records an entry whose type has no registered handler failed, preserving sibling indices (#224)", async () => {
     const email = makeProcessor("email");
-    const listener = makeListener(makeFactory([email]), makeProducer(), false);
+    const repo = makeRepo();
+    const listener = makeListener(
+      makeFactory([email]),
+      makeProducer(),
+      false,
+      expressions,
+      repo,
+    );
 
     await listener.handleSubmissionCreated(
       eventWith([entry("ghost"), entry("email")]),
@@ -220,6 +236,7 @@ describe("SubmissionProcessorListener — SQS disabled", () => {
     expect(email.process).toHaveBeenCalledWith(
       expect.objectContaining({ processorIndex: 1 }),
     );
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
   });
 
   it("continues running subsequent entries when one fails", async () => {
@@ -321,10 +338,17 @@ describe("SubmissionProcessorListener — SQS enabled", () => {
     expect(payment.process).not.toHaveBeenCalled();
   });
 
-  it("skips entries with no registered handler when enqueuing, preserving sibling indices", async () => {
+  it("records an entry with no registered handler failed instead of enqueuing it, preserving sibling indices (#224)", async () => {
     const email = makeProcessor("email");
     const producer = makeProducer();
-    const listener = makeListener(makeFactory([email]), producer, true);
+    const repo = makeRepo();
+    const listener = makeListener(
+      makeFactory([email]),
+      producer,
+      true,
+      expressions,
+      repo,
+    );
 
     await listener.handleSubmissionCreated(
       eventWith([entry("ghost"), entry("email")]),
@@ -336,6 +360,7 @@ describe("SubmissionProcessorListener — SQS enabled", () => {
       "email",
       1,
     );
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
   });
 
   it("continues enqueuing subsequent entries when one enqueue fails", async () => {
@@ -389,6 +414,7 @@ describe("SubmissionProcessorListener — expressions resolution", () => {
       transformingExpressions,
       makeRepo() as any,
       definitions,
+      makeSlack() as any,
     );
 
     await l.handleSubmissionCreated({
@@ -432,6 +458,7 @@ describe("SubmissionProcessorListener — expressions resolution", () => {
       failingExpressions,
       repo as any,
       definitions,
+      makeSlack() as any,
     );
 
     await expect(
@@ -514,6 +541,87 @@ describe("SubmissionProcessorListener — dispatch failure signal", () => {
 });
 
 /* Tests — a v2 form's processors (#19) */
+
+describe("SubmissionProcessorListener — no registered handler (#224)", () => {
+  const citizen = {
+    ...eventWith([entry("ghost"), entry("email")]),
+    values: { applicant: { email: "citizen@example.com" } },
+  };
+
+  it.each([false, true])(
+    "Slack-alerts an entry with no handler once, non-PII, and doesn't send it (SQS %s)",
+    async (sqs) => {
+      const email = makeProcessor("email");
+      const producer = makeProducer();
+      const repo = makeRepo();
+      const slack = makeSlack();
+
+      await makeListener(
+        makeFactory([email]),
+        producer,
+        sqs,
+        expressions,
+        repo,
+        slack,
+      ).handleSubmissionCreated(citizen);
+
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      const msg = slack.notify.mock.calls[0][0] as string;
+      expect(msg).toContain("processor=ghost");
+      expect(msg).toContain("index=0");
+      expect(msg).toContain("reference=TST-20260604-130732-000001");
+      expect(msg).toContain("form=form-1");
+      expect(msg).toContain("env=sandbox");
+      expect(msg).toContain("error=NoHandlerError");
+      expect(msg).not.toContain("citizen@example.com");
+      expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+      // Only the email entry is sent, so the consumer never sees the ghost.
+      if (sqs) {
+        expect(producer.enqueue).toHaveBeenCalledTimes(1);
+        expect(producer.enqueue.mock.calls[0][1]).toBe("email");
+      } else {
+        expect(email.process).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  it("doesn't alert a smoke submission's entry with no handler, but still records it", async () => {
+    const repo = makeRepo();
+    const slack = makeSlack();
+
+    await makeListener(
+      makeFactory([makeProcessor("email")]),
+      makeProducer(),
+      true,
+      expressions,
+      repo,
+      slack,
+    ).handleSubmissionCreated({ ...citizen, isSmokeSubmission: true });
+
+    expect(slack.notify).not.toHaveBeenCalled();
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
+  });
+
+  it.each([false, true])(
+    "neither alerts nor records a gating entry (SQS %s)",
+    async (sqs) => {
+      const repo = makeRepo();
+      const slack = makeSlack();
+
+      await makeListener(
+        makeFactory([makeProcessor("payment", true)]),
+        makeProducer(),
+        sqs,
+        expressions,
+        repo,
+        slack,
+      ).handleSubmissionCreated(eventWith([entry("payment")]));
+
+      expect(slack.notify).not.toHaveBeenCalled();
+      expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("SubmissionProcessorListener — v2 form", () => {
   // v1's resolved schema refuses this webhook: its hmac secret is an env var.
@@ -702,9 +810,10 @@ describe("SubmissionProcessorListener — v2 form", () => {
     expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1, 3]);
   });
 
-  it("records every non-gating entry failed when the form's v2 definition is gone", async () => {
+  it("records every non-gating entry failed, with or without a handler, when the form's v2 definition is gone (#224)", async () => {
     const producer = makeProducer();
     const repo = makeRepo();
+    const slack = makeSlack();
     const payment = {
       type: "payment",
       config: {},
@@ -716,12 +825,17 @@ describe("SubmissionProcessorListener — v2 form", () => {
       new ExpressionsService(),
       repo as any,
       { findV2ByFormId: async () => null } as never,
+      slack as any,
     ).handleSubmissionCreated(
       await store([payment, webhook, { type: "ghost", config: {} }, webhook]),
     );
 
     expect(producer.enqueue).not.toHaveBeenCalled();
-    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 3]);
+    // Only the entry with no handler is alerted; payment is neither.
+    expect(slack.notify).toHaveBeenCalledTimes(1);
+    expect(slack.notify.mock.calls[0][0]).toContain("processor=ghost");
+    expect(slack.notify.mock.calls[0][0]).toContain("index=2");
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [1, 2, 3]);
   });
 
   it("records no failure for a gating entry, which payment resolves at submit", async () => {
