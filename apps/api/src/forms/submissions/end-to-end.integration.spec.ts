@@ -8,13 +8,15 @@
  * the HTTP endpoints CAMS and the webhook post to, DNS, S3, Slack, api_v2's
  * HTTP answer) and `form_config`, which holds each environment's MDA inbox
  * and ministry key. SQS is off, so the listener runs each processor in
- * process, as it does when no queue is set.
+ * process, as it does when no queue is set. The queue hop itself is covered
+ * by `sqs-round-trip.spec.ts` and `sqs-consumer.service.spec.ts`.
  *
  * The form is #5's worked example (#88): a receipt email and a CAMS
  * connector routed by a hidden coordinate the address lookup writes. This
- * spec adds an MDA email, a payment whose fee only a business pays and a
- * generic webhook. Its v1 twin, `recipes/apply-for-offensive-matter-licence.json`,
- * runs through the same steps unchanged, with the same three added the way
+ * spec adds an MDA email, an email to the operator's parish office (a fixed
+ * lookup keyed by an answer, like the textbook grant's `schoolEmail`, #247),
+ * a payment whose fee only a business pays and a generic webhook. Its v1 twin, `recipes/apply-for-offensive-matter-licence.json`,
+ * runs through the same steps unchanged, with the same four added the way
  * v1 adds them: as `form_config` processors.
  */
 
@@ -79,6 +81,11 @@ const CAMS_KEY = "not-a-real-key";
 const WEBHOOK_BASE = "https://intake.example.gov.bb/forms";
 const WEBHOOK_KEY = "test-secret";
 const MDA_INBOX = "environmental-health@example.gov.bb";
+// The operator's parish office: FREE's operator is in Christ Church.
+const PARISH_INBOX = "christ-church@health.example.gov.bb";
+const OTHER_PARISH_INBOX = "eh-office@health.example.gov.bb";
+const SUMMARY_SUBJECT =
+  "A new submission has been received for Apply to Environmental Health for an offensive matter licence to move sewage and other harmful waste";
 const PAYMENT_URL = "https://ezpay.example/pay/1";
 const FEE = 75;
 
@@ -123,6 +130,17 @@ const WEBHOOK_HEADER = { "X-Form-Source": "gov-bb-e2e" };
 const v2Added: v2.Processor[] = [
   { type: "email", config: { recipient: { context: "departmentEmail" } } },
   {
+    type: "email",
+    config: {
+      recipient: {
+        op: "lookup",
+        args: [{ answer: "operator-parish" }],
+        entries: [{ key: "christ-church", value: PARISH_INBOX }],
+        fallback: OTHER_PARISH_INBOX,
+      },
+    },
+  } as v2.Processor,
+  {
     type: "payment",
     config: {
       provider: "ezpay",
@@ -154,6 +172,23 @@ const v2Added: v2.Processor[] = [
 ];
 const v1Added = [
   { type: "email", config: { recipientField: "config.mdaEmail" } },
+  {
+    type: "email",
+    config: {
+      recipientField: {
+        if: [
+          {
+            "==": [
+              { var: "values.operator-address.operator-parish" },
+              "christ-church",
+            ],
+          },
+          PARISH_INBOX,
+          OTHER_PARISH_INBOX,
+        ],
+      },
+    },
+  },
   {
     type: "payment",
     config: {
@@ -202,6 +237,9 @@ async function recipesFor(source: Source, tempRoots: string[]) {
   if (source === "v2 through api_v2") {
     // api_v2 holds the v2 definition; the folder still has the v1 file,
     // which api_v2's set replaces. api_v2 mode doesn't read the hash.
+    // Its answer is stubbed until #96: a real api_v2's import refuses a
+    // file without `formId` (apps/api_v2/src/form-recipes.ts), so it can't
+    // hold a v2 definition yet.
     return {
       root: RECIPES_ROOT,
       apiV2: { form_id: V2_ID, sha256: "unused", recipe: definition },
@@ -504,25 +542,52 @@ const html = (email: SendEmailCommand["input"]) =>
 /** What reached SES, CAMS and the webhook for one submission. */
 function expectDelivered(
   api: Api,
-  { reference, programmeCode }: { reference: string; programmeCode: string },
+  {
+    reference,
+    programmeCode,
+    routed,
+    paid,
+  }: {
+    reference: string;
+    programmeCode: string;
+    /** Whether the receipt names the polyclinic the coordinate routed to. */
+    routed: boolean;
+    /** Whether the MDA's summary shows the confirmed payment. */
+    paid: boolean;
+  },
 ) {
-  // Two emails: the applicant's receipt and the MDA's summary.
+  const [row] = api.rows;
+  // Three emails: the applicant's receipt, and the MDA's summary to its
+  // inbox and to the parish office its lookup picked.
   const to = (address: string) =>
     api.emails.find((e) => e.Destination?.ToAddresses?.[0] === address);
   const receipt = to("jane@example.com");
   const summary = to(MDA_INBOX);
-  expect(api.emails).toHaveLength(2);
+  const parish = to(PARISH_INBOX);
+  expect(api.emails).toHaveLength(3);
   expect(receipt?.Content?.Simple?.Subject?.Data).toBe(
     "Your application for an offensive matter licence to move sewage and other harmful waste has been received",
   );
-  expect(summary?.Content?.Simple?.Subject?.Data).toMatch(
-    /^A new submission has been received for /,
-  );
+  expect(summary?.Content?.Simple?.Subject?.Data).toBe(SUMMARY_SUBJECT);
+  expect(parish?.Content?.Simple?.Subject?.Data).toBe(SUMMARY_SUBJECT);
   // The receipt names the reference and holds none of the answers; the
-  // MDA's summary lists them.
+  // MDA's summaries list them.
   expect(html(receipt!)).toContain(reference);
   expect(html(receipt!)).not.toContain("M 1234");
   expect(html(summary!)).toContain("M 1234");
+  expect(html(parish!)).toContain("M 1234");
+  // A routed receipt names its polyclinic's contact line only; otherwise it
+  // lists every polyclinic.
+  if (routed) {
+    expect(html(receipt!)).toContain(POLYCLINIC);
+    expect(html(receipt!)).not.toContain("St. Philip Polyclinic");
+  } else {
+    expect(html(receipt!)).toContain("St. Philip Polyclinic");
+  }
+  for (const text of [`$${FEE}.00`, "TX-1"]) {
+    if (paid) expect(html(summary!)).toContain(text);
+    else expect(html(summary!)).not.toContain(text);
+  }
 
   // CAMS: the case, to the MDA's destination, coded for the polyclinic.
   const cams = api.posts.filter((p) => p.url === CAMS_URL);
@@ -531,7 +596,11 @@ function expectDelivered(
   expect(cams[0].body).toMatchObject({
     code: reference,
     programme_code: programmeCode,
-    applicant: { name: "Jane Doe", email: "jane@example.com" },
+    applicant: {
+      name: "Jane Doe",
+      email: "jane@example.com",
+      phone: "+1 246 418 1234, +1 246 418 5678",
+    },
     form_data: {
       "operator-address": expect.objectContaining({
         "operator-address-coordinates": POINT,
@@ -541,6 +610,7 @@ function expectDelivered(
 
   // Recorded as delivered, for the status lookup.
   expect(api.submissions.markCamsDelivered).toHaveBeenCalledTimes(1);
+  expect(api.submissions.markCamsDelivered).toHaveBeenCalledWith(row.id);
 
   // The webhook: the submission's envelope, with its key and header.
   const hooks = api.posts.filter((p) => p.url === `${WEBHOOK_BASE}/intake`);
@@ -552,6 +622,7 @@ function expectDelivered(
   expect(hooks[0].body).toMatchObject({
     event: "submission.created",
     data: {
+      submissionId: row.id,
       formId: V2_ID,
       values: expect.objectContaining({
         "personal-and-contact-details": expect.objectContaining({
@@ -668,7 +739,12 @@ describe("a form end to end on the API (#91)", () => {
       ]);
       // The fee is waived, so no payment opens.
       expect(api.ezpay.createPayment).not.toHaveBeenCalled();
-      expectDelivered(api, { reference, programmeCode: ROUTED_CODE });
+      expectDelivered(api, {
+        reference,
+        programmeCode: ROUTED_CODE,
+        routed: true,
+        paid: false,
+      });
     });
 
     it("holds a paid submission for its payment, then sends it on once EZPay confirms it", async () => {
@@ -686,6 +762,7 @@ describe("a form end to end on the API (#91)", () => {
           amount: FEE,
           customerEmail: "jane@example.com",
           customerName: "Jane",
+          description: "Offensive matter licence fee",
         }),
         "not-a-real-key",
       );
@@ -709,6 +786,10 @@ describe("a form end to end on the API (#91)", () => {
         // catchment, so CAMS gets the base programme code, not the
         // polyclinic's. Change this to ROUTED_CODE when #249 is fixed.
         programmeCode: BASE_CODE,
+        // #249 too: with no resolved catchment, the receipt lists every
+        // polyclinic. Change this to true when #249 is fixed.
+        routed: false,
+        paid: true,
       });
       // EZPay was asked to open one session only.
       expect(api.ezpay.createPayment).toHaveBeenCalledTimes(1);
