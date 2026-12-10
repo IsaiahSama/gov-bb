@@ -322,7 +322,13 @@ const references: Record<string, v2.Question> = Object.fromEntries(
     question("primary-start-year", "Start year", "number"),
     question("start-year", "Start year", "number"),
     question("total-rooms", "Total rooms", "number"),
-    choice("income-frequency", "radio", ["weekly", "twice-a-month", "monthly"]),
+    // "yearly" has no factor, so a run reaches the lookup's fallback.
+    choice("income-frequency", "radio", [
+      "weekly",
+      "twice-a-month",
+      "monthly",
+      "yearly",
+    ]),
     question("new-redirection-start-date", "Start date", "date"),
     question("event-from", "Event start date", "date"),
     question("redirection-start-date", "Start date", "date"),
@@ -377,6 +383,28 @@ const rules: Record<string, RuleRow> = {
     }),
     answers: ["a", "ab", "abcd", " a", "😀", "😀😀😀", "😀😀😀😀"],
   },
+  'minLength n with no error → minLength n, with the sentence v1 shows: "Must be at least n characters" (jobstart-plus-programme)':
+    {
+      v1: field(
+        "disability-details",
+        "What is your disability or long-term health condition?",
+        "textarea",
+        { minLength: { value: 5 } },
+      ),
+      v2: question(
+        "disability-details",
+        "What is your disability or long-term health condition?",
+        "long-text",
+        {
+          validation: [
+            rule("minLength", "minLength", "Must be at least 5 characters", {
+              value: 5,
+            }),
+          ],
+        },
+      ),
+      answers: ["abcd", "abcde", "   ab", "😀😀😀😀", "", undefined],
+    },
   "minLength 2 on a select → dropped": {
     v1: field(
       "title",
@@ -612,8 +640,11 @@ const rules: Record<string, RuleRow> = {
         { "income-frequency": "twice-a-month" },
         { "income-frequency": "monthly" },
         {},
-        // Not an option: v1 has no factor, and v2 reads it as Invalid.
+        // An option with no factor: v1 multiplies by NaN, and v2 divides by
+        // the fallback 0, so both fail every amount.
         { "income-frequency": "yearly" },
+        // Not an option: v1 has no factor, and v2 reads it as Invalid.
+        { "income-frequency": "fortnightly" },
       ],
     },
   "min, max n, transform yearsSince → minAge, maxAge n (apply-for-national-summer-camp-programme)":
@@ -705,6 +736,23 @@ const rules: Record<string, RuleRow> = {
     }),
     answers: ["2026-10-04", "2026-10-05"],
   },
+  'pastOrToday with no error → dateBefore today, with the sentence v1 shows: "{label} must be today or in the past" (get-birth-certificate)':
+    {
+      v1: field("person-death-date", "Date of death", "date", {
+        pastOrToday: {},
+      }),
+      v2: question("person-death-date", "Date of death", "date", {
+        validation: [
+          rule(
+            "pastOrToday",
+            "dateBefore",
+            "Date of death must be today or in the past",
+            { value: today },
+          ),
+        ],
+      }),
+      answers: ["2026-10-04", "2026-10-05", undefined],
+    },
   "futureOrToday → dateAfter today": {
     v1: field("q", "Q", "date", {
       futureOrToday: { value: true, error: "futureOrToday" },

@@ -449,6 +449,15 @@ describe("#116's table: each difference, and the decision behind it", () => {
       v1: ["min", "max"],
       v2: [INVALID_NUMBER],
     });
+    // jobstart-plus-programme's year was a text question in v1.
+    const endYear =
+      rules[
+        'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)'
+      ];
+    expect(messages(endYear, "abc", { "primary-start-year": "2010" })).toEqual({
+      v1: ["Must be greater than 2010", "End year must be a valid year"],
+      v2: [INVALID_NUMBER],
+    });
   });
 });
 

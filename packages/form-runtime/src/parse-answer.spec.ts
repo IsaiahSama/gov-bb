@@ -442,7 +442,7 @@ it("imports nothing from the v1 runtime packages outside the parity suite, so #3
   const sources = readdirSync(__dirname, {
     recursive: true,
     encoding: "utf8",
-  }).filter((f) => f.endsWith(".ts") && !f.startsWith("parity"));
+  }).filter((f) => f.endsWith(".ts") && !f.startsWith("parity" + path.sep));
   expect(sources).toContain("parse-answer.ts");
   for (const file of sources)
     expect(readFileSync(path.join(__dirname, file), "utf8")).not.toMatch(v1);
