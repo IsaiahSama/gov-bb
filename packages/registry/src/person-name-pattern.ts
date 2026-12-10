@@ -1,3 +1,5 @@
+import type { v2 } from "@govtech-bb/form-types";
+
 /**
  * Shared validation pattern for person-name fields (first / middle / last /
  * full name). Single source of truth so the four name components can't drift
@@ -31,3 +33,16 @@ export const PERSON_NAME_PATTERN =
  */
 export const PERSON_NAME_ALLOWED =
   "letters, spaces, hyphens, apostrophes, or periods";
+
+/**
+ * A person-name field's pattern as a v2 rule (#61). Its id is v1's key, and
+ * `u` is the flag v1's runner always adds. `name` starts the message, as in
+ * the v1 components.
+ */
+export const personNameRule = (name: string): v2.ValidationRule => ({
+  id: "pattern",
+  type: "pattern",
+  pattern: PERSON_NAME_PATTERN,
+  flags: "u",
+  message: `${name} must contain only ${PERSON_NAME_ALLOWED}`,
+});

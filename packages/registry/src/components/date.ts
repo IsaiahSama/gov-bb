@@ -1,8 +1,9 @@
 import type { DatePrimitive } from "@govtech-bb/form-types";
+import { DATE_HINT } from "../hints";
 
 export const GenericDate: DatePrimitive = {
   fieldId: "date",
   label: "Date",
-  hint: "For example, 30 12 1986",
+  hint: DATE_HINT,
   htmlType: "date",
 };

@@ -1,10 +1,11 @@
 import type { DatePrimitive } from "@govtech-bb/form-types";
+import { DATE_HINT } from "../hints";
 
 export const DateOfBirth: DatePrimitive = {
   fieldId: "date-of-birth",
   htmlType: "date",
   label: "Date of birth",
-  hint: "For example, 30 12 1986",
+  hint: DATE_HINT,
   validations: {
     past: {
       value: true,
