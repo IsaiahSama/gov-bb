@@ -59,7 +59,9 @@ import { ruleKinds } from "./validation";
  * - No element sits under itself, no rule hides the review or confirmation
  *   page or skips the review page, and a hidden question sits on a page
  *   that always shows: no enabled rule hides it or skips it. CAMS
- *   catchment routing reads hidden coordinates and a single-choice parish.
+ *   catchment routing reads hidden coordinates and a single-choice parish
+ *   every applicant sees: neither it nor its page can hide (#82). An
+ *   address lookup filling those coordinates fills that parish.
  * - An email recipient other than the bare `{ answer }` receipt gets every
  *   answer and file, so its value holds no answer, directly or through
  *   calculated values, by their expressions or the setValue rules that set
@@ -505,6 +507,8 @@ export function validateDefinition(
   // Every question an address lookup fills: one lookup each, or two would
   // overwrite each other's answers (#191).
   const filled = new Set<string>();
+  // Each address lookup's coordinates and parish targets (#82).
+  const lookups: { coordinates?: string; parish?: string }[] = [];
   form.steps.forEach((page, at) => {
     const path = ["steps", at];
     const home = homeOf(page.id);
@@ -734,6 +738,7 @@ export function validateDefinition(
       filled.add(id);
       if (slot === "coordinates") sources.add(id);
     }
+    lookups.push(Object.fromEntries(targets));
   }
   for (const { node, path, at } of index.values()) {
     if (node?.kind === "hidden" && !sources.has(node.id))
@@ -781,6 +786,15 @@ export function validateDefinition(
       "visible" in page && page.visible === false ? [at] : [],
     ),
   );
+  // The questions a running setVisible hides.
+  const hiddenByRule = new Set<string>();
+  // Whether an applicant may not see a question: it starts hidden, a rule
+  // hides it, or its page can hide.
+  const canHide = ({ node, at }: Found) =>
+    hideable.has(at) ||
+    (node?.type === "question" &&
+      ((node as { visible?: boolean }).visible === false ||
+        hiddenByRule.has(node.id)));
 
   // Logic: what each rule reads and changes (logic.ts).
   form.logic?.forEach((rule, i) => {
@@ -841,6 +855,8 @@ export function validateDefinition(
             if (found?.what === "page" && found.at === 0)
               report("first-page-hidden", where, "The first page always shows");
             if (found?.page && !action.value && runs) hideable.add(found.at);
+            if (found?.what === "question" && !action.value && runs)
+              hiddenByRule.add(target);
             if (
               found?.page?.role === "review" ||
               found?.page?.role === "confirmation"
@@ -964,11 +980,11 @@ export function validateDefinition(
 
   // A hidden question is always submitted (questions.ts), even on a page
   // logic hides, so it sits on a page that always shows.
-  for (const { node, path, at } of index.values())
-    if (node?.kind === "hidden" && hideable.has(at))
+  for (const found of index.values())
+    if (found.node?.kind === "hidden" && canHide(found))
       report(
         "hidden-on-hideable-page",
-        path,
+        found.path,
         "A hidden question is always submitted, so it sits on a page that always shows",
       );
 
@@ -1067,7 +1083,31 @@ export function validateDefinition(
             [...path, ...at],
             `CAMS catchment routing reads its ${String(at[1])} from ${route[0]}`,
           );
+        // Every applicant answers the parish: without it and a coordinate,
+        // the submission is refused on a question they couldn't see (#82).
+        if (at[1] === "parish" && found && canHide(found))
+          report(
+            "catchment-target",
+            [...path, ...at],
+            "CAMS catchment routing reads its parish from a question every applicant sees: not on a page or question logic can hide",
+          );
       }
+      // The address lookup that fills the coordinates fills this parish,
+      // the one the applicant sees, so a parish fill matches the place.
+      const routing = processor.config.catchmentRouting;
+      if (
+        routing &&
+        lookups.some(
+          (lookup) =>
+            lookup.coordinates === routing.coordinates &&
+            lookup.parish !== routing.parish,
+        )
+      )
+        report(
+          "catchment-target",
+          [...path, "catchmentRouting", "parish"],
+          "CAMS catchment routing reads its parish from the question the address lookup filling its coordinates fills",
+        );
     }
     if (processor.type === "webhook") checkSecrets(processor.config, path);
   });

@@ -1968,13 +1968,117 @@ describe("v2 validateDefinition", () => {
           },
           [
             page("site", [
-              lookup("address", { coordinates: "coordinates" }),
+              lookup("address", {
+                coordinates: "coordinates",
+                parish: "parish",
+              }),
               hidden("coordinates"),
               ref("parish"),
             ]),
           ],
         ),
       ).toEqual([]));
+
+    // #82: every applicant answers the parish routing reads, and it is the
+    // one the address lookup filling the coordinates fills, as v1 checks its
+    // routed recipes (catchment-coordinate-to-cams.spec.ts).
+    describe("the parish catchment routing reads", () => {
+      const routed = (
+        where: object,
+        parish: object,
+        logic: unknown[] = [],
+        targets: object = { coordinates: "coordinates", parish: "parish" },
+      ) =>
+        issues(
+          form(
+            [
+              page("about", [text("name"), text("email"), text("phone")]),
+              page("site", [lookup("address", targets), hidden("coordinates")]),
+              page(
+                "where",
+                [ref("parish", parish), ref("parish", { id: "other-parish" })],
+                where,
+              ),
+            ],
+            {
+              logic,
+              processors: [
+                {
+                  type: "cams",
+                  config: {
+                    programmeCode: "A_PROGRAMME",
+                    applicant: {
+                      name: ["name"],
+                      email: "email",
+                      phone: "phone",
+                    },
+                    catchmentRouting: {
+                      coordinates: "coordinates",
+                      parish: "parish",
+                    },
+                  },
+                },
+              ],
+            },
+          ),
+        );
+      const parish: Issue = [
+        "catchment-target",
+        config("catchmentRouting", "parish"),
+      ];
+
+      it("accepts one on a page that always shows", () =>
+        expect(routed({}, {})).toEqual([]));
+
+      it.each<[string, object, object, unknown[]]>([
+        ["its page starts hidden", { visible: false }, {}, []],
+        [
+          "a rule hides its page",
+          {},
+          {},
+          [rule("a", [{ ...show("where"), value: false }])],
+        ],
+        [
+          "a goTo skips its page",
+          {},
+          {},
+          [
+            rule("a", [
+              { type: "goTo", from: "site", target: "check-your-answers" },
+            ]),
+          ],
+        ],
+        ["it starts hidden", {}, { visible: false }, []],
+        [
+          "a rule hides it",
+          {},
+          {},
+          [rule("a", [{ ...show("parish"), value: false }])],
+        ],
+      ])("reports one when %s", (_, where, question, logic) =>
+        expect(routed(where, question, logic)).toEqual([parish]),
+      );
+
+      it("accepts one only a disabled rule hides", () =>
+        expect(
+          routed({}, {}, [
+            rule("a", [{ ...show("parish"), value: false }], {
+              enabled: false,
+            }),
+          ]),
+        ).toEqual([]));
+
+      it.each<[string, object]>([
+        [
+          "another parish",
+          { coordinates: "coordinates", parish: "other-parish" },
+        ],
+        ["no parish", { coordinates: "coordinates" }],
+      ])(
+        "reports one the coordinates' address lookup doesn't fill: it fills %s",
+        (_, targets) => expect(routed({}, {}, [], targets)).toEqual([parish]),
+      );
+    });
 
     it("reports catchment routing from questions of the wrong kind", () =>
       expect(

@@ -847,6 +847,13 @@ describe("RecipeFileLoaderService", () => {
         /unknown-reference at processors\.1\.config\.catchmentRouting\.coordinates/,
       ],
       [
+        // Its parish moved onto business-details, which starts hidden.
+        "catchment routing from a parish an applicant may not see",
+        V2_ID,
+        (d) => d.steps[3].elements.push(...d.steps[4].elements.splice(2, 1)),
+        /catchment-target at processors\.1\.config\.catchmentRouting\.parish/,
+      ],
+      [
         "a rule action the API doesn't serve yet",
         V2_ID,
         (d) =>

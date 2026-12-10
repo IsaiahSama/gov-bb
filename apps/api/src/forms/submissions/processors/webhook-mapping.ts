@@ -213,7 +213,9 @@ export function camsMapping(
  * The catchment routing a form declares: v1's form-level `catchmentRouting`,
  * or a v2 CAMS connector's (#82) with its question ids as "pageKey.questionKey"
  * paths, so v1's parish and coordinate fills, its 422 and `resolve` read
- * either. The definition check keeps both questions off repeating pages.
+ * either. The definition check (`validateDefinition`) keeps both questions
+ * off repeating pages, and the parish on a page and question every applicant
+ * sees, the one the coordinates' address lookup fills.
  */
 export function catchmentRoutingOf(
   contract: ServiceContract | PlacedForm,

@@ -393,6 +393,66 @@ describe("SubmissionsService.submit, v2 (#219)", () => {
     });
   });
 
+  // A replay finds the definition by the stored format (#82).
+  describe("a replay's definition lookup", () => {
+    const replay = (meta: object, formDefs: object) =>
+      submit(
+        new SubmissionsService(
+          {
+            findOne: vi.fn().mockResolvedValue({
+              id: "sub-1",
+              formId: "school-fees",
+              status: FormSubmissionStatus.SUBMITTED,
+              values: {},
+              meta,
+            }),
+          } as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          { resolve: vi.fn() } as never,
+          formDefs as never,
+        ),
+      );
+
+    it("reads a v1 submission's recipe only", async () => {
+      const formDefs = {
+        findByFormId: vi.fn().mockResolvedValue({ processors: [] }),
+        findV2ByFormId: vi.fn(),
+      };
+
+      const result = await replay({ schemaVersion: 2 }, formDefs);
+
+      expect(result).toMatchObject({ outcome: "duplicate", trackable: false });
+      expect(formDefs.findByFormId).toHaveBeenCalledTimes(1);
+      expect(formDefs.findV2ByFormId).not.toHaveBeenCalled();
+    });
+
+    it("degrades a v2 replay whose definition is gone, and warns", async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, "warn")
+        .mockImplementation(() => undefined);
+      const formDefs = {
+        findByFormId: vi.fn(),
+        findV2ByFormId: vi.fn().mockResolvedValue(null),
+      };
+
+      const result = await replay(
+        { schemaVersion: 2, formSchemaVersion: 2 },
+        formDefs,
+      );
+
+      expect(result.outcome).toBe("duplicate");
+      expect(result).not.toHaveProperty("trackable");
+      expect(result).not.toHaveProperty("resolvedPolyclinic");
+      expect(formDefs.findByFormId).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("[replay] could not re-derive"),
+      );
+    });
+  });
+
   it("gates a v2 payment: PENDING_PAYMENT, EZPay opened with the evaluated payment, and the deferred result returned", async () => {
     const { service, saved, emitted, ezpay } = setUp(
       makeForm([email, payment]),

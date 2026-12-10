@@ -507,9 +507,9 @@ describe("programme codes are unchanged by composition (golden)", () => {
     }
   }
 
-  // The same table for each recipe converted to v2 (#82), read as submit
-  // reads it: the routing and base code from the CAMS connector, and the
-  // coordinate from the answer its routing names.
+  // The same table for each recipe converted to v2 (#82): each converted
+  // CAMS connector's base code and routing compose the same codes. Submit's
+  // wiring is submissions.service.v2.spec.ts's.
   for (const [formId, byCatchment] of Object.entries(EXPECTED)) {
     for (const [catchment, expected] of Object.entries(byCatchment)) {
       it(`v2: ${formId} / ${catchment} → ${expected}`, () => {
