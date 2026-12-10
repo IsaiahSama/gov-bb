@@ -32,6 +32,10 @@ describe("formSchemaVersionOf (#47)", () => {
     expect(formSchemaVersionOf(trail)).toBe(1);
   });
 
+  it("reads a row with no meta as v1", () => {
+    expect(formSchemaVersionOf(null)).toBe(1);
+  });
+
   it("reads a legacy v1 audit trail as v1", () => {
     const legacy: SubmissionAuditTrail = {
       ...trail,

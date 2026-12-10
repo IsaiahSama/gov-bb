@@ -143,7 +143,13 @@ describe("SQS round trip (producer → consumer)", () => {
   });
 
   it("reads a message enqueued without the definition format as v1 (#47)", async () => {
-    const received = await roundTrip(FULL_EVENT, 1);
+    // A v2 audit trail, as every in-flight message from before #47 has.
+    const unstamped: SubmissionCreatedEvent = {
+      ...FULL_EVENT,
+      meta: { ...FULL_EVENT.meta, schemaVersion: 2, pinnedFormVersion: null },
+    };
+
+    const received = await roundTrip(unstamped, 1);
 
     expect(received.meta).not.toHaveProperty("formSchemaVersion");
     expect(formSchemaVersionOf(received.meta)).toBe(1);

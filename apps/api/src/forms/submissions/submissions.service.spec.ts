@@ -199,6 +199,17 @@ describe("SubmissionsService", () => {
       );
     });
 
+    it("stores and emits the pipeline's audit trail as is, so its formSchemaVersion reaches the row and every processor (#47)", async () => {
+      const { txRepo, service, eventEmitter } = makeMocks();
+      await service.submit(BASE_DTO);
+
+      expect(txRepo.create.mock.calls[0][0].meta).toBe(AUDIT_TRAIL);
+      const [, event] = (eventEmitter.emit as Mock).mock.calls.find(
+        ([name]) => name === "submission.created",
+      )!;
+      expect(event.meta).toBe(AUDIT_TRAIL);
+    });
+
     it("emits the submission event with referenceCode set", async () => {
       const { service, eventEmitter } = makeMocks();
       await service.submit(BASE_DTO);
