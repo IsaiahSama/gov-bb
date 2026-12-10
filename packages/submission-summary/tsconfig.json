@@ -6,7 +6,7 @@
     "module": "commonjs",
     "moduleResolution": "node10",
     "verbatimModuleSyntax": false,
-    "types": ["vitest/globals"]
+    "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"],
@@ -19,6 +19,12 @@
     },
     {
       "path": "../form-validation"
+    },
+    {
+      "path": "../form-runtime"
+    },
+    {
+      "path": "../registry"
     }
   ]
 }

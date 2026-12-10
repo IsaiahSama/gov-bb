@@ -11,7 +11,11 @@
   },
   "dependencies": {
     "@govtech-bb/form-conditions": "workspace:*",
+    "@govtech-bb/form-runtime": "workspace:*",
     "@govtech-bb/form-types": "workspace:*",
     "@govtech-bb/form-validation": "workspace:*"
+  },
+  "devDependencies": {
+    "@govtech-bb/registry": "workspace:*"
   }
 }
