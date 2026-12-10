@@ -216,9 +216,9 @@ export type AnyPlacedStep = PageBlock & { elements: Exclude<AnyFormBlock, PageBl
 
 /**
  * A form as the canvas copies and inserts it: each page as the editing document holds it, with its logic and
- * calculated values, and the canvas's notification settings in place of processors.
+ * calculated values, and the canvas's notification settings beside the processors it keeps as they are (#69).
  */
-export type AnyPlacedForm = Omit<AnyFormDefinition, "steps" | "settings" | "processors"> & {
+export type AnyPlacedForm = Omit<AnyFormDefinition, "steps" | "settings"> & {
   settings: FormSettingsV2;
   steps: AnyPlacedStep[];
 };

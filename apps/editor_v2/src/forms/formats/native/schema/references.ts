@@ -306,20 +306,18 @@ function placedStep<S extends AnyStep>(step: S): S & AnyPlacedStep {
   } as S & AnyPlacedStep;
 }
 
-/** A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. */
-export function nativePlacedForm({
-  steps,
-  processors,
-  settings,
-  ...form
-}: AnyFormDefinition): AnyPlacedForm {
-  const notifications = nativeNotifications(processors);
+/**
+ * A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. Its
+ * processors stay as they are, the notification emails among them, so export writes each back where it was (#69).
+ */
+export function nativePlacedForm({ steps, settings, ...form }: AnyFormDefinition): AnyPlacedForm {
+  const { notifications } = nativeNotifications(form.processors);
 
   return {
     ...form,
     settings: {
       ...settings,
-      ...(notifications && Object.keys(notifications).length > 0 && { notifications }),
+      ...(Object.keys(notifications).length > 0 && { notifications }),
     },
     steps: steps.map((step) => ({ ...placedStep(step), elements: [...step.elements] })),
   };
@@ -512,16 +510,15 @@ export const nativeNotificationProcessors = (
   );
 
 /**
- * The canvas's notification settings for a definition's processors (C5): an email to an answer is the applicant's,
- * and one to the department or the contact address the department's. Undefined when the canvas can't keep one of
- * them yet (#69); validation reports which.
+ * The canvas's notification settings for a definition's processors (C5): the first email to an answer is the
+ * applicant's, and the first to the department or the contact address the department's, each without a label and
+ * with a plain-text subject. `at` is each one's index. Every other processor is kept as it is (#69).
  */
-export function nativeNotifications(
-  processors: readonly v2.Processor[] = [],
-): FormNotifications | undefined {
-  const notifications: FormNotifications = {};
+export function nativeNotifications(processors: readonly v2.Processor[] = []) {
+  const notifications: FormNotifications = {},
+    at: { [Role in keyof FormNotifications]?: number } = {};
 
-  for (const { type, config } of processors) {
+  processors.forEach(({ type, config }, index) => {
     if (type !== "email" || config.label !== undefined) return;
     const { recipient, subject } = config;
 
@@ -531,6 +528,7 @@ export function nativeNotifications(
     if (typeof recipient === "object" && "answer" in recipient && !("scope" in recipient)) {
       if (notifications.applicant) return;
       notifications.applicant = { enabled: true, recipient, ...extra };
+      at.applicant = index;
     } else if (
       typeof recipient === "object" &&
       (("context" in recipient && recipient.context === "departmentEmail") ||
@@ -538,10 +536,37 @@ export function nativeNotifications(
     ) {
       if (notifications.department) return;
       notifications.department = { enabled: true, recipient, ...extra };
-    } else return;
-  }
+      at.department = index;
+    }
+  });
 
-  return notifications;
+  return { notifications, at };
+}
+
+/**
+ * The processors export writes (#69): the definition's own, each where it was and as it was, but the two notification
+ * emails written from the canvas's settings, and left out when turned off. One turned on that the definition didn't
+ * send goes last, so no other processor moves and the definition round-trips as written (#69).
+ */
+export function nativeProcessors(
+  processors: readonly v2.Processor[] = [],
+  notifications: FormNotifications = {},
+): v2.Processor[] {
+  const { at } = nativeNotifications(processors),
+    email = (role: keyof FormNotifications) =>
+      nativeNotificationProcessors({ [role]: notifications[role] });
+
+  return [
+    ...processors.flatMap((processor, index) =>
+      index === at.applicant
+        ? email("applicant")
+        : index === at.department
+          ? email("department")
+          : [processor],
+    ),
+    ...(at.applicant === undefined ? email("applicant") : []),
+    ...(at.department === undefined ? email("department") : []),
+  ];
 }
 
 /**
@@ -552,15 +577,22 @@ export function nativeNotifications(
  *
  * What only the editing document holds stays there (#65): a page boundary's `type`, a repeat's `key` (in v2 the
  * page's own key, left out when it is the page id), a calculated value's `name` and `visible`, and the notification
- * settings, which become email processors.
+ * settings, which become email processors among the definition's own (#69).
  */
 export function nativeFormFromBlocks(
   form: Omit<AnyPlacedForm, "steps"> & { steps: readonly AnyStep[] },
   blocks: readonly AnyFormBlock[],
 ): AnyFormDefinition {
-  const { steps: _, logic: __, calculated: ___, settings: editorSettings, ...rest } = form,
+  const {
+      steps: _,
+      logic: __,
+      calculated: ___,
+      settings: editorSettings,
+      processors: kept,
+      ...rest
+    } = form,
     { notifications, ...settings } = editorSettings,
-    processors = nativeNotificationProcessors(notifications);
+    processors = nativeProcessors(kept, notifications);
 
   const steps: AnyFormStep[] = [],
     logic: FormLogicRule[] = [],
@@ -667,17 +699,75 @@ export function visitNativeReferences(
       path: ["settings", "notifications", "applicant", "recipient", "answer"],
     });
 
-  // In a definition the applicant's notification is an email processor (C5)
+  // What each processor reads (#69), so a rename or copy follows into the processors the canvas keeps. In a
+  // definition the applicant's notification is an email processor (C5).
   form.processors?.forEach((processor, index) => {
-    const recipient = processor.type === "email" ? processor.config.recipient : undefined;
+    const at = ["processors", index, "config"],
+      id = (kind: "question" | "page", value: string, path: NativePath) =>
+        visitor({ kind, id: value, path: [...at, ...path] });
 
-    if (typeof recipient === "object" && "answer" in recipient)
-      visitor({
-        kind: "answer",
-        id: recipient.answer,
-        scope: "form",
-        path: ["processors", index, "config", "recipient", "answer"],
-      });
+    // An expression visits as a calculated value's, its paths from the processor's field
+    const expression = (value: Expression, path: NativePath) =>
+      visitNativeBlockReferences(
+        { id: form.id, type: "calculated", valueType: "string", expression: value },
+        (reference) =>
+          visitor({
+            ...reference,
+            path: [...at, ...path, ...reference.path.slice(1)],
+            blockId: undefined,
+          }),
+      );
+
+    switch (processor.type) {
+      case "cams": {
+        const { applicant, excludeSteps, catchmentRouting } = processor.config;
+
+        applicant.name.forEach((name, k) => id("question", name, ["applicant", "name", k]));
+        id("question", applicant.email, ["applicant", "email"]);
+        id("question", applicant.phone, ["applicant", "phone"]);
+        excludeSteps?.forEach((page, k) => id("page", page, ["excludeSteps", k]));
+
+        if (catchmentRouting) {
+          id("question", catchmentRouting.coordinates, ["catchmentRouting", "coordinates"]);
+          id("question", catchmentRouting.parish, ["catchmentRouting", "parish"]);
+        }
+
+        break;
+      }
+
+      case "payment":
+        for (const field of [
+          "paymentCode",
+          "amount",
+          "description",
+          "customerEmail",
+          "customerName",
+        ] as const)
+          expression(processor.config[field], [field]);
+        break;
+      case "webhook":
+        for (const [name, value] of Object.entries(processor.config.headers ?? {}))
+          expression(value, ["headers", name]);
+        break;
+      case "email": {
+        const { recipient, subject } = processor.config;
+
+        if (typeof recipient === "object" && "answer" in recipient)
+          visitor({
+            kind: "answer",
+            id: recipient.answer,
+            scope: "form",
+            path: [...at, "recipient", "answer"],
+          });
+        else if (
+          typeof recipient === "object" &&
+          !("contact" in recipient || "context" in recipient)
+        )
+          expression(recipient, ["recipient"]);
+
+        if (subject !== undefined) expression(subject, ["subject"]);
+      }
+    }
   });
 }
 

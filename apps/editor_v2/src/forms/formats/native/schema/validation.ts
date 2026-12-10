@@ -1,11 +1,6 @@
 import { nativeDiagnostic, type NativeDiagnostic, type NativePath } from "./diagnostics";
 import { isDateOnly } from "./semantics";
-import {
-  nativeFormEntries,
-  nativeNotifications,
-  visitNativeReferences,
-  type NativeReference,
-} from "./references";
+import { nativeFormEntries, visitNativeReferences, type NativeReference } from "./references";
 import { REGISTRY_COMPONENTS_V2, v2 } from "./engine";
 import type {
   AnyFormBlock,
@@ -323,28 +318,17 @@ export function validateFormDefinition(
 }
 
 /**
- * What the contract accepts but the canvas can't keep yet, each where it is: component refs (#74), processors other
- * than its two notification emails (#69), rich-text validation messages, the maxDecimalPlaces and maxTotalFileSize
- * rules, an expression bound on minimum, maximum or equals, list items read from a context or nested in another item,
- * a callout's further paragraphs, a link to a context, and an address lookup's targets, which the canvas would not
- * rename. No installed module claims a hidden question, so its import reports a missing module.
+ * What the contract accepts but the canvas can't keep yet, each where it is: component refs (#74), rich-text
+ * validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum, maximum or
+ * equals, list items read from a context or nested in another item, a callout's further paragraphs, a link to a
+ * context, and an address lookup's targets, which the canvas would not rename. No installed module claims a hidden
+ * question, so its import reports a missing module.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];
 
   const issue = (message: string, path: NativePath, code = "unsupported") =>
     diagnostics.push(nativeDiagnostic(code, message, path));
-
-  const kept: v2.Processor[] = [];
-
-  form.processors?.forEach((processor, index) => {
-    if (nativeNotifications([...kept, processor])) kept.push(processor);
-    else
-      issue(
-        `The canvas keeps only the applicant's and the department's notification emails, not this ${processor.type} processor (#69).`,
-        ["processors", index],
-      );
-  });
 
   const walk = (item: unknown, path: NativePath): void => {
     if (Array.isArray(item)) return item.forEach((child, index) => walk(child, [...path, index]));
