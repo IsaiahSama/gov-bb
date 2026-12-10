@@ -463,24 +463,54 @@ describe("v2 validateDefinition", () => {
       ]),
     );
 
-    it("reports a component's hint that brings a block id twice", () =>
-      expect(
-        issues(
-          form([
-            page("about", [
-              ref("help-text"),
-              ref("help-text", { id: "help-text-again" }),
-            ]),
-          ]),
-          {
+    // checkIdsAndKeys can't see a component's own hint, so the validator
+    // reports its block ids whichever use comes first.
+    it.each<[string, unknown[], object, PropertyKey[]]>([
+      [
+        "the same component again",
+        [ref("help-text"), ref("help-text", { id: "help-text-again" })],
+        {},
+        at(0, 1),
+      ],
+      [
+        "an earlier inline block",
+        [paragraph("help"), ref("help-text")],
+        {},
+        at(0, 1),
+      ],
+      [
+        "a later inline block",
+        [ref("help-text"), paragraph("help")],
+        {},
+        at(0, 1),
+      ],
+      [
+        "a later page",
+        [ref("help-text")],
+        { steps: [page("help", [])] },
+        ["steps", 1],
+      ],
+      [
+        "a calculated value",
+        [ref("help-text")],
+        { calculated: [{ id: "help", valueType: "string", expression: "x" }] },
+        ["calculated", 0],
+      ],
+    ])(
+      "reports a component's hint block id that %s uses too",
+      (_, elements, more, path) => {
+        const { steps = [], ...rest } = more as { steps?: unknown[] };
+        expect(
+          issues(form([page("about", elements), ...steps], rest), {
             "components/help-text": {
               kind: "text",
               label: "A",
               hint: [paragraph("help") as v2.ContentBlock],
             },
-          },
-        ),
-      ).toEqual([["duplicate-id", at(0, 1)]]));
+          }),
+        ).toEqual([["duplicate-id", path]]);
+      },
+    );
 
     // A component that reads an answer in a field the ref's patch doesn't
     // set: the patch claims only the fields it sets (#90 review).
@@ -1507,6 +1537,7 @@ describe("v2 validateDefinition", () => {
       " Bearer abc123",
       "Basic YWxhZGRpbg==",
       "Token abc123",
+      "ApiKey abc123",
       { op: "concat", args: ["Bearer ", { answer: "name" }] },
     ])("reports a header holding the credential %j", (value) =>
       expect(webhook({ headers: { "X-Custom": value } })).toEqual([

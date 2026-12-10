@@ -52,9 +52,14 @@ import {
  *
  * Stored definitions. Each environment's definitions live in its database,
  * so a registry edit that drops or renames a rule or option id turns a
- * stored patch on it into an add, which fails to merge when served. Run this
- * over the stored definitions against the edited registry to find them
- * (`override-unknown-id`).
+ * stored patch on it into an add. Run this over the stored definitions
+ * against the edited registry to find the patches that then can't merge:
+ * - A partial patch becomes an add that can't merge: `override-unknown-id`,
+ *   or `invalid-override` at the field it lacks.
+ * - A patch written as a whole rule or option (as the converter writes every
+ *   restated rule) becomes an add that merges, so both rules run. Nothing
+ *   here can tell it from a deliberate add. The registry pins its ids to
+ *   catch a rename (#71).
  */
 
 /** The registry's v2 components, keyed `components/<name>` (#61). */
@@ -205,7 +210,7 @@ const fills = {
 // harmless name such as X-Idempotency-Key is reported too.
 const secret = /auth|key|token|secret|pass|pwd|sig|cred|cookie|session/i;
 // A header value that starts with a credential scheme.
-const scheme = /^\s*(?:bearer|basic|token|digest)\b/i;
+const scheme = /^\s*(?:bearer|basic|token|digest|apikey)\b/i;
 // Every string in a value: a header may be an expression, such as a concat.
 const strings = (value: unknown): string[] =>
   typeof value === "string"
@@ -356,9 +361,13 @@ export function validateDefinition(
   // brings: those need the registry.
   const index = new Map<string, Found>();
   const placed: Found[] = [];
+  // The ids a component's own hint brings: `checkIdsAndKeys` can't see them.
+  const brought = new Set<string>();
   const add = (id: string, found: Found, component = false) => {
+    const again = index.has(id) && (component || brought.has(id));
     if (!index.has(id)) index.set(id, found);
-    else if (component)
+    if (component) brought.add(id);
+    if (again)
       report(
         "duplicate-id",
         found.path,
