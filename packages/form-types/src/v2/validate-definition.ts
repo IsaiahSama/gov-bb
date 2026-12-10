@@ -60,6 +60,10 @@ import { ruleKinds } from "./validation";
  *   page or skips the review page, and a hidden question sits on a page
  *   that always shows: no enabled rule hides it or skips it. CAMS
  *   catchment routing reads hidden coordinates and a single-choice parish.
+ * - An email recipient other than the bare `{ answer }` receipt gets every
+ *   answer and file, so its value holds no answer, directly or through
+ *   calculated values (#240). A lookup's key may read one: it only picks
+ *   one of the lookup's own entries, as the textbook grant's school does.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -113,7 +117,8 @@ export type DefinitionIssue = {
     | "text-date-compare"
     | "selected-repeat"
     | "empty-literal"
-    | "bad-file-type";
+    | "bad-file-type"
+    | "answer-recipient";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -962,10 +967,48 @@ export function validateDefinition(
       read(r, homeOf(value.scope));
   });
 
+  // Whether an expression's value can hold an answer's text, directly or
+  // through calculated values. A lookup's key only picks one of its entries,
+  // so only the entries and fallback count. `seen` stops a loop of values.
+  const carriesAnswer = (value: Expression, seen: Set<string>): boolean => {
+    if (typeof value !== "object" || "context" in value) return false;
+    if ("answer" in value) return true;
+    if ("value" in value) {
+      if (seen.has(value.value)) return false;
+      seen.add(value.value);
+      const found = form.calculated?.find(({ id }) => id === value.value);
+      return !!found && carriesAnswer(found.expression, seen);
+    }
+    if (value.op === "lookup")
+      return [...value.entries.map((e) => e.value), value.fallback].some((v) =>
+        carriesAnswer(v, seen),
+      );
+    return value.args.some((v: Expression) => carriesAnswer(v, seen));
+  };
+
   // Processors run once, outside any repeat.
   form.processors?.forEach((processor, i) => {
     const path = ["processors", i, "config"];
     for (const r of reads(processor, ["processors", i])) read(r, "");
+    // Any recipient but the bare receipt gets every answer and file, so an
+    // applicant can't choose it (#240).
+    if (processor.type === "email") {
+      const { recipient } = processor.config;
+      if (
+        typeof recipient === "object" &&
+        !(
+          "answer" in recipient ||
+          "context" in recipient ||
+          "contact" in recipient
+        ) &&
+        carriesAnswer(recipient, new Set())
+      )
+        report(
+          "answer-recipient",
+          [...path, "recipient"],
+          "An email recipient other than the applicant's own { answer } gets every answer and file, so it can't come from an answer. A lookup on an answer may pick one of its fixed addresses",
+        );
+    }
     if (processor.type === "cams") {
       const {
         applicant,

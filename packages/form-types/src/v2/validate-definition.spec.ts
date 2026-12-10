@@ -1995,6 +1995,91 @@ describe("v2 validateDefinition", () => {
         ),
       ).toEqual([["unknown-reference", config("recipient")]]));
 
+    // #240: an address other than the bare receipt gets every answer and
+    // file, so an applicant can't choose it.
+    const emailTo = (recipient: unknown, calculated: unknown[] = []) =>
+      issues(
+        form([page("about", [text("email"), choice("school")])], {
+          calculated,
+          processors: [{ type: "email", config: { recipient } }],
+        }),
+      );
+    const toText = (arg: unknown) => ({ op: "toText", args: [arg] });
+    const calc = (id: string, expression: unknown) => ({
+      id,
+      valueType: "string",
+      expression,
+    });
+    // The textbook grant's `schoolEmail`, as the conversion writes it.
+    const schoolEmail = (key: unknown) => ({
+      op: "lookup",
+      args: [key],
+      entries: [{ key: "yes", value: "office@example.invalid" }],
+      fallback: "textbooks@example.invalid",
+    });
+
+    it.each<[string, unknown, unknown[]?]>([
+      ["the applicant's receipt", { answer: "email" }],
+      ["the department", { context: "departmentEmail" }],
+      ["the form's contact", { contact: "email" }],
+      ["a fixed address", "office@example.invalid"],
+      ["a fixed lookup on an answer", schoolEmail({ answer: "school" })],
+      [
+        "a fixed lookup on a value that reads an answer",
+        schoolEmail({ value: "school-copy" }),
+        [calc("school-copy", { answer: "school" })],
+      ],
+      [
+        "a value that reads no answer",
+        { value: "office" },
+        [calc("office", toText(schoolEmail({ answer: "school" })))],
+      ],
+      [
+        "values that read each other but no answer",
+        { value: "a" },
+        [calc("a", toText({ value: "b" })), calc("b", toText({ value: "a" }))],
+      ],
+    ])("accepts an email to %s", (_, recipient, calculated) =>
+      expect(emailTo(recipient, calculated)).toEqual([]),
+    );
+
+    it.each<[string, unknown, unknown[]?]>([
+      ["an answer as text", toText({ answer: "email" })],
+      [
+        "an answer with a fallback",
+        { op: "coalesce", args: [{ answer: "email" }, "a@example.invalid"] },
+      ],
+      [
+        "an answer with a domain",
+        { op: "concat", args: [{ answer: "email" }, "@example.invalid"] },
+      ],
+      [
+        "a value that reads an answer",
+        { value: "copy" },
+        [calc("copy", toText({ answer: "email" }))],
+      ],
+      [
+        "a value that reads one that reads an answer",
+        { value: "outer" },
+        [calc("outer", { value: "inner" }), calc("inner", { answer: "email" })],
+      ],
+      [
+        "a lookup that gives an answer",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: { answer: "email" } }],
+        },
+      ],
+      [
+        "a lookup that falls back to an answer",
+        { ...schoolEmail({ answer: "school" }), fallback: { answer: "email" } },
+      ],
+    ])("refuses an email to %s, at its recipient", (_, recipient, calculated) =>
+      expect(emailTo(recipient, calculated)).toEqual([
+        ["answer-recipient", config("recipient")],
+      ]),
+    );
+
     const webhook = (rest: object) =>
       issues(
         form([page("about", [text("name")])], {
