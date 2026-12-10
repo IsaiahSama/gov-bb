@@ -5,7 +5,6 @@ import type { Processor, ResolvedProcessor } from "@govtech-bb/form-types";
 import { resolvedProcessorSchema, v2 } from "@govtech-bb/form-types";
 import {
   type ExpressionContext,
-  Invalid,
   evaluateExpression,
 } from "@govtech-bb/form-runtime";
 import {
@@ -84,19 +83,12 @@ export class ExpressionsService {
  * expression recipient is left as it is, so it still fails the check: an
  * answer-derived address would get the MDA summary (owner question on #218).
  * A Missing or Invalid value fails the check, an optional `subject` too.
+ * So does a header value HTTP can't carry unchanged: the schema holds the
+ * rule a literal is checked against when the definition is saved (#225).
  */
 function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
   const value = (expression: v2.Expression) =>
     evaluateExpression(expression, context);
-  // HTTP's header-value rule: tab, visible ASCII and 0x80-0xFF. The HTTP
-  // client strips or drops anything else, so the value would be sent
-  // altered: Invalid instead.
-  const header = (expression: v2.Expression) => {
-    const result = value(expression);
-    return typeof result === "string" && /[^\t\x20-\x7e\x80-\xff]/.test(result)
-      ? Invalid
-      : result;
-  };
   switch (p.type) {
     case "webhook": {
       const { headers } = p.config;
@@ -106,7 +98,7 @@ function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
         config: {
           ...p.config,
           headers: Object.fromEntries(
-            Object.entries(headers).map(([name, e]) => [name, header(e)]),
+            Object.entries(headers).map(([name, e]) => [name, value(e)]),
           ),
         },
       };

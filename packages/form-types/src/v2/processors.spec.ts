@@ -450,6 +450,43 @@ describe("v2 resolvedProcessorSchema", () => {
         ["header"],
       ));
   });
+
+  // HTTP's header-value rule: the client strips or drops anything but tab,
+  // visible ASCII and 0x80-0xFF, so a literal outside it is refused when the
+  // definition is saved, not on every submission (#225).
+  describe("a webhook header value", () => {
+    const webhook = (value: unknown) => ({
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_A" },
+        headers: { "X-Name": value },
+      },
+    });
+    const schemas = [v2.processorSchema, v2.resolvedProcessorSchema];
+
+    it.each(["a\rb", "a\u000bb", "Ā", "a\nb", "a\u001fb", "a\u007fb", ""])(
+      "is refused if it is %j",
+      (value) => {
+        for (const schema of schemas)
+          expect(schema.safeParse(webhook(value)).error?.issues).toEqual([
+            expect.objectContaining({
+              path: ["config", "headers", "X-Name"],
+            }),
+          ]);
+      },
+    );
+
+    it.each(["ÿ", "a\tb", "José", " ~", "\u0080"])(
+      "is accepted if it is %j",
+      (value) => {
+        for (const schema of schemas) ok(schema)(webhook(value));
+      },
+    );
+
+    // Its value is checked when the API resolves it.
+    it("is accepted as an expression in a definition", () =>
+      ok(v2.processorSchema)(webhook(answer("name"))));
+  });
 });
 
 describe("v2 checkCamsFormData", () => {
