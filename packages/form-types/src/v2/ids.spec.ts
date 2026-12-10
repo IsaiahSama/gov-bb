@@ -9,6 +9,10 @@ const question = (id: string, key?: string): Element => ({
   key,
 });
 const page = (id: string, ...elements: Element[]) => ({ id, elements });
+// What checkIdsAndKeys reports, without where: "locates each issue" checks
+// the paths.
+const check = (form: v2.FormIds) =>
+  v2.checkIdsAndKeys(form).map(({ message }) => message);
 
 describe("v2 idSchema and keySchema", () => {
   it("idSchema accepts a kebab-case id", () => {
@@ -97,7 +101,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("accepts the keys once each page's questions have their own ids", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             section("section-b", "date", "centre", "subtotal"),
             section("section-c", "date", "centre", "subject", "subtotal"),
@@ -109,7 +113,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("rejects today's ids, which repeat across the pages", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             page("section-b", question("date")),
             page("section-c", question("date")),
@@ -135,7 +139,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("accepts the keys under different ids", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             page("personal-information", ...keys.map((key) => question(key))),
             page(
@@ -149,7 +153,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("rejects the same ids", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             page("personal-information", question("first-name")),
             page("emergency-contact", question("first-name")),
@@ -162,7 +166,7 @@ describe("v2 checkIdsAndKeys", () => {
   // national-id-application: two blocks both expand to national-id-number.
   it("accepts national-id-number as the key on two pages", () => {
     expect(
-      v2.checkIdsAndKeys({
+      check({
         steps: [
           page("identity", question("national-id-number")),
           page(
@@ -178,7 +182,7 @@ describe("v2 checkIdsAndKeys", () => {
   describe("a question named after its page", () => {
     it("rejects the shared id", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [page("section-b-total", question("section-b-total"))],
         }),
       ).toEqual(['duplicate id "section-b-total"']);
@@ -186,7 +190,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("accepts it when the question takes a new id and keeps its key", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             page(
               "section-b-total",
@@ -200,7 +204,7 @@ describe("v2 checkIdsAndKeys", () => {
 
   it("rejects one key twice on one page", () => {
     expect(
-      v2.checkIdsAndKeys({
+      check({
         steps: [
           page("applicant", question("email"), question("work-email", "email")),
         ],
@@ -210,7 +214,7 @@ describe("v2 checkIdsAndKeys", () => {
 
   it("rejects one page key twice in the form", () => {
     expect(
-      v2.checkIdsAndKeys({
+      check({
         steps: [
           { id: "applicant", elements: [] },
           { id: "applicant-2", key: "applicant", elements: [] },
@@ -221,7 +225,7 @@ describe("v2 checkIdsAndKeys", () => {
 
   it("gives content an id but no key", () => {
     expect(
-      v2.checkIdsAndKeys({
+      check({
         steps: [
           page(
             "applicant",
@@ -237,7 +241,7 @@ describe("v2 checkIdsAndKeys", () => {
   describe("calculated values", () => {
     it("share the id namespace", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [page("fees", question("fee"))],
           calculated: [{ id: "fee", key: "total" }],
         }),
@@ -246,7 +250,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("key into the repeating page their scope names", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [page("section-b", question("section-b-rate", "rate"))],
           calculated: [
             { id: "section-b-subtotal", key: "subtotal", scope: "section-b" },
@@ -258,7 +262,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("key in beside page keys when they have no scope", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [page("fees", question("fee"))],
           calculated: [
             { id: "total", key: "subtotal" },
@@ -288,7 +292,7 @@ describe("v2 checkIdsAndKeys", () => {
     // 18 refs in 5 recipes, such as first-name from both blocks.
     it("counts a ref as a question named after its component", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             parsed("personal-information", ref("first-name")),
             parsed("emergency-contact", ref("first-name")),
@@ -299,7 +303,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("accepts a ref that sets its id and keeps its key", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             parsed("personal-information", ref("first-name")),
             parsed(
@@ -316,7 +320,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("keys a ref on its page", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             parsed(
               "contact",
@@ -330,7 +334,7 @@ describe("v2 checkIdsAndKeys", () => {
 
     it("leaves inline rich text in hints out", () => {
       expect(
-        v2.checkIdsAndKeys({
+        check({
           steps: [
             parsed(
               "applicant",
@@ -395,7 +399,19 @@ describe("v2 checkIdsAndKeys", () => {
             ),
           ],
         }),
-      ).toEqual(['duplicate id "help"', 'duplicate id "name"']);
+      ).toEqual([
+        {
+          path: ["steps", 0, "elements", 1, "config", "blocks", 0],
+          message: 'duplicate id "help"',
+        },
+        {
+          path: [
+            ...["steps", 0, "elements", 1, "config", "blocks", 1],
+            ...["config", "blocks", 0],
+          ],
+          message: 'duplicate id "name"',
+        },
+      ]);
     });
 
     // A component's own hint needs the registry: the validator reads it (#90).
@@ -410,7 +426,35 @@ describe("v2 checkIdsAndKeys", () => {
             ),
           ],
         }),
-      ).toEqual(['duplicate id "help"']);
+      ).toEqual([
+        {
+          path: ["steps", 0, "elements", 1, "overrides", "hint", 0],
+          message: 'duplicate id "help"',
+        },
+      ]);
     });
+  });
+
+  it("locates each issue at what uses the id or key again", () => {
+    expect(
+      v2.checkIdsAndKeys({
+        steps: [
+          page("applicant", question("name")),
+          page("contact", question("email"), question("work-email", "email")),
+          page("name"),
+        ],
+        calculated: [{ id: "total", key: "contact" }],
+      }),
+    ).toEqual([
+      {
+        path: ["steps", 1, "elements", 1],
+        message: 'duplicate key "email" on page "contact"',
+      },
+      { path: ["steps", 2], message: 'duplicate id "name"' },
+      {
+        path: ["calculated", 0],
+        message: 'duplicate key "contact" at form level',
+      },
+    ]);
   });
 });

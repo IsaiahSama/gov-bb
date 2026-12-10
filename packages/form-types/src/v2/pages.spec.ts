@@ -344,6 +344,11 @@ describe("v2 pages and keys", () => {
           { ...section("section-c"), key: "section-b" },
         ],
       }),
-    ).toEqual(['duplicate key "section-b" at form level']);
+    ).toEqual([
+      {
+        path: ["steps", 1],
+        message: 'duplicate key "section-b" at form level',
+      },
+    ]);
   });
 });

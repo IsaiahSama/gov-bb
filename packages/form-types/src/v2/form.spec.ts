@@ -444,6 +444,16 @@ describe("v2 formDefinitionSchema", () => {
         'duplicate key "email" on page "feedback"',
       ]);
     });
+
+    // Each issue sits where the form uses the id or key again (#65, #90).
+    it("locates each issue", () => {
+      const paths = (value: unknown) =>
+        parse(value).error?.issues.map(({ path }) => path);
+      expect(
+        paths(withElements(question("satisfaction"), question("feedback"))),
+      ).toEqual([["steps", 0, "elements", 1]]);
+      expect(paths({ ...form, mode: "calculator" })).toEqual([["mode"]]);
+    });
   });
 
   // #9's check, over the whole form.

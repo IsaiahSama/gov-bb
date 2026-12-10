@@ -1,5 +1,6 @@
 import type { Condition } from "./expressions";
-import { formDefinitionSchema } from "./form";
+import type { z } from "zod";
+import { formDefinitionSchema, formShapeSchema } from "./form";
 import { effectiveId } from "./ids";
 import type { LogicAction } from "./logic";
 import type { Page } from "./pages";
@@ -24,13 +25,15 @@ import { validationRuleSchema } from "./validation";
  *
  * `validateDefinition` never throws and reports every issue it finds, each
  * with a stable `code` and the `path` into the definition where it is.
- * - A definition that doesn't parse reports the schema's issues, code
+ * - A definition whose shape doesn't parse reports the schema's issues, code
  *   `schema`, and nothing else: the checks below need its shape. The schema
- *   already holds what needs no other element: unique ids across the form
- *   (ADR 0020) and keys per scope (`checkIdsAndKeys`), unique option and
- *   rule ids per question, known override keys (the strict overrides
- *   schema, which replaces v1's `checkOverrideKeys` and keeps logic out of
- *   overrides) and the CAMS connector's flat keys (`checkCamsFormData`).
+ *   holds unique option and rule ids per question, and known override keys
+ *   (the strict overrides schema, which replaces v1's `checkOverrideKeys`
+ *   and keeps logic out of overrides).
+ * - Its checks over the whole form are `schema` issues too, each at a path,
+ *   and the checks below still run past them: unique ids across the form
+ *   (ADR 0020) and keys per scope (`checkIdsAndKeys`), the CAMS connector's
+ *   flat keys (`checkCamsFormData`) and `mode` against the pages.
  * - Each component ref is merged with `applyOverrides`' merge. A merge that
  *   fails reports its issues at the override that caused them, or at the
  *   ref when the component itself is at fault. A component is strict, so
@@ -172,15 +175,18 @@ export function validateDefinition(
   definition: unknown,
   registry: Registry,
 ): DefinitionIssue[] {
-  const parsed = formDefinitionSchema.safeParse(definition);
-  if (!parsed.success)
-    return parsed.error.issues.map(({ path, message }) => ({
+  const schemaIssues = (error?: z.ZodError): DefinitionIssue[] =>
+    (error?.issues ?? []).map(({ path, message }) => ({
       code: "schema",
       path,
       message,
     }));
+  const parsed = formShapeSchema.safeParse(definition);
+  if (!parsed.success) return schemaIssues(parsed.error);
   const form = parsed.data;
-  const issues: DefinitionIssue[] = [];
+  // The checks over the whole form: each issue sits at a path, so the
+  // checks below still run.
+  const issues = schemaIssues(formDefinitionSchema.safeParse(form).error);
   const report = (code: DefinitionIssue["code"], path: Path, message: string) =>
     void issues.push({ code, path, message });
 
@@ -278,18 +284,19 @@ export function validateDefinition(
       }
   };
 
-  // Every id the form defines. The schema has checked them unique, but for
-  // the content blocks in a component's own hint.
+  // Every id the form defines, at its first use. `checkIdsAndKeys` reports
+  // an id used again, but for the content blocks a component's own hint
+  // brings: those need the registry.
   const index = new Map<string, Found>();
   const placed: Found[] = [];
-  const add = (id: string, found: Found) => {
-    if (index.has(id))
+  const add = (id: string, found: Found, component = false) => {
+    if (!index.has(id)) index.set(id, found);
+    else if (component)
       report(
         "duplicate-id",
         found.path,
         `The id "${id}" is used twice: a component's hint brings it`,
       );
-    else index.set(id, found);
     return found;
   };
   // An element and the blocks it holds: a hint's, or a callout's or an
@@ -300,9 +307,14 @@ export function validateDefinition(
     locate: Locate,
     home: string,
     at: number,
+    component = false,
   ): Found => {
     const what = node.type === "content" ? "content block" : "question";
-    const found = add(node.id, { what, path, home, at, node, locate });
+    const found = add(
+      node.id,
+      { what, path, home, at, node, locate },
+      component,
+    );
     const { hint, config } = node as { hint?: unknown; config?: object };
     for (const [list, prefix] of [
       [hint, ["hint"]],
@@ -315,12 +327,15 @@ export function validateDefinition(
         list.forEach((block, k) => {
           if (block?.type !== "content") return;
           const sub = [...prefix, k];
+          // No path in the definition: the component's own.
+          const where = locate(sub);
           visit(
             block,
-            locate(sub) ?? path,
+            where ?? path,
             (rest) => locate([...sub, ...rest]),
             home,
             at,
+            !where,
           );
         });
     return found;

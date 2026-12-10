@@ -165,9 +165,9 @@ describe("v2 validateDefinition", () => {
         { code: "schema", path: ["mode"], message: expect.any(String) },
       ]));
 
-    it.each<[string, unknown]>([
+    it.each<[string, unknown, PropertyKey[]]>([
       // ADR 0020, restored by checkIdsAndKeys (#64).
-      ["an id used twice", form([page("about", [text("about")])])],
+      ["an id used twice", form([page("about", [text("about")])]), at(0, 0)],
       // checkCamsFormData (#9).
       [
         "a key a flat CAMS mapping would send twice",
@@ -192,6 +192,7 @@ describe("v2 validateDefinition", () => {
             ],
           },
         ),
+        at(1, 0),
       ],
       // A ref's override hint shares the namespace (#8).
       [
@@ -201,10 +202,28 @@ describe("v2 validateDefinition", () => {
             ref("email", { overrides: { hint: [paragraph("about")] } }),
           ]),
         ]),
+        at(0, 0, "overrides", "hint", 0),
       ],
-    ])("reports %s at the form", (_, definition) =>
-      expect(issues(definition)).toEqual([["schema", []]]),
+      [
+        "a calculator's pages that are an application's",
+        form([page("about", [text("name")])], { mode: "calculator" }),
+        ["mode"],
+      ],
+    ])("reports %s where it is", (_, definition, path) =>
+      expect(issues(definition)).toEqual([["schema", path]]),
     );
+
+    it("checks on past the checks over the whole form", () =>
+      expect(
+        issues(
+          form([
+            page("about", [text("about", { label: [{ answer: "nobody" }] })]),
+          ]),
+        ),
+      ).toEqual([
+        ["schema", at(0, 0)],
+        ["unknown-reference", at(0, 0, "label", 0)],
+      ]));
 
     // The overrides schema is strict, as v1's `checkOverrideKeys` was.
     it.each([{ behaviours: [] }, { fieldId: "x" }, { validations: {} }])(
