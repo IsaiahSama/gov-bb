@@ -48,14 +48,16 @@ import { ruleKinds } from "./validation";
  *   a choice's answer, boolean-label a boolean. An answer is typed by its
  *   question's kind, a calculated value by its `valueType`.
  * - Answers carry no type at runtime, so a condition is checked by the types
- *   of what it reads (#153): gt, gte, lt and lte never read text or a
- *   boolean; eq and ne never compare text with a date or time, or anything
- *   with "", which no answer is; and `selected` never tests a repeated
- *   question.
+ *   of what it reads (#153). A choice reads as its option values: a single
+ *   choice of numbers as a number, any other as text. gt, gte, lt and lte
+ *   never read text or a boolean; eq and ne never compare text with a date
+ *   or time, or an answer with "", which no answer is; and `selected` never
+ *   tests a repeated question.
  * - A rule type applies only to the kinds validation.ts's `ruleKinds` gives
  *   it, and a fileTypes entry names an extension or a whole MIME type.
  * - No element sits under itself, no rule hides the review or confirmation
- *   page, and a hidden question sits on a page that always shows. CAMS
+ *   page or skips the review page, and a hidden question sits on a page
+ *   that always shows: no enabled rule hides it or skips it. CAMS
  *   catchment routing reads hidden coordinates and a single-choice parish.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
