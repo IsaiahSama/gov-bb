@@ -103,11 +103,17 @@ export function CreateSubmissionDocs() {
     }),
     ApiResponse({
       status: 400,
-      description: "Idempotency-Key header missing or request body invalid",
+      description:
+        "Idempotency-Key header missing, request body invalid, the form has closed, or a payment that can't be worked out from the answers",
     }),
     ApiResponse({
       status: 409,
       description: "Idempotency-Key already used by another form's submission",
+    }),
+    ApiResponse({
+      status: 501,
+      description:
+        "A v2 form whose CAMS connector routes by catchment (until #82): nothing is stored",
     }),
     ApiResponse({
       status: 429,
