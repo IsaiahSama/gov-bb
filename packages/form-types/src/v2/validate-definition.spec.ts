@@ -1567,6 +1567,21 @@ describe("v2 validateDefinition", () => {
     ])("accepts eq on %s", (_, left, right) =>
       expect(when({ op: "eq", left, right })).toEqual([]),
     );
+
+    // An answer is never "": it reads as missing (#106).
+    it('reports eq or ne with ""', () =>
+      expect(
+        when({
+          op: "any",
+          conditions: [
+            { op: "eq", left: { answer: "name" }, right: "" },
+            { op: "ne", left: "", right: { answer: "name" } },
+          ],
+        }),
+      ).toEqual([
+        ["empty-literal", side("conditions", 0, "right")],
+        ["empty-literal", side("conditions", 1, "left")],
+      ]));
   });
 
   // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.

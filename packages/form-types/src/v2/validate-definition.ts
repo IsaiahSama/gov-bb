@@ -97,7 +97,8 @@ export type DefinitionIssue = {
     | "catchment-target"
     | "ordered-type"
     | "text-date-compare"
-    | "selected-repeat";
+    | "selected-repeat"
+    | "empty-literal";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -769,6 +770,12 @@ export function validateDefinition(
             "ordered-type",
             [...at, side],
             `${op} orders numbers, dates and times, never a ${type} value`,
+          );
+        if ((op === "eq" || op === "ne") && comparison[side] === "")
+          report(
+            "empty-literal",
+            [...at, side],
+            `An answer is never "": test it with empty`,
           );
         return type;
       });
