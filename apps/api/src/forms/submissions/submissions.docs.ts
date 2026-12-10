@@ -43,8 +43,9 @@ export function CreateSubmissionDocs() {
       summary: "Submit a form",
       description:
         "Finalises a draft into a form submission. The `Idempotency-Key` header ensures " +
-        "duplicate requests are safely detected — repeat calls with the same key return " +
-        "the original submission without creating a new one.",
+        "duplicate requests are safely detected — repeat calls with the same key for the " +
+        "same form return the original submission without creating a new one; a key " +
+        "already used by another form gets 409.",
     }),
     ApiHeader({
       name: "idempotency-key",

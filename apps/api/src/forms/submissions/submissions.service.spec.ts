@@ -408,13 +408,18 @@ describe("SubmissionsService", () => {
 
     it('returns outcome "duplicate" when key exists with non-processing status', async () => {
       const existing = makeEntity({ status: FormSubmissionStatus.COMPLETE });
-      const { pipeline, service } = makeMocks({ existingEntity: existing });
+      const { pipeline, service, submissionRepo } = makeMocks({
+        existingEntity: existing,
+      });
 
       const result = await service.submit(BASE_DTO);
 
       expect(pipeline.run).not.toHaveBeenCalled();
       expect(result.outcome).toBe("duplicate");
       expect(result.data).toBe(existing);
+      expect(submissionRepo.findOne).toHaveBeenCalledWith({
+        where: { idempotencyKey: "key-abc", formId: "test-form" },
+      });
     });
 
     // A retry / refresh of an already-accepted submission used to come back with
@@ -612,6 +617,9 @@ describe("SubmissionsService", () => {
 
         expect(txRepo.save).toHaveBeenCalledTimes(1);
         expect(result.data).toBe(winner);
+        expect(submissionRepo.findOne).toHaveBeenLastCalledWith({
+          where: { idempotencyKey: "key-abc", formId: "test-form" },
+        });
         expect(result.outcome).toBe("duplicate");
         expect(result.statusCode).toBe(HttpStatus.OK);
         expect(eventEmitter.emit).not.toHaveBeenCalled();
