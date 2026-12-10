@@ -1,4 +1,9 @@
-import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotImplementedException,
+} from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { DeepPartial } from "typeorm";
 import {
@@ -71,6 +76,18 @@ export class SubmissionsService {
       auditTrail,
       normalizedValues: pipelineValues,
     } = await this.pipeline.run(dto);
+
+    // Nothing dispatches a v2 form's processors yet (CAMS #77, webhook #19,
+    // payment #21, email #22), and v1's handlers can't read v2 config. So a
+    // checked v2 submission stops here, before it is stored or acknowledged,
+    // rather than tell the applicant it went through while its processors
+    // are dropped (#57). The exception filter logs the 501. Lift this once
+    // they dispatch.
+    if ("schemaVersion" in contract) {
+      throw new NotImplementedException(
+        "This form cannot take submissions yet",
+      );
+    }
 
     // #1936: reject a submission whose form has closed. The UI gates this too,
     // but a direct POST would otherwise slip through. Smoke submissions bypass

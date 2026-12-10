@@ -210,7 +210,11 @@ describe("SubmissionPipelineService — integration (real conditions + validatio
         },
         {
           provide: FormDefinitionsService,
-          useValue: { findByFormId: vi.fn().mockResolvedValue(CONTRACT) },
+          // Not a v2 form, so run() takes the v1 path.
+          useValue: {
+            findByFormId: vi.fn().mockResolvedValue(CONTRACT),
+            findV2ByFormId: vi.fn().mockResolvedValue(null),
+          },
         },
         { provide: FilesService, useValue: filesStub },
       ],
@@ -655,7 +659,11 @@ function buildModuleWith(contract: ServiceContract): Promise<{
       },
       {
         provide: FormDefinitionsService,
-        useValue: { findByFormId: vi.fn().mockResolvedValue(contract) },
+        // Not a v2 form, so run() takes the v1 path.
+        useValue: {
+          findByFormId: vi.fn().mockResolvedValue(contract),
+          findV2ByFormId: vi.fn().mockResolvedValue(null),
+        },
       },
       { provide: FilesService, useValue: filesStub },
     ],

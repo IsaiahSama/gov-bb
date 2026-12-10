@@ -43,8 +43,20 @@ export interface ExpandOptions {
   draftId?: string;
 }
 
+type Step = ServiceContract["steps"][number];
+
+/** What expansion reads of a form: a v1 contract, or a v2 definition's pages
+ * as steps and its questions' keys as field ids (#57). */
+export type SubmissionShape = {
+  steps: Array<
+    Pick<Step, "stepId" | "behaviours"> & {
+      elements: Array<{ fieldId: string }>;
+    }
+  >;
+};
+
 function getRepeatable(
-  step: ServiceContract["steps"][number],
+  step: SubmissionShape["steps"][number],
 ): RepeatableBehaviour | undefined {
   return step.behaviours?.find(
     (b): b is RepeatableBehaviour => b.type === "repeatable",
@@ -56,7 +68,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 export function expandSubmission(
-  contract: ServiceContract,
+  contract: SubmissionShape,
   values: SubmissionValues,
   options: ExpandOptions = {},
 ): ExpandedSubmission {
