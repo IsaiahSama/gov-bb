@@ -192,8 +192,9 @@ const extensions = (entry: string) => {
 
 /**
  * Whether a fileTypes rule's `types` allow one file, by its extension or its
- * MIME type. The browser's pre-check and the API's presign gate check each
- * file with this, so they agree.
+ * MIME type. The browser's pre-check checks each file with this. The API's
+ * presign gate uses form-validation's `fileTypesRunner`, which allows the
+ * same files: keep the two in step.
  */
 export const isAllowedFileType = (
   file: { name: string; type?: string },
