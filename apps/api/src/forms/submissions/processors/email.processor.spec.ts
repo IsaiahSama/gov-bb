@@ -372,6 +372,27 @@ describe("EmailProcessor", () => {
       expect(mockSend).not.toHaveBeenCalled();
     });
 
+    // v1 read only a recipientField's first two segments (#51 keeps it).
+    it("reads only the first two segments: an entry index on a repeatable step resolves nothing", async () => {
+      const payload = makePayload({ recipientField: "jobs.0.email" }, {
+        jobs: [{ email: "jane@example.com" }],
+      } as unknown as Record<string, Record<string, unknown>>);
+
+      const err = await processor.process(payload).catch((e) => e);
+      expect(err).toBeInstanceOf(NonRetryableError);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it("reads only the first two segments: a third is ignored", async () => {
+      await processor.process(
+        makePayload({ recipientField: "personal.email.primary" }),
+      );
+
+      expect(getSentInput().Destination?.ToAddresses).toEqual([
+        "jane@example.com",
+      ]);
+    });
+
     it("rethrows a RETRYABLE error (not NonRetryableError) when the SES send fails", async () => {
       mockSend.mockRejectedValueOnce(new Error("SES throttled"));
 

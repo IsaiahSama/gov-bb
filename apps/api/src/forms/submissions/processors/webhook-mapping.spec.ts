@@ -50,6 +50,14 @@ describe("webhook-mapping", () => {
       expect(readPath({ rep: [{ a: "1" }] } as never, "rep.a")).toBeNull();
     });
 
+    // v1 read nothing at a path with more than one "." (#51 keeps it).
+    it("returns null for a path with more than one dot", () => {
+      expect(readPath({ rep: [{ a: "1" }] } as never, "rep.0.a")).toBeNull();
+      expect(
+        readPath({ s: { f: { sub: "x" } } } as never, "s.f.sub"),
+      ).toBeNull();
+    });
+
     // A fieldArray answer is a string array (#2317). An applicant path is also
     // dropped from form_data, so returning null here would lose the answer
     // outright — the food business licence's "add another telephone number"

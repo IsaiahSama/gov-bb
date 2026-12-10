@@ -21,6 +21,7 @@ import type {
   ProcessorOutput,
 } from "./submission-processor.interface";
 import type { SubmissionCreatedEvent } from "../submissions.types";
+import { readAnswer } from "../answers";
 import { FormConfigService } from "@/forms/form-config/form-config.service";
 import { CatchmentContactService } from "@/catchment/catchment-contact.service";
 import { NonRetryableError } from "./non-retryable-error";
@@ -327,19 +328,19 @@ export class EmailProcessor implements ISubmissionProcessor {
   /**
    * Resolves a recipient from submitted answer values.
    *
-   * recipientField format: "stepId.fieldId". Targeting fields inside a
-   * repeatable step is not supported — an array step value yields `undefined`,
-   * which the caller treats as an unresolved recipient.
+   * recipientField format: "stepId.fieldId". Only its first two segments are
+   * read, as v1 did. On a repeatable step that yields `undefined`, for
+   * "stepId.0.fieldId" too, which the caller treats as an unresolved
+   * recipient.
    */
   private resolveSubmittedRecipient(
     payload: SubmissionCreatedEvent,
     recipientField: string,
   ): string | undefined {
-    const [stepId, fieldId] = recipientField.split(".");
-    const stepValues = payload.values[stepId];
-    return stepValues && !Array.isArray(stepValues)
-      ? (stepValues[fieldId] as string | undefined)
-      : undefined;
+    return readAnswer(
+      payload.values,
+      recipientField.split(".", 2).join("."),
+    ) as string | undefined;
   }
 
   /**

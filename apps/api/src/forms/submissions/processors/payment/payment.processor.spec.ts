@@ -232,6 +232,33 @@ describe("PaymentProcessor.process", () => {
     await expect(processor.process(e)).rejects.toThrow(/customerNamePath/);
   });
 
+  it("throws when the customer email or name answer is a list, not text", async () => {
+    const email = event();
+    email.values = { personal: { email: ["p@q.r"], "full-name": "X" } };
+    await expect(processor.process(email)).rejects.toThrow(/customerEmailPath/);
+
+    const name = event();
+    name.values = { personal: { email: "p@q.r", "full-name": ["X"] } };
+    await expect(processor.process(name)).rejects.toThrow(/customerNamePath/);
+    expect(ezpay.createPayment).not.toHaveBeenCalled();
+  });
+
+  // v1's walk read a path to its end, into a list answer too (#51 keeps it).
+  it("reads a path that indexes into a list answer", async () => {
+    ezpay.createPayment.mockResolvedValue({ token: "t", url: "https://e/p" });
+    const e = event();
+    const config = e.processors[0].config as Record<string, unknown>;
+    config.customerEmailPath = "personal.emails.0";
+    e.values = { personal: { emails: ["p@q.r"], "full-name": "X" } };
+
+    await processor.process(e);
+
+    expect(ezpay.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ customerEmail: "p@q.r" }),
+      "edu-key",
+    );
+  });
+
   it("throws when no API key is configured for the department", async () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
