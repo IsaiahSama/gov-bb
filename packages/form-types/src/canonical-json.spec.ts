@@ -1,4 +1,6 @@
 import { canonicalizeRecipe, serializeRecipe } from "./canonical-json";
+import offensiveMatterLicence from "./v2/fixtures/apply-for-offensive-matter-licence.json";
+import { formDefinitionSchema } from "./v2/form";
 
 /** A minimal but structurally complete recipe, deliberately mis-ordered. */
 const misordered = {
@@ -319,5 +321,115 @@ describe("serializeRecipe", () => {
     const once = serializeRecipe(misordered);
 
     expect(serializeRecipe(JSON.parse(once))).toBe(once);
+  });
+});
+
+describe("a v2 definition (#92)", () => {
+  // Every object's keys reversed, at every depth. Arrays keep their order.
+  const reverseKeys = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(reverseKeys)
+      : typeof value === "object" && value !== null
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, inner]) => [key, reverseKeys(inner)]),
+          )
+        : value;
+
+  // The #88 example, plus a calculated value: its expression recurses
+  // (`z.lazy`) and its unary and binary args are tuples.
+  const definition = {
+    ...offensiveMatterLicence,
+    calculated: [
+      {
+        id: "years-trading",
+        valueType: "number",
+        expression: {
+          op: "add",
+          args: [
+            { op: "year", args: [{ answer: "business-name", scope: "form" }] },
+            {
+              op: "daysBetween",
+              args: [{ context: "today" }, { answer: "business-name" }],
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  it("leaves the #88 example as it is: it is already in canonical order", () => {
+    expect(serializeRecipe(offensiveMatterLicence)).toBe(
+      JSON.stringify(offensiveMatterLicence, null, 2) + "\n",
+    );
+  });
+
+  it("orders keys as zod writes them, through unions, refines and recursion", () => {
+    const scrambled = reverseKeys(definition);
+
+    const out = canonicalizeRecipe(scrambled);
+
+    expect(out).toEqual(definition);
+    expect(JSON.stringify(out)).toBe(
+      JSON.stringify(formDefinitionSchema.parse(scrambled)),
+    );
+    expect(JSON.stringify((out as typeof definition).calculated)).toBe(
+      JSON.stringify(definition.calculated),
+    );
+  });
+
+  it("keeps the stored order of a ref's validation and options patches", () => {
+    // Their keys are the order rules and options are added in (#8).
+    const ref = {
+      overrides: {
+        options: { zebra: { value: "zebra", label: "Zebra" }, apple: null },
+        validation: { pattern: { message: "Use letters." }, maxLength: null },
+        label: "Your pet",
+      },
+      id: "pet",
+      ref: "components/pet",
+      type: "question",
+    };
+    const [first, ...rest] = offensiveMatterLicence.steps;
+
+    const out = canonicalizeRecipe({
+      ...offensiveMatterLicence,
+      steps: [{ ...first, elements: [ref] }, ...rest],
+    });
+
+    expect(JSON.stringify(out.steps[0]?.elements[0])).toBe(
+      JSON.stringify({
+        type: "question",
+        ref: "components/pet",
+        id: "pet",
+        overrides: {
+          label: "Your pet",
+          validation: { pattern: { message: "Use letters." }, maxLength: null },
+          options: { zebra: { label: "Zebra", value: "zebra" }, apple: null },
+        },
+      }),
+    );
+  });
+
+  it("keeps keys the schema doesn't know, after the ones it does", () => {
+    const out = canonicalizeRecipe(
+      reverseKeys({ ...offensiveMatterLicence, notes: "draft" }),
+    ) as Record<string, unknown>;
+
+    expect(out).toEqual({ ...offensiveMatterLicence, notes: "draft" });
+    expect(Object.keys(out)).toEqual([
+      ...Object.keys(offensiveMatterLicence),
+      "notes",
+    ]);
+  });
+
+  it("is a fixed point, through JSON and through zod", () => {
+    const once = serializeRecipe(reverseKeys(definition));
+
+    expect(serializeRecipe(JSON.parse(once))).toBe(once);
+    expect(serializeRecipe(formDefinitionSchema.parse(JSON.parse(once)))).toBe(
+      once,
+    );
   });
 });

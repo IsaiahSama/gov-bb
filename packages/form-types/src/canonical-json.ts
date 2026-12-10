@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { serviceContractRecipeSchema } from "./service-contract.type";
+import { formDefinitionSchema } from "./v2/form";
 
 /**
  * Canonical serialization for recipe files (#2487).
@@ -26,6 +27,7 @@ interface ZodDef {
   type: string;
   shape?: Record<string, unknown>;
   element?: unknown;
+  items?: unknown[];
   valueType?: unknown;
   innerType?: unknown;
   options?: unknown[];
@@ -42,12 +44,18 @@ function defOf(schema: unknown): ZodDef | undefined {
  * `optional`, `default`, `nullable`, `readonly` and `catch` all nest under
  * `innerType`, and they stack: `fieldOverridesSchema.validations` is
  * `optional -> optional -> record` (`.partial()` wraps an already-optional
- * field), so this has to loop rather than unwrap once.
+ * field), so this has to loop rather than unwrap once. A `z.lazy` (v2's
+ * recursive conditions and expressions) keeps its schema on `_zod.innerType`,
+ * built once, rather than on its def.
  */
 function unwrap(schema: unknown): unknown {
   let current = schema;
   for (;;) {
-    const inner = defOf(current)?.innerType;
+    const zod = (
+      current as { _zod?: { def?: ZodDef; innerType?: unknown } } | undefined
+    )?._zod;
+    const inner =
+      zod?.def?.type === "lazy" ? zod.innerType : zod?.def?.innerType;
     if (inner === undefined) return current;
     current = inner;
   }
@@ -100,8 +108,11 @@ function canonicalize(value: unknown, schema: unknown): unknown {
 
   if (Array.isArray(value)) {
     // Element order is authoring-significant (steps, elements, options), so
-    // only the keys *inside* each element are touched.
-    return value.map((item) => canonicalize(item, def?.element));
+    // only the keys *inside* each element are touched. A tuple (v2's
+    // fixed-length `args`) has a schema per position.
+    return value.map((item, index) =>
+      canonicalize(item, def?.element ?? def?.items?.[index]),
+    );
   }
 
   // Neither a leaf nor an array, so — JSON having no other shapes — a plain
@@ -155,9 +166,19 @@ function orderKeys(
  * Takes `unknown` rather than `ServiceContractRecipe` because the callers hold
  * raw parsed JSON that may carry fields the schema does not enumerate — keeping
  * them is the point.
+ *
+ * A v2 definition (#92) carries `schemaVersion` and a v1 recipe never does, so
+ * that picks the schema and v1 output is unchanged. In v2 every record key
+ * keeps its stored order: none is an enum, and the order of
+ * `overrides.validation` and `overrides.options` is the order rules and
+ * options are added in (#8).
  */
 export function canonicalizeRecipe<T>(recipe: T): T {
-  return canonicalize(recipe, serviceContractRecipeSchema) as T;
+  const schema =
+    typeof recipe === "object" && recipe !== null && "schemaVersion" in recipe
+      ? formDefinitionSchema
+      : serviceContractRecipeSchema;
+  return canonicalize(recipe, schema) as T;
 }
 
 /**
