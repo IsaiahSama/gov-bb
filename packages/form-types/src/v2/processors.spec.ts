@@ -71,7 +71,7 @@ describe("v2 processorSchema", () => {
     {
       type: "webhook",
       config: {
-        url: "https://hooks.example.com/forms",
+        endpoint: { env: "FORM_WEBHOOK_NHC_URL", path: "forms" },
         method: "PUT",
         headers: { "X-Form": "nhc", "X-Parish": answer("parish") },
         auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_NHC_HMAC" },
@@ -89,7 +89,6 @@ describe("v2 processorSchema", () => {
         },
       },
     },
-    { type: "webhook", config: { url: "https://10things.example.com" } },
     {
       type: "webhook",
       config: {
@@ -170,18 +169,26 @@ describe("v2 processorSchema", () => {
   const webhook = (config: object) => ({ type: "webhook", config });
   const email = (config: object) => ({ type: "email", config });
 
+  const endpoint = { env: "FORM_WEBHOOK_URL" };
+
+  // #170: a secret in a URL's path would be stored in the definition.
+  it("refuses a literal url, at the url", () => {
+    const { error } = v2.processorSchema.safeParse(
+      webhook({ url: "https://hooks.example.com/services/T0/B0/X", endpoint }),
+    );
+    expect(error?.issues).toEqual([
+      expect.objectContaining({
+        path: ["config", "url"],
+        message:
+          "A webhook takes an endpoint, never a literal url: name its base URL's FORM_WEBHOOK_ env var",
+      }),
+    ]);
+  });
+
   it.each([
-    // A webhook names exactly one destination.
+    // A webhook names its destination by env var (#170).
     webhook({}),
-    webhook({
-      url: "https://a.example.com",
-      endpoint: { env: "FORM_WEBHOOK_URL" },
-    }),
-    // The https-only public-host check (#281).
-    webhook({ url: "http://hooks.example.com" }),
-    webhook({ url: "https://169.254.169.254/latest" }),
-    webhook({ url: "https://localhost:8080" }),
-    webhook({ url: "https://[::1]/" }),
+    webhook({ url: "https://a.example.com" }),
     // An endpoint skips the runtime URL check, so its path stays on its base.
     ...[
       "https://169.254.169.254/latest/meta-data/",
@@ -202,12 +209,8 @@ describe("v2 processorSchema", () => {
       "%2e%2E?x",
     ].map((path) => webhook({ endpoint: { env: "FORM_WEBHOOK_URL", path } })),
     // Secrets are named, never stored (#9).
-    webhook({ url: "https://a.example.com", secret: "tooshort" }),
-    webhook({
-      url: "https://a.example.com",
-      auth: { scheme: "hmac", secret: "tooshort" },
-    }),
-    webhook({ url: "https://user:pass@a.example.com/forms" }),
+    webhook({ endpoint, secret: "tooshort" }),
+    webhook({ endpoint, auth: { scheme: "hmac", secret: "tooshort" } }),
     // A definition reaches only the env vars provisioned for form webhooks.
     webhook({ endpoint: { env: "SLACK_ALERTS_WEBHOOK_URL" } }),
     webhook({ endpoint: { env: "form_webhook_url" } }),
@@ -215,19 +218,14 @@ describe("v2 processorSchema", () => {
       endpoint: { env: "FORM_WEBHOOK_URL" },
       auth: { scheme: "apiKey", header: "X-K", secretEnv: "DB_PASSWORD" },
     }),
-    // A url is the definition's pick, so it can't collect a form webhook's key.
     webhook({
-      url: "https://a.example.com",
-      auth: { scheme: "apiKey", header: "X-K", secretEnv: "FORM_WEBHOOK_KEY" },
-    }),
-    webhook({
-      url: "https://a.example.com",
+      endpoint,
       auth: { scheme: "hmac", secretEnv: "MDA_WEBHOOK_DESTINATIONS" },
     }),
-    webhook({ url: "https://a.example.com", method: "GET" }),
-    webhook({ url: "https://a.example.com", timeoutMs: 30_001 }),
+    webhook({ endpoint, method: "GET" }),
+    webhook({ endpoint, timeoutMs: 30_001 }),
     // The v1 mapped webhook is the cams type now.
-    webhook({ url: "https://a.example.com", mapping: cams }),
+    webhook({ endpoint, mapping: cams }),
     // The connector owns its destination, auth and delivery.
     { type: "cams", config: { ...cams, url: "https://a.example.com" } },
     {
@@ -604,7 +602,7 @@ describe("v1 processors convert to v2 processors", () => {
       { type: "cams", config: cams },
     ],
     [
-      "a generic webhook with a legacy inline secret",
+      "a generic webhook url with a legacy inline secret: its base URL moves to an env var (#170)",
       {
         type: "webhook",
         config: {
@@ -617,7 +615,7 @@ describe("v1 processors convert to v2 processors", () => {
       {
         type: "webhook",
         config: {
-          url: "https://hooks.example.com/forms",
+          endpoint: { env: "FORM_WEBHOOK_HOOKS_URL", path: "forms" },
           auth: {
             scheme: "hmac",
             secretEnv: "FORM_WEBHOOK_HOOKS_HMAC",

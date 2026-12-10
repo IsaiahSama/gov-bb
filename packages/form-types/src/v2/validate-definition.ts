@@ -1011,10 +1011,7 @@ export function validateDefinition(
   });
 
   // No secret held in a webhook's headers or query string.
-  function checkSecrets(
-    { headers = {}, url, endpoint }: WebhookConfig,
-    path: Path,
-  ) {
+  function checkSecrets({ headers = {}, endpoint }: WebhookConfig, path: Path) {
     for (const [name, value] of Object.entries(headers))
       if (secret.test(name) || strings(value).some((text) => scheme.test(text)))
         report(
@@ -1022,12 +1019,10 @@ export function validateDefinition(
           [...path, "headers", name],
           `A webhook sends credentials through \`auth\` with a secretEnv, never in a header`,
         );
-    if (
-      queryNames(url ?? endpoint?.path ?? "").some((name) => secret.test(name))
-    )
+    if (queryNames(endpoint.path ?? "").some((name) => secret.test(name)))
       report(
         "inline-secret",
-        [...path, ...(url ? ["url"] : ["endpoint", "path"])],
+        [...path, "endpoint", "path"],
         `A webhook sends credentials through \`auth\` with a secretEnv, never in its query`,
       );
   }
