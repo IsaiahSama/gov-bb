@@ -845,6 +845,17 @@ describe("RecipeFileLoaderService", () => {
           }),
         /override-unknown-id at steps\.1\.elements\.4\.overrides\.validation\.minLength/,
       ],
+      [
+        "two validator issues, each logged",
+        V2_ID,
+        (d) => {
+          d.logic[0].when.conditions[0].question = "nobody";
+          d.steps[1].elements[4].overrides.validation = {
+            minLength: { message: "Too short" },
+          };
+        },
+        /override-unknown-id at steps\.1\.elements\.4\S*: [^;]+; unknown-reference at logic\.0\.when\.conditions\.0/,
+      ],
     ])(
       "refuses a v2 file with %s, and still loads the v1 one",
       async (_name, name, edit, message) => {
