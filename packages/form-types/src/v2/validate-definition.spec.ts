@@ -1754,34 +1754,52 @@ describe("v2 validateDefinition", () => {
       ...rest,
     });
 
-    it("accepts each rule on a kind it applies to", () =>
-      expect(
-        issues(
+    // Every rule type: kinds it applies to, then kinds it doesn't.
+    it.each<[string, object, string[], string[]]>([
+      ["minLength", { value: 1 }, ["text", "address-lookup"], ["number"]],
+      ["maxLength", { value: 9 }, ["long-text"], ["time"]],
+      [
+        "pattern",
+        { pattern: "a", flags: "u" },
+        ["text", "opening-hours"],
+        ["date"],
+      ],
+      ["email", {}, ["email"], ["time", "number"]],
+      ["phone", {}, ["phone"], ["choice"]],
+      ["integer", {}, ["number"], ["text"]],
+      ["maxDecimalPlaces", { value: 2 }, ["number"], ["text"]],
+      ["minimum", { value: 1 }, ["number"], ["date"]],
+      ["maximum", { value: 9 }, ["number"], ["time"]],
+      ["dateBefore", { value: "2030-01-01" }, ["date"], ["text"]],
+      ["dateAfter", { value: "2000-01-01" }, ["date"], ["time"]],
+      ["dateIn", { value: ["2030-01-01"] }, ["date"], ["text"]],
+      ["minAge", { value: 18 }, ["date"], ["number"]],
+      ["maxAge", { value: 65 }, ["date"], ["number"]],
+      ["minSelections", { value: 1 }, ["choice"], ["text"]],
+      ["maxSelections", { value: 2 }, ["choice"], ["file"]],
+      ["fileTypes", { value: [".pdf"] }, ["file"], ["text"]],
+      ["minFiles", { value: 1 }, ["file"], ["text"]],
+      ["maxFiles", { value: 2 }, ["file"], ["choice"]],
+      ["maxFileSize", { value: 5, unit: "MB" }, ["file"], ["text"]],
+      ["maxTotalFileSize", { value: 25, unit: "MB" }, ["file"], ["boolean"]],
+      ["equals", { value: "yes" }, ["text", "boolean", "choice", "time"], []],
+    ])("applies %s to its kinds only", (type, fields, fits, misfits) => {
+      const ruleKind = (kind: string) => {
+        const rest = { kind, validation: [check(type, fields)] };
+        return issues(
           form([
             page("about", [
-              text("name", {
-                validation: [check("pattern", { pattern: "a", flags: "u" })],
-              }),
-              text("hours", {
-                kind: "opening-hours",
-                validation: [check("pattern", { pattern: "a", flags: "u" })],
-              }),
-              text("count", { kind: "number", validation: [check("integer")] }),
-              text("born", {
-                kind: "date",
-                validation: [check("minAge", { value: 18 })],
-              }),
-              choice("colour", {
-                validation: [check("maxSelections", { value: 1 })],
-              }),
-              text("agree", {
-                kind: "boolean",
-                validation: [check("equals", { value: true })],
-              }),
+              kind === "choice" ? choice("q", rest) : text("q", rest),
             ]),
           ]),
-        ),
-      ).toEqual([]));
+        ).filter(([code]) => code === "rule-kind");
+      };
+      for (const kind of fits) expect(ruleKind(kind)).toEqual([]);
+      for (const kind of misfits)
+        expect(ruleKind(kind)).toEqual([
+          ["rule-kind", at(0, 0, "validation", 0, "type")],
+        ]);
+    });
 
     it("reports a rule its question's kind doesn't take, at the rule", () =>
       expect(
