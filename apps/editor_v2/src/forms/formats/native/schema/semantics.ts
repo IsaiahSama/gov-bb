@@ -150,7 +150,8 @@ function normalizeTextPositions(value: unknown): unknown {
       };
   }
 
-  if (input.type === "setLabel" || input.type === "setTitle") rich("value");
+  if (input.type === "setLabel" || input.type === "setHint" || input.type === "setTitle")
+    rich("value");
 
   return result;
 }

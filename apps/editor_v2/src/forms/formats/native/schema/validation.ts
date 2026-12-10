@@ -647,6 +647,7 @@ export function validateFormDefinition(
         "setVisible",
         "setRequired",
         "setLabel",
+        "setHint",
         "setTitle",
         "setValue",
         "error",
@@ -666,7 +667,8 @@ export function validateFormDefinition(
     if (["setVisible", "setRequired", "setCompletionEnabled"].includes(String(type)))
       bool(input.value, [...path, "value"]);
     else if (type === "setValue") expression(input.value, [...path, "value"]);
-    else if (type === "setLabel" || type === "setTitle") richText(input.value, [...path, "value"]);
+    else if (type === "setLabel" || type === "setHint" || type === "setTitle")
+      richText(input.value, [...path, "value"]);
     // v2 refuses an error with no words (#72)
     else if (type === "error") text(input.message, [...path, "message"], true);
   };
@@ -2216,7 +2218,7 @@ function validateReferencesAndSemantics(
     const type = target.block.type;
 
     const wanted =
-      action.type === "setRequired" || action.type === "setLabel"
+      action.type === "setRequired" || action.type === "setLabel" || action.type === "setHint"
         ? "question"
         : action.type === "setTitle" ||
             action.type === "goTo" ||

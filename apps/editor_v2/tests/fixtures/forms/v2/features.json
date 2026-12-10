@@ -158,6 +158,11 @@
           "value": "Updated label"
         },
         {
+          "type": "setHint",
+          "target": "name",
+          "value": "Updated hint"
+        },
+        {
           "type": "setCompletionEnabled",
           "target": "questions",
           "value": false

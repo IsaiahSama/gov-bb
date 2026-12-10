@@ -237,6 +237,7 @@ export const actionKinds = [
   ["setVisible", "Show or hide blocks"],
   ["setRequired", "Require an answer"],
   ["setLabel", "Change a question label"],
+  ["setHint", "Change a question hint"],
   ["setTitle", "Change a page heading"],
   ["setValue", "Set a calculated value"],
   ["error", "Show an error"],
@@ -249,7 +250,8 @@ export function newAction(type: LogicAction["type"]): LogicAction {
 
   if (type === "setRequired") return { type, target: "", value: true };
 
-  if (type === "setLabel" || type === "setTitle") return { type, target: "", value: "" };
+  if (type === "setLabel" || type === "setHint" || type === "setTitle")
+    return { type, target: "", value: "" };
 
   if (type === "setValue") return { type, target: "", value: 0 };
 

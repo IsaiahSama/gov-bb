@@ -152,7 +152,7 @@ All answer-dependent display and wording live in visible logic blocks. In a curr
 }
 ```
 
-References inside that payload use native IDs, which can differ from Markdown anchors. Structured expressions and node bindings follow [the native converter contract](CONVERTERS.md).
+The payload holds every native action as it is in native JSON; a `setHint` action, for example, is `{ "type": "setHint", "target": "question-id", "value": "New hint" }`. References inside that payload use native IDs, which can differ from Markdown anchors. Structured expressions and node bindings follow [the native converter contract](CONVERTERS.md).
 
 Retained legacy payloads instead use `SHOW_BLOCKS` to name targets in `showBlocks`; `CHANGE_LABEL` uses `changeLabel: { "target": "question-key", "text": "Replacement label" }`; `CHANGE_PAGE_TITLE` uses `changePageTitle` with the same shape and a page key as its target. Legacy choice conditions ordinarily refer to option keys. A migrated legacy condition can carry `valueIsLiteral: true` to retain a submitted value without treating it as an option reference.
 

@@ -246,7 +246,9 @@ export function visitNativeBlockReferences(
                     action.type === "goTo" ||
                     action.type === "setCompletionEnabled"
                   ? "page"
-                  : action.type === "setRequired" || action.type === "setLabel"
+                  : action.type === "setRequired" ||
+                      action.type === "setLabel" ||
+                      action.type === "setHint"
                     ? "question"
                     : "block",
               action.target,
@@ -254,7 +256,11 @@ export function visitNativeBlockReferences(
             );
 
           if (action.type === "setValue") expression(action.value, [...actionPath, "value"]);
-          else if (action.type === "setLabel" || action.type === "setTitle")
+          else if (
+            action.type === "setLabel" ||
+            action.type === "setHint" ||
+            action.type === "setTitle"
+          )
             text(action.value, [...actionPath, "value"]);
         });
       });

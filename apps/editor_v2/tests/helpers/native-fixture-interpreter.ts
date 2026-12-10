@@ -479,12 +479,16 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
     form.steps.map((step) => [step.id, step.title]),
   );
 
+  const hints = Object.fromEntries(questions.map((question) => [question.id, question.hint]));
+
   for (const rule of rules)
     if (condition(rule.when) === true)
       for (const action of rule.actions) {
         if (action.type === "setRequired") required[action.target] = action.value;
 
         if (action.type === "setTitle") titles[action.target] = action.value;
+
+        if (action.type === "setHint") hints[action.target] = action.value;
       }
 
   const errors: { target: string; message: string }[] = [];
@@ -590,6 +594,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
     visible,
     required,
     titles,
+    hints,
     route,
     review,
     errors,

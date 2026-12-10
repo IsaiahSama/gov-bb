@@ -656,6 +656,12 @@ function actionIcon(type: LogicAction["type"], enabled = true) {
   return <PencilSimple />;
 }
 
+const newTextLabel = {
+  setLabel: "New question label",
+  setHint: "New question hint",
+  setTitle: "New page heading",
+};
+
 const compactActions = actionKinds.flatMap<ActionChoice>(([type, label]) =>
   type === "setVisible" || type === "setRequired" || type === "setCompletionEnabled"
     ? [true, false].map((enabled) => ({
@@ -753,9 +759,9 @@ export function NativeActionRow({
           onChange={(next) => onChange({ ...value, value: next })}
         />
       )}
-      {(value.type === "setLabel" || value.type === "setTitle") && (
+      {(value.type === "setLabel" || value.type === "setHint" || value.type === "setTitle") && (
         <LogicPopover
-          label={value.type === "setTitle" ? "New page heading" : "New question label"}
+          label={newTextLabel[value.type]}
           summary={
             typeof value.value === "string" ? value.value || "Enter text" : "Edit text with answers"
           }
@@ -763,7 +769,7 @@ export function NativeActionRow({
           <NativeRichTextEditor
             value={value.value}
             targets={targets}
-            label={value.type === "setTitle" ? "New page heading" : "New question label"}
+            label={newTextLabel[value.type]}
             onChange={(next) => onChange({ ...value, value: next })}
           />
         </LogicPopover>
@@ -1699,11 +1705,11 @@ export function NativeActionEditor({
           onChange={(next) => onChange({ ...value, value: next })}
         />
       ) : null}
-      {value.type === "setTitle" || value.type === "setLabel" ? (
+      {value.type === "setTitle" || value.type === "setLabel" || value.type === "setHint" ? (
         <NativeRichTextEditor
           value={value.value}
           targets={targets}
-          label={value.type === "setTitle" ? "New page heading" : "New question label"}
+          label={newTextLabel[value.type]}
           onChange={(next) => onChange({ ...value, value: next })}
         />
       ) : null}

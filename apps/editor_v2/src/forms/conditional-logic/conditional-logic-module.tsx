@@ -17,6 +17,7 @@ export function ConditionalLogicModule(): FormModule {
         "setVisible",
         "setRequired",
         "setLabel",
+        "setHint",
         "setTitle",
         "error",
         "goTo",
