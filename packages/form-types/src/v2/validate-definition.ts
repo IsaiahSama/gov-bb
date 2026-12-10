@@ -96,7 +96,8 @@ export type DefinitionIssue = {
     | "hidden-on-hideable-page"
     | "catchment-target"
     | "ordered-type"
-    | "text-date-compare";
+    | "text-date-compare"
+    | "selected-repeat";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -618,6 +619,17 @@ export function validateDefinition(
     const found = resolve(id, [what], path, context, { scope });
     if (found && option !== undefined && !hasOption(found.node, option))
       report("unknown-option", path, `"${id}" has no option "${option}"`);
+    if (
+      option !== undefined &&
+      found?.node &&
+      "repeat" in found.node &&
+      found.node.repeat
+    )
+      report(
+        "selected-repeat",
+        path,
+        `"${id}" is repeated, so it has no one answer to test with selected`,
+      );
     checkFormat(format, found?.valueType, id, path);
   };
   // The type of what a comparison's side reads. ponytail: a literal or an op

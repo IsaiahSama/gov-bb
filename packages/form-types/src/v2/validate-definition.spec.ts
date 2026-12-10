@@ -717,6 +717,29 @@ describe("v2 validateDefinition", () => {
         ["unknown-option", ["logic", 0, "when", "conditions", 2]],
       ]));
 
+    // A repeated question has no one answer: `not(selected)` on
+    // [["yes"], ["no"]] is true.
+    it("reports selected on a repeated choice", () =>
+      expect(
+        issues(
+          form(
+            [
+              page("about", [
+                choice("colour", { repeat: { min: 1 } }),
+                text("name"),
+              ]),
+            ],
+            {
+              logic: [
+                rule("a", [show("name")], {
+                  when: { op: "selected", question: "colour", option: "yes" },
+                }),
+              ],
+            },
+          ),
+        ),
+      ).toEqual([["selected-repeat", ["logic", 0, "when"]]]));
+
     // `applicant` is a plain page, `vehicles` a repeating one.
     const repeat = (
       applicant: unknown[],
