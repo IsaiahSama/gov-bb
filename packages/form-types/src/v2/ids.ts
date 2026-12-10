@@ -39,19 +39,21 @@ export const idSchema = kebabIdSchema;
 export const keySchema = kebabIdSchema;
 
 type Identified = { id: string; key?: string };
-// What the check reads of an element (#84): questions, component refs and
-// content blocks all fit, as their schemas parse them.
-type ElementIds = Identified & {
+// A component ref may leave its id to its component's name (#8, #84).
+type RefIdentified = { id?: string; key?: string; ref: string };
+// What the v2 form checks read of an element (#84): questions, component refs
+// and content blocks all fit.
+type ElementIds = (Identified | RefIdentified) & {
   type: string;
   hint?: unknown;
   config?: object;
+  submit?: boolean;
 };
 
 /**
  * The parts of a form `checkIdsAndKeys` reads: pages (#86) with their
- * elements as `elementSchema` parses them, and calculated values (#68).
- * - A component ref is a question. Parsed, its id is its component's name
- *   when it sets none (#8).
+ * elements (#84), and calculated values (#68).
+ * - A component ref is a question. Its id is `effectiveId`'s.
  * - Content blocks nested in a question's hint, a callout or an expandable
  *   share the namespace, so the check reads them too. List items don't: their
  *   ids are unique within their list (#81).
@@ -68,9 +70,15 @@ const nestedBlocks = ({ hint, config }: ElementIds): ElementIds[] =>
     .flatMap((list) => (Array.isArray(list) ? list : []))
     .filter((block) => typeof block?.type === "string");
 
+/** An id: a component ref with none takes its component's name (#8). */
+export const effectiveId = (block: Identified | RefIdentified): string =>
+  "ref" in block
+    ? (block.id ?? block.ref.slice("components/".length))
+    : block.id;
+
 /** The key an answer is submitted under: its key, else its id. */
-export const effectiveKey = (block: Identified): string =>
-  block.key ?? block.id;
+export const effectiveKey = (block: Identified | RefIdentified): string =>
+  block.key ?? effectiveId(block);
 
 /** Reports ids used twice in the form and keys used twice in one scope. */
 export function checkIdsAndKeys(form: FormIds): string[] {
@@ -79,11 +87,12 @@ export function checkIdsAndKeys(form: FormIds): string[] {
   // Keys used per scope: a page id, or "" for the form.
   const keys = new Map<string, Set<string>>();
 
-  const addId = ({ id }: Identified) => {
+  const addId = (block: Identified | RefIdentified) => {
+    const id = effectiveId(block);
     if (ids.has(id)) errors.push(`duplicate id "${id}"`);
     ids.add(id);
   };
-  const addKey = (block: Identified, scope: string) => {
+  const addKey = (block: Identified | RefIdentified, scope: string) => {
     const key = effectiveKey(block);
     const used = keys.get(scope) ?? new Set<string>();
     if (used.has(key))

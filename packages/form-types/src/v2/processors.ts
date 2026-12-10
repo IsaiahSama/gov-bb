@@ -5,7 +5,7 @@ import {
   SAFE_URL_ERROR,
 } from "../processor.type";
 import { expressionSchema } from "./expressions";
-import { effectiveKey, idSchema, type FormIds } from "./ids";
+import { effectiveId, effectiveKey, idSchema, type FormIds } from "./ids";
 import type { PageRepeat } from "./pages";
 
 /*
@@ -292,7 +292,7 @@ export type CamsForm = {
  * `form_data` hoists every included step's answers to the top level, beside
  * each repeating step's key, so v1 keeps only the last answer for a key that
  * repeats (#9). Keys may repeat across steps (#64), so this is checked
- * against the form.
+ * against the form. A question with `submit: false` sends nothing (#84).
  */
 export function checkCamsFormData(
   form: CamsForm,
@@ -317,7 +317,11 @@ export function checkCamsFormData(
       if (step.repeat) add(effectiveKey(step));
       else
         for (const element of step.elements)
-          if (element.type === "question" && !lifted.has(element.id))
+          if (
+            element.type === "question" &&
+            element.submit !== false &&
+            !lifted.has(effectiveId(element))
+          )
             add(effectiveKey(element));
     }
   }

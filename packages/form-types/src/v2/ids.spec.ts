@@ -62,6 +62,32 @@ describe("v2 effectiveKey", () => {
   it("is the id otherwise", () => {
     expect(v2.effectiveKey({ id: "date" })).toBe("date");
   });
+
+  it("is a component ref's effective id otherwise", () => {
+    expect(v2.effectiveKey({ ref: "components/email" })).toBe("email");
+    expect(v2.effectiveKey({ ref: "components/email", key: "work" })).toBe(
+      "work",
+    );
+  });
+});
+
+describe("v2 effectiveId", () => {
+  it("is a component ref's component name when it sets no id (#8)", () => {
+    expect(v2.effectiveId({ ref: "components/first-name" })).toBe("first-name");
+  });
+
+  it("is the id a ref sets", () => {
+    expect(
+      v2.effectiveId({
+        ref: "components/first-name",
+        id: "emergency-contact-first-name",
+      }),
+    ).toBe("emergency-contact-first-name");
+  });
+
+  it("is any other element's id", () => {
+    expect(v2.effectiveId({ id: "applicant" })).toBe("applicant");
+  });
 });
 
 describe("v2 checkIdsAndKeys", () => {
@@ -300,6 +326,32 @@ describe("v2 checkIdsAndKeys", () => {
           ],
         }),
       ).toEqual(['duplicate key "email" on page "contact"']);
+    });
+
+    it("leaves inline rich text in hints out", () => {
+      expect(
+        v2.checkIdsAndKeys({
+          steps: [
+            parsed(
+              "applicant",
+              {
+                type: "question",
+                id: "name",
+                kind: "text",
+                label: "Name",
+                hint: ["Your ", { text: "full", marks: ["bold"] }, " name"],
+              },
+              {
+                type: "question",
+                id: "email",
+                kind: "email",
+                label: "Email",
+                hint: [{ answer: "name", fallback: "you" }, { break: true }],
+              },
+            ),
+          ],
+        }),
+      ).toEqual([]);
     });
 
     it("reads content blocks in hints, callouts and expandables, not list items", () => {

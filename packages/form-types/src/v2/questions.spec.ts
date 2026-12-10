@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import { v2 } from "../index";
 
 const ok =
@@ -9,8 +8,6 @@ const bad =
   (schema: { safeParse: (value: unknown) => { success: boolean } }) =>
   (value: unknown) =>
     expect(schema.safeParse(value).success).toBe(false);
-
-type RefInput = z.input<typeof v2.componentRefSchema>;
 
 const option = (value: string, label = value): v2.Option => ({
   id: value,
@@ -105,14 +102,17 @@ describe("v1 fields convert to v2 questions", () => {
     ],
     [
       "text with a mask and placeholder (components/national-id-number)",
-      text("applicant-id-number", {
+      {
+        type: "question",
+        id: "applicant-id-number",
+        kind: "text",
         label: "National Identification (ID) number",
         config: {
           width: "short",
           placeholder: "for example, 850101-0001",
           mask: "999999-9999",
         },
-      }),
+      },
     ],
     [
       "textarea",
@@ -322,27 +322,72 @@ describe("v1 fields convert to v2 questions", () => {
     ],
     [
       "a field a show-hide reveals",
-      text("applicant-passport-number", {
+      {
+        type: "question",
+        id: "applicant-passport-number",
+        kind: "text",
         label: "Passport Number",
         visible: false,
         layout: { under: { block: "passport-toggle" } },
-      }),
+      },
     ],
     [
       "a field one option reveals",
-      text("other-food-description", {
+      {
+        type: "question",
+        id: "supplier-details",
+        kind: "long-text",
+        label: "Supplier details",
         visible: false,
         layout: { under: { question: "food-source", option: "supplier" } },
-      }),
+      },
     ],
-    ["isDisabled", text("referring-service", { disabled: true })],
-    ["isHidden", text("guardian-email", { visible: false })],
+    [
+      "isDisabled",
+      {
+        type: "question",
+        id: "referring-service",
+        kind: "text",
+        label: "Service you are giving feedback about",
+        disabled: true,
+      },
+    ],
+    [
+      "isHidden",
+      {
+        type: "question",
+        id: "guardian-email",
+        kind: "email",
+        label: "Email address",
+        visible: false,
+      },
+    ],
+    [
+      "checkbox with no options (owner decision: a one-option checkbox)",
+      {
+        type: "question",
+        id: "previous-working-here",
+        kind: "choice",
+        label: "I am currently working here",
+        parts: { label: { visible: false } },
+        options: [
+          option("currently-working-here", "I am currently working here"),
+        ],
+        config: { selection: "single", presentation: "checkboxes" },
+      },
+    ],
   ])("%s", (_, question) => ok(v2.questionSchema)(question));
 });
 
 describe("v2 questionSchema", () => {
+  // Literals, so tsc holds the written-out `Question` type to every property
+  // the schema takes.
   it.each<v2.Question>([
-    text("about-you", {
+    {
+      type: "question",
+      id: "about-you",
+      kind: "text",
+      label: "About you",
       hint: [
         {
           id: "about-you-help",
@@ -352,12 +397,51 @@ describe("v2 questionSchema", () => {
           config: { items: [{ id: "name", content: "your name" }] },
         },
       ],
-    }),
-    text("survey-note", { submit: false, review: false }),
-    text("a-key", { key: "first-name", default: "Jo" }),
-    text("parts", {
+    },
+    {
+      type: "question",
+      id: "survey-note",
+      kind: "long-text",
+      label: "Anything else?",
+      submit: false,
+      review: false,
+    },
+    {
+      type: "question",
+      id: "personal-first-name",
+      key: "first-name",
+      kind: "text",
+      label: "First name",
+      default: "Jo",
+    },
+    {
+      type: "question",
+      id: "parts",
+      kind: "phone",
+      label: "Telephone",
       parts: { label: {}, hint: { visible: false }, input: { visible: true } },
-    }),
+    },
+    {
+      type: "question",
+      id: "copies",
+      kind: "number",
+      label: "Copies",
+      config: { placeholder: "1" },
+    },
+    {
+      type: "question",
+      id: "opening-time",
+      kind: "time",
+      label: "Opening time",
+      config: { placeholder: "09:00" },
+    },
+    {
+      type: "question",
+      id: "home-address",
+      kind: "address-lookup",
+      label: "Address",
+      config: { placeholder: "Start typing your address" },
+    },
     {
       type: "question",
       id: "start-date",
@@ -430,6 +514,22 @@ describe("v2 questionSchema", () => {
       kind: "address-lookup",
       config: { targets: { line2FieldId: "address-line-2" } },
     }),
+    text("a", {
+      kind: "address-lookup",
+      config: { targets: { parish: "step.parish" } },
+    }),
+    text("a", {
+      kind: "address-lookup",
+      config: { targets: { coordinates: "address_coordinates" } },
+    }),
+    text("a", { config: { mask: "" } }),
+    text("a", { config: { placeholder: "" } }),
+    text("a", { kind: "number", config: { step: 0 } }),
+    text("a", { kind: "number", config: { step: -0.01 } }),
+    text("a", { kind: "time", config: { stepSeconds: 0.5 } }),
+    text("a", { disabled: "yes" }),
+    text("a", { submit: "no" }),
+    text("a", { review: "no" }),
     text("a", { kind: "address-lookup", config: { provider: "google" } }),
     // The hidden kind is never shown, cleared or reviewed.
     ...[
@@ -459,6 +559,11 @@ describe("v2 questionSchema", () => {
     choice({ selection: "single", presentation: "radio" }, [
       option("yes"),
       option("yes"),
+    ]),
+    // One id, two values (A4).
+    choice({ selection: "single", presentation: "radio" }, [
+      option("yes"),
+      { id: "yes", label: "Yes, please", value: "yes-please" },
     ]),
     choice({ selection: "single", presentation: "radio" }, [
       option("yes"),
@@ -496,6 +601,14 @@ describe("v2 questionSchema", () => {
       ["an unknown option", accordion([group("a", "yes", "no", "maybe")])],
       ["a group id twice", accordion([group("a", "yes"), group("a", "no")])],
       ["an empty group", accordion([group("a", "yes", "no"), group("b")])],
+      [
+        "a group id that isn't kebab-case",
+        accordion([group("Group_A", "yes", "no")]),
+      ],
+      [
+        "a higherRisk that isn't a boolean",
+        accordion([{ ...group("a", "yes", "no"), higherRisk: "yes" }]),
+      ],
     ])("rejects %s", (_, question) => bad(v2.questionSchema)(question));
   });
 
@@ -510,28 +623,40 @@ describe("v2 questionSchema", () => {
   });
 });
 
+describe("v2 Component", () => {
+  // components/confirmation, as the registry (#71) would write it.
+  const confirmation: v2.Component = {
+    kind: "choice",
+    label: "I confirm...",
+    required: required("You must confirm the declaration to continue"),
+    options: [option("confirmed", "I confirm")],
+    config: { selection: "single", presentation: "checkboxes" },
+  };
+
+  it("is a question once a ref places it", () =>
+    ok(v2.questionSchema)({
+      type: "question",
+      id: "confirmation",
+      ...confirmation,
+    }));
+});
+
 describe("v2 componentRefSchema", () => {
-  it("defaults the id to the component's name (#8)", () => {
-    expect(
-      v2.componentRefSchema.parse({
-        type: "question",
-        ref: "components/email",
-      }),
-    ).toEqual({ type: "question", ref: "components/email", id: "email" });
+  // Parsing adds nothing, so a stored definition reads back as it was (#92).
+  // A ref with no id takes its component's name through `effectiveId`.
+  it.each<v2.ComponentRef>([
+    { type: "question", ref: "components/email" },
+    {
+      type: "question",
+      ref: "components/national-id-number",
+      id: "personal-national-id-number",
+      key: "national-id-number",
+    },
+  ])("parses %j unchanged", (ref) => {
+    expect(v2.componentRefSchema.parse(ref)).toStrictEqual(ref);
   });
 
-  it("keeps an id it sets", () => {
-    expect(
-      v2.componentRefSchema.parse({
-        type: "question",
-        ref: "components/national-id-number",
-        id: "personal-national-id-number",
-        key: "national-id-number",
-      }).id,
-    ).toBe("personal-national-id-number");
-  });
-
-  it.each<RefInput>([
+  it.each<v2.ComponentRef>([
     // The passport field under get-birth-certificate's toggle.
     {
       type: "question",

@@ -122,8 +122,9 @@ import {
  * - `{ type: "question", ref: "components/<name>", overrides }`. A ref is a
  *   question. The registry (#61, #71, #75) holds `Component`s: a question
  *   without what places it (`type`, `id`, `key`, `visible`, `layout`).
- * - The ref sets those itself. `id` is the component's name when unset (#8);
- *   the schema fills it in, so a parsed ref always has one. Everything else
+ * - The ref sets those itself. With no `id`, its id is the component's name
+ *   (#8): read it with `effectiveId` (ids.ts). Parsing leaves a ref as it is,
+ *   so a stored definition reads back byte for byte (#92). Everything else
  *   comes from the component, as changed by `overrides`. Their schema and
  *   merge are #8's. Neither carries logic.
  * - Refs name built-in components only (G6): no recipe uses a DB-backed
@@ -154,7 +155,7 @@ import {
  * | select (270 in 83)                          | choice, single, dropdown                              | Kept |
  * | checkbox with several options (26 in 17)    | choice, multiple, checkboxes                          | Kept |
  * | checkbox with one option (234 in 93)        | choice, single, checkboxes                            | Kept: the answer is still the value as a string |
- * | checkbox with no options (1: jobstart-plus-programme's `previous-working-here`) | none: a choice has options, as in the canvas. Today it shows its label and nothing to tick | Open: #31 converts it |
+ * | checkbox with no options (1: jobstart-plus-programme's `previous-working-here`, "I am currently working here") | a one-option checkbox: choice, single, checkboxes, optional as today. Ticked, it submits its option's value as a string | Changed (owner decision on #84, a bug fix): today it shows its label with nothing to tick and is always empty. Ticked, the MDA email shows it |
  * | bullets in a one-option checkbox's label (2) | a content block above it; the option keeps a short label (#81) | Kept |
  * | checkbox-accordion (2 in 2)                 | choice, multiple, accordion. The groups' options become the question's, in order; each group lists their ids | Kept |
  * | show-hide (17 in 13)                        | boolean, disclosure, `review: false`                  | Kept |
@@ -185,7 +186,8 @@ import {
  * | ui.hideLabel: true (57)                     | parts.label.visible: false                            | Kept |
  * | ui.hideLabel: false (5)                     | dropped                                               | Kept |
  * | ui.prefix (3, components/money-bds)         | config.prefix                                         | Kept |
- * | a field revealed by one option of a radio, select or multi-option checkbox, which the forms app nests under it (276 in 40) | layout.under that question and option | Kept |
+ * | a field the forms app nests under one option of a radio, select or multi-option checkbox (265 in 40) | layout.under that question and option, wherever `buildFieldGroups` (apps/forms form-renderer.tsx) puts it: a field that names two such questions goes under the inner one (6 in 4) | Kept |
+ * | a field revealed by one option of a question that is itself nested under an option, when the field doesn't name that outer question too (11 in 3) | no layout: the forms app shows it on the page today | Kept |
  * | a field a show-hide reveals (17 in 13)      | layout.under the show-hide, as a block                | Kept |
  * | ui.indent on a field (4 in 3)               | layout.under the option it is nested under (1); else under the question it reads, as a block (3: two options of a select, or an accordion option, which nest nothing) | Kept |
  * | ui.indent on content (6)                    | dropped (#81)                                         | Kept |
@@ -297,7 +299,6 @@ const choiceSchema = z
     return (
       presentation === "accordion" &&
       unique(groups.map(({ id }) => id)) &&
-      unique(members) &&
       members.length === options.length &&
       options.every(({ id }) => members.includes(id))
     );
@@ -485,22 +486,17 @@ const refPattern = new RegExp(
   `^components/${KEBAB_ID_PATTERN.source.slice(1)}`,
 );
 
-/** A component ref. Parsed, its id defaults to the component's name. */
-export const componentRefSchema = z
-  .strictObject({
-    type: placed.type,
-    ref: z.string().regex(refPattern, "Use components/<name>"),
-    id: idSchema.optional(),
-    key: placed.key,
-    visible: placed.visible,
-    layout: placed.layout,
-    // ponytail: any object until #8 defines what an override may change.
-    overrides: z.record(z.string(), z.unknown()).optional(),
-  })
-  .transform((element) => ({
-    ...element,
-    id: element.id ?? element.ref.slice("components/".length),
-  }));
+/** A component ref. With no id, its id is its component's name (`effectiveId`). */
+export const componentRefSchema = z.strictObject({
+  type: placed.type,
+  ref: z.string().regex(refPattern, "Use components/<name>"),
+  id: idSchema.optional(),
+  key: placed.key,
+  visible: placed.visible,
+  layout: placed.layout,
+  // ponytail: any object until #8 defines what an override may change.
+  overrides: z.record(z.string(), z.unknown()).optional(),
+});
 export type ComponentRef = z.infer<typeof componentRefSchema>;
 
 /** A page element: an inline question, a component ref or a content block. */
