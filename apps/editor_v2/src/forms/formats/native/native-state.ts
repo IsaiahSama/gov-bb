@@ -13,7 +13,7 @@ import type {
 /** Native identities are independent of Markdown anchors and Lexical session keys. */
 export type NativeNodeData = {
   version?: 1;
-  form?: Omit<AnyFormDefinition, "title" | "steps">;
+  form?: Omit<AnyFormDefinition, "title" | "steps" | "logic" | "calculated">;
   page?: Omit<PageBlock, "title" | "description">;
   question?: Omit<QuestionBase, "label" | "hint" | "options">;
   option?: { id: string; value: string | number | boolean; visible?: boolean; disabled?: boolean };

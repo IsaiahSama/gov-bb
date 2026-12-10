@@ -355,20 +355,7 @@ test("a fragment inserted on another plain page keeps a key an earlier page subm
 test("an inserted keyless calculated value's id, its key too, avoids the form-level keys (#42)", () => {
   const destination = {
     ...structuredClone(emptyNativeForm),
-    steps: [
-      {
-        ...emptyNativeForm.steps[0]!,
-        elements: [
-          {
-            id: "score",
-            type: "calculated" as const,
-            valueType: "number" as const,
-            key: "total",
-            expression: 0,
-          },
-        ],
-      },
-    ],
+    calculated: [{ id: "score", valueType: "number" as const, key: "total", expression: 0 }],
   };
 
   const editor = nativeHost(govbbFormEditor, destination),

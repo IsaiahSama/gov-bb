@@ -274,264 +274,6 @@
               "message": "Enter your last annual salary as an amount greater than 0, for example 60000"
             }
           ]
-        },
-        {
-          "id": "elapsed",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "subtract",
-            "args": [
-              {
-                "op": "add",
-                "args": [
-                  {
-                    "op": "multiply",
-                    "args": [
-                      {
-                        "answer": "end-year"
-                      },
-                      12
-                    ]
-                  },
-                  {
-                    "answer": "end-month"
-                  }
-                ]
-              },
-              {
-                "op": "add",
-                "args": [
-                  {
-                    "op": "multiply",
-                    "args": [
-                      {
-                        "answer": "start-year"
-                      },
-                      12
-                    ]
-                  },
-                  {
-                    "answer": "start-month"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "no-pay",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "coalesce",
-            "args": [
-              {
-                "answer": "nopay-months"
-              },
-              0
-            ]
-          }
-        },
-        {
-          "id": "net-service",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "subtract",
-            "args": [
-              {
-                "value": "elapsed"
-              },
-              {
-                "value": "no-pay"
-              }
-            ]
-          }
-        },
-        {
-          "id": "months",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "max",
-            "args": [
-              0,
-              {
-                "op": "min",
-                "args": [
-                  {
-                    "value": "net-service"
-                  },
-                  600
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "full-annual",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "op": "divide",
-                "args": [
-                  {
-                    "value": "months"
-                  },
-                  600
-                ]
-              },
-              {
-                "answer": "salary"
-              }
-            ]
-          }
-        },
-        {
-          "id": "full-monthly",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "divide",
-            "args": [
-              {
-                "value": "full-annual"
-              },
-              12
-            ]
-          }
-        },
-        {
-          "id": "reduced-annual",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "full-annual"
-              },
-              0.75
-            ]
-          }
-        },
-        {
-          "id": "reduced-monthly",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "divide",
-            "args": [
-              {
-                "value": "reduced-annual"
-              },
-              12
-            ]
-          }
-        },
-        {
-          "id": "gratuity",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "op": "divide",
-                "args": [
-                  {
-                    "value": "full-annual"
-                  },
-                  4
-                ]
-              },
-              12.5
-            ]
-          }
-        },
-        {
-          "id": "pension-rules",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "end-after-start",
-              "when": {
-                "op": "lte",
-                "left": {
-                  "value": "elapsed"
-                },
-                "right": 0
-              },
-              "actions": [
-                {
-                  "type": "error",
-                  "target": "end-year",
-                  "message": "The date you stopped must be after the date you started"
-                }
-              ]
-            },
-            {
-              "id": "leave-less-than-service",
-              "when": {
-                "op": "gte",
-                "left": {
-                  "value": "no-pay"
-                },
-                "right": {
-                  "value": "elapsed"
-                }
-              },
-              "actions": [
-                {
-                  "type": "error",
-                  "target": "nopay-months",
-                  "message": "Your no-pay leave must be less than your total months of service"
-                }
-              ]
-            },
-            {
-              "id": "short-service",
-              "when": {
-                "op": "lt",
-                "left": {
-                  "value": "months"
-                },
-                "right": 120
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "short-service-warning"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "service-cap",
-              "when": {
-                "op": "gt",
-                "left": {
-                  "value": "net-service"
-                },
-                "right": 600
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "service-cap-notice"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -631,6 +373,253 @@
           "content": "Use these figures as a guide and confirm which pension and gratuity arrangement applies to you. Calculate again to change your answers."
         }
       ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "end-after-start",
+      "when": {
+        "op": "lte",
+        "left": {
+          "value": "elapsed"
+        },
+        "right": 0
+      },
+      "actions": [
+        {
+          "type": "error",
+          "target": "end-year",
+          "message": "The date you stopped must be after the date you started"
+        }
+      ]
+    },
+    {
+      "id": "leave-less-than-service",
+      "when": {
+        "op": "gte",
+        "left": {
+          "value": "no-pay"
+        },
+        "right": {
+          "value": "elapsed"
+        }
+      },
+      "actions": [
+        {
+          "type": "error",
+          "target": "nopay-months",
+          "message": "Your no-pay leave must be less than your total months of service"
+        }
+      ]
+    },
+    {
+      "id": "short-service",
+      "when": {
+        "op": "lt",
+        "left": {
+          "value": "months"
+        },
+        "right": 120
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "short-service-warning"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "service-cap",
+      "when": {
+        "op": "gt",
+        "left": {
+          "value": "net-service"
+        },
+        "right": 600
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "service-cap-notice"
+          ],
+          "value": true
+        }
+      ]
+    }
+  ],
+  "calculated": [
+    {
+      "id": "elapsed",
+      "valueType": "number",
+      "expression": {
+        "op": "subtract",
+        "args": [
+          {
+            "op": "add",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "answer": "end-year"
+                  },
+                  12
+                ]
+              },
+              {
+                "answer": "end-month"
+              }
+            ]
+          },
+          {
+            "op": "add",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "answer": "start-year"
+                  },
+                  12
+                ]
+              },
+              {
+                "answer": "start-month"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-pay",
+      "valueType": "number",
+      "expression": {
+        "op": "coalesce",
+        "args": [
+          {
+            "answer": "nopay-months"
+          },
+          0
+        ]
+      }
+    },
+    {
+      "id": "net-service",
+      "valueType": "number",
+      "expression": {
+        "op": "subtract",
+        "args": [
+          {
+            "value": "elapsed"
+          },
+          {
+            "value": "no-pay"
+          }
+        ]
+      }
+    },
+    {
+      "id": "months",
+      "valueType": "number",
+      "expression": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "min",
+            "args": [
+              {
+                "value": "net-service"
+              },
+              600
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-annual",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "op": "divide",
+            "args": [
+              {
+                "value": "months"
+              },
+              600
+            ]
+          },
+          {
+            "answer": "salary"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-monthly",
+      "valueType": "number",
+      "expression": {
+        "op": "divide",
+        "args": [
+          {
+            "value": "full-annual"
+          },
+          12
+        ]
+      }
+    },
+    {
+      "id": "reduced-annual",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "full-annual"
+          },
+          0.75
+        ]
+      }
+    },
+    {
+      "id": "reduced-monthly",
+      "valueType": "number",
+      "expression": {
+        "op": "divide",
+        "args": [
+          {
+            "value": "reduced-annual"
+          },
+          12
+        ]
+      }
+    },
+    {
+      "id": "gratuity",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "op": "divide",
+            "args": [
+              {
+                "value": "full-annual"
+              },
+              4
+            ]
+          },
+          12.5
+        ]
+      }
     }
   ]
 }

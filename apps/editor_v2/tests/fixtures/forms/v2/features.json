@@ -57,106 +57,6 @@
           ]
         },
         {
-          "id": "months",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "monthsBetween",
-            "args": [
-              "2026-01-01",
-              "2026-03-01"
-            ]
-          }
-        },
-        {
-          "id": "days",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "daysBetween",
-            "args": [
-              "2026-01-01",
-              "2026-03-01"
-            ]
-          }
-        },
-        {
-          "id": "label",
-          "type": "calculated",
-          "valueType": "string",
-          "expression": {
-            "op": "concat",
-            "args": [
-              "Amount: ",
-              {
-                "op": "toText",
-                "args": [
-                  {
-                    "answer": "amount"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "rules",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "branch",
-              "when": {
-                "op": "any",
-                "conditions": [
-                  {
-                    "op": "ne",
-                    "left": {
-                      "answer": "name"
-                    },
-                    "right": "name"
-                  },
-                  {
-                    "op": "contains",
-                    "left": {
-                      "answer": "name"
-                    },
-                    "right": "a"
-                  },
-                  {
-                    "op": "startsWith",
-                    "left": {
-                      "answer": "name"
-                    },
-                    "right": "a"
-                  },
-                  {
-                    "op": "endsWith",
-                    "left": {
-                      "answer": "name"
-                    },
-                    "right": "z"
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setLabel",
-                  "target": "name",
-                  "value": "Updated label"
-                },
-                {
-                  "type": "setCompletionEnabled",
-                  "value": false
-                },
-                {
-                  "type": "goTo",
-                  "target": "result"
-                }
-              ]
-            }
-          ]
-        },
-        {
           "id": "formats",
           "type": "content",
           "kind": "paragraph",
@@ -213,6 +113,103 @@
           ]
         }
       ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "branch",
+      "when": {
+        "op": "any",
+        "conditions": [
+          {
+            "op": "ne",
+            "left": {
+              "answer": "name"
+            },
+            "right": "name"
+          },
+          {
+            "op": "contains",
+            "left": {
+              "answer": "name"
+            },
+            "right": "a"
+          },
+          {
+            "op": "startsWith",
+            "left": {
+              "answer": "name"
+            },
+            "right": "a"
+          },
+          {
+            "op": "endsWith",
+            "left": {
+              "answer": "name"
+            },
+            "right": "z"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setLabel",
+          "target": "name",
+          "value": "Updated label"
+        },
+        {
+          "type": "setCompletionEnabled",
+          "target": "questions",
+          "value": false
+        },
+        {
+          "type": "goTo",
+          "from": "questions",
+          "target": "result"
+        }
+      ]
+    }
+  ],
+  "calculated": [
+    {
+      "id": "months",
+      "valueType": "number",
+      "expression": {
+        "op": "monthsBetween",
+        "args": [
+          "2026-01-01",
+          "2026-03-01"
+        ]
+      }
+    },
+    {
+      "id": "days",
+      "valueType": "number",
+      "expression": {
+        "op": "daysBetween",
+        "args": [
+          "2026-01-01",
+          "2026-03-01"
+        ]
+      }
+    },
+    {
+      "id": "label",
+      "valueType": "string",
+      "expression": {
+        "op": "concat",
+        "args": [
+          "Amount: ",
+          {
+            "op": "toText",
+            "args": [
+              {
+                "answer": "amount"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

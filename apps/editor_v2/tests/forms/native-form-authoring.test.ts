@@ -52,19 +52,10 @@ const form: AnyFormDefinition = {
       type: "page",
       role: "questions",
       title: "First page",
-      elements: [
-        { id: "original", type: "question", kind: "text", key: "name", label: "Name" },
-        {
-          id: "score",
-          type: "calculated",
-          valueType: "number",
-          key: "amount",
-          submit: true,
-          expression: 0,
-        },
-      ],
+      elements: [{ id: "original", type: "question", kind: "text", key: "name", label: "Name" }],
     },
   ],
+  calculated: [{ id: "score", valueType: "number", key: "amount", submit: true, expression: 0 }],
 };
 
 function setup(value: AnyFormDefinition = form) {
@@ -282,10 +273,7 @@ test("a --- page named from its title, and a new calculated value, avoid the for
 
   // The calculated value "score" submits under the key "calculated", the id a new one starts from
   const keyed = structuredClone(form);
-  Object.assign(
-    nativeBlocks(keyed).find((block) => block.id === "score")!,
-    { key: "calculated" },
-  );
+  keyed.calculated![0]!.key = "calculated";
   const calculated = setup(keyed);
 
   try {
@@ -391,11 +379,13 @@ test("new options allocate stable values and changing presentation updates the s
   const editor = setup(value);
 
   try {
+    // After the last option: the page's calculated value follows its questions (#43)
     editor.update(
       () =>
-        $getRoot().append(
-          $createOptionNode("multiple-choice").append($createTextNode("New number")),
-        ),
+        $getRoot()
+          .getChildren()
+          .find((node) => $native(node).option?.id === "b")!
+          .insertAfter($createOptionNode("multiple-choice").append($createTextNode("New number"))),
       { discrete: true },
     );
     const before = questions(exported(editor)).at(-1)!;

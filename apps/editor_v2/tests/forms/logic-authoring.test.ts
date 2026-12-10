@@ -394,29 +394,28 @@ test("a native composite follow-up keeps one owner per inner target and includes
       { discrete: true },
     );
 
+    // Each follow-up's logic block holds one rule, and export lists the rules at form level (#43)
     const form = nativeRegistryForm(editor),
-      logic = nativeBlocks(form).filter((block) => block.type === "logic");
+      logic = form.logic ?? [];
 
     expect(logic).toHaveLength(2);
     const owners = new Map<string, number>();
 
-    for (const block of logic) {
+    for (const rule of logic) {
       const refs: { kind: string; id: string; ownerId?: string }[] = [];
-      visitNativeReferences(
-        { ...form, steps: [{ ...form.steps[0]!, elements: [block] }] },
-        (reference) => refs.push(reference),
+      visitNativeReferences({ ...form, steps: [], logic: [rule] }, (reference) =>
+        refs.push(reference),
       );
       expect(refs).toContainEqual(
         expect.objectContaining({ kind: "option", id: yesId, ownerId: outerId }),
       );
 
-      for (const rule of block.rules)
-        for (const action of rule.actions)
-          if (action.type === "setVisible")
-            for (const target of action.targets) {
-              const key = JSON.stringify(target);
-              owners.set(key, (owners.get(key) ?? 0) + 1);
-            }
+      for (const action of rule.actions)
+        if (action.type === "setVisible")
+          for (const target of action.targets) {
+            const key = JSON.stringify(target);
+            owners.set(key, (owners.get(key) ?? 0) + 1);
+          }
     }
 
     expect([...owners.values()].every((count) => count === 1)).toBe(true);
@@ -539,10 +538,10 @@ test("native follow-ups consolidate each answer's targets and undo the insertion
     add(yesKey, "Second detail");
 
     const before = nativeRegistryForm(editor),
-      rule = nativeBlocks(before).find((block) => block.type === "logic")!;
+      rule = before.logic![0]!;
 
-    expect(nativeBlocks(before).filter((block) => block.type === "logic")).toHaveLength(1);
-    expect(rule.type === "logic" && rule.rules[0]!.actions[0]).toMatchObject({
+    expect(before.logic).toHaveLength(1);
+    expect(rule.actions[0]).toMatchObject({
       type: "setVisible",
       targets: expect.arrayContaining(
         nativeBlocks(before)
@@ -552,7 +551,7 @@ test("native follow-ups consolidate each answer's targets and undo the insertion
     });
     add(noKey, "Alternative detail");
     const after = nativeRegistryForm(editor);
-    expect(nativeBlocks(after).filter((block) => block.type === "logic")).toHaveLength(2);
+    expect(after.logic).toHaveLength(2);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     await Promise.resolve();
     expect(nativeRegistryForm(editor)).toEqual(before);

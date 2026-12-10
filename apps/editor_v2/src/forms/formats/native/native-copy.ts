@@ -1,7 +1,7 @@
 import { $getRoot, $getState, $setState, type LexicalNode } from "lexical";
 import type {
   AnyFormBlock,
-  AnyFormDefinition,
+  AnyPlacedForm,
   NativeScalar,
   QuestionBase,
   ContentBase,
@@ -347,7 +347,7 @@ function $rewriteNative(
     // A page is the envelope's page; anything else sits on a placeholder page
     const page = block.type === "page";
 
-    const envelope: AnyFormDefinition = {
+    const envelope: AnyPlacedForm = {
       schemaVersion: 2,
       id: "copy",
       title: "",

@@ -1,18 +1,23 @@
 import type { FormEditorDefinition } from "../definition";
 import {
+  nativeBlocks,
   nativeCapabilityMatches,
+  nativeFormFromBlocks,
   nativeFormEntries,
   nativeSteps,
   validateFormDefinition,
   visitNativeReferences,
   type AnyFormBlock,
-  type AnyFormDefinition,
+  type AnyPlacedForm,
   type NativeReference,
 } from "../formats/native/schema";
 import type { FormRegistryEntry } from "./definition";
 
-/** The native envelope supplies only semantic scope; fragment lowering never creates editor pages. */
-export function registryDocument(entry: FormRegistryEntry): AnyFormDefinition {
+/**
+ * The native envelope supplies only semantic scope; fragment lowering never creates editor pages. A fragment's logic
+ * and calculated values stay on its page, where the canvas inserts them (#43).
+ */
+export function registryDocument(entry: FormRegistryEntry): AnyPlacedForm {
   if (entry.scope === "form") return structuredClone(entry.form);
 
   const ids = new Set<string>(),
@@ -123,7 +128,11 @@ export function validateRegistryEntry(
   };
 
   for (const { block, path } of nativeFormEntries(form)) visit(block, path);
-  const result = validateFormDefinition(form, definition.nativeCapabilities);
+
+  const result = validateFormDefinition(
+    nativeFormFromBlocks(form, nativeBlocks(form)),
+    definition.nativeCapabilities,
+  );
 
   const issues = result.diagnostics.filter(
     (issue) =>

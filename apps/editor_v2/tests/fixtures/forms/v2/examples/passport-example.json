@@ -150,32 +150,6 @@
               "message": "Passport number must be at least 6 characters"
             }
           ]
-        },
-        {
-          "id": "passport-alternative",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "use-passport-instead",
-              "when": {
-                "op": "eq",
-                "left": {"answer": "use-passport"},
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "national-id",
-                  "value": false
-                },
-                {
-                  "type": "setVisible",
-                  "targets": ["passport-number"],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -255,6 +229,28 @@
           "type": "content",
           "kind": "paragraph",
           "content": "This page appears only after the host confirms a successful submission. This illustrative form does not apply for a government certificate."
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "use-passport-instead",
+      "when": {
+        "op": "eq",
+        "left": {"answer": "use-passport"},
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "national-id",
+          "value": false
+        },
+        {
+          "type": "setVisible",
+          "targets": ["passport-number"],
+          "value": true
         }
       ]
     }

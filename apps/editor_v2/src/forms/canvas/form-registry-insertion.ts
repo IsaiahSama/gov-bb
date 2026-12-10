@@ -18,6 +18,7 @@ import type {
 import { registryDocument, validateRegistryEntry } from "../form-registry/validation";
 import {
   nativeBlocks,
+  nativeFormFromBlocks,
   nativeSemanticEqual,
   nativeSteps,
   remapNativeForm,
@@ -26,6 +27,7 @@ import {
   type NativeIdentityMaps,
   type AnyFormBlock,
   type AnyFormDefinition,
+  type AnyPlacedForm,
   type ContentBlock,
   type NativeReference,
   type NativeDiagnostic,
@@ -146,12 +148,12 @@ function ownedKeys(form: AnyFormDefinition): Map<string, Set<string>> {
 }
 
 /** Remaps a copy's identities, the references module hooks own inside their configuration included. */
-function remapCopy(
-  form: AnyFormDefinition,
+function remapCopy<F extends AnyPlacedForm>(
+  form: F,
   maps: NativeIdentityMaps,
   definition: FormEditorDefinition,
   check: (reference: NativeReference) => void = () => {},
-): AnyFormDefinition {
+): F {
   const map = (reference: NativeReference): string => {
     if (reference.kind === "context") return reference.id;
     check(reference);
@@ -181,10 +183,7 @@ function remapCopy(
 }
 
 /** The entry keeps its own readable ids until insertion makes them unique in the form (#41). */
-function copyDocument(
-  entry: FormRegistryEntry,
-  definition: FormEditorDefinition,
-): AnyFormDefinition {
+function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition): AnyPlacedForm {
   validateRegistryEntry(entry, definition);
 
   const source = registryDocument(entry),
@@ -247,7 +246,8 @@ export function createRegistryForm(
   if (entry.externalReferences?.length)
     return fail(entry.key, "a new form cannot bind to another draft");
 
-  const form = copyDocument(entry, definition),
+  const copy = copyDocument(entry, definition),
+    form = nativeFormFromBlocks(copy, nativeBlocks(copy)),
     result = validateFormDefinition(form, definition.nativeCapabilities);
 
   if (result.status !== "ready") return fail(entry.key, result.diagnostics[0]!.message);
@@ -263,9 +263,11 @@ export function prepareRegistryEntry(
   // SAFETY: this widening keeps the runtime guard for JavaScript callers even though the TypeScript contract accepts fragments only.
   if (entry.scope === ("form" as string))
     return fail(entry.key, "complete forms must be created by the host");
-  const form = copyDocument(entry, definition);
 
-  const proof = createHeadlessEditor(definition, nativeFormToSerialized(form, definition), {
+  const form = copyDocument(entry, definition),
+    exported = nativeFormFromBlocks(form, nativeBlocks(form));
+
+  const proof = createHeadlessEditor(definition, nativeFormToSerialized(exported, definition), {
     prepare: false,
   });
 
@@ -278,7 +280,7 @@ export function prepareRegistryEntry(
       diagnostics,
     );
 
-    if (diagnostics.length || !nativeSemanticEqual(form, restored))
+    if (diagnostics.length || !nativeSemanticEqual(exported, restored))
       return fail(entry.key, "the installed modules cannot preserve this native definition");
   } finally {
     proof.dispose();
@@ -400,7 +402,7 @@ export function $instantiateRegistryEntry(
   // A fragment's blocks sit on a placeholder page until they join the target page
   const placeholder = prepared.scope === "fragment" ? 1 : 0;
 
-  const template: AnyFormDefinition = {
+  const template: AnyPlacedForm = {
     schemaVersion: 2,
     id: "copy",
     title: "Copy",
@@ -475,7 +477,7 @@ export function $instantiateRegistryEntry(
     combined.splice(nextPage < 0 ? combined.length : nextPage, 0, ...blocks);
 
     const checked = validateFormDefinition(
-      { ...destination, steps: nativeSteps(combined) },
+      nativeFormFromBlocks(destination, combined),
       prepared.definition.nativeCapabilities,
     );
 

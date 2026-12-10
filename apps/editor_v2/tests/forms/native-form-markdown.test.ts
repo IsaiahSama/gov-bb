@@ -126,24 +126,21 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
           title: "Details",
           elements: [
             { id: "first", type: "question", kind: "number", key: "staff", label: "Staff" },
-            {
-              id: "total",
-              type: "calculated",
-              valueType: "number",
-              expression: { op: "add", args: [{ answer: "first" }, 1] },
-            },
-            {
-              id: "rules",
-              type: "logic",
-              rules: [
-                {
-                  id: "require",
-                  when: { op: "gt", left: { value: "total" }, right: 5 },
-                  actions: [{ type: "setRequired", target: "first", value: true }],
-                },
-              ],
-            },
           ],
+        },
+      ],
+      logic: [
+        {
+          id: "require",
+          when: { op: "gt", left: { value: "total" }, right: 5 },
+          actions: [{ type: "setRequired", target: "first", value: true }],
+        },
+      ],
+      calculated: [
+        {
+          id: "total",
+          valueType: "number",
+          expression: { op: "add", args: [{ answer: "first" }, 1] },
         },
       ],
     },
@@ -179,18 +176,11 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
       expect(exported.diagnostics).toEqual([]);
       // The page takes its title; the question its submitted key, so the key it submits doesn't change
       expect(nativeBlocks(exported.schema!)[0]).toMatchObject({ id: "details", type: "page" });
-      expect(nativeBlocks(exported.schema!).slice(1, 4)).toMatchObject([
-        { id: "staff", type: "question" },
-        { id: "total-staff", expression: { args: [{ answer: "staff" }, 1] } },
-        {
-          rules: [
-            {
-              when: { left: { value: "total-staff" } },
-              actions: [{ target: "staff" }],
-            },
-          ],
-        },
-      ]);
+      expect(exported.schema).toMatchObject({
+        steps: [{ elements: [{ id: "staff", type: "question" }] }],
+        calculated: [{ id: "total-staff", expression: { args: [{ answer: "staff" }, 1] } }],
+        logic: [{ when: { left: { value: "total-staff" } }, actions: [{ target: "staff" }] }],
+      });
       expect(nativeBlocks(exported.schema!)[1]).not.toHaveProperty("key");
       expect(govbbFormCodec.prepare(prepared.source).migrated).toBeUndefined();
     } finally {
@@ -219,16 +209,7 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
           type: "page",
           role: "questions",
           title: "Details",
-          elements: [
-            {
-              id: "total",
-              type: "calculated",
-              valueType: "number",
-              key: "total-staff",
-              submit: true,
-              expression: 1,
-            },
-          ],
+          elements: [],
         },
         {
           id: "household",
@@ -239,6 +220,9 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
           elements: [{ id: "member", type: "question", kind: "text", label: "Member" }],
         },
         { id: "extra", type: "page", role: "questions", title: "Members", elements: [] },
+      ],
+      calculated: [
+        { id: "total", valueType: "number", key: "total-staff", submit: true, expression: 1 },
       ],
     },
     govbbFormEditor,
@@ -276,10 +260,9 @@ test("a refused page id renamed from its title avoids the form-level keys, a cal
         "household",
         "members-2",
       ]);
-      expect(exported.schema!.steps[0]!.elements[0]).toMatchObject({
-        id: "total-staff",
-        key: "total-staff",
-      });
+      expect(exported.schema!.calculated).toMatchObject([
+        { id: "total-staff", key: "total-staff" },
+      ]);
     } finally {
       opened.dispose();
     }

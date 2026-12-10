@@ -3706,30 +3706,6 @@
                 "type": "content"
               },
               {
-                "id": "closure-follow-up",
-                "rules": [
-                  {
-                    "id": "show-closure",
-                    "when": {
-                      "op": "selected",
-                      "question": "close-road",
-                      "option": "yes"
-                    },
-                    "actions": [
-                      {
-                        "type": "setVisible",
-                        "targets": [
-                          "closure-duration",
-                          "closure-warning"
-                        ],
-                        "value": true
-                      }
-                    ]
-                  }
-                ],
-                "type": "logic"
-              },
-              {
                 "id": "roads",
                 "kind": "long-text",
                 "label": "Which roads?",
@@ -3891,6 +3867,26 @@
                   ]
                 },
                 "type": "content"
+              }
+            ]
+          }
+        ],
+        "logic": [
+          {
+            "id": "show-closure",
+            "when": {
+              "op": "selected",
+              "question": "close-road",
+              "option": "yes"
+            },
+            "actions": [
+              {
+                "type": "setVisible",
+                "targets": [
+                  "closure-duration",
+                  "closure-warning"
+                ],
+                "value": true
               }
             ]
           }

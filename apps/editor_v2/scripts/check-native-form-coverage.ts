@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { FormEditorDefinition } from "../src/forms/definition";
 import {
+  nativeBlocks,
   nativeCapabilityMatches,
+  nativeFormFromBlocks,
   nativeSemanticEqual,
   validateFormDefinition,
   type AnyFormDefinition,
@@ -252,11 +254,15 @@ export function nativeEvidenceContains(
     if (row.category === "registry") return node.key === row.name && node.scope === claim.scope;
 
     if (row.category === "field" || row.category === "content") {
+      // A form holds its rules and calculated values at form level (#43); a registry fragment holds them as blocks
       if (
         row.category === "content" &&
         (claim.blockType === "logic" || claim.blockType === "calculated")
-      )
-        return node.type === claim.blockType;
+      ) {
+        const items = node[claim.blockType];
+
+        return node.type === claim.blockType || (Array.isArray(items) && items.length > 0);
+      }
 
       return (
         node.type === (row.category === "field" ? "question" : "content") &&
@@ -328,7 +334,8 @@ export function checkNativeCoverageEvidence(
           continue;
         }
 
-        documents.push(registryDocument(current));
+        const document = registryDocument(current);
+        documents.push(nativeFormFromBlocks(document, nativeBlocks(document)));
       }
     } else {
       errors.push(`Evidence must contain native v2 definitions: ${path}`);

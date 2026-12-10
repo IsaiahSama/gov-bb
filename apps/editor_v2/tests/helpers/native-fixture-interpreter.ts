@@ -2,7 +2,7 @@
  * This proof intentionally covers the seven non-repeating fixtures, not a respondent runtime. */
 import assert from "node:assert/strict";
 import type {
-  LogicAction as Action,
+  FormLogicAction as Action,
   Condition,
   Expression,
   FormDefinitionV2 as FormDefinition,
@@ -74,8 +74,12 @@ function parse(question: Question, raw: RawAnswer): Result {
 }
 
 export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10-04") {
-  // Each page, then the elements it holds
-  const all = form.steps.flatMap((step) => [step, ...step.elements]);
+  // Each page, then the elements it holds, then the form's calculated values (#43)
+  const all = [
+    ...form.steps.flatMap((step) => [step, ...step.elements]),
+    ...(form.calculated ?? []).map((value) => ({ ...value, type: "calculated" as const })),
+  ];
+
   const blocks = new Map(all.map((block) => [block.id, block]));
   assert.equal(blocks.size, all.length, `${form.id}: duplicate block ID`);
   const questions = all.filter((block): block is Question => block.type === "question");
@@ -89,9 +93,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
     assert.equal(new Set(keys).size, keys.length, `${form.id}: duplicate answer key on ${step.id}`);
   }
 
-  const rules = all.flatMap((block) =>
-    block.type === "logic" ? block.rules.filter((rule) => rule.enabled !== false) : [],
-  );
+  const rules = (form.logic ?? []).filter((rule) => rule.enabled !== false);
 
   const assignments = (type: Action["type"], id: string) =>
     rules.flatMap((rule) =>
@@ -456,9 +458,9 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   }
 
   const values = Object.fromEntries(
-    all
-      .filter((block) => block.type === "calculated")
-      .map((block) => [block.id, read(`value:${block.id}`)]),
+    all.flatMap((block) =>
+      block.type === "calculated" ? [[block.id, read(`value:${block.id}`)]] : [],
+    ),
   );
 
   const visible = Object.fromEntries(
@@ -576,12 +578,11 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
 
   const route = form.steps.filter((step) => visible[step.id]).map((step) => step.id);
 
-  const review = questions
-    .filter(
-      (question) =>
-        question.review !== false && visible[question.id] && answers[question.id] !== Missing,
-    )
-    .map((question) => question.id);
+  const review = questions.flatMap((question) =>
+    question.review !== false && visible[question.id] && answers[question.id] !== Missing
+      ? [question.id]
+      : [],
+  );
 
   return {
     values,

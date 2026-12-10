@@ -3,10 +3,18 @@ import type {
   AnyFormBlock,
   AnyFormDefinition,
   AnyFormStep,
+  AnyPlacedForm,
+  AnyPlacedStep,
   Condition,
   ContentBlock,
   Expression,
   FormBlock,
+  FormCalculated,
+  FormLogicAction,
+  FormLogicRule,
+  LogicAction,
+  LogicBlock,
+  LogicRule,
   NativeScope,
   RichText,
   RichTextInline,
@@ -211,12 +219,20 @@ export function visitNativeBlockReferences(
     case "calculated":
       if (block.expression !== undefined) expression(block.expression, [...path, "expression"]);
       break;
-    case "logic":
-      block.rules.forEach((rule, ruleIndex) => {
+    case "logic": {
+      // A form-level rule (#43) also names its pages: its scope, and the page a goTo leaves
+      const rules: readonly (LogicRule | FormLogicRule)[] = block.rules;
+
+      rules.forEach((rule, ruleIndex) => {
         const at = [...path, "rules", ruleIndex];
+        const actions: readonly (LogicAction | FormLogicAction)[] = rule.actions;
+
+        if ("scope" in rule && rule.scope !== undefined) emit("page", rule.scope, [...at, "scope"]);
         condition(rule.when, [...at, "when"]);
-        rule.actions.forEach((action, index) => {
+        actions.forEach((action, index) => {
           const actionPath = [...at, "actions", index];
+
+          if ("from" in action) emit("page", action.from, [...actionPath, "from"]);
 
           if (action.type === "setVisible")
             action.targets.forEach((item, targetIndex) =>
@@ -226,7 +242,9 @@ export function visitNativeBlockReferences(
             emit(
               action.type === "setValue"
                 ? "value"
-                : action.type === "setTitle" || action.type === "goTo"
+                : action.type === "setTitle" ||
+                    action.type === "goTo" ||
+                    action.type === "setCompletionEnabled"
                   ? "page"
                   : action.type === "setRequired" || action.type === "setLabel"
                     ? "question"
@@ -241,37 +259,229 @@ export function visitNativeBlockReferences(
         });
       });
       break;
+    }
   }
 }
 
 /** Each page, then its elements: the order the canvas edits in, with each block's path in the nested definition. */
 export const nativeFormEntries = (
-  form: Pick<AnyFormDefinition, "steps">,
+  form: Pick<AnyPlacedForm, "steps">,
 ): { block: AnyFormBlock; path: (string | number)[] }[] =>
   form.steps.flatMap((step, index) => [
     { block: step, path: ["steps", index] },
     ...step.elements.map((block, at) => ({ block, path: ["steps", index, "elements", at] })),
   ]);
 
-/** The flat run the canvas edits: each page, without its elements, followed by them (#42). */
-export const nativeBlocks = (form: Pick<AnyFormDefinition, "steps">): AnyFormBlock[] =>
-  form.steps.flatMap(({ elements, ...page }) => [page, ...elements]);
+// The first of base, base-2, base-3… not taken, which it then takes: model/identities' claimId, which the schema
+// can't import
+function claim(base: string, taken: Set<string>) {
+  let id = base;
+
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  taken.add(id);
+
+  return id;
+}
+
+// The page a form-level rule sits on: the repeating page it runs per entry of, or the page its goTo leaves or its
+// setCompletionEnabled names
+const rulePage = (rule: FormLogicRule) =>
+  rule.scope ??
+  rule.actions.flatMap((action) =>
+    action.type === "goTo"
+      ? [action.from]
+      : action.type === "setCompletionEnabled"
+        ? [action.target]
+        : [],
+  )[0];
+
+/**
+ * Where the canvas places form-level logic and calculated values (#43), each in turn so export reads them back in
+ * the same order. One with a scope or a page sits on that page. Any other rule sits on the page of the first thing
+ * it changes, if that page doesn't repeat, isn't before the previous rule's page and isn't past the next page a rule
+ * names. Anything else sits on the first page that doesn't repeat, at or after the previous one's page. A page holds
+ * its calculated values, then one logic block of its rules, after its elements.
+ */
+export function nativePlacedSteps(
+  form: Pick<AnyPlacedForm, "steps" | "logic" | "calculated">,
+): AnyPlacedStep[] {
+  const steps = form.steps.map((step) => ({ ...step, elements: [...step.elements] })),
+    index = (id: string | undefined) => steps.findIndex((step) => step.id === id);
+
+  const placer = () => {
+    let at = 0;
+
+    return (page: string | undefined, near?: number, limit = steps.length) => {
+      const next = [
+        index(page),
+        near !== undefined && near >= at && near <= limit && !steps[near]?.repeat ? near : -1,
+        steps.findIndex((step, i) => i >= at && !step.repeat),
+      ].find((i) => i >= 0);
+
+      if (next !== undefined) at = next;
+
+      return steps[at];
+    };
+  };
+
+  const placeValue = placer();
+
+  for (const { scope, ...value } of form.calculated ?? [])
+    placeValue(scope)?.elements.push({ ...value, type: "calculated" });
+
+  const rules = form.logic ?? [],
+    placeRule = placer(),
+    blocks = new Map<AnyPlacedStep, LogicBlock>(),
+    taken = new Set(steps.flatMap((step) => [step.id, ...step.elements.map(({ id }) => id)])),
+    pageOf = new Map(
+      steps.flatMap((step, i) => [
+        [step.id, i] as const,
+        ...step.elements.map(({ id }) => [id, i] as const),
+      ]),
+    );
+
+  // The page of the first thing a rule changes
+  const near = (rule: FormLogicRule) =>
+    rule.actions
+      .flatMap((action) =>
+        action.type === "setVisible"
+          ? action.targets.map((target) =>
+              typeof target === "string"
+                ? target
+                : "question" in target
+                  ? target.question
+                  : target.list,
+            )
+          : [action.target],
+      )
+      .map((id) => pageOf.get(id))
+      .find((page) => page !== undefined);
+
+  // How far each rule may go: no further than the next rule with a page of its own
+  const limits = rules.map(() => steps.length);
+
+  for (let i = rules.length - 2, limit = steps.length; i >= 0; i--) {
+    const own = index(rulePage(rules[i + 1]!));
+
+    if (own >= 0) limit = Math.min(limit, own);
+    limits[i] = limit;
+  }
+
+  for (const [i, formRule] of rules.entries()) {
+    const step = placeRule(rulePage(formRule), near(formRule), limits[i]),
+      { scope: _, ...rule } = formRule;
+
+    if (!step) continue;
+    let block = blocks.get(step);
+
+    if (!block) {
+      block = { id: claim(`${step.id}-logic`, taken), type: "logic", rules: [] };
+      blocks.set(step, block);
+      step.elements.push(block);
+    }
+
+    block.rules.push({
+      ...rule,
+      actions: rule.actions.map((action) =>
+        action.type === "goTo"
+          ? { type: action.type, target: action.target }
+          : action.type === "setCompletionEnabled"
+            ? { type: action.type, value: action.value }
+            : action,
+      ),
+    });
+  }
+
+  return steps;
+}
+
+/** The flat run the canvas edits: each page, without its elements, followed by them (#42) and what it places there. */
+export const nativeBlocks = (
+  form: Pick<AnyPlacedForm, "steps" | "logic" | "calculated">,
+): AnyFormBlock[] =>
+  nativePlacedSteps(form).flatMap(({ elements, ...page }) => [page, ...elements]);
 
 /** Groups a flat run that starts with a page into steps: each page holds the blocks after it (#42). */
-export const nativeSteps = (blocks: readonly AnyFormBlock[]): AnyFormStep[] =>
-  blocks.reduce<AnyFormStep[]>((steps, block) => {
+export const nativeSteps = (blocks: readonly AnyFormBlock[]): AnyPlacedStep[] =>
+  blocks.reduce<AnyPlacedStep[]>((steps, block) => {
     if (block.type === "page") steps.push({ ...block, elements: [] });
     else steps.at(-1)!.elements.push(block);
 
     return steps;
   }, []);
 
-export function visitNativeReferences(
-  form: AnyFormDefinition,
-  visitor: NativeReferenceVisitor,
-): void {
+/**
+ * The form with `blocks` as its content (#43): each page holds its questions and content, and its logic rules and
+ * calculated values move to form level. One on a repeating page takes it as its `scope`; a goTo names the page it
+ * leaves and setCompletionEnabled its page. A rule id used again takes the next free suffix: v2's rule ids are unique
+ * across the form, the canvas's only within their logic block.
+ */
+export function nativeFormFromBlocks(
+  form: AnyPlacedForm,
+  blocks: readonly AnyFormBlock[],
+): AnyFormDefinition {
+  const { steps: _, logic: __, calculated: ___, ...rest } = form;
+
+  const steps: AnyFormStep[] = [],
+    logic: FormLogicRule[] = [],
+    calculated: FormCalculated[] = [],
+    ruleIds = new Set<string>();
+
+  for (const block of blocks) {
+    if (block.type === "page") {
+      steps.push({ ...block, elements: [] });
+      continue;
+    }
+
+    const page = steps.at(-1)!,
+      scope = page.repeat && { scope: page.id };
+
+    if (block.type === "logic")
+      for (const rule of block.rules)
+        logic.push({
+          ...rule,
+          id: claim(rule.id, ruleIds),
+          actions: rule.actions.map((action) =>
+            action.type === "goTo"
+              ? { ...action, from: page.id }
+              : action.type === "setCompletionEnabled"
+                ? { ...action, target: page.id }
+                : action,
+          ),
+          ...scope,
+        });
+    else if (block.type === "calculated") {
+      const { type: _type, ...value } = block;
+      calculated.push({ ...value, ...scope });
+    } else page.elements.push(block);
+  }
+
+  return {
+    ...rest,
+    steps,
+    ...(logic.length > 0 && { logic }),
+    ...(calculated.length > 0 && { calculated }),
+  };
+}
+
+export function visitNativeReferences(form: AnyPlacedForm, visitor: NativeReferenceVisitor): void {
   for (const { block, path } of nativeFormEntries(form))
     visitNativeBlockReferences(block, visitor, path);
+
+  form.calculated?.forEach((value, index) => {
+    const at = ["calculated", index];
+
+    if (value.scope !== undefined)
+      visitor({ kind: "page", id: value.scope, path: [...at, "scope"], blockId: value.id });
+    visitNativeBlockReferences({ ...value, type: "calculated" }, visitor, at);
+  });
+
+  // A rule visits as a logic block of one rule, its paths from the rule
+  form.logic?.forEach((rule, index) =>
+    visitNativeBlockReferences({ id: rule.id, type: "logic", rules: [rule] }, (reference) =>
+      visitor({ ...reference, path: ["logic", index, ...reference.path.slice(2)] }),
+    ),
+  );
 
   if (form.description !== undefined)
     visitNativeBlockReferences(
@@ -298,10 +508,7 @@ export type NativeIdentityMaps = {
   keys?: ReadonlyMap<string, string>;
 };
 
-export function remapNativeForm(
-  form: AnyFormDefinition,
-  maps: NativeIdentityMaps,
-): AnyFormDefinition {
+export function remapNativeForm<F extends AnyPlacedForm>(form: F, maps: NativeIdentityMaps): F {
   const result = structuredClone(form);
 
   const setPath = (path: NativePath, value: string) => {
@@ -359,6 +566,13 @@ export function remapNativeForm(
   };
 
   for (const { block } of nativeFormEntries(result)) own(block);
+
+  for (const value of result.calculated ?? []) {
+    const old = value.id;
+    value.id = maps.blocks.get(old) ?? old;
+
+    if (value.key !== undefined && maps.keys?.has(old)) value.key = maps.keys.get(old)!;
+  }
 
   return result;
 }

@@ -232,35 +232,32 @@ try {
         title: "Details",
         elements: [
           { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
-          {
-            id: "rate",
-            type: "calculated",
-            valueType: "number",
-            expression: {
-              op: "lookup",
-              args: [{ answer: "amount" }],
-              entries: [{ key: 0, value: 1 }],
-              fallback: 0,
-            },
-          },
-          {
-            id: "rules",
-            type: "logic",
-            rules: [
-              {
-                id: "limit",
-                when: { op: "eq", left: { answer: "amount", scope: "form" }, right: 100 },
-                actions: [{ type: "setCompletionEnabled", value: false }],
-              },
-            ],
-          },
         ],
+      },
+    ],
+    logic: [
+      {
+        id: "limit",
+        when: { op: "eq", left: { answer: "amount", scope: "form" }, right: 100 },
+        actions: [{ type: "setCompletionEnabled", target: "details", value: false }],
+      },
+    ],
+    calculated: [
+      {
+        id: "rate",
+        valueType: "number",
+        expression: {
+          op: "lookup",
+          args: [{ answer: "amount" }],
+          entries: [{ key: 0, value: 1 }],
+          fallback: 0,
+        },
       },
     ],
   });
 
   const when = (document) =>
-    nativeBlocks(document).find((block) => block.id === "rules").rules[0].when;
+    nativeBlocks(document).find((block) => block.id === "limit").rules[0].when;
 
   const lookupKey = (document) =>
     nativeBlocks(document).find((block) => block.id === "rate").expression.entries[0].key;
@@ -371,7 +368,7 @@ try {
   await more("Condition options", "Wrap in group");
   const afterWrap = await exported();
   const expectedWrapped = structuredClone(beforeWrap);
-  nativeBlocks(expectedWrapped).find((block) => block.id === "rules").rules[0].when = {
+  nativeBlocks(expectedWrapped).find((block) => block.id === "limit").rules[0].when = {
     op: "all",
     conditions: [comparison],
   };
@@ -415,7 +412,7 @@ try {
 
   const grouped = await exported();
   const children = [comparison, { op: "empty", value: { answer: "amount" } }];
-  nativeBlocks(grouped).find((block) => block.id === "rules").rules[0].when = {
+  nativeBlocks(grouped).find((block) => block.id === "limit").rules[0].when = {
     op: "all",
     conditions: children,
   };

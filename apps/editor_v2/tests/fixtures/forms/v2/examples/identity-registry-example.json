@@ -89,69 +89,6 @@
           ]
         },
         {
-          "id": "applicant-identity-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "applicant-active",
-              "when": true,
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-name",
-                    "applicant-national-id",
-                    "applicant-no-national-id"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "applicant-use-passport",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  true,
-                  {
-                    "op": "eq",
-                    "left": {
-                      "answer": "applicant-no-national-id"
-                    },
-                    "right": true
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-national-id"
-                  ],
-                  "value": false
-                },
-                {
-                  "type": "setRequired",
-                  "target": "applicant-national-id",
-                  "value": false
-                },
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-passport"
-                  ],
-                  "value": true
-                },
-                {
-                  "type": "setRequired",
-                  "target": "applicant-passport",
-                  "value": true
-                }
-              ]
-            }
-          ]
-        },
-        {
           "id": "include-spouse",
           "type": "question",
           "kind": "boolean",
@@ -232,81 +169,6 @@
               "message": "Enter a passport number using 30 characters or fewer"
             }
           ]
-        },
-        {
-          "id": "spouse-identity-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "spouse-active",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "include-spouse"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "spouse-name",
-                    "spouse-national-id",
-                    "spouse-no-national-id"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "spouse-use-passport",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "eq",
-                    "left": {
-                      "answer": "include-spouse"
-                    },
-                    "right": true
-                  },
-                  {
-                    "op": "eq",
-                    "left": {
-                      "answer": "spouse-no-national-id"
-                    },
-                    "right": true
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "spouse-national-id"
-                  ],
-                  "value": false
-                },
-                {
-                  "type": "setRequired",
-                  "target": "spouse-national-id",
-                  "value": false
-                },
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "spouse-passport"
-                  ],
-                  "value": true
-                },
-                {
-                  "type": "setRequired",
-                  "target": "spouse-passport",
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -339,6 +201,134 @@
             },
             "."
           ]
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "applicant-active",
+      "when": true,
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-name",
+            "applicant-national-id",
+            "applicant-no-national-id"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "applicant-use-passport",
+      "when": {
+        "op": "all",
+        "conditions": [
+          true,
+          {
+            "op": "eq",
+            "left": {
+              "answer": "applicant-no-national-id"
+            },
+            "right": true
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-national-id"
+          ],
+          "value": false
+        },
+        {
+          "type": "setRequired",
+          "target": "applicant-national-id",
+          "value": false
+        },
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-passport"
+          ],
+          "value": true
+        },
+        {
+          "type": "setRequired",
+          "target": "applicant-passport",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "spouse-active",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "include-spouse"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "spouse-name",
+            "spouse-national-id",
+            "spouse-no-national-id"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "spouse-use-passport",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "eq",
+            "left": {
+              "answer": "include-spouse"
+            },
+            "right": true
+          },
+          {
+            "op": "eq",
+            "left": {
+              "answer": "spouse-no-national-id"
+            },
+            "right": true
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "spouse-national-id"
+          ],
+          "value": false
+        },
+        {
+          "type": "setRequired",
+          "target": "spouse-national-id",
+          "value": false
+        },
+        {
+          "type": "setVisible",
+          "targets": [
+            "spouse-passport"
+          ],
+          "value": true
+        },
+        {
+          "type": "setRequired",
+          "target": "spouse-passport",
+          "value": true
         }
       ]
     }
