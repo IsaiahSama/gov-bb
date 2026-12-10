@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { serviceContractRecipeSchema } from "./service-contract.type";
-import { formDefinitionSchema } from "./v2/form";
+import { formDefinitionSchema, formSchemaVersion } from "./v2/form";
 
 /**
  * Canonical serialization for recipe files (#2487).
@@ -168,14 +168,14 @@ function orderKeys(
  * them is the point.
  *
  * A v2 definition (#92) carries `schemaVersion` and a v1 recipe never does, so
- * that picks the schema and v1 output is unchanged. In v2 every record key
+ * `formSchemaVersion` (#10) picks the schema and v1 output is unchanged. In v2 every record key
  * keeps its stored order: none is an enum, and the order of
  * `overrides.validation` and `overrides.options` is the order rules and
  * options are added in (#8).
  */
 export function canonicalizeRecipe<T>(recipe: T): T {
   const schema =
-    typeof recipe === "object" && recipe !== null && "schemaVersion" in recipe
+    formSchemaVersion(recipe) === 2
       ? formDefinitionSchema
       : serviceContractRecipeSchema;
   return canonicalize(recipe, schema) as T;
