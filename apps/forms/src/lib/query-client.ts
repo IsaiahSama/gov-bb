@@ -6,16 +6,15 @@ import { QueryClient } from "@tanstack/react-query";
  * Two classes of data live here:
  *
  *  • service-contract  — raw ServiceContract from the API, mapped to
- *    ClientServiceContract.  Re-validated every minute so version changes
- *    are picked up on the next navigation.
+ *    ClientServiceContract.  Once a minute old, the next load serves it
+ *    once more and refetches it in the background (#172).
  *
  *  • form-schema       — fully-built FormMeta (Zod schema + steps + defaults).
- *    Keyed by [formId, version] so a version bump automatically produces a
- *    fresh entry.  staleTime: Infinity because the same (formId, version)
- *    pair is deterministic and never needs rebuilding.
+ *    Keyed by [formId, preview].  Built once per contract: a refetch that
+ *    brings a different contract drops it, and the next load rebuilds it.
  *
- * The gcTime (5 min for contracts, 30 min for built forms) controls how long
- * unused entries remain in memory after all subscribers dismount.
+ * Their own gcTime (10 min for contracts, 30 min for built forms) controls how
+ * long unused entries remain in memory after their last fetch.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
