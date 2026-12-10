@@ -3,7 +3,10 @@ import { SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
 import type { Message } from "@aws-sdk/client-sqs";
 import { SqsProducerService } from "./sqs-producer.service";
 import { SqsConsumerService } from "./sqs-consumer.service";
-import type { SubmissionCreatedEvent } from "../submissions.types";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "../submissions.types";
 
 vi.mock("@aws-sdk/client-sqs");
 
@@ -120,6 +123,36 @@ describe("SQS round trip (producer → consumer)", () => {
     const received = await roundTrip(FULL_EVENT, 1);
 
     expect(received.isSmokeSubmission).toBe(true);
+  });
+
+  it("carries the definition format stamped in meta (#47)", async () => {
+    const stamped: SubmissionCreatedEvent = {
+      ...FULL_EVENT,
+      meta: {
+        ...FULL_EVENT.meta,
+        schemaVersion: 2,
+        pinnedFormVersion: null,
+        formSchemaVersion: 1,
+      },
+    };
+
+    const received = await roundTrip(stamped, 1);
+
+    expect(received.meta).toEqual(stamped.meta);
+    expect(formSchemaVersionOf(received.meta)).toBe(1);
+  });
+
+  it("reads a message enqueued without the definition format as v1 (#47)", async () => {
+    // A v2 audit trail, as every in-flight message from before #47 has.
+    const unstamped: SubmissionCreatedEvent = {
+      ...FULL_EVENT,
+      meta: { ...FULL_EVENT.meta, schemaVersion: 2, pinnedFormVersion: null },
+    };
+
+    const received = await roundTrip(unstamped, 1);
+
+    expect(received.meta).not.toHaveProperty("formSchemaVersion");
+    expect(formSchemaVersionOf(received.meta)).toBe(1);
   });
 
   it("leaves payment and isSmokeSubmission absent on an ordinary submission", async () => {

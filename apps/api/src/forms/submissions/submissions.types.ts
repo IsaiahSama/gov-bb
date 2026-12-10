@@ -52,11 +52,22 @@ export interface SubmissionAuditTrailV2 {
   hiddenFieldIds: Record<string, string[] | string[][]>;
   visitedPages: number[];
   submittedAt: string;
+  /** The definition format the submission was validated against (#47): 1 for
+   *  a v1 recipe, 2 for a v2 definition. Not this trail's own `schemaVersion`.
+   *  Rows and queued messages from before #47 have none: read it with
+   *  `formSchemaVersionOf`. */
+  formSchemaVersion?: 1 | 2;
 }
 
 export type SubmissionAuditTrail =
   | SubmissionAuditTrailV1
   | SubmissionAuditTrailV2;
+
+/** A submission's definition format; one from before the stamp was v1, and
+ *  so is a row with no `meta` (the column is nullable). */
+export const formSchemaVersionOf = (
+  meta: SubmissionAuditTrail | null | undefined,
+): 1 | 2 => (meta?.schemaVersion === 2 ? (meta.formSchemaVersion ?? 1) : 1);
 
 export interface SubmissionCreatedEvent {
   submissionId: string;
