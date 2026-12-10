@@ -452,29 +452,6 @@ type BlockEntry = {
   parent?: string;
 };
 
-// The rule types each built-in question kind takes
-const allowedKinds: Record<string, string[]> = {
-  minimum: ["number"],
-  maximum: ["number"],
-  integer: ["number"],
-  minAge: ["date"],
-  maxAge: ["date"],
-  dateBefore: ["date"],
-  dateAfter: ["date"],
-  dateIn: ["date"],
-  minSelections: ["choice"],
-  maxSelections: ["choice"],
-  fileTypes: ["file"],
-  minFiles: ["file"],
-  maxFiles: ["file"],
-  maxFileSize: ["file"],
-  minLength: [...stringFields],
-  maxLength: [...stringFields],
-  pattern: [...stringFields, "opening-hours"],
-  email: [...stringFields],
-  phone: [...stringFields],
-};
-
 /** The checks the contract doesn't make: value types, dependency cycles, layout order and installed modules. */
 function validateSemantics(
   form: AnyFormDefinition,
@@ -729,17 +706,7 @@ function validateSemantics(
           blockId,
         );
 
-      if (
-        ["gt", "gte", "lt", "lte"].includes(condition.op) &&
-        !["number", "date", "time", "unknown"].includes(left)
-      )
-        issue(
-          "condition-type",
-          "Ordered comparisons require numbers, dates or times.",
-          path,
-          blockId,
-        );
-
+      // An ordered comparison of text or a boolean is the contract's `ordered-type` (#153)
       if (["contains", "startsWith", "endsWith"].includes(condition.op) && left !== "string")
         issue("condition-type", "Text comparisons require text operands.", path, blockId);
     }
@@ -855,17 +822,9 @@ function validateSemantics(
           );
       }
 
+      // Which kinds a rule type applies to is the contract's `rule-kind` (#153)
       block.validation?.forEach((validation, index) => {
-        const at = [...path, "validation", index],
-          kinds = allowedKinds[validation.type];
-
-        if (kinds && !kinds.includes(block.kind))
-          issue(
-            "validation-kind",
-            `${validation.type} does not apply to ${block.kind} questions.`,
-            [...at, "type"],
-            block.id,
-          );
+        const at = [...path, "validation", index];
 
         const bound =
           validation.type === "dateAfter" || validation.type === "dateBefore"

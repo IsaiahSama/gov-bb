@@ -268,11 +268,12 @@ describe("native definition structural validation", () => {
         { id: "pattern", type: "pattern", pattern: "[", flags: "", message: "Custom error" },
       ];
     }, "schema");
+    // Moved: which kinds a rule applies to is the validator's (#153)
     rejects((value) => {
       question(value, "name").validation = [
         { id: "minimum", type: "minimum", value: 0, message: "Custom" },
       ];
-    }, "validation-kind");
+    }, "rule-kind");
     rejects((value) => {
       question(value, "amount").validation = [
         { id: "low", type: "minimum", value: 10, message: "Low" },
