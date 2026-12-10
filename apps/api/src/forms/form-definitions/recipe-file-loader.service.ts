@@ -17,6 +17,7 @@ import {
   type PublicFormSummary,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 
 // Resolved relative to this file so the loader works in both the source tree
 // (dev: apps/api/src/forms/form-definitions/recipes/) and the compiled tree
@@ -94,10 +95,12 @@ export type LoadedDefinition = ServiceContractRecipe | v2.FormDefinition;
 /**
  * The checks a v2 definition gets before api v1 loads it (#49): the v2
  * schema, whose refinements check ids and keys and the CAMS connector's keys,
- * an `id` equal to the name it is stored under, and nothing the API doesn't
- * serve yet (`checkServable`, #10). v1's catchment-routing check has nothing
- * to add: v2 routing sits on the CAMS connector, whose schema requires the
- * programme code. Throws on the first failure.
+ * an `id` equal to the name it is stored under, nothing the API doesn't
+ * serve yet (`checkServable`, #10), and the definition validator against
+ * this build's v2 registry (#151), whose every issue the error names by code
+ * and path. v1's catchment-routing check has nothing to add: v2 routing sits
+ * on the CAMS connector, whose schema requires the programme code. Throws on
+ * the first failed check.
  */
 export function parseV2Definition(
   value: unknown,
@@ -120,8 +123,17 @@ export function parseV2Definition(
   if (unservable.length > 0) {
     throw new Error(`Definition ${source}: ${unservable.join("; ")}`);
   }
-  // TODO(#151): run the definition validator here, so a definition whose ids
-  // or `components/…` refs name nothing in this build is refused.
+  const issues = v2.validateDefinition(value, REGISTRY_COMPONENTS_V2);
+  if (issues.length > 0) {
+    throw new Error(
+      `Definition ${source}: ${issues
+        .map(
+          ({ code, path, message }) =>
+            `${code} at ${path.join(".")}: ${message}`,
+        )
+        .join("; ")}`,
+    );
+  }
   return definition;
 }
 

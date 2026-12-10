@@ -829,6 +829,22 @@ describe("RecipeFileLoaderService", () => {
           }),
         /uses goTo, which the API doesn't serve yet/,
       ],
+      [
+        // The definition validator (#151) logs each issue's code and path.
+        "a condition on a question it doesn't have",
+        V2_ID,
+        (d) => (d.logic[0].when.conditions[0].question = "nobody"),
+        /unknown-reference at logic\.0\.when\.conditions\.0/,
+      ],
+      [
+        "an override for a rule its component lacks",
+        V2_ID,
+        (d) =>
+          (d.steps[1].elements[4].overrides.validation = {
+            minLength: { message: "Too short" },
+          }),
+        /override-unknown-id at steps\.1\.elements\.4\.overrides\.validation\.minLength/,
+      ],
     ])(
       "refuses a v2 file with %s, and still loads the v1 one",
       async (_name, name, edit, message) => {
