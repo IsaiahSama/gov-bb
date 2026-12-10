@@ -1336,6 +1336,43 @@ describe("v2 validateDefinition", () => {
       ).toEqual([["unknown-component", at(0, 0, "ref")]]));
   });
 
+  // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.
+  describe("file questions", () => {
+    const fileTypes = {
+      fileTypes: {
+        type: "fileTypes",
+        value: [".pdf", ".jpg"],
+        message: "Upload a PDF or JPG",
+      },
+    };
+    const withUpload = {
+      ...registry,
+      "components/upload-document": { kind: "file", label: "Upload" },
+    } as v2.Registry;
+
+    it.each<[string, object, boolean]>([
+      ["an inline question with none", text("upload", { kind: "file" }), false],
+      [
+        "an inline question with a fileTypes rule",
+        text("upload", {
+          kind: "file",
+          validation: [{ id: "fileTypes", ...fileTypes.fileTypes }],
+        }),
+        true,
+      ],
+      ["a ref that adds none", ref("upload-document"), false],
+      [
+        "a ref that adds one",
+        ref("upload-document", { overrides: { validation: fileTypes } }),
+        true,
+      ],
+    ])("checks %s", (_, element, fits) =>
+      expect(issues(form([page("about", [element])]), withUpload)).toEqual(
+        fits ? [] : [["file-types-missing", at(0, 0)]],
+      ),
+    );
+  });
+
   describe("processors", () => {
     const cams = (config: object, pages: unknown[] = []) =>
       issues(

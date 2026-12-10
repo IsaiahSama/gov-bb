@@ -82,7 +82,8 @@ export type DefinitionIssue = {
     | "address-target"
     | "hidden-without-source"
     | "inline-secret"
-    | "bad-format";
+    | "bad-format"
+    | "file-types-missing";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -547,6 +548,17 @@ export function validateDefinition(
           `A component carries no logic, but this one reads "${r.id}"`,
         );
     }
+    // v1's `checkFileFieldsDeclareTypes` (#2494): the API's upload gate
+    // refuses a file it can't type, which can strand a required upload.
+    if (
+      node?.kind === "file" &&
+      !node.validation?.some(({ type }) => type === "fileTypes")
+    )
+      report(
+        "file-types-missing",
+        path,
+        "A file question says which types it takes: give it a fileTypes rule",
+      );
     if (node?.kind !== "address-lookup") continue;
     const targets = Object.entries(
       (node.config?.targets ?? {}) as Record<string, string>,
