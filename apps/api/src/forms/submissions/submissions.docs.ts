@@ -95,6 +95,10 @@ export function CreateSubmissionDocs() {
       description: "Idempotency-Key header missing or request body invalid",
     }),
     ApiResponse({
+      status: 409,
+      description: "Idempotency-Key already used by another form's submission",
+    }),
+    ApiResponse({
       status: 501,
       description:
         "A v2 form: its processors are not dispatched yet, so nothing is stored",

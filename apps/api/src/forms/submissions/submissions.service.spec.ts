@@ -1,6 +1,7 @@
 import type { Mock } from "vitest";
 import {
   BadRequestException,
+  ConflictException,
   HttpStatus,
   NotImplementedException,
   UnprocessableEntityException,
@@ -650,6 +651,34 @@ describe("SubmissionsService", () => {
 
       expect(payment.process).not.toHaveBeenCalled();
       expect(result.outcome).toBe("duplicate");
+    });
+
+    // #182: the key is unique on its own, so a key stored for another form
+    // can't be reused here. Refuse it, and never answer with the other form's
+    // row (another citizen's response data).
+    it("refuses a key stored for another form with 409, never replaying that row", async () => {
+      const other = makeEntity({ id: "other-form-row", formId: "other-form" });
+      const { service, submissionRepo, txRepo, formDefs, eventEmitter } =
+        makeMocks();
+      // Answers like the database: the stored row only when every condition matches.
+      (submissionRepo.findOne as Mock).mockImplementation(
+        async ({ where }: { where: Partial<FormSubmissionEntity> }) =>
+          Object.entries(where).every(
+            ([k, v]) => other[k as keyof FormSubmissionEntity] === v,
+          )
+            ? other
+            : null,
+      );
+      txRepo.save.mockRejectedValueOnce({
+        code: "23505",
+        constraint: "UQ_form_submissions_idempotency_key",
+      });
+
+      await expect(service.submit(BASE_DTO)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(formDefs.findByFormId).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 

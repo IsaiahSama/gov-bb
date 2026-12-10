@@ -64,8 +64,10 @@ export class SubmissionsService {
       throw AppError.badRequest("Idempotency-Key header is required");
     }
 
+    // Bound to the form (#182): a key stored for another form must never
+    // replay that form's row. The insert below refuses such a key with a 409.
     const existing = await this.submissionRepo.findOne({
-      where: { idempotencyKey },
+      where: { idempotencyKey, formId: dto.formId },
     });
 
     if (existing) return this.replay(existing);
@@ -419,9 +421,12 @@ export class SubmissionsService {
         const constraint = violatedUniqueConstraint(err);
         if (constraint?.includes("idempotency_key")) {
           const winner = await this.submissionRepo.findOne({
-            where: { idempotencyKey },
+            where: { idempotencyKey, formId },
           });
           if (winner) return { row: winner, inserted: false };
+          // The key is unique on its own, so it is taken by another form's
+          // submission: refuse it rather than replay that row (#182).
+          throw AppError.conflict("Idempotency-Key");
         }
         if (
           constraint?.includes("reference_code") &&
