@@ -84,7 +84,7 @@ import type { PageRepeat } from "./pages";
  * | form-level `catchmentRouting` paths           | the connector's `catchmentRouting` question ids | Kept |
  * | `method`, `signatureHeader`, `timeoutMs`, `headers` on a mapped webhook | none: the connector fixes them | Kept where they are v1's defaults, as in the 13 recipes that set them |
  * | `url`, `endpoint`, `auth` on a mapped webhook | none                                            | Kept: v1 ignores them there |
- * | webhook without `mapping`                     | `webhook`                                       | Kept, except an auth header named `Content-Type` or `X-Idempotency-Key` (any case, padded or not), which replaces that header in v1 and has no v2 form (#221) |
+ * | webhook without `mapping`                     | `webhook`                                       | Kept, except an auth header named `Content-Type` or `X-Idempotency-Key` (any case, padded or not), which replaces that header in v1 and has no v2 form (#221), and a literal header value HTTP can't carry unchanged, which v1's HTTP client sends altered (#225) |
  * | webhook `url`                                 | an `endpoint` whose env var holds its base URL  | Kept once ops set the env var per environment (#170) |
  * | both `url` and `endpoint`                     | the `endpoint`                                  | Kept: v1 uses the endpoint |
  * | `endpoint.env`, `secretEnv`                   | the same, named `FORM_WEBHOOK_…`; with `apiKey` auth, `FORM_WEBHOOK_<NAME>_URL` and `FORM_WEBHOOK_<NAME>_KEY` (#208) | Kept once ops rename the env var |
@@ -102,7 +102,8 @@ import type { PageRepeat } from "./pages";
  * `spreadsheet`, a json-logic `url`, `catchment.mdaEmail`, an
  * `endpoint.path` that leaves its base URL, a mapped webhook with delivery
  * settings or headers other than v1's defaults, and a webhook whose auth
- * header is named Content-Type or X-Idempotency-Key. Generic webhooks' env
+ * header is named Content-Type or X-Idempotency-Key, and a literal header
+ * value HTTP can't carry (`headerValue`). Generic webhooks' env
  * vars are renamed `FORM_WEBHOOK_…`, inline secrets move into one, and
  * every `url` becomes an `endpoint`. None of the 95 recipes has a generic
  * webhook: their 36 mapped webhooks become `cams`, which has no URL.
@@ -180,10 +181,12 @@ const processorSchemas = <
   Text extends z.ZodType,
   Amount extends z.ZodType,
   Address extends z.ZodType,
+  Header extends z.ZodType,
 >(
   text: Text,
   amount: Amount,
   address: Address,
+  header: Header,
 ) =>
   z.discriminatedUnion("type", [
     z.strictObject({
@@ -213,7 +216,7 @@ const processorSchemas = <
               .optional(),
           }),
           method: z.enum(["POST", "PUT", "PATCH"]).optional(),
-          headers: z.record(z.string().min(1), text).optional(),
+          headers: z.record(z.string().min(1), header).optional(),
           auth: z
             .discriminatedUnion("scheme", [
               z.strictObject({
@@ -284,6 +287,18 @@ const processorSchemas = <
 
 const nonEmptyText = z.string().min(1);
 const nonNegative = z.number().nonnegative();
+/**
+ * HTTP's header-value rule: tab, visible ASCII and 0x80-0xFF. The HTTP client
+ * strips or drops anything else, such as CR, LF or "Ā", so the value would be
+ * sent altered. A literal is checked here (#225), an expression's value when
+ * the API resolves it.
+ */
+const headerValueMessage =
+  "A header value must be non-empty, with only tab, visible ASCII or characters up to U+00FF";
+const headerValue = nonEmptyText.regex(
+  /^[\t\x20-\x7e\x80-\xff]*$/,
+  headerValueMessage,
+);
 
 export const processorSchema = processorSchemas(
   expression(nonEmptyText, "Must be non-empty text"),
@@ -292,6 +307,7 @@ export const processorSchema = processorSchemas(
     (value) => typeof value !== "object" || !("answer" in value),
     "An answer recipient takes no scope",
   ),
+  expression(headerValue, headerValueMessage),
 );
 export type Processor = z.infer<typeof processorSchema>;
 
@@ -317,6 +333,7 @@ export const resolvedProcessorSchema = processorSchemas(
   nonEmptyText,
   nonNegative,
   nonEmptyText,
+  headerValue,
 );
 export type ResolvedProcessor = z.infer<typeof resolvedProcessorSchema>;
 
