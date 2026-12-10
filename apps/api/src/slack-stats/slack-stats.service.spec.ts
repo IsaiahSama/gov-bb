@@ -742,7 +742,11 @@ describe("SlackStatsService.buildReply — one form", () => {
                 id: "applying-for-who",
                 key: "applying-for",
                 kind: "text",
-                label: "Who are you applying for?",
+                label: [
+                  "Who are you ",
+                  { text: "applying", marks: ["bold"] },
+                  " for?",
+                ],
               },
             ],
           },
