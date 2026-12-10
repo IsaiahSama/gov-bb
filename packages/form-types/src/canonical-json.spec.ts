@@ -337,10 +337,48 @@ describe("a v2 definition (#92)", () => {
           )
         : value;
 
-  // The #88 example, plus a calculated value: its expression recurses
-  // (`z.lazy`) and its unary and binary args are tuples.
+  const [first, ...rest] = offensiveMatterLicence.steps;
+
+  // An expandable holding a callout, its summary a link around marked text.
+  const help = {
+    id: "licence-help",
+    type: "content",
+    content: [
+      "Read the ",
+      {
+        link: "https://www.gov.bb/licences",
+        content: [{ text: "licence rules", marks: ["bold"] }],
+      },
+    ],
+    kind: "expandable",
+    config: {
+      blocks: [
+        {
+          id: "licence-warning",
+          type: "content",
+          content: "Each vehicle is inspected.",
+          kind: "callout",
+          config: {
+            tone: "warning",
+            blocks: [
+              {
+                id: "licence-papers",
+                type: "content",
+                content: "Bring the vehicle's papers.",
+                kind: "paragraph",
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  // The #88 example, plus that rich text and a calculated value: its
+  // expression recurses (`z.lazy`) and its unary and binary args are tuples.
   const definition = {
     ...offensiveMatterLicence,
+    steps: [{ ...first, elements: [...first.elements, help] }, ...rest],
     calculated: [
       {
         id: "years-trading",
@@ -377,12 +415,17 @@ describe("a v2 definition (#92)", () => {
     expect(JSON.stringify((out as typeof definition).calculated)).toBe(
       JSON.stringify(definition.calculated),
     );
+    expect(
+      JSON.stringify((out as typeof definition).steps[0]?.elements.at(-1)),
+    ).toBe(JSON.stringify(help));
   });
 
-  it("keeps the stored order of a ref's validation and options patches", () => {
-    // Their keys are the order rules and options are added in (#8).
+  it("keeps the stored order of a ref's validation, options and config patches", () => {
+    // All three are records. The keys of validation and options are the order
+    // rules and options are added in (#8).
     const ref = {
       overrides: {
+        config: { width: "long", placeholder: "Name" },
         options: { zebra: { value: "zebra", label: "Zebra" }, apple: null },
         validation: { pattern: { message: "Use letters." }, maxLength: null },
         label: "Your pet",
@@ -391,7 +434,6 @@ describe("a v2 definition (#92)", () => {
       ref: "components/pet",
       type: "question",
     };
-    const [first, ...rest] = offensiveMatterLicence.steps;
 
     const out = canonicalizeRecipe({
       ...offensiveMatterLicence,
@@ -407,6 +449,7 @@ describe("a v2 definition (#92)", () => {
           label: "Your pet",
           validation: { pattern: { message: "Use letters." }, maxLength: null },
           options: { zebra: { label: "Zebra", value: "zebra" }, apple: null },
+          config: { width: "long", placeholder: "Name" },
         },
       }),
     );
