@@ -2,12 +2,15 @@ import {
   BadRequestException,
   HttpStatus,
   Logger,
-  NotImplementedException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import type { PlacedForm } from "@govtech-bb/form-runtime";
 import type { v2 } from "@govtech-bb/form-types";
 import { FormSubmissionStatus } from "@/database/entities/form-submission.entity";
 import { ExpressionsService } from "@/expressions/expressions.service";
+import { CatchmentGeometryService } from "@/catchment/catchment-geometry.service";
+import { CatchmentRoutingService } from "@/catchment/catchment-routing.service";
+import { PARISH_ROUTING_POINTS } from "@/catchment/parish-routing-point";
 import { SubmissionsService } from "./submissions.service";
 import { SubmissionPipelineService } from "./submission-pipeline.service";
 import { SubmissionProcessorListener } from "./submission-processor.listener";
@@ -126,7 +129,10 @@ const ANSWERS = {
   about: { name: "Zebedee Quist", email: "zebedee@example.com", band: "a" },
 };
 
-function setUp(definition: PlacedForm) {
+function setUp(
+  definition: PlacedForm,
+  catchment: Pick<CatchmentRoutingService, "resolve"> = { resolve: vi.fn() },
+) {
   const saved: Record<string, unknown>[] = [];
   const repo = {
     findOne: vi.fn().mockResolvedValue(null),
@@ -169,7 +175,6 @@ function setUp(definition: PlacedForm) {
     ),
   ]);
   const events = { emit: vi.fn() };
-  const catchment = { resolve: vi.fn() };
   const expressions = new ExpressionsService();
   const service = new SubmissionsService(
     repo as never,
@@ -243,26 +248,149 @@ describe("SubmissionsService.submit, v2 (#219)", () => {
     },
   );
 
-  // Until #82 routes v2 catchments. `cams` above has no routing, so it's taken.
-  it("refuses a v2 form whose CAMS connector routes by catchment with a 501, storing and emitting nothing", async () => {
-    const routed = {
-      ...cams,
-      config: {
-        ...cams.config,
-        catchmentRouting: { coordinates: "email", parish: "name" },
-      },
-    } as v2.Processor;
-    const { service, repo, emitted, ezpay } = setUp(
-      makeForm([email, routed, payment]),
-    );
+  describe("catchment routing through the CAMS connector (#82)", () => {
+    const routing = new CatchmentRoutingService(new CatchmentGeometryService());
+    routing.onModuleInit();
+    // Inside Sir Winston Scott's catchment (catchment-routing.service.spec.ts).
+    const POINT = "13.0901,-59.5861";
 
-    const err = await submit(service).catch((e: unknown) => e);
+    // The coordinate and parish sit on the "about" page under keys other
+    // than their ids, so the routing must read them by key.
+    const routedForm = (programmeCode = "TEST_PROGRAMME") => {
+      const routed = {
+        type: "cams",
+        config: {
+          ...cams.config,
+          programmeCode,
+          catchmentRouting: { coordinates: "location", parish: "parish" },
+        },
+      } as v2.Processor;
+      const form = makeForm([email, routed]);
+      (form.steps[0].elements as unknown[]).push(
+        { type: "question", id: "location", key: "lat-lon", kind: "hidden" },
+        {
+          type: "question",
+          id: "parish",
+          key: "premises-parish",
+          label: "Parish",
+          kind: "choice",
+          options: Object.keys(PARISH_ROUTING_POINTS).map((value) => ({
+            id: value,
+            label: value,
+            value,
+          })),
+          config: { selection: "single", presentation: "dropdown" },
+        },
+      );
+      return form;
+    };
+    const answers = (more: Record<string, string>) => ({
+      values: { about: { ...ANSWERS.about, ...more } },
+    });
+    // What v1's submit resolves for the same coordinate and base code.
+    const v1 = (coordinates: string, programmeCode = "TEST_PROGRAMME") =>
+      routing.resolve({ formId: "school-fees", programmeCode, coordinates });
 
-    expect(err).toBeInstanceOf(NotImplementedException);
-    expect((err as NotImplementedException).getStatus()).toBe(501);
-    expect(repo.save).not.toHaveBeenCalled();
-    expect(emitted()).toEqual([]);
-    expect(ezpay.createPayment).not.toHaveBeenCalled();
+    it("routes by the coordinate: the polyclinic and composed code in the event and the response", async () => {
+      const { service, emitted } = setUp(routedForm(), routing);
+
+      const result = await submit(
+        service,
+        answers({ "lat-lon": POINT, "premises-parish": "christ-church" }),
+      );
+
+      const expected = v1(POINT);
+      expect(expected).toMatchObject({
+        polyclinic: "Sir Winston Scott Polyclinic",
+        programmeCode: "TEST_PROGRAMME_WINSTON_SCOTT",
+      });
+      expect(emitted()[0].resolvedCatchment).toEqual(expected);
+      expect(result).toMatchObject({
+        statusCode: HttpStatus.CREATED,
+        resolvedPolyclinic: expected?.polyclinic,
+        resolvedPolyclinicContact: expected?.polyclinicContact,
+      });
+    });
+
+    it("fills an empty coordinate from the parish, and stores it", async () => {
+      const { service, saved, emitted } = setUp(routedForm(), routing);
+
+      await submit(service, answers({ "premises-parish": "st-michael" }));
+
+      const point = PARISH_ROUTING_POINTS["st-michael"];
+      expect(saved[0].values).toEqual({
+        about: expect.objectContaining({
+          "lat-lon": point,
+          "premises-parish": "st-michael",
+        }),
+      });
+      expect(emitted()[0].resolvedCatchment).toEqual(v1(point));
+    });
+
+    it("fills an empty parish from the coordinate before it is judged", async () => {
+      const { service, saved } = setUp(routedForm(), routing);
+
+      await submit(service, answers({ "lat-lon": POINT }));
+
+      expect(saved[0].values).toEqual({
+        about: expect.objectContaining({
+          "lat-lon": POINT,
+          "premises-parish": "st-michael",
+        }),
+      });
+    });
+
+    it("refuses a submission with neither with v1's 422 on the parish question, storing nothing", async () => {
+      const { service, repo, emitted } = setUp(routedForm(), routing);
+
+      const err = await submit(service).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      expect((err as UnprocessableEntityException).getResponse()).toEqual({
+        errors: {
+          about: {
+            "premises-parish": [
+              "Select the parish so we can send your application to the right Environmental Health office",
+            ],
+          },
+        },
+      });
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(emitted()).toEqual([]);
+    });
+
+    it("sends a smoke submission to a test programme's composed code", async () => {
+      const { service, emitted } = setUp(routedForm("E2E_TEST"), routing);
+
+      await submit(service, {
+        ...answers({ "lat-lon": POINT }),
+        isSmokeSubmission: true,
+      });
+
+      const [event] = emitted();
+      expect(event.processors.map((p) => p.type)).toEqual(["cams"]);
+      expect(event.resolvedCatchment?.programmeCode).toBe(
+        "E2E_TEST_WINSTON_SCOTT",
+      );
+    });
+
+    it("names the same polyclinic on a replay, from the stored answers", async () => {
+      const { service, repo, saved } = setUp(routedForm(), routing);
+      const first = await submit(service, answers({ "lat-lon": POINT }));
+      repo.findOne.mockResolvedValue({ ...saved[0], id: "sub-1" });
+      const warn = vi.spyOn(Logger.prototype, "warn");
+
+      const replay = await submit(service, answers({ "lat-lon": POINT }));
+
+      expect(first.resolvedPolyclinic).toBe("Sir Winston Scott Polyclinic");
+      expect(replay).toMatchObject({
+        outcome: "duplicate",
+        trackable: true,
+        resolvedPolyclinic: first.resolvedPolyclinic,
+        resolvedPolyclinicContact: first.resolvedPolyclinicContact,
+      });
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it("gates a v2 payment: PENDING_PAYMENT, EZPay opened with the evaluated payment, and the deferred result returned", async () => {

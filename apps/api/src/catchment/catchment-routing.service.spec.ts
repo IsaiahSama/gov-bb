@@ -3,6 +3,14 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it, beforeAll, vi } from "vitest";
 import { Logger } from "@nestjs/common";
 import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
+import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
+import { convertCams } from "@/forms/form-definitions/__fixtures__/convert-recipe-v2";
+import { writeAnswer } from "@/forms/submissions/answers";
+import {
+  catchmentRoutingOf,
+  programmeCodeFromProcessors,
+  readPath,
+} from "@/forms/submissions/processors/webhook-mapping";
 import { CatchmentRoutingService } from "./catchment-routing.service";
 import { CatchmentGeometryService } from "./catchment-geometry.service";
 import {
@@ -492,6 +500,42 @@ describe("programme codes are unchanged by composition (golden)", () => {
           formId,
           programmeCode: recipeProgrammeCode(formId),
           coordinates: POINT_IN[catchment],
+        });
+        expect(r?.polyclinic).toBe(catchment);
+        expect(r?.programmeCode).toBe(expected);
+      });
+    }
+  }
+
+  // The same table for each recipe converted to v2 (#82), read as submit
+  // reads it: the routing and base code from the CAMS connector, and the
+  // coordinate from the answer its routing names.
+  for (const [formId, byCatchment] of Object.entries(EXPECTED)) {
+    for (const [catchment, expected] of Object.entries(byCatchment)) {
+      it(`v2: ${formId} / ${catchment} → ${expected}`, () => {
+        const definition = convertCams(
+          serviceContractRecipeSchema.parse(
+            JSON.parse(
+              fs.readFileSync(
+                path.join(RECIPES_ROOT, `${formId}.json`),
+                "utf8",
+              ),
+            ),
+          ),
+        );
+        const routing = catchmentRoutingOf(definition);
+        if (!routing) throw new Error(`${formId} converts with no routing`);
+        const values = writeAnswer(
+          {},
+          routing.coordinatesField,
+          POINT_IN[catchment],
+        );
+        const r = svc.resolve({
+          formId,
+          programmeCode: programmeCodeFromProcessors(
+            definition.processors ?? [],
+          ),
+          coordinates: readPath(values, routing.coordinatesField) ?? undefined,
         });
         expect(r?.polyclinic).toBe(catchment);
         expect(r?.programmeCode).toBe(expected);

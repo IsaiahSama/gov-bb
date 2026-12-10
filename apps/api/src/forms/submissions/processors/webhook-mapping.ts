@@ -1,4 +1,5 @@
 import {
+  type CatchmentRouting,
   type Primitive,
   type ServiceContract,
   type WebhookMapping,
@@ -195,15 +196,7 @@ export function camsMapping(
   { programmeCode, applicant, excludeSteps, groupByStep }: CamsConfig,
   definition: PlacedForm,
 ): WebhookMapping {
-  const paths = new Map<string, string>();
-  for (const page of definition.steps) {
-    const pageKey = v2.effectiveKey(page);
-    paths.set(page.id, pageKey);
-    for (const element of page.elements)
-      if (element.type === "question")
-        paths.set(element.id, `${pageKey}.${v2.effectiveKey(element)}`);
-  }
-  const path = (id: string) => paths.get(id) ?? id;
+  const path = keyPaths(definition);
   return {
     programmeCode,
     applicant: {
@@ -214,6 +207,39 @@ export function camsMapping(
     excludeSteps: excludeSteps?.map(path) ?? [],
     groupByStep: groupByStep ?? false,
   };
+}
+
+/**
+ * The catchment routing a form declares: v1's form-level `catchmentRouting`,
+ * or a v2 CAMS connector's (#82) with its question ids as "pageKey.questionKey"
+ * paths, so v1's parish and coordinate fills, its 422 and `resolve` read
+ * either. The definition check keeps both questions off repeating pages.
+ */
+export function catchmentRoutingOf(
+  contract: ServiceContract | PlacedForm,
+): CatchmentRouting | undefined {
+  if (!("schemaVersion" in contract)) return contract.catchmentRouting;
+  for (const processor of contract.processors ?? [])
+    if (processor.type === "cams" && processor.config.catchmentRouting) {
+      const { coordinates, parish } = processor.config.catchmentRouting;
+      const path = keyPaths(contract);
+      return { coordinatesField: path(coordinates), parishField: path(parish) };
+    }
+  return undefined;
+}
+
+// Each page id's key, and each question id's "pageKey.questionKey". An id
+// naming nothing, which the definition check refuses, stays as it is.
+function keyPaths(definition: PlacedForm): (id: string) => string {
+  const paths = new Map<string, string>();
+  for (const page of definition.steps) {
+    const pageKey = v2.effectiveKey(page);
+    paths.set(page.id, pageKey);
+    for (const element of page.elements)
+      if (element.type === "question")
+        paths.set(element.id, `${pageKey}.${v2.effectiveKey(element)}`);
+  }
+  return (id) => paths.get(id) ?? id;
 }
 
 /** The CAMS codes a CAMS hand-off declares. */
