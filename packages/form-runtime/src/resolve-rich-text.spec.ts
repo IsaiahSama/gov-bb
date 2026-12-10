@@ -1,9 +1,10 @@
-import type { v2 } from "@govtech-bb/form-types";
+import { POLYCLINIC_CONTACTS, type v2 } from "@govtech-bb/form-types";
 import {
   Missing,
   type RichTextContext,
   type Segment,
   parseAnswer,
+  polyclinicContactItems,
   resolveRichText,
   segmentsToHtml,
   segmentsToText,
@@ -476,6 +477,44 @@ describe("segmentsToHtml and segmentsToText", () => {
     ]);
     expect(segmentsToHtml(resolved)).toBe(
       "&lt;i&gt;&amp;&lt;/i&gt;&lt;none&gt;",
+    );
+  });
+});
+
+// Built once for the email and the confirmation page (#67, #78).
+describe("polyclinicContactItems", () => {
+  const routed = POLYCLINIC_CONTACTS["Maurice Byer Polyclinic"] as string;
+
+  it("gives the routed line as text and links", () => {
+    expect(polyclinicContactItems(routed)).toEqual([
+      [
+        "Maurice Byer Polyclinic - ",
+        { link: "tel:+12465363214", content: "(246) 536-3214" },
+        ", ",
+        {
+          link: "mailto:MBPC.apps@health.gov.bb",
+          content: "MBPC.apps@health.gov.bb",
+        },
+      ],
+    ]);
+  });
+
+  it("gives every polyclinic's line, in name order, with none routed", () => {
+    for (const contact of [undefined, ""]) {
+      const items = polyclinicContactItems(contact);
+      expect(items).toHaveLength(Object.keys(POLYCLINIC_CONTACTS).length);
+      expect(items.map((item) => resolve(item)[0])).toEqual(
+        Object.keys(POLYCLINIC_CONTACTS).map((name) => ({
+          text: `${name} - `,
+        })),
+      );
+    }
+  });
+
+  it("renders as v1's markdown did, every link kept", () => {
+    expect(segmentsToHtml(resolve(polyclinicContactItems(routed)[0]))).toBe(
+      'Maurice Byer Polyclinic - <a href="tel:+12465363214">(246) 536-3214</a>, ' +
+        '<a href="mailto:MBPC.apps@health.gov.bb">MBPC.apps@health.gov.bb</a>',
     );
   });
 });

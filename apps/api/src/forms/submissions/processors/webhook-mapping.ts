@@ -8,11 +8,15 @@ import { answerText, readAnswer } from "../answers";
 import type { SubmissionValues } from "../submissions.types";
 import {
   buildSubmissionSections,
+  buildSubmissionSectionsV2,
   isOptionField,
   resolveOptionDisplay,
+  resolveOptionDisplayV2,
   type SubmissionVisibility,
   type SummarySection,
 } from "@govtech-bb/submission-summary";
+import type { Value } from "@govtech-bb/form-runtime";
+import type { ReadBackV2 } from "../read-back-v2";
 
 /**
  * Builds the external "case" payload from a submission using the recipe's
@@ -56,30 +60,18 @@ function readName(values: SubmissionValues, name: string | string[]): string {
  * or, when `groupByStep` is set, kept nested under their step id (empty groups
  * omitted).
  *
- * Option fields (radio/select/checkbox/checkbox-accordion) whose definition is
- * in `fieldByPath` have their stored value-slugs resolved to display labels
- * (#842); every other field passes through raw. An empty map ⇒ full passthrough.
+ * `display` resolves option fields' stored value-slugs to display labels
+ * (#842); every other field passes through raw.
  */
 function buildFormData(
   values: SubmissionValues,
   excluded: ReadonlySet<string>,
   applicantPaths: string[],
   groupByStep: boolean,
-  fieldByPath: Map<string, Primitive>,
+  display: Display,
 ): Record<string, unknown> {
   const dropped = new Set(applicantPaths); // "stepId.fieldId"
   const result: Record<string, unknown> = {};
-
-  const display = (
-    stepId: string,
-    fieldId: string,
-    value: unknown,
-  ): unknown => {
-    const field = fieldByPath.get(`${stepId}.${fieldId}`);
-    return field && isOptionField(field)
-      ? resolveOptionDisplay(field, value)
-      : value;
-  };
 
   for (const [stepId, stepValue] of Object.entries(values)) {
     if (excluded.has(stepId)) continue;
@@ -123,6 +115,9 @@ function buildFormData(
   return result;
 }
 
+/** An answer as `form_data` sends it, by its step and field id. */
+type Display = (stepId: string, fieldId: string, value: unknown) => unknown;
+
 /** Index a hydrated contract's option fields by `"stepId.fieldId"` so the
  * form_data builder can resolve value-slugs to labels. */
 function indexFields(contract?: ServiceContract): Map<string, Primitive> {
@@ -134,6 +129,42 @@ function indexFields(contract?: ServiceContract): Map<string, Primitive> {
     }
   }
   return byPath;
+}
+
+/** v1: an option field's labels, any other answer raw. No contract ⇒ raw. */
+function displayV1(contract?: ServiceContract): Display {
+  const fieldByPath = indexFields(contract);
+  return (stepId, fieldId, value) => {
+    const field = fieldByPath.get(`${stepId}.${fieldId}`);
+    return field && isOptionField(field)
+      ? resolveOptionDisplay(field, value)
+      : value;
+  };
+}
+
+/** v2 (#67): a choice question's labels, by page key and question key, with
+ * the summary's helper; any other answer raw. */
+function displayV2({ definition, context }: ReadBackV2): Display {
+  const byPath = new Map(
+    definition.steps.flatMap((page) =>
+      page.elements.flatMap((element) =>
+        element.type === "question"
+          ? [
+              [
+                `${v2.effectiveKey(page)}.${v2.effectiveKey(element)}`,
+                element,
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
+  );
+  return (stepId, fieldId, value) => {
+    const question = byPath.get(`${stepId}.${fieldId}`);
+    return question?.kind === "choice"
+      ? resolveOptionDisplayV2(question, value as Value, context)
+      : value;
+  };
 }
 
 /** The CAMS codes a CAMS hand-off declares. */
@@ -284,6 +315,11 @@ export function buildMappedCasePayload(args: {
    *  `sections` block (#2587) — it is what makes a branch-skipped question
    *  absent rather than blank. Omitted ⇒ no sections. */
   visibility?: SubmissionVisibility;
+  /** A v2 form's submission as `readBackV2` reads it (#67), in place of
+   *  `contract` and `visibility`: `sections` and `form_data`'s option labels
+   *  come from its definition, with the helpers the email uses. The mapping's
+   *  paths and `excludeSteps` are page and question keys. */
+  readBack?: ReadBackV2;
 }): MappedCasePayload {
   const {
     mapping,
@@ -294,6 +330,7 @@ export function buildMappedCasePayload(args: {
     programmeCodeOverride,
     contract,
     visibility,
+    readBack,
   } = args;
   const namePaths = Array.isArray(mapping.applicant.name)
     ? mapping.applicant.name
@@ -316,12 +353,13 @@ export function buildMappedCasePayload(args: {
       excludedSteps,
       [...namePaths, mapping.applicant.email, mapping.applicant.phone],
       mapping.groupByStep ?? false,
-      indexFields(contract),
+      readBack ? displayV2(readBack) : displayV1(contract),
     ),
     submitted_at: submittedAt,
     ...(higherRisk !== null &&
       higherRisk !== undefined && { higher_risk: higherRisk }),
     ...(contract && { form_id: contract.formId }),
+    ...(readBack && { form_id: readBack.definition.id }),
     // Additive: the CMS reads whichever it understands, and a case built
     // without a contract or audit trail carries no sections at all.
     //
@@ -339,5 +377,10 @@ export function buildMappedCasePayload(args: {
           visibility,
         }).filter((section) => !excludedSteps.has(section.stepId)),
       }),
+    ...(readBack && {
+      sections: buildSubmissionSectionsV2(readBack).filter(
+        (section) => !excludedSteps.has(section.stepId),
+      ),
+    }),
   };
 }

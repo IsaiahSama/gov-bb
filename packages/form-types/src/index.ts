@@ -189,6 +189,8 @@ export { checkOverrideKeys } from "./override-keys-guard";
 
 export type { MdaContactAddress } from "./mda-contact.type";
 
+export { POLYCLINIC_CONTACTS } from "./polyclinic-contacts";
+
 export type { PublicFormSummary } from "./form-summary.type";
 
 export { canonicalizeRecipe, serializeRecipe } from "./canonical-json";

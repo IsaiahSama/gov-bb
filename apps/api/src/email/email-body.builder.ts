@@ -1,27 +1,42 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OnEvent } from "@nestjs/event-emitter";
 import NodeCache from "node-cache";
 import MarkdownIt from "markdown-it";
 import { DateTime } from "luxon";
-import type {
-  ContactDetails,
-  ServiceContract,
-  SubmissionValues,
+import {
+  type ContactDetails,
+  type ServiceContract,
+  type SubmissionValues,
+  v2,
 } from "@govtech-bb/form-types";
 import {
   interpolateConfirmationMarkdown,
   resolveConditionalMarkdown,
 } from "@govtech-bb/form-conditions";
 import {
+  type LogicResult,
+  type RichTextContext,
+  polyclinicContactItems,
+  resolveRichText,
+  segmentsToHtml,
+} from "@govtech-bb/form-runtime";
+import {
+  type SummarySection,
   buildSubmissionSections,
+  buildSubmissionSectionsV2,
   summaryValueToText,
 } from "@govtech-bb/submission-summary";
 import { FormDefinitionsService } from "../forms/form-definitions/form-definitions.service";
-import { deriveHigherRiskSelection } from "../forms/submissions/derive-higher-risk";
-import type {
-  SubmissionCreatedEvent,
-  SubmissionPaymentSummary,
+import {
+  deriveHigherRiskSelection,
+  deriveHigherRiskSelectionV2,
+} from "../forms/submissions/derive-higher-risk";
+import { readBackV2 } from "../forms/submissions/read-back-v2";
+import {
+  type SubmissionCreatedEvent,
+  type SubmissionPaymentSummary,
+  formSchemaVersionOf,
 } from "../forms/submissions/submissions.types";
 
 /** TTL for cached form contracts (seconds).
@@ -50,6 +65,104 @@ const markdownRenderer = new MarkdownIt();
 const SUPPRESSED_STEPS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["chat-feedback", new Set(["declaration"])],
 ]);
+// The same for a v2 form (#67), by page role rather than step id (pages.ts).
+const SUPPRESSED_ROLES: ReadonlyMap<
+  string,
+  ReadonlySet<v2.Page["role"]>
+> = new Map([["chat-feedback", new Set(["declaration" as const])]]);
+
+/** The part of the body built from the form's v1 contract or v2 definition. */
+type EmailBody = Pick<
+  EmailTemplateContext,
+  "formTitle" | "sections" | "markdownHtml"
+>;
+
+const toEmailSection = (section: SummarySection): EmailSection => ({
+  title: section.title,
+  fields: section.fields.map((field) => ({
+    label: field.label,
+    value: summaryValueToText(field.value),
+  })),
+});
+
+const higherRiskSection = (higherRisk: boolean): EmailSection => ({
+  title: "Higher-risk assessment",
+  fields: [
+    {
+      label: "Higher-risk items selected",
+      value: higherRisk ? "Yes" : "No",
+    },
+  ],
+});
+
+type Item = { id: string; content: v2.RichText; items?: Item[] };
+
+/**
+ * A v2 confirmation page's content blocks as the email's HTML (#67), in
+ * place of v1's markdown: the blocks and list items logic shows, each
+ * reference filled and all text escaped (`segmentsToHtml`). A
+ * `polyclinicContact` list takes `polyclinicContactItems`, as the
+ * confirmation page does. An email has no callout or expandable, so their
+ * text shows as paragraphs.
+ */
+function blocksToHtml(
+  blocks: v2.ContentBlock[],
+  {
+    logic,
+    context,
+    polyclinicContact,
+  }: {
+    logic: LogicResult;
+    context: RichTextContext;
+    polyclinicContact?: string;
+  },
+): string {
+  const html = (richText: v2.RichText) =>
+    segmentsToHtml(resolveRichText(richText, context));
+  const paragraph = (richText: v2.RichText) => {
+    const inner = html(richText);
+    return inner ? `<p>${inner}</p>\n` : "";
+  };
+  const list = (tag: string, items: string[]) =>
+    items.length > 0 ? `<${tag}>\n${items.join("")}</${tag}>\n` : "";
+  const block = (b: v2.ContentBlock): string => {
+    if (!logic.visible[b.id]) return "";
+    switch (b.kind) {
+      case "heading":
+        return `<h${b.config.level}>${html(b.content)}</h${b.config.level}>\n`;
+      case "paragraph":
+        return paragraph(b.content);
+      case "callout":
+      case "expandable":
+        return (
+          paragraph(b.content) + (b.config?.blocks ?? []).map(block).join("")
+        );
+      case "list": {
+        const tag = b.config.ordered ? "ol" : "ul";
+        const shown = logic.items[b.id] ?? {};
+        const items = (entries: Item[]): string[] =>
+          entries
+            .filter((item) => shown[item.id])
+            .map(
+              (item) =>
+                `<li>${html(item.content)}${list(tag, items(item.items ?? []))}</li>\n`,
+            );
+        return (
+          paragraph(b.content) +
+          list(
+            tag,
+            Array.isArray(b.config.items)
+              ? items(b.config.items)
+              : polyclinicContactItems(polyclinicContact).map(
+                  (item) => `<li>${html(item)}</li>\n`,
+                ),
+          )
+        );
+      }
+    }
+  };
+  return blocks.map(block).join("");
+}
 
 export interface EmailField {
   label: string;
@@ -149,9 +262,87 @@ export class EmailBodyBuilder {
   ) {}
 
   async build(payload: SubmissionCreatedEvent): Promise<EmailTemplateContext> {
+    const { formTitle, sections, markdownHtml } =
+      formSchemaVersionOf(payload.meta) === 2
+        ? await this.bodyV2(payload)
+        : await this.bodyV1(payload);
+    const { meta, submissionId, referenceCode } = payload;
+
+    const processedAt = new Date().toISOString();
+
+    // Reviewer/MDA summary shows the submission moment in Barbados local time
+    // (AST, UTC-4, no DST) split into date + time.
+    const submitted = DateTime.fromISO(meta.submittedAt, {
+      zone: "utc",
+    }).setZone("America/Barbados");
+
+    return {
+      formTitle,
+      // referenceCode is required on the event; ?? is defensive for payloads predating the field.
+      submissionId: referenceCode ?? submissionId,
+      submittedAt: meta.submittedAt,
+      submittedDate: submitted.toFormat("dd/MM/yyyy"),
+      submittedTime: submitted.toFormat("HH:mm"),
+      processedAt,
+      year: processedAt.slice(0, 4),
+      sections,
+      ...(markdownHtml && { markdownHtml }),
+      ...(payload.payment && { payment: payload.payment }),
+    };
+  }
+
+  /**
+   * A v2 form's body (#67), from its definition, the stored answers and the
+   * audit trail (`readBackV2`). The same sections and higher-risk signal as
+   * the CAMS case, and the confirmation page's content blocks as its
+   * guidance. Its declaration page is left out of the email for the forms
+   * in `SUPPRESSED_ROLES`.
+   */
+  private async bodyV2(payload: SubmissionCreatedEvent): Promise<EmailBody> {
+    const form = await this.formDefinitionsService.findV2ByFormId({
+      formId: payload.formId,
+      bypassVisibility: true,
+    });
+    if (!form) throw new NotFoundException(`Form ${payload.formId} not found`);
+    const { definition } = form;
+    const { logic, context } = readBackV2(definition, payload);
+
+    const roles = SUPPRESSED_ROLES.get(definition.id);
+    const suppressed = new Set(
+      definition.steps.flatMap((page) =>
+        roles?.has(page.role) ? [v2.effectiveKey(page)] : [],
+      ),
+    );
+    const sections: EmailSection[] = buildSubmissionSectionsV2({
+      definition,
+      logic,
+      context,
+    })
+      .filter((section) => !suppressed.has(section.stepId))
+      .map(toEmailSection);
+    const higherRisk = deriveHigherRiskSelectionV2(definition, payload.values);
+    if (higherRisk !== null) sections.push(higherRiskSection(higherRisk));
+
+    const confirmation = definition.steps.find(
+      (page) => page.role === "confirmation",
+    );
+    const markdownHtml = confirmation
+      ? blocksToHtml(confirmation.elements as v2.ContentBlock[], {
+          logic,
+          context: {
+            ...context,
+            landingUrl: this.config.get<string>("app.landingUrl"),
+          },
+          polyclinicContact: payload.resolvedCatchment?.polyclinicContact,
+        })
+      : undefined;
+    return { formTitle: definition.title, sections, markdownHtml };
+  }
+
+  private async bodyV1(payload: SubmissionCreatedEvent): Promise<EmailBody> {
     const contract = await this.resolveContract(payload.formId);
 
-    const { meta, values, submissionId, referenceCode } = payload;
+    const { meta, values } = payload;
 
     const suppressedSteps = SUPPRESSED_STEPS.get(contract.formId);
 
@@ -166,13 +357,7 @@ export class EmailBodyBuilder {
       visibility: meta,
     })
       .filter((section) => !suppressedSteps?.has(section.stepId))
-      .map((section) => ({
-        title: section.title,
-        fields: section.fields.map((field) => ({
-          label: field.label,
-          value: summaryValueToText(field.value),
-        })),
-      }));
+      .map(toEmailSection);
 
     // Derived reviewer signal (#2065): when the form has a checkbox-accordion
     // field, surface whether any higher-risk category was selected so reviewers
@@ -182,17 +367,7 @@ export class EmailBodyBuilder {
       contract,
       values as SubmissionValues,
     );
-    if (higherRisk !== null) {
-      sections.push({
-        title: "Higher-risk assessment",
-        fields: [
-          {
-            label: "Higher-risk items selected",
-            value: higherRisk ? "Yes" : "No",
-          },
-        ],
-      });
-    }
+    if (higherRisk !== null) sections.push(higherRiskSection(higherRisk));
 
     // Authored confirmation guidance lives on the submission-confirmation step
     // regardless of step visibility, so read it straight off the contract
@@ -227,27 +402,7 @@ export class EmailBodyBuilder {
       ? markdownRenderer.render(markdownContent)
       : undefined;
 
-    const processedAt = new Date().toISOString();
-
-    // Reviewer/MDA summary shows the submission moment in Barbados local time
-    // (AST, UTC-4, no DST) split into date + time.
-    const submitted = DateTime.fromISO(meta.submittedAt, {
-      zone: "utc",
-    }).setZone("America/Barbados");
-
-    return {
-      formTitle: contract.title,
-      // referenceCode is required on the event; ?? is defensive for payloads predating the field.
-      submissionId: referenceCode ?? submissionId,
-      submittedAt: meta.submittedAt,
-      submittedDate: submitted.toFormat("dd/MM/yyyy"),
-      submittedTime: submitted.toFormat("HH:mm"),
-      processedAt,
-      year: processedAt.slice(0, 4),
-      sections,
-      ...(markdownHtml && { markdownHtml }),
-      ...(payload.payment && { payment: payload.payment }),
-    };
+    return { formTitle: contract.title, sections, markdownHtml };
   }
 
   /**
