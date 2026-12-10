@@ -21,6 +21,9 @@ import {
   FormSubmissionStatus,
 } from "../database/entities/form-submission.entity";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
+import { SlackNotifierService } from "../notifications/slack-notifier.service";
+import sqsConfig from "../config/sqs.config";
+import { AppError } from "../common/errors";
 
 function makePayment(overrides: Partial<PaymentEntity> = {}): PaymentEntity {
   return Object.assign(new PaymentEntity(), {
@@ -79,6 +82,7 @@ describe("PaymentWebhookService", () => {
   const deptKeys = { get: vi.fn().mockReturnValue("api-key") };
   const formDefs = { findByFormId: vi.fn(), findV2ByFormId: vi.fn() };
   const events = { emit: vi.fn() };
+  const slack = { notify: vi.fn() };
 
   const submissionRepo = { findOne: vi.fn(), save: vi.fn() };
   const txRepo = {
@@ -119,6 +123,13 @@ describe("PaymentWebhookService", () => {
         { provide: DataSource, useValue: dataSource },
         { provide: EventEmitter2, useValue: events },
         { provide: FormDefinitionsService, useValue: formDefs },
+        { provide: SlackNotifierService, useValue: slack },
+        {
+          provide: sqsConfig.KEY,
+          useValue: {
+            queueUrl: "https://sqs/123/modular-forms-submissions-staging",
+          },
+        },
       ],
     }).compile();
     service = module.get(PaymentWebhookService);
@@ -197,6 +208,56 @@ describe("PaymentWebhookService", () => {
     expect(payload.payment).toEqual({
       amountReceived: "$50.00",
       transactionId: "TXN-1",
+    });
+    expect(slack.notify).not.toHaveBeenCalled();
+  });
+
+  describe("a paid submission that can't be sent on (#229)", () => {
+    it("alerts an operator, then fails as before, when the v1 definition is gone", async () => {
+      const payment = makePayment({ referenceNumber: "ref-<1>" });
+      const submission = makeSubmission();
+      paymentRepo.findByReference.mockResolvedValue(payment);
+      ezpay.verifyPayment.mockResolvedValue(makeVerified());
+      txRepo.findOne.mockResolvedValue(null);
+      submissionRepo.findOne.mockResolvedValue(submission);
+      // What findByFormId throws when the recipe is gone.
+      const gone = AppError.notFound("Form definition", {
+        formId: "passport-renewal",
+      });
+      formDefs.findByFormId.mockRejectedValue(gone);
+
+      await expect(service.handleEzpayCallback(callbackBody)).rejects.toBe(
+        gone,
+      );
+
+      expect(payment.status).toBe(PaymentStatus.SUCCESS);
+      expect(submission.status).toBe(FormSubmissionStatus.PENDING_PAYMENT);
+      expect(events.emit).not.toHaveBeenCalled();
+      expect(slack.notify).toHaveBeenCalledTimes(1);
+      const [message] = slack.notify.mock.calls[0];
+      expect(message).toBe(
+        ":rotating_light: Paid submission not sent on — this attempt failed, error=NotFoundException. " +
+          "The payment is SUCCESS and the submission is still PENDING_PAYMENT. env=staging\n" +
+          "form=passport-renewal reference=ref-&lt;1&gt; payment=pay-1 status=success",
+      );
+      // Never answers, amounts, emails or URLs.
+      expect(message).not.toMatch(/Jane|50|https?:|ezpay\/test|@/);
+    });
+
+    it("alerts again on each later attempt that fails, such as an EzPay retry", async () => {
+      paymentRepo.findByReference.mockResolvedValue(makePayment());
+      ezpay.verifyPayment.mockResolvedValue(makeVerified());
+      txRepo.findOne.mockResolvedValue(null);
+      submissionRepo.findOne.mockResolvedValue(makeSubmission());
+      formDefs.findByFormId.mockRejectedValue(new Error("gone"));
+
+      await expect(service.handleEzpayCallback(callbackBody)).rejects.toThrow();
+      await expect(
+        service.confirmReturn({ reference: "ref-1" }),
+      ).rejects.toThrow();
+
+      expect(formDefs.findByFormId).toHaveBeenCalledTimes(2);
+      expect(slack.notify).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -590,6 +651,12 @@ describe("PaymentWebhookService", () => {
       expect(submission.status).toBe(FormSubmissionStatus.PENDING_PAYMENT);
       expect(submissionRepo.save).not.toHaveBeenCalled();
       expect(events.emit).not.toHaveBeenCalled();
+      // #229: an operator is told.
+      expect(slack.notify).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "error=V2DefinitionMissing. The payment is SUCCESS and the submission is still PENDING_PAYMENT. env=staging\nform=passport-renewal reference=ref-1 payment=pay-1 status=success",
+        ),
+      );
     });
 
     it("returns the v2 form's confirmation page, found by role", async () => {

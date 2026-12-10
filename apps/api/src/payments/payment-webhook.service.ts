@@ -1,4 +1,5 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { ConfigType } from "@nestjs/config";
 import { DataSource, Repository } from "typeorm";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { PaymentRepository } from "./payment.repository";
@@ -23,6 +24,13 @@ import {
   type SubmissionCreatedEvent,
 } from "../forms/submissions/submissions.types";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
+import { environmentLabel } from "../forms/submissions/terminal-failure-alert";
+import sqsConfig from "../config/sqs.config";
+import { sanitizeForLog } from "../common/log-sanitize";
+import {
+  SlackNotifierService,
+  mrkdwnEscape,
+} from "../notifications/slack-notifier.service";
 
 export interface EzpayCallbackBody {
   _reference: string;
@@ -57,6 +65,43 @@ export interface PaymentReturnResult {
   confirmationStep?: string;
 }
 
+const PAID_NOT_SENT_LIST_CAP = 50;
+
+/**
+ * Operator alert for paid submissions not sent on (#229): the payment is
+ * SUCCESS but the submission is still PENDING_PAYMENT. Non-PII only: form,
+ * payment reference, payment id and status, never answers, amounts, emails
+ * or URLs. One Slack message for the whole list, its first
+ * {@link PAID_NOT_SENT_LIST_CAP} rows then a count, as Slack cuts text over
+ * 40k characters.
+ */
+export async function alertPaidNotSent(
+  slack: SlackNotifierService,
+  queueUrl: string,
+  payments: Pick<
+    PaymentEntity,
+    "id" | "formId" | "referenceNumber" | "status"
+  >[],
+  { reason }: { reason: string },
+): Promise<void> {
+  const lines = payments
+    .slice(0, PAID_NOT_SENT_LIST_CAP)
+    .map(
+      (p) =>
+        `form=${sanitizeForLog(p.formId)} reference=${sanitizeForLog(p.referenceNumber)} ` +
+        `payment=${p.id} status=${p.status}`,
+    );
+  const more = payments.length - lines.length;
+  if (more > 0) lines.push(`…and ${more} more`);
+  // SlackNotifierService never throws, so the caller's own error survives.
+  await slack.notify(
+    mrkdwnEscape(
+      `:rotating_light: Paid submission not sent on — ${reason}. The payment is SUCCESS and the ` +
+        `submission is still PENDING_PAYMENT. env=${environmentLabel(queueUrl)}\n${lines.join("\n")}`,
+    ),
+  );
+}
+
 @Injectable()
 export class PaymentWebhookService {
   private readonly logger = new Logger(PaymentWebhookService.name);
@@ -68,11 +113,17 @@ export class PaymentWebhookService {
     private readonly dataSource: DataSource,
     private readonly events: EventEmitter2,
     private readonly formDefs: FormDefinitionsService,
+    private readonly slack: SlackNotifierService,
+    @Inject(sqsConfig.KEY)
+    private readonly sqsConf: ConfigType<typeof sqsConfig>,
   ) {}
 
   /**
-   * Server-to-server EzPay webhook (push). Always returns `{ acknowledged }`
-   * regardless of outcome so EzPay doesn't enter a retry storm.
+   * Server-to-server EzPay webhook (push). Returns `{ acknowledged }` whatever
+   * the payment's outcome, but an error confirming it propagates: the route
+   * answers 404 when a v1 form's definition is gone, and 5xx for other errors
+   * (a missing v2 definition, EzPay unreachable, a database error). EzPay may
+   * retry; its retry policy, including for a 404, isn't documented here.
    */
   async handleEzpayCallback(
     body: EzpayCallbackBody,
@@ -165,7 +216,18 @@ export class PaymentWebhookService {
     payment.status = PaymentStatus.SUCCESS;
     await this.paymentRepo.save(payment);
 
-    await this.fireDownstream(payment, verified);
+    try {
+      await this.fireDownstream(payment, verified);
+    } catch (err) {
+      // Paid, but the submission stays PENDING_PAYMENT (#229). Not retried
+      // here: an EzPay webhook retry or the citizen's return redirect runs
+      // this again, and the daily cleanup sweep reports it while it waits.
+      // A smoke submission never opens a payment, so there is no smoke skip.
+      await alertPaidNotSent(this.slack, this.sqsConf.queueUrl, [payment], {
+        reason: `this attempt failed, error=${err instanceof Error ? err.name : "unknown"}`,
+      });
+      throw err;
+    }
     return { payment, outcome: "success" };
   }
 
@@ -317,7 +379,12 @@ export class PaymentWebhookService {
       formId,
       bypassVisibility: true,
     });
-    if (!form) throw new Error(`No v2 definition for form ${formId}`);
+    if (!form) {
+      // Named, so the #229 alert says why rather than `error=Error`.
+      const err = new Error(`No v2 definition for form ${formId}`);
+      err.name = "V2DefinitionMissing";
+      throw err;
+    }
     return (form.definition.processors ?? []) as unknown as Processor[];
   }
 }

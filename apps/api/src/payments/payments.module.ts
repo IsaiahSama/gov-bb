@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { HttpModule } from "@nestjs/axios";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { ConfigService } from "@nestjs/config";
+import { ConfigModule, ConfigService } from "@nestjs/config";
 import { PaymentEntity } from "../database/entities/payment.entity";
 import { PaymentTransactionEntity } from "../database/entities/payment-transaction.entity";
 import { PaymentRepository } from "./payment.repository";
@@ -17,12 +17,16 @@ import { PaymentWebhookService } from "./payment-webhook.service";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { AbandonedPaymentCleanupService } from "./abandoned-payment-cleanup.service";
 import { FormDefinitionsModule } from "../forms/form-definitions/form-definitions.module";
+import { NotificationsModule } from "../notifications/notifications.module";
+import sqsConfig from "../config/sqs.config";
 
 @Module({
   imports: [
     HttpModule,
     TypeOrmModule.forFeature([PaymentEntity, PaymentTransactionEntity]),
     FormDefinitionsModule,
+    NotificationsModule,
+    ConfigModule.forFeature(sqsConfig),
   ],
   controllers: [PaymentWebhookController, PaymentReturnController],
   providers: [
