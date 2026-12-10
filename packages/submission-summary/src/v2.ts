@@ -6,6 +6,7 @@ import {
   type PlacedForm,
   type RichTextContext,
   type Value,
+  decimalPlaces,
   resolveRichText,
   reviewItems,
   segmentsToText,
@@ -39,7 +40,7 @@ import type { SummarySection } from "./types";
  * | `conditionalTitle`, `conditionalLabel`      | `logic.titles`, `labels`             | Kept |
  * | option slugs as labels, by `htmlType`       | option labels, by `presentation`     | Kept |
  * | a date's parts as "5 June 2026"; an ISO string as is | an ISO date as "5 June 2026" | Kept: v2 stores every date as ISO (#7) |
- * | a number as typed                           | the parsed number (#106)             | Changed: an amount typed with cents shows without trailing zeros ('1250.50' → '1250.5'; '07' → '7'). Owner decision pending (Isaiah's Log). |
+ * | a number as typed                           | the parsed number (#106)             | Changed (#202, owner's decision on #117): a number whose `step` has decimals shows that many, never fewer than it has ('1250.50' stays; '2400' → '2400.00'). Any other number shows parsed ('07' → '7'; '3.0' → '3'). |
  * | file items without a storage `key` dropped  | the same                             | Kept |
  * | a repeatable step's titles "(n)" when several | the same, per entry                | Kept |
  */
@@ -93,6 +94,14 @@ function formatValue(
     return uploaded.length > 0 ? uploaded : "";
   }
   const show = (value: Value) => {
+    // An amount shows its step's decimal places, "2400" as "2400.00" at a
+    // step of 0.01, but never fewer digits than it has (#202).
+    if (question.kind === "number" && typeof value === "number") {
+      const places = decimalPlaces(question.config?.step ?? 1);
+      return places > decimalPlaces(value)
+        ? value.toFixed(places)
+        : String(value);
+    }
     if (question.kind !== "date") return String(value);
     const [year = "", month = "", day = ""] = String(value).split("-");
     return formatDateValue({ year, month, day });
