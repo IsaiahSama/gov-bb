@@ -266,8 +266,12 @@ export class WebhookProcessor implements ISubmissionProcessor {
       await assertSafeUrl(url);
     } catch (err) {
       if (err instanceof WebhookConfigError) throw err;
+      // Retryable: a DNS lookup that failed may pass next time.
+      const reason =
+        err instanceof UnsafeUrlError ? err.reason : "is not a valid URL";
       throw new UnsafeUrlError(
-        `[webhook] ${endpoint.env} is not a public https URL — submission ${id} not delivered`,
+        `[webhook] ${endpoint.env} ${reason} — submission ${id} not delivered`,
+        reason,
       );
     }
 

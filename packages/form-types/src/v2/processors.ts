@@ -51,9 +51,10 @@ import type { PageRepeat } from "./pages";
  *   already sign for a host by naming that host's own endpoint. An
  *   endpoint without `apiKey` auth may have any `FORM_WEBHOOK_` name.
  *   An endpoint's `path` stays on its base URL: it can't start
- *   `//` or hold a `.` or `..` segment (`%2e` included), since endpoints
- *   skip the runtime URL check. Other inline secrets, such as a literal
- *   `Authorization` header, are #90's to reject.
+ *   `//` or hold a `.` or `..` segment (`%2e` included), since the runtime
+ *   URL check accepts any public host, not only the base URL's. Other
+ *   inline secrets, such as a literal `Authorization` header, are #90's to
+ *   reject.
  * - Looked up on submit, never copied into a definition: the MDA's
  *   notification address, the CAMS destination and its key (from the shared
  *   MDA contact list, through the form's `form_config` row), and EZPay's

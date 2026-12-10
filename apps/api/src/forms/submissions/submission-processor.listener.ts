@@ -33,8 +33,9 @@ export class SubmissionProcessorListener {
     try {
       resolvedPayload = {
         ...payload,
-        // A v2 snapshot rides the same field and queue message. Each handler
-        // reads it as v2 by `formSchemaVersionOf(meta)` and parses it again.
+        // A v2 snapshot rides the same field and queue message. The webhook
+        // handler reads it as v2 by `formSchemaVersionOf(meta)` and parses it
+        // again; email (#22) and payment (#21) are still to do the same.
         processors:
           formSchemaVersionOf(payload.meta) === 2
             ? (this.expressions.resolveProcessorsV2(

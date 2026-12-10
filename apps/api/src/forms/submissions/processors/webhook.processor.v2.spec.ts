@@ -144,6 +144,11 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
     });
   });
 
+  it("defaults to POST with a 10-second timeout", async () => {
+    await processor.process(payload({}));
+    expect(sent()).toMatchObject({ method: "POST", timeout: 10_000 });
+  });
+
   it("logs the endpoint's env var name, never its URL", async () => {
     await processor.process(payload({}));
     const lines = logs();
@@ -211,8 +216,11 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
         },
         headers: {
           "content-type": "text/plain",
+          "CONTENT-TYPE": "text/plain",
           "x-idempotency-key": "spoofed",
+          "X-Idempotency-KEY": "spoofed",
           "x-api-key": "spoofed",
+          "X-Api-Key": "spoofed",
         },
       }),
     );
@@ -292,19 +300,43 @@ describe("WebhookProcessor: a v2 form's webhook", () => {
 
   describe("checks the endpoint is a public https URL (#287)", () => {
     it.each([
-      ["http", "http://mda.example.gov.bb/intake", "93.184.216.34"],
-      ["a private address", BASE, "10.0.0.5"],
+      ["http", "http://mda.example.gov.bb/intake", {}, "is not https"],
+      [
+        "a host on a private address",
+        BASE,
+        {},
+        "resolves to a private address",
+      ],
       [
         "the metadata address",
         "https://169.254.169.254/latest",
-        "169.254.169.254",
+        {},
+        "points at a private address",
       ],
-    ])("refuses %s", async (_, url, address) => {
+      ["an unreadable URL", "mda.example.gov.bb", {}, "is not a valid URL"],
+      [
+        "an unreadable base URL with a path",
+        "mda.example.gov.bb",
+        { endpoint: { env: "FORM_WEBHOOK_MDA_URL", path: "cases" } },
+        "is not a valid URL",
+      ],
+    ])("refuses %s, retryably", async (_, url, config, reason) => {
       vi.stubEnv("FORM_WEBHOOK_MDA_URL", url);
-      mockLookup.mockResolvedValue([{ address, family: 4 }]);
+      mockLookup.mockResolvedValue([{ address: "10.0.0.5", family: 4 }]);
+      const err = await failure(payload(config));
+      expect(err).not.toBeInstanceOf(NonRetryableError);
+      expect(err.message).toBe(
+        `[webhook] FORM_WEBHOOK_MDA_URL ${reason} — submission sub-200 not delivered`,
+      );
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it("refuses a host that can't be resolved, retryably", async () => {
+      mockLookup.mockRejectedValue(new Error(`getaddrinfo ENOTFOUND ${BASE}`));
       const err = await failure(payload({}));
+      expect(err).not.toBeInstanceOf(NonRetryableError);
       expect(err.message).toContain(
-        "FORM_WEBHOOK_MDA_URL is not a public https URL",
+        "FORM_WEBHOOK_MDA_URL could not be resolved",
       );
       expect(request).not.toHaveBeenCalled();
     });
