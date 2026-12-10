@@ -494,3 +494,225 @@ describe("v2 apply-for-offensive-matter-licence", () => {
     ).toBe(JSON.stringify(offensiveMatterLicence));
   });
 });
+
+// #10: what the API serves the browser.
+describe("v2 served form", () => {
+  const licence = v2.formDefinitionSchema.parse(offensiveMatterLicence);
+  const { processors: _processors, ...licenceWithoutProcessors } = licence;
+
+  // One of each type, with every server-only value they hold.
+  const processors: v2.Processor[] = [
+    {
+      type: "webhook",
+      config: {
+        endpoint: { env: "FORM_WEBHOOK_CASE_API_URL", path: "/cases" },
+        auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_CASE_KEY" },
+      },
+    },
+    {
+      type: "cams",
+      config: {
+        programmeCode: "EXIT_SURVEY",
+        mdaCode: "MOH",
+        applicant: {
+          name: ["satisfaction"],
+          email: "satisfaction",
+          phone: "satisfaction",
+        },
+        groupByStep: true,
+        catchmentRouting: {
+          coordinates: "satisfaction",
+          parish: "satisfaction",
+        },
+      },
+    },
+    {
+      type: "payment",
+      config: {
+        provider: "ezpay",
+        department: "oag-registration",
+        paymentCode: "awR2Da5z7K",
+        amount: 5,
+        description: "Birth certificate copy",
+        customerEmail: "applicant@example.com",
+        customerName: { answer: "satisfaction" },
+      },
+    },
+    {
+      type: "email",
+      config: { recipient: { context: "departmentEmail" }, subject: "New" },
+    },
+  ];
+  const paid = { ...form, processors };
+
+  it("serves #5's worked example without its processors", () => {
+    const served = v2.toServed(licence);
+    expect(served).toEqual({
+      ...licenceWithoutProcessors,
+      requiresPayment: false,
+    });
+    expect(v2.servedFormSchema.parse(served)).toEqual(served);
+  });
+
+  it("never serves a processor or what one holds, at any depth", () => {
+    const served = JSON.stringify(v2.toServed(paid));
+    for (const secret of [
+      '"processors"',
+      "FORM_WEBHOOK_",
+      "EXIT_SURVEY",
+      "oag-registration",
+      "awR2Da5z7K",
+      "departmentEmail",
+    ])
+      expect(served).not.toContain(secret);
+  });
+
+  it("says whether the form takes a payment", () => {
+    expect(v2.toServed(paid).requiresPayment).toBe(true);
+    expect(v2.toServed(form).requiresPayment).toBe(false);
+  });
+
+  it("keeps schemaVersion, so a reader tells it from a v1 contract", () => {
+    expect(v2.formSchemaVersion(v2.toServed(form))).toBe(2);
+  });
+
+  const served = (value: unknown) => v2.servedFormSchema.safeParse(value);
+  const ok: v2.ServedForm = { ...form, requiresPayment: false };
+
+  it("accepts a category, which the API adds", () => {
+    expect(served({ ...ok, category: "health" }).error).toBeUndefined();
+  });
+
+  it.each<[string, unknown]>([
+    ["processors", { ...ok, processors }],
+    [
+      "processors on a page",
+      {
+        ...ok,
+        steps: [{ ...ok.steps[0], processors }, ...ok.steps.slice(1)],
+      },
+    ],
+    [
+      "processors in the settings",
+      { ...ok, settings: { ...ok.settings, processors } },
+    ],
+    ["no requiresPayment", form],
+    [
+      "a duplicate id",
+      {
+        ...ok,
+        calculated: [{ id: "feedback", valueType: "string", expression: "x" }],
+      },
+    ],
+    ["a calculator with an application's pages", { ...ok, mode: "calculator" }],
+  ])("rejects %s", (_, value) => {
+    expect(served(value).success).toBe(false);
+  });
+});
+
+// Decided on #10: the API serves applications whose rules use the five
+// actions conversion needs.
+describe("v2 checkServable", () => {
+  const rule = (...actions: v2.LogicAction[]): v2.LogicRule => ({
+    id: "a-rule",
+    when: true,
+    actions,
+  });
+
+  it("passes #5's worked example", () => {
+    expect(
+      v2.checkServable(v2.formDefinitionSchema.parse(offensiveMatterLicence)),
+    ).toEqual([]);
+  });
+
+  it("passes the five served actions", () => {
+    expect(
+      v2.checkServable({
+        ...form,
+        logic: [
+          rule(
+            { type: "setVisible", targets: ["satisfaction"], value: false },
+            { type: "setRequired", target: "satisfaction", value: true },
+            { type: "setLabel", target: "satisfaction", value: "Rating" },
+            { type: "setHint", target: "satisfaction", value: "1 to 5" },
+            { type: "setTitle", target: "feedback", value: "Feedback" },
+          ),
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("reports a calculator", () => {
+    expect(v2.checkServable({ ...form, mode: "calculator" })).toEqual([
+      "The API doesn't serve calculators or result pages yet",
+    ]);
+  });
+
+  it("reports each action it doesn't serve", () => {
+    expect(
+      v2.checkServable({
+        ...form,
+        logic: [
+          rule(
+            { type: "setValue", target: "total", value: 1 },
+            { type: "error", target: "satisfaction", message: "No" },
+            { type: "goTo", from: "feedback", target: "check-your-answers" },
+            { type: "setCompletionEnabled", target: "feedback", value: false },
+            { type: "setVisible", targets: ["satisfaction"], value: false },
+          ),
+        ],
+      }),
+    ).toEqual(
+      ["setValue", "error", "goTo", "setCompletionEnabled"].map(
+        (type) => `Rule "a-rule" uses ${type}, which the API doesn't serve yet`,
+      ),
+    );
+  });
+});
+
+// I1: the API reads a stored definition as v1 or v2 by its schemaVersion.
+describe("v2 formSchemaVersion", () => {
+  it.each<[string, unknown, 1 | 2]>([
+    ["a v2 definition as v2", form, 2],
+    ["a v1 recipe as v1", { formId: "exit-survey", title: "Exit survey" }, 1],
+    // v2's parse then reports the number.
+    ["another schemaVersion as v2", { schemaVersion: 3 }, 2],
+    ["null as v1", null, 1],
+    ["text as v1", "exit-survey", 1],
+  ])("reads %s", (_, value, version) => {
+    expect(v2.formSchemaVersion(value)).toBe(version);
+  });
+});
+
+// I2: the form list keeps v1's PublicFormSummary.
+describe("v2 toFormSummary", () => {
+  it("maps id to formId, and the contact title to the category", () => {
+    expect(
+      v2.toFormSummary({
+        ...form,
+        settings: {
+          visibility: "maintenance",
+          hiddenAnswers: "retain",
+          closingDateTime: "2026-11-06T23:59:00-04:00",
+          contact: { title: "Ministry of Health and Wellness" },
+        },
+      }),
+    ).toEqual({
+      formId: "exit-survey",
+      title: "Exit survey",
+      version: "",
+      category: "Ministry of Health and Wellness",
+      visibility: "maintenance",
+      closingDateTime: "2026-11-06T23:59:00-04:00",
+    });
+  });
+
+  it("leaves out a category and closing time it doesn't have", () => {
+    expect(v2.toFormSummary(form)).toEqual({
+      formId: "exit-survey",
+      title: "Exit survey",
+      version: "",
+      visibility: "public",
+    });
+  });
+});

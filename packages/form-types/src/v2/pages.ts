@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { idSchema, keySchema } from "./ids";
-import { elementSchema } from "./questions";
-import { contentBlockSchema, richTextSchema } from "./rich-text";
+import { elementSchema, type Element } from "./questions";
+import {
+  contentBlockSchema,
+  richTextSchema,
+  type ContentBlock,
+  type RichText,
+} from "./rich-text";
 
 /*
  * Pages, page roles and page repeats (#86).
@@ -136,8 +141,44 @@ const page = {
     .optional(),
 };
 
+// Written out, not inferred, so pages.d.ts names these types instead of
+// spelling out every rich-text and element schema (#10).
+type PageBase = {
+  id: string;
+  key?: string;
+  title: RichText;
+  description?: RichText;
+  navigation?: { nextLabel?: string; backLabel?: string };
+};
+
 /** A page. Its role decides what else it may carry. */
-export const pageSchema = z.discriminatedUnion("role", [
+export type Page = PageBase &
+  (
+    | {
+        role: "questions";
+        visible?: boolean;
+        repeat?: PageRepeat;
+        elements: Element[];
+      }
+    | {
+        role: "review";
+        review?: {
+          questions: "preceding";
+          emptyAnswers: "omit" | "show";
+          changeLinks: boolean;
+        };
+        elements: ContentBlock[];
+      }
+    | { role: "declaration"; elements: Element[] }
+    | {
+        role: "confirmation";
+        hideReferenceNumber?: boolean;
+        elements: ContentBlock[];
+      }
+    | { role: "result"; elements: ContentBlock[] }
+  );
+
+export const pageSchema: z.ZodType<Page> = z.discriminatedUnion("role", [
   z.strictObject({
     ...page,
     role: z.literal("questions"),
@@ -170,7 +211,6 @@ export const pageSchema = z.discriminatedUnion("role", [
   }),
   z.strictObject({ ...page, role: z.literal("result"), elements: contentOnly }),
 ]);
-export type Page = z.infer<typeof pageSchema>;
 
 const roleLetter: Record<Page["role"], string> = {
   questions: "q",
