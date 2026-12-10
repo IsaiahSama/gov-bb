@@ -95,12 +95,15 @@ function formatValue(
   }
   const show = (value: Value) => {
     // An amount shows its step's decimal places, "2400" as "2400.00" at a
-    // step of 0.01, but never fewer digits than it has (#202).
+    // step of 0.01, but never fewer digits than it has (#202). Padded as
+    // text: toFixed rounds the binary double and throws past 100 places.
     if (question.kind === "number" && typeof value === "number") {
-      const places = decimalPlaces(question.config?.step ?? 1);
-      return places > decimalPlaces(value)
-        ? value.toFixed(places)
-        : String(value);
+      const text = String(value);
+      const missing =
+        decimalPlaces(question.config?.step ?? 1) - decimalPlaces(value);
+      return missing > 0 && !text.includes("e")
+        ? `${text}${text.includes(".") ? "" : "."}${"0".repeat(missing)}`
+        : text;
     }
     if (question.kind !== "date") return String(value);
     const [year = "", month = "", day = ""] = String(value).split("-");

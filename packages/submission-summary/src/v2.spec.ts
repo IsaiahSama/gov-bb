@@ -181,6 +181,24 @@ describe("buildSubmissionSectionsV2", () => {
     ]);
   });
 
+  it("pads the digits as typed, at any step", () => {
+    const [section] = build(
+      [
+        page("money", [
+          question("large", { kind: "number", config: { step: 1e-7 } }),
+          // toFixed throws past 100 places.
+          question("tiny", { kind: "number", config: { step: 1e-101 } }),
+        ]),
+      ],
+      { money: { large: "1234567890.1", tiny: "2400" } },
+    );
+
+    expect(section.fields.map((f) => f.value)).toEqual([
+      "1234567890.1000000",
+      `2400.${"0".repeat(101)}`,
+    ]);
+  });
+
   it("shows the money component's amounts with cents", () => {
     const definition = placeRefs(
       {
