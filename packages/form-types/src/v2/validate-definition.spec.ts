@@ -780,6 +780,99 @@ describe("v2 validateDefinition", () => {
         ),
       ).toEqual([]));
 
+    // An answer is typed by its question's kind, a value by its valueType.
+    const shown = (reference: object) =>
+      issues(
+        form(
+          [
+            page("about", [
+              text("name"),
+              text("age", { kind: "number" }),
+              text("born", { kind: "date" }),
+              text("agreed", { kind: "boolean" }),
+              choice("colour"),
+              paragraph("shown", { content: [reference] }),
+            ]),
+          ],
+          {
+            calculated: [
+              { id: "total", valueType: "number", expression: 1 },
+              { id: "summary", valueType: "string", expression: "x" },
+              { id: "due", valueType: "date", expression: "2027-01-01" },
+              { id: "paid", valueType: "boolean", expression: true },
+            ],
+          },
+        ),
+      );
+    const as = (type: string, rest: object = {}) => ({
+      format: { type, ...rest },
+    });
+    const bbd = { currency: "BBD" };
+
+    it.each<[string, object, boolean]>([
+      ["number on a number answer", { answer: "age", ...as("number") }, true],
+      [
+        "currency on a number value",
+        { value: "total", ...as("currency", bbd) },
+        true,
+      ],
+      ["date on a date answer", { answer: "born", ...as("date") }, true],
+      ["date on a date value", { value: "due", ...as("date") }, true],
+      ["date on today", { context: "today", ...as("date") }, true],
+      ["date on submittedAt", { context: "submittedAt", ...as("date") }, true],
+      [
+        "choice-label on a choice",
+        { answer: "colour", ...as("choice-label") },
+        true,
+      ],
+      [
+        "boolean-label on a boolean answer",
+        { answer: "agreed", ...as("boolean-label") },
+        true,
+      ],
+      [
+        "boolean-label on a boolean value",
+        { value: "paid", ...as("boolean-label") },
+        true,
+      ],
+      [
+        "currency on a text answer",
+        { answer: "name", ...as("currency", bbd) },
+        false,
+      ],
+      ["number on a choice", { answer: "colour", ...as("number") }, false],
+      ["date on a number value", { value: "total", ...as("date") }, false],
+      [
+        "date on the submission reference",
+        { context: "submissionReference", ...as("date") },
+        false,
+      ],
+      [
+        "number on the polyclinic",
+        { context: "polyclinic", ...as("number") },
+        false,
+      ],
+      [
+        "choice-label on today",
+        { context: "today", ...as("choice-label") },
+        false,
+      ],
+      [
+        "choice-label on a text value",
+        { value: "summary", ...as("choice-label") },
+        false,
+      ],
+      [
+        "boolean-label on a text answer",
+        { answer: "name", ...as("boolean-label") },
+        false,
+      ],
+    ])("checks a %s format", (_, reference, fits) =>
+      expect(shown(reference)).toEqual(
+        fits ? [] : [["bad-format", at(0, 5, "content", 0)]],
+      ),
+    );
+
     it("reads a repeating page's own entry in its title", () =>
       expect(
         issues(

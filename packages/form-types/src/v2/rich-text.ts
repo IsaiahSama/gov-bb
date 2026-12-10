@@ -14,7 +14,8 @@ import { idSchema } from "./ids";
  *
  * Display references are #68's references (an answer, a calculated value or a
  * context), shown in text. `format` sets how the value reads, as in the canvas
- * (a format must suit the value's type: the full-form check). With no
+ * (a format must suit the value's type, which `validateDefinition` checks,
+ * #90). With no
  * `format`, the value shows as stored: a number without digit grouping. A
  * missing value shows `fallback`, or nothing.
  *

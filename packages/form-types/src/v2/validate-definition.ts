@@ -13,7 +13,11 @@ import {
   type Overrides,
   type Question,
 } from "./questions";
-import { displayReferenceSchema, type ContentBlock } from "./rich-text";
+import {
+  displayReferenceSchema,
+  type ContentBlock,
+  type displayFormatSchema,
+} from "./rich-text";
 
 /*
  * The definition validator (#90): every check on a v2 definition that needs
@@ -38,6 +42,10 @@ import { displayReferenceSchema, type ContentBlock } from "./rich-text";
  *   one holding logic fails to merge; one that reads an answer is reported.
  * - Every id a reference names resolves to the right kind of element, and
  *   only what runs per entry of a repeating page reads into it (#68, #72).
+ * - A display format suits what it shows (rich-text.ts): number and currency
+ *   a number, date a date (`today` and `submittedAt` are dates), choice-label
+ *   a choice's answer, boolean-label a boolean. An answer is typed by its
+ *   question's kind, a calculated value by its `valueType`.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -73,7 +81,8 @@ export type DefinitionIssue = {
     | "bad-goto"
     | "address-target"
     | "hidden-without-source"
-    | "inline-secret";
+    | "inline-secret"
+    | "bad-format";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -97,30 +106,65 @@ type Found = {
   // An element's question or content block: none for a ref that didn't merge.
   node?: Question | ContentBlock;
   locate?: Locate;
+  // What a question's answer or a calculated value is, for a display format.
+  valueType?: ValueType;
 };
 
-// An answer or calculated value read, or a `selected` condition.
+// An answer, calculated value or context read, with the display format it
+// shows in, or a `selected` condition.
 type Read = {
   id: string;
-  what: What;
+  what: What | "context";
   scope?: "form" | "current";
   option?: string;
+  format?: DisplayFormat["type"];
 };
 
-const [answerReference, valueReference] = displayReferenceSchema.options;
+type DisplayFormat = z.infer<typeof displayFormatSchema>;
+type ValueType = "string" | "number" | "boolean" | "date" | "choice";
+// The kinds whose answer isn't text (questions.ts).
+const kindTypes: Partial<Record<Question["kind"], ValueType>> = {
+  number: "number",
+  date: "date",
+  boolean: "boolean",
+  choice: "choice",
+};
+const contextTypes: Record<string, ValueType> = {
+  today: "date",
+  submittedAt: "date",
+  submissionReference: "string",
+  polyclinic: "string",
+};
+// What each display format shows (rich-text.ts).
+const formatTypes: Record<DisplayFormat["type"], ValueType> = {
+  number: "number",
+  currency: "number",
+  date: "date",
+  "choice-label": "choice",
+  "boolean-label": "boolean",
+};
 
 // Every read in a value (rich text, an expression, a condition), with its
 // path.
 function* reads(value: unknown, path: Path): Generator<[Read, Path]> {
   if (!value || typeof value !== "object") return;
-  const answer = answerReference.safeParse(value);
-  const calculated = valueReference.safeParse(value);
-  if (answer.success) {
-    const { answer: id, scope } = answer.data;
-    yield [{ id, what: "question", scope }, path];
-  } else if (calculated.success) {
-    const { value: id, scope } = calculated.data;
-    yield [{ id, what: "calculated value", scope }, path];
+  const reference = displayReferenceSchema.safeParse(value);
+  if (reference.success) {
+    const { data } = reference;
+    const format = data.format?.type;
+    yield [
+      "answer" in data
+        ? { id: data.answer, what: "question", scope: data.scope, format }
+        : "value" in data
+          ? {
+              id: data.value,
+              what: "calculated value",
+              scope: data.scope,
+              format,
+            }
+          : { id: data.context, what: "context", format },
+      path,
+    ];
   } else if ("op" in value && value.op === "selected") {
     const { question, option, scope } = value as Extract<
       Condition,
@@ -331,10 +375,19 @@ export function validateDefinition(
     at: number,
     component = false,
   ): Found => {
-    const what = node.type === "content" ? "content block" : "question";
     const found = add(
       node.id,
-      { what, path, home, at, node, locate },
+      node.type === "content"
+        ? { what: "content block", path, home, at, node, locate }
+        : {
+            what: "question",
+            path,
+            home,
+            at,
+            node,
+            locate,
+            valueType: kindTypes[node.kind] ?? "string",
+          },
       component,
     );
     const { hint, config } = node as { hint?: unknown; config?: object };
@@ -405,12 +458,13 @@ export function validateDefinition(
       }
     });
   });
-  form.calculated?.forEach(({ id, scope }, i) =>
+  form.calculated?.forEach(({ id, scope, valueType }, i) =>
     add(id, {
       what: "calculated value",
       path: ["calculated", i],
       home: homeOf(scope),
       at: -1,
+      valueType,
     }),
   );
 
@@ -450,13 +504,30 @@ export function validateDefinition(
       );
     return found;
   };
+  // A display format suits what it shows (rich-text.ts).
+  const checkFormat = (
+    format: Read["format"],
+    type: ValueType | undefined,
+    id: string,
+    path: Path,
+  ) => {
+    if (format && type && formatTypes[format] !== type)
+      report(
+        "bad-format",
+        path,
+        `A ${format} format shows a ${formatTypes[format]} value, but "${id}" is a ${type} value`,
+      );
+  };
   const read = (
-    [{ id, what, scope, option }, path]: [Read, Path],
+    [{ id, what, scope, option, format }, path]: [Read, Path],
     context: string,
   ) => {
+    if (what === "context")
+      return checkFormat(format, contextTypes[id], id, path);
     const found = resolve(id, [what], path, context, { scope });
     if (found && option !== undefined && !hasOption(found.node, option))
       report("unknown-option", path, `"${id}" has no option "${option}"`);
+    checkFormat(format, found?.valueType, id, path);
   };
 
   // Elements: what they read, where they sit, and address lookups' targets.
