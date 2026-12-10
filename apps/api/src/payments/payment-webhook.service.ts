@@ -23,6 +23,12 @@ import {
   formSchemaVersionOf,
   type SubmissionCreatedEvent,
 } from "../forms/submissions/submissions.types";
+import {
+  catchmentRoutingOf,
+  programmeCodeFromProcessors,
+  readPath,
+} from "../forms/submissions/processors/webhook-mapping";
+import { CatchmentRoutingService } from "../catchment/catchment-routing.service";
 import type { VerifyPaymentResult } from "../forms/submissions/processors/payment/ezpay/ezpay.types";
 import { environmentLabel } from "../forms/submissions/terminal-failure-alert";
 import sqsConfig from "../config/sqs.config";
@@ -116,6 +122,7 @@ export class PaymentWebhookService {
     private readonly slack: SlackNotifierService,
     @Inject(sqsConfig.KEY)
     private readonly sqsConf: ConfigType<typeof sqsConfig>,
+    private readonly catchmentRouting: CatchmentRoutingService,
   ) {}
 
   /**
@@ -324,21 +331,35 @@ export class PaymentWebhookService {
         // must resolve regardless of the form's current visibility.
         // A v2 submission's processors come from its form's v2 definition
         // (#21): `findByFormId` 404s a v2 form.
-        const processors =
+        const contract =
           formSchemaVersionOf(
             submission.meta as unknown as SubmissionCreatedEvent["meta"],
           ) === 2
-            ? await this.v2Processors(payment.formId)
-            : ((
-                await this.formDefs.findByFormId({
-                  formId: payment.formId,
-                  includeProcessors: true,
-                  bypassVisibility: true,
-                })
-              ).processors ?? []);
+            ? await this.v2Definition(payment.formId)
+            : await this.formDefs.findByFormId({
+                formId: payment.formId,
+                includeProcessors: true,
+                bypassVisibility: true,
+              });
+        // A v2 snapshot rides as `Processor[]`, as at submit.
+        const processors = (contract.processors ?? []) as Processor[];
         const downstreamProcessors = processors.filter(
           (p) => p.type !== "payment",
         );
+        // The catchment it routed to at submit (#249), re-derived from the
+        // stored answers as a replay does: they hold the coordinate submit
+        // filled from the parish, so this resolves the same polyclinic.
+        const routing = catchmentRoutingOf(contract);
+        const values = submission.values as SubmissionCreatedEvent["values"];
+        const resolvedCatchment = routing
+          ? (this.catchmentRouting.resolve({
+              formId: submission.formId,
+              programmeCode: programmeCodeFromProcessors(processors),
+              coordinates:
+                readPath(values, routing.coordinatesField) ?? undefined,
+              parish: readPath(values, routing.parishField) ?? undefined,
+            }) ?? undefined)
+          : undefined;
 
         submission.status = FormSubmissionStatus.SUBMITTED;
         submission.submittedAt = new Date();
@@ -351,8 +372,9 @@ export class PaymentWebhookService {
           formVersion: submission.formVersion ?? undefined,
           idempotencyKey: submission.idempotencyKey,
           processors: downstreamProcessors,
-          values: submission.values as SubmissionCreatedEvent["values"],
+          values,
           meta: submission.meta as unknown as SubmissionCreatedEvent["meta"],
+          resolvedCatchment,
           // Confirmed-payment details for the MDA/reviewer email. expectedAmount
           // is the authoritative charged amount (amountsMatch confirmed it equals
           // what EzPay reported). A transaction number is always present on a
@@ -371,10 +393,9 @@ export class PaymentWebhookService {
     if (event) this.events.emit("submission.created", event);
   }
 
-  /** A v2 form's processors, on the event's field as the listener reads them
-   *  (#218). With no v2 definition the submission stays PENDING_PAYMENT, as
-   *  a v1 submission whose recipe is gone does. */
-  private async v2Processors(formId: string): Promise<Processor[]> {
+  /** A v2 form's definition. With no v2 definition the submission stays
+   *  PENDING_PAYMENT, as a v1 submission whose recipe is gone does. */
+  private async v2Definition(formId: string) {
     const form = await this.formDefs.findV2ByFormId({
       formId,
       bypassVisibility: true,
@@ -385,6 +406,6 @@ export class PaymentWebhookService {
       err.name = "V2DefinitionMissing";
       throw err;
     }
-    return (form.definition.processors ?? []) as unknown as Processor[];
+    return form.definition;
   }
 }

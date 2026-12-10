@@ -93,7 +93,6 @@ const FEE = 75;
 const POINT = "13.0901,-59.5861";
 const POLYCLINIC = "Sir Winston Scott Polyclinic";
 const ROUTED_CODE = "OFFENSIVE_MATTER_LICENCE_WINSTON_SCOTT";
-const BASE_CODE = "OFFENSIVE_MATTER_LICENCE";
 
 /** Applying for another person: routed by POINT, and no fee. */
 const FREE = {
@@ -468,6 +467,7 @@ async function boot(source: Source, tempRoots: string[]) {
     formDefs,
     slack as never,
     sqs as never,
+    routing,
   );
 
   const module = await Test.createTestingModule({
@@ -782,13 +782,8 @@ describe("a form end to end on the API (#91)", () => {
       });
       expectDelivered(api, {
         reference: res.body.data.referenceCode,
-        // #249: the event sent on after payment carries no resolved
-        // catchment, so CAMS gets the base programme code, not the
-        // polyclinic's. Change this to ROUTED_CODE when #249 is fixed.
-        programmeCode: BASE_CODE,
-        // #249 too: with no resolved catchment, the receipt lists every
-        // polyclinic. Change this to true when #249 is fixed.
-        routed: false,
+        programmeCode: ROUTED_CODE,
+        routed: true,
         paid: true,
       });
       // EZPay was asked to open one session only.
