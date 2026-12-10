@@ -202,6 +202,27 @@
           ]
         },
         {
+          "id": "declaration",
+          "type": "question",
+          "kind": "choice",
+          "label": "declaration",
+          "required": {
+            "value": true,
+            "message": "You must confirm the declaration to continue"
+          },
+          "config": {
+            "selection": "single",
+            "presentation": "checkboxes"
+          },
+          "options": [
+            {
+              "id": "confirmed",
+              "value": "confirmed",
+              "label": "I confirm"
+            }
+          ]
+        },
+        {
           "id": "dropdown",
           "type": "question",
           "kind": "choice",

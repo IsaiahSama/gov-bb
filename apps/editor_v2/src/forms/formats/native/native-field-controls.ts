@@ -48,6 +48,7 @@ function kindMessage(
                 : undefined;
     case "multiple-choice":
       return rule === "required" ? selectionRequiredMessage(label, "Radios") : undefined;
+    case "declaration":
     case "checkboxes":
       return rule === "required"
         ? optionCount === 1

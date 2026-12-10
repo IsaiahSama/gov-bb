@@ -223,6 +223,27 @@
     },
     {
       "category": "field",
+      "name": "declaration",
+      "native": {
+        "kind": "choice",
+        "config": {
+          "selection": "single",
+          "presentation": "checkboxes"
+        },
+        "valueType": "string"
+      },
+      "owner": "src/forms/fields/declaration.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-v2-definition.test.ts",
+        "tests/forms/native-capability-fixtures.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/bindings.json"
+      ]
+    },
+    {
+      "category": "field",
       "name": "dropdown",
       "native": {
         "kind": "choice",

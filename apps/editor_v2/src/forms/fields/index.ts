@@ -1,5 +1,6 @@
 import { AddressLookupModule } from "./address-lookup";
 import { CheckboxesModule } from "./checkboxes";
+import { DeclarationModule } from "./declaration";
 import { DateInputModule } from "./date-input";
 import { EmailAddressModule } from "./email-address";
 import { FileUploadModule } from "./file-upload";
@@ -30,6 +31,7 @@ export const formFields = [
   TimeModule(),
   RadiosModule(),
   CheckboxesModule(),
+  DeclarationModule(),
   SelectModule(),
   AddressLookupModule(),
   OpeningHoursModule(),
