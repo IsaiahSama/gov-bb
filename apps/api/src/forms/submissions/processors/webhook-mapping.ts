@@ -10,12 +10,13 @@ import {
   buildSubmissionSections,
   buildSubmissionSectionsV2,
   isOptionField,
+  numberText,
   resolveOptionDisplay,
   resolveOptionDisplayV2,
   type SubmissionVisibility,
   type SummarySection,
 } from "@govtech-bb/submission-summary";
-import type { Value } from "@govtech-bb/form-runtime";
+import type { PlacedForm, Value } from "@govtech-bb/form-runtime";
 import type { ReadBackV2 } from "../read-back-v2";
 
 /**
@@ -143,7 +144,9 @@ function displayV1(contract?: ServiceContract): Display {
 }
 
 /** v2 (#67): a choice question's labels, by page key and question key, with
- * the summary's helper; any other answer raw. */
+ * the summary's helper. Dates and numbers go as v1 sent them, so CAMS sees no
+ * change (#7): a date as its boxes, a number as text with its step's decimal
+ * places (#202). Any other answer raw. */
 function displayV2({ definition, context }: ReadBackV2): Display {
   const byPath = new Map(
     definition.steps.flatMap((page) =>
@@ -161,9 +164,55 @@ function displayV2({ definition, context }: ReadBackV2): Display {
   );
   return (stepId, fieldId, value) => {
     const question = byPath.get(`${stepId}.${fieldId}`);
-    return question?.kind === "choice"
-      ? resolveOptionDisplayV2(question, value as Value, context)
-      : value;
+    if (question?.kind === "choice")
+      return resolveOptionDisplayV2(question, value as Value, context);
+    // ponytail: v1 sent the digits as typed ("5" or "05", "2400" or
+    // "2400.00"); v2 stores neither, so this sends the ISO date's padded
+    // parts and the step's decimal places.
+    const asV1 = (entry: unknown) => {
+      if (question?.kind === "date" && typeof entry === "string") {
+        const [year, month, day] = entry.split("-");
+        return { day, month, year };
+      }
+      return question?.kind === "number" && typeof entry === "number"
+        ? numberText(question, entry)
+        : entry;
+    };
+    return Array.isArray(value) ? value.map(asV1) : asV1(value);
+  };
+}
+
+type CamsConfig = Extract<v2.ResolvedProcessor, { type: "cams" }>["config"];
+
+/**
+ * A v2 CAMS connector's config as the mapping `buildMappedCasePayload` reads
+ * (#77): each question id becomes its "pageKey.questionKey" path, and each
+ * page id its key. Keys equal a converted form's v1 step and field ids (#7),
+ * so the case is its v1 twin's. An id naming nothing, which the definition
+ * check refuses, stays as it is and reads nothing.
+ */
+export function camsMapping(
+  { programmeCode, applicant, excludeSteps, groupByStep }: CamsConfig,
+  definition: PlacedForm,
+): WebhookMapping {
+  const paths = new Map<string, string>();
+  for (const page of definition.steps) {
+    const pageKey = v2.effectiveKey(page);
+    paths.set(page.id, pageKey);
+    for (const element of page.elements)
+      if (element.type === "question")
+        paths.set(element.id, `${pageKey}.${v2.effectiveKey(element)}`);
+  }
+  const path = (id: string) => paths.get(id) ?? id;
+  return {
+    programmeCode,
+    applicant: {
+      name: applicant.name.map(path),
+      email: path(applicant.email),
+      phone: path(applicant.phone),
+    },
+    excludeSteps: excludeSteps?.map(path) ?? [],
+    groupByStep: groupByStep ?? false,
   };
 }
 

@@ -17,7 +17,11 @@ import type {
 } from "./types";
 
 export { isOptionField, resolveOptionDisplay } from "./field-display";
-export { buildSubmissionSectionsV2, resolveOptionDisplayV2 } from "./v2";
+export {
+  buildSubmissionSectionsV2,
+  numberText,
+  resolveOptionDisplayV2,
+} from "./v2";
 export type {
   SubmissionVisibility,
   SummaryContract,

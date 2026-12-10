@@ -8,6 +8,7 @@ import { NotificationLogRepository } from "./notification-log.repository";
 import { SubmissionPipelineService } from "./submission-pipeline.service";
 import { SubmissionProcessorListener } from "./submission-processor.listener";
 import {
+  CamsProcessor,
   EmailProcessor,
   OpencrvsProcessor,
   ProcessorFactory,
@@ -73,6 +74,7 @@ import { TrackerLookupClient } from "./status/tracker-lookup.client";
     SpreadsheetProcessor,
     PaymentProcessor,
     WebhookProcessor,
+    CamsProcessor,
     {
       provide: SUBMISSION_PROCESSORS,
       useFactory: (
@@ -81,13 +83,15 @@ import { TrackerLookupClient } from "./status/tracker-lookup.client";
         spreadsheet: SpreadsheetProcessor,
         payment: PaymentProcessor,
         webhook: WebhookProcessor,
-      ) => [email, opencrvs, spreadsheet, payment, webhook],
+        cams: CamsProcessor,
+      ) => [email, opencrvs, spreadsheet, payment, webhook, cams],
       inject: [
         EmailProcessor,
         OpencrvsProcessor,
         SpreadsheetProcessor,
         PaymentProcessor,
         WebhookProcessor,
+        CamsProcessor,
       ],
     },
     ProcessorFactory,

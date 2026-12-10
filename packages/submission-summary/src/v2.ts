@@ -76,6 +76,24 @@ export function resolveOptionDisplayV2(
   return (Array.isArray(answer) ? answer : [answer]).flat().map(label);
 }
 
+/**
+ * A number as the email and CAMS show it: with its step's decimal places,
+ * "2400" as "2400.00" at a step of 0.01, but never fewer digits than it has
+ * (#202). Padded as text: toFixed rounds the binary double and throws past
+ * 100 places.
+ */
+export function numberText(
+  question: Extract<v2.Question, { kind: "number" }>,
+  value: number,
+): string {
+  const text = String(value);
+  const missing =
+    decimalPlaces(question.config?.step ?? 1) - decimalPlaces(value);
+  return missing > 0 && !text.includes("e")
+    ? `${text}${text.includes(".") ? "" : "."}${"0".repeat(missing)}`
+    : text;
+}
+
 // v1's `formatValue` by kind. "" means no row.
 function formatValue(
   question: v2.Question,
@@ -94,17 +112,8 @@ function formatValue(
     return uploaded.length > 0 ? uploaded : "";
   }
   const show = (value: Value) => {
-    // An amount shows its step's decimal places, "2400" as "2400.00" at a
-    // step of 0.01, but never fewer digits than it has (#202). Padded as
-    // text: toFixed rounds the binary double and throws past 100 places.
-    if (question.kind === "number" && typeof value === "number") {
-      const text = String(value);
-      const missing =
-        decimalPlaces(question.config?.step ?? 1) - decimalPlaces(value);
-      return missing > 0 && !text.includes("e")
-        ? `${text}${text.includes(".") ? "" : "."}${"0".repeat(missing)}`
-        : text;
-    }
+    if (question.kind === "number" && typeof value === "number")
+      return numberText(question, value);
     if (question.kind !== "date") return String(value);
     const [year = "", month = "", day = ""] = String(value).split("-");
     return formatDateValue({ year, month, day });
