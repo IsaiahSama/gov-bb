@@ -1587,6 +1587,16 @@ describe("v2 validateDefinition", () => {
         ["empty-literal", side("conditions", 0, "right")],
         ["empty-literal", side("conditions", 1, "left")],
       ]));
+
+    // An op can give "": coalesce's fallback, or a lookup's.
+    it('accepts "" against what isn\'t an answer', () =>
+      expect(
+        when({
+          op: "eq",
+          left: { op: "coalesce", args: [{ answer: "name" }, ""] },
+          right: "",
+        }),
+      ).toEqual([]));
   });
 
   // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.

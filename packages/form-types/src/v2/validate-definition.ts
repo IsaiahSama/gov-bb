@@ -792,13 +792,20 @@ export function validateDefinition(
       const { op } = comparison;
       const types = (["left", "right"] as const).map((side) => {
         const type = typeOf(comparison[side]);
+        const other = comparison[side === "left" ? "right" : "left"];
         if (["gt", "gte", "lt", "lte"].includes(op) && unordered.has(type))
           report(
             "ordered-type",
             [...at, side],
             `${op} orders numbers, dates and times, never a ${type} value`,
           );
-        if ((op === "eq" || op === "ne") && comparison[side] === "")
+        // An op, such as coalesce's fallback, can give "".
+        if (
+          (op === "eq" || op === "ne") &&
+          comparison[side] === "" &&
+          typeof other === "object" &&
+          "answer" in other
+        )
           report(
             "empty-literal",
             [...at, side],
