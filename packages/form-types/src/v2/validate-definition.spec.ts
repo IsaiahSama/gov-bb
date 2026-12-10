@@ -1452,6 +1452,79 @@ describe("v2 validateDefinition", () => {
     );
   });
 
+  // Each rule type applies to the kinds validation.ts gives it.
+  describe("validation rules", () => {
+    const check = (type: string, rest: object = {}) => ({
+      id: type,
+      type,
+      message: "Check it",
+      ...rest,
+    });
+
+    it("accepts each rule on a kind it applies to", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("name", {
+                validation: [check("pattern", { pattern: "a", flags: "u" })],
+              }),
+              text("hours", {
+                kind: "opening-hours",
+                validation: [check("pattern", { pattern: "a", flags: "u" })],
+              }),
+              text("count", { kind: "number", validation: [check("integer")] }),
+              text("born", {
+                kind: "date",
+                validation: [check("minAge", { value: 18 })],
+              }),
+              choice("colour", {
+                validation: [check("maxSelections", { value: 1 })],
+              }),
+              text("agree", {
+                kind: "boolean",
+                validation: [check("equals", { value: true })],
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([]));
+
+    it("reports a rule its question's kind doesn't take, at the rule", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("name", {
+                validation: [check("minSelections", { value: 1 })],
+              }),
+              ref("first-name", {
+                overrides: {
+                  validation: {
+                    integer: { type: "integer", message: "Whole" },
+                  },
+                },
+              }),
+              ref("odd"),
+            ]),
+          ]),
+          {
+            ...registry,
+            "components/odd": {
+              kind: "number",
+              label: "A number",
+              validation: [minLength],
+            },
+          },
+        ),
+      ).toEqual([
+        ["rule-kind", at(0, 0, "validation", 0, "type")],
+        ["rule-kind", at(0, 1, "overrides", "validation", "integer", "type")],
+        // The component's own rule.
+        ["rule-kind", at(0, 2, "ref")],
+      ]));
+  });
+
   describe("processors", () => {
     const cams = (config: object, pages: unknown[] = []) =>
       issues(

@@ -18,6 +18,7 @@ import {
   type ContentBlock,
   type displayFormatSchema,
 } from "./rich-text";
+import type { ValidationRule } from "./validation";
 
 /*
  * The definition validator (#90): every check on a v2 definition that needs
@@ -88,7 +89,8 @@ export type DefinitionIssue = {
     | "hidden-without-source"
     | "inline-secret"
     | "bad-format"
-    | "file-types-missing";
+    | "file-types-missing"
+    | "rule-kind";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -193,6 +195,42 @@ const actionTargets = {
   setCompletionEnabled: ["page"],
   goTo: ["page"],
 } satisfies Record<Exclude<LogicAction["type"], "setVisible">, What[]>;
+
+// The kinds each rule type applies to (validation.ts), as the canvas allows
+// them; `equals` applies to any.
+const texts: Question["kind"][] = [
+  "text",
+  "long-text",
+  "email",
+  "phone",
+  "address-lookup",
+];
+const ruleKinds = {
+  minLength: texts,
+  maxLength: texts,
+  pattern: [...texts, "opening-hours"],
+  email: texts,
+  phone: texts,
+  integer: ["number"],
+  maxDecimalPlaces: ["number"],
+  minimum: ["number"],
+  maximum: ["number"],
+  dateBefore: ["date"],
+  dateAfter: ["date"],
+  dateIn: ["date"],
+  minAge: ["date"],
+  maxAge: ["date"],
+  minSelections: ["choice"],
+  maxSelections: ["choice"],
+  fileTypes: ["file"],
+  minFiles: ["file"],
+  maxFiles: ["file"],
+  maxFileSize: ["file"],
+  maxTotalFileSize: ["file"],
+} satisfies Record<
+  Exclude<ValidationRule["type"], "equals">,
+  Question["kind"][]
+>;
 
 // The question an address lookup's target names (questions.ts).
 const fills = {
@@ -559,6 +597,15 @@ export function validateDefinition(
           `A component carries no logic, but this one reads "${r.id}"`,
         );
     }
+    if (node && "validation" in node)
+      node.validation?.forEach(({ type }, k) => {
+        if (type !== "equals" && !ruleKinds[type].includes(node.kind))
+          report(
+            "rule-kind",
+            locate?.(["validation", k, "type"]) ?? [...path, "ref"],
+            `A ${type} rule doesn't apply to a ${node.kind} question`,
+          );
+      });
     // v1's `checkFileFieldsDeclareTypes` (#2494): the API's upload gate
     // refuses a file it can't type, which can strand a required upload.
     if (
