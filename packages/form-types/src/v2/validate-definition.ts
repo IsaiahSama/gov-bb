@@ -757,6 +757,8 @@ export function validateDefinition(
   form.logic?.forEach((rule, i) => {
     const path = ["logic", i];
     const context = homeOf(rule.scope);
+    // A rule turned off never runs, so it hides nothing.
+    const runs = rule.enabled !== false;
     checkScope(rule.scope, [...path, "scope"]);
     for (const r of reads(rule, path)) read(r, context);
     for (const [comparison, at] of comparisons(rule.when, [...path, "when"])) {
@@ -809,7 +811,7 @@ export function validateDefinition(
             );
             if (found?.what === "page" && found.at === 0)
               report("first-page-hidden", where, "The first page always shows");
-            if (found?.page && !action.value) hideable.add(found.at);
+            if (found?.page && !action.value && runs) hideable.add(found.at);
             if (
               found?.page?.role === "review" ||
               found?.page?.role === "confirmation"
@@ -920,7 +922,7 @@ export function validateDefinition(
         );
       else if (from && found)
         for (let skipped = from.at + 1; skipped < found.at; skipped++) {
-          hideable.add(skipped);
+          if (runs) hideable.add(skipped);
           if (form.steps[skipped]?.role === "review")
             report(
               "fixed-page-hidden",

@@ -1477,6 +1477,18 @@ describe("v2 validateDefinition", () => {
     it("accepts a hidden question on a page a rule only shows", () =>
       expect(onSite({}, [rule("a", [show("site")])])).toEqual([]));
 
+    // A rule with `enabled: false` never runs (form-runtime's evaluate-logic).
+    it.each<[string, object]>([
+      ["hides", { ...show("site"), value: false }],
+      ["skips", { type: "goTo", from: "about", target: "check-your-answers" }],
+    ])(
+      "accepts a hidden question on a page only a disabled rule %s",
+      (_, action) =>
+        expect(onSite({}, [rule("a", [action], { enabled: false })])).toEqual(
+          [],
+        ),
+    );
+
     // Only `coordinates` fills a hidden question.
     it.each(["line2", "parish"])(
       "reports a hidden question named only as %s",
