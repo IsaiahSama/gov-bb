@@ -19,6 +19,7 @@ vi.mock("@forms/form-api", () => ({
 import { fetchContract } from "./form-fetcher";
 import { fetchFormDefinition } from "@forms/form-api";
 import type { ClientServiceContract } from "@forms/types";
+import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
 
 const mockFetchFormDefinition = fetchFormDefinition as Mock;
 
@@ -41,13 +42,13 @@ const minimalContract = {
 
 describe('fetchContract("master")', () => {
   it("returns a ClientServiceContract with a steps array", async () => {
-    const result: ClientServiceContract = await fetchContract("master");
+    const result = (await fetchContract("master")) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(Array.isArray(result.steps)).toBe(true);
   });
 
   it("returns an object with a formId string", async () => {
-    const result = await fetchContract("master");
+    const result = (await fetchContract("master")) as ClientServiceContract;
     expect(typeof result.formId).toBe("string");
     expect(result.formId.length).toBeGreaterThan(0);
   });
@@ -66,10 +67,10 @@ describe('fetchContract("master")', () => {
 describe("fetchContract synthetic IDs — preview token ignored", () => {
   it("fetchContract('master', token) resolves the local fixture and does NOT call fetchFormDefinition", async () => {
     mockFetchFormDefinition.mockClear();
-    const result: ClientServiceContract = await fetchContract(
+    const result = (await fetchContract(
       "master",
       "sometoken",
-    );
+    )) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(Array.isArray(result.steps)).toBe(true);
     expect(mockFetchFormDefinition).not.toHaveBeenCalled();
@@ -107,7 +108,9 @@ describe("fetchContract(<real-id>)", () => {
 
   it("returns a ClientServiceContract mapped from the API response", async () => {
     mockFetchFormDefinition.mockResolvedValue(minimalContract);
-    const result = await fetchContract("some-real-id");
+    const result = (await fetchContract(
+      "some-real-id",
+    )) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(result.formId).toBe("test-form");
     expect(Array.isArray(result.steps)).toBe(true);
@@ -134,5 +137,10 @@ describe("fetchContract(<real-id>)", () => {
       name: "FormFetchError",
       status: 404,
     });
+  });
+
+  it("returns a v2 contract as served, without v1's locale mapping (#46)", async () => {
+    mockFetchFormDefinition.mockResolvedValue(v2MinimalContract);
+    await expect(fetchContract("v2-minimal")).resolves.toBe(v2MinimalContract);
   });
 });

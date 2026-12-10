@@ -20,6 +20,7 @@ import {
   FORM_SCHEMA_CACHE_KEY,
 } from "./form-query";
 import type { ClientServiceContract, FormMeta } from "@forms/types";
+import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
 
 // ---------------------------------------------------------------------------
 // Minimal stubs — just enough fields for the query option factories
@@ -280,4 +281,70 @@ describe("QueryClient form caching", () => {
 
     expect(buildSpy).toHaveBeenCalledTimes(1);
   });
+});
+
+// ---------------------------------------------------------------------------
+// A contract whose schemaVersion changes gets a fresh FormMeta (#46)
+// ---------------------------------------------------------------------------
+
+describe("contract schemaVersion and the FormMeta cache (#46)", () => {
+  const v1Contract = {
+    formId: "v2-minimal",
+    title: "Test Form",
+    createdAt: "2024-01-01T00:00:00Z",
+    updatedAt: "2024-01-01T00:00:00Z",
+    steps: [],
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [
+      "a published v1 contract drops neither",
+      undefined,
+      v1Contract,
+      [true, true],
+    ],
+    [
+      "a published v2 contract drops only the published one",
+      undefined,
+      v2MinimalContract,
+      [false, true],
+    ],
+    [
+      "a preview v2 contract drops only the preview one",
+      "tok",
+      v2MinimalContract,
+      [true, false],
+    ],
+  ])(
+    "of the published and preview FormMetas, %s",
+    async (_case, preview, data, [publishedKept, previewKept]) => {
+      const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const built = { formId: "v2-minimal" };
+      qc.setQueryData(formSchemaCacheKey("v2-minimal"), built);
+      qc.setQueryData(formSchemaCacheKey("v2-minimal", "tok"), built);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "success", data }),
+        })),
+      );
+
+      await qc.ensureQueryData(contractQueryOptions("v2-minimal", preview));
+
+      expect(qc.getQueryData(formSchemaCacheKey("v2-minimal"))).toBe(
+        publishedKept ? built : undefined,
+      );
+      expect(qc.getQueryData(formSchemaCacheKey("v2-minimal", "tok"))).toBe(
+        previewKept ? built : undefined,
+      );
+    },
+  );
 });

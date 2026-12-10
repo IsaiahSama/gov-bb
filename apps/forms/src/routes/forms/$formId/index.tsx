@@ -63,7 +63,9 @@ export const Route = createFileRoute("/forms/$formId/")({
   /**
    * Two-tier caching loader:
    *
-   * 1. Tier 1 — Fetch (or serve from cache) the ClientServiceContract.
+   * 1. Tier 1 — Fetch (or serve from cache) the contract: a v1
+   *    ClientServiceContract, or a v2.ServedForm, which shows the error page
+   *    until the v2 renderer lands (#46).
    *    Cache key: ["service-contract", formId, preview | null]
    *    This gives us the current `version` without building the form first.
    *    The preview token (from `?preview=`) is forwarded here so an operator
@@ -88,6 +90,11 @@ export const Route = createFileRoute("/forms/$formId/")({
     const clientContract = await queryClient.ensureQueryData(
       contractQueryOptions(params.formId, deps.preview),
     );
+    // A v2 contract shows the error page until the v2 renderer lands (#50),
+    // so nothing half-renders. It never reaches the FormMeta tier (#46).
+    if ("schemaVersion" in clientContract) {
+      throw new FormFetchError("This form can't be shown yet.", 501);
+    }
     // Analytics events tag the form with the category the API sends (#3250).
     rememberFormCategory(clientContract.formId, clientContract.category);
 

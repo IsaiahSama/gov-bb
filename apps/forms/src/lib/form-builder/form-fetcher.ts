@@ -1,7 +1,7 @@
 // Responsible for fetching a form contract from the API.
 
 import type { ClientServiceContract } from "@forms/types";
-import type { ServiceContract } from "@govtech-bb/form-types";
+import type { ServiceContract, v2 } from "@govtech-bb/form-types";
 import { serviceContractSchema } from "@govtech-bb/form-types";
 import { mapContractToLocale } from "./field-mapper";
 import exampleServiceContract from "../../../contracts/example-service-contract.json";
@@ -16,20 +16,23 @@ import { fetchFormDefinition } from "@forms/form-api";
  * fixtures and are not backed by the database, so the `preview` token is not
  * applicable to them and is intentionally ignored when either ID is supplied.
  *
+ * A v2 contract (one carrying `schemaVersion`) comes back as served: only v1
+ * maps to the locale (#46).
+ *
  * @throws {FormFetchError} when the API returns a non-OK response or the
  *   response body indicates failure.
  */
 export const fetchContract = async (
   id: string,
   preview?: string,
-): Promise<ClientServiceContract> => {
+): Promise<ClientServiceContract | v2.ServedForm> => {
   if (id === "example" || id === "master") {
     return fetchExampleContract(id);
   }
 
   const contract = await fetchFormDefinition(id, preview);
 
-  return mapContractToLocale(contract);
+  return "schemaVersion" in contract ? contract : mapContractToLocale(contract);
 };
 
 const fetchExampleContract = (
