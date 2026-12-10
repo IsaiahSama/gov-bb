@@ -111,11 +111,6 @@ export function CreateSubmissionDocs() {
       description: "Idempotency-Key already used by another form's submission",
     }),
     ApiResponse({
-      status: 501,
-      description:
-        "A v2 form whose CAMS connector routes by catchment (until #82): nothing is stored",
-    }),
-    ApiResponse({
       status: 429,
       description: "Too many requests — rate limit exceeded",
     }),

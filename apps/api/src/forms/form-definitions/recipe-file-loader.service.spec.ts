@@ -834,6 +834,26 @@ describe("RecipeFileLoaderService", () => {
         /failed validation[\s\S]*programmeCode/,
       ],
       [
+        // Incomplete routing (#82): each is an answer the routing reads.
+        "catchment routing and no parish",
+        V2_ID,
+        (d) => delete d.processors[1].config.catchmentRouting.parish,
+        /failed validation[\s\S]*parish/,
+      ],
+      [
+        "catchment routing from a question it doesn't have",
+        V2_ID,
+        (d) => (d.processors[1].config.catchmentRouting.coordinates = "nobody"),
+        /unknown-reference at processors\.1\.config\.catchmentRouting\.coordinates/,
+      ],
+      [
+        // Its parish moved onto business-details, which starts hidden.
+        "catchment routing from a parish an applicant may not see",
+        V2_ID,
+        (d) => d.steps[3].elements.push(...d.steps[4].elements.splice(2, 1)),
+        /catchment-target at processors\.1\.config\.catchmentRouting\.parish/,
+      ],
+      [
         "a rule action the API doesn't serve yet",
         V2_ID,
         (d) =>

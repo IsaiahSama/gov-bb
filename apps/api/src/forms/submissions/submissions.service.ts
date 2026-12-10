@@ -1,9 +1,4 @@
-import {
-  HttpStatus,
-  Injectable,
-  Logger,
-  NotImplementedException,
-} from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { DeepPartial } from "typeorm";
 import {
@@ -33,16 +28,18 @@ import {
   referencePrefixFromProcessors,
 } from "./reference-code";
 import {
+  catchmentRoutingOf,
   programmeCodeFromProcessors,
   readPath,
   smokeAllowedProcessors,
   sendsToCams,
 } from "./processors/webhook-mapping";
-import type {
-  SubmitDto,
-  SubmitResult,
-  SubmissionCreatedEvent,
-  SubmissionValues,
+import {
+  formSchemaVersionOf,
+  type SubmitDto,
+  type SubmitResult,
+  type SubmissionCreatedEvent,
+  type SubmissionValues,
 } from "./submissions.types";
 
 @Injectable()
@@ -84,21 +81,9 @@ export class SubmissionsService {
     // A v2 form (#57, #219), whose answers the shared runtime has already
     // judged and cleaned (#59). It differs from v1 in four places: its
     // closing date is in its settings, its processors are its definition's,
-    // its payment is decided by `resolvePaymentV2` (#21), and it has no
-    // catchment routing until its CAMS connector routes (#82).
+    // its payment is decided by `resolvePaymentV2` (#21), and its catchment
+    // routing is its CAMS connector's (#82).
     const definition = "schemaVersion" in contract ? contract : undefined;
-
-    // Until #82 routes v2 catchments, a form whose CAMS connector routes by
-    // catchment stays refused with a 501, as every v2 form was: otherwise its
-    // MDA would get the base programme code, not the polyclinic's. Nothing is
-    // stored. Remove this with #82.
-    if (
-      definition?.processors?.some(
-        (p) => p.type === "cams" && p.config.catchmentRouting,
-      )
-    ) {
-      throw new NotImplementedException("This form can't take submissions yet");
-    }
 
     // #1936: reject a submission whose form has closed. The UI gates this too,
     // but a direct POST would otherwise slip through. Smoke submissions bypass
@@ -122,8 +107,7 @@ export class SubmissionsService {
     // from the parish the citizen selected, and reject the submission when there
     // is no routable parish either, rather than routing it nowhere and telling
     // the citizen to contact "your local polyclinic".
-    const routing =
-      "schemaVersion" in contract ? undefined : contract.catchmentRouting;
+    const routing = catchmentRoutingOf(contract);
     const normalizedValues = routing
       ? fillParishRoutingCoordinate(pipelineValues, routing)
       : pipelineValues;
@@ -456,13 +440,26 @@ export class SubmissionsService {
       // Read the published recipe the way the status lookup does, not through
       // the submit path: the submission was already accepted, so neither the
       // visibility gate nor the builder-draft check for new submissions applies.
-      const contract = await this.formDefs.findByFormId({
-        formId: submission.formId,
-        includeProcessors: true,
-        bypassVisibility: true,
-      });
+      // A v2 submission's definition is found by its own lookup (#82):
+      // `findByFormId` serves only v1 recipes.
+      const contract =
+        formSchemaVersionOf(
+          submission.meta as unknown as SubmissionCreatedEvent["meta"],
+        ) === 2
+          ? (
+              await this.formDefs.findV2ByFormId({
+                formId: submission.formId,
+                bypassVisibility: true,
+              })
+            )?.definition
+          : await this.formDefs.findByFormId({
+              formId: submission.formId,
+              includeProcessors: true,
+              bypassVisibility: true,
+            });
+      if (!contract) throw new Error("no v2 definition");
       const trackable = sendsToCams(contract.processors ?? []);
-      const routing = contract.catchmentRouting;
+      const routing = catchmentRoutingOf(contract);
       if (!routing) return { trackable };
       const values = submission.values as SubmissionValues;
       const resolvedCatchment =

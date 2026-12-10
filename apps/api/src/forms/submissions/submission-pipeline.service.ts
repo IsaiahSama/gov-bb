@@ -31,6 +31,7 @@ import {
   type StepLevelErrors,
 } from "./submission-fold";
 import { normalizeForStorage } from "./submission-normalize";
+import { catchmentRoutingOf } from "./processors/webhook-mapping";
 import type {
   SubmissionAuditTrailV2,
   SubmissionValues,
@@ -201,10 +202,15 @@ export class SubmissionPipelineService {
    * cleaned answers, `_calculated` included (#181), are what is stored.
    */
   private async runV2(
-    dto: SubmitDto,
+    submitted: SubmitDto,
     draft: FormDraftEntity | null,
     definition: PlacedForm,
   ): Promise<PipelineResult> {
+    // The parish fill v1's `run` does, from the CAMS connector's routing (#82).
+    const routing = catchmentRoutingOf(definition);
+    const dto = routing
+      ? { ...submitted, values: fillRoutingParish(submitted.values, routing) }
+      : submitted;
     const pages = definition.steps.map((page) => ({
       id: page.id,
       key: v2.effectiveKey(page),

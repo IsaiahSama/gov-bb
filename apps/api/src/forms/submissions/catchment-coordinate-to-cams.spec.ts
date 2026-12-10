@@ -9,7 +9,12 @@ import {
   fillParishRoutingCoordinate,
 } from "@/catchment/parish-routing-point";
 import { hydrateForm } from "@/registry/hydrate-form";
-import { buildMappedCasePayload } from "./processors/webhook-mapping";
+import { convertCams } from "@/forms/form-definitions/__fixtures__/convert-recipe-v2";
+import {
+  buildMappedCasePayload,
+  camsMapping,
+  catchmentRoutingOf,
+} from "./processors/webhook-mapping";
 import type { SubmissionValues } from "./submissions.types";
 
 /**
@@ -297,4 +302,64 @@ describe("every catchment-routed form sends the CMS a coordinate", () => {
 
     expect(offending).toEqual([]);
   });
+});
+
+// The address conditions above, for each routed recipe converted to v2
+// (#82): the routing is its CAMS connector's, read by question id, and the
+// case is built from the connector's mapping.
+describe("every catchment-routed form sends the CMS a coordinate, v2", () => {
+  async function routedDefinitions() {
+    const files = (await fs.readdir(RECIPES_DIR)).filter((f) =>
+      f.endsWith(".json"),
+    );
+    const routed = [];
+    for (const file of files.sort()) {
+      const recipe = serviceContractRecipeSchema.parse(
+        JSON.parse(await fs.readFile(path.join(RECIPES_DIR, file), "utf8")),
+      );
+      if (recipe.catchmentRouting)
+        routed.push({ formId: recipe.formId, definition: convertCams(recipe) });
+    }
+    if (routed.length === 0)
+      throw new Error("no catchment-routed recipes found");
+    return routed;
+  }
+
+  it.each(ADDRESS_CONDITIONS)(
+    "when the applicant $what",
+    async ({ coordinate, expected }) => {
+      const wrong: string[] = [];
+
+      for (const { formId, definition } of await routedDefinitions()) {
+        const routing = catchmentRoutingOf(definition);
+        const connector = definition.processors?.find((p) => p.type === "cams");
+        if (!routing || connector?.type !== "cams")
+          throw new Error(`${formId}: converts with no routed connector`);
+        const values = valuesWith({
+          [routing.parishField]: PARISH,
+          ...(coordinate !== undefined && {
+            [routing.coordinatesField]: coordinate,
+          }),
+        });
+        const payload = buildMappedCasePayload({
+          mapping: camsMapping(connector.config, definition),
+          values: fillParishRoutingCoordinate(values, routing),
+          referenceCode: "REF-1",
+          submittedAt: "2026-08-28T00:00:00.000Z",
+        });
+        const sent = coordinateOnPayload(
+          payload.form_data,
+          routing.coordinatesField,
+          connector.config.groupByStep ?? false,
+        );
+        if (sent !== expected)
+          wrong.push(
+            `${formId}: expected ${routing.coordinatesField} on form_data ` +
+              `to be ${JSON.stringify(expected)}, got ${JSON.stringify(sent)}`,
+          );
+      }
+
+      expect(wrong).toEqual([]);
+    },
+  );
 });
