@@ -4,7 +4,8 @@
  * TanStack Query option factories for the two-tier form caching strategy.
  *
  * Tier 1 — ServiceContract cache  (key: service-contract:<formId>)
- *   Fetches and maps the raw API contract to a ClientServiceContract.
+ *   Fetches the raw API contract: a v1 one mapped to a ClientServiceContract,
+ *   a v2 one as served (v2.ServedForm, #46).
  *   Stale after 60 seconds — version bumps are detected on next navigation.
  *
  * Tier 2 — FormMeta cache  (key: form-schema:<formId>:<version>:<preview|null>)
@@ -81,7 +82,8 @@ export const formSchemaCacheKey = (
 // ---------------------------------------------------------------------------
 
 /**
- * TanStack Query options for fetching and caching a ClientServiceContract.
+ * TanStack Query options for fetching and caching a contract: a v1
+ * ClientServiceContract, or a v2.ServedForm, which isn't mapped (#46).
  *
  * - Stale after 60 s so version changes are picked up on the next page visit.
  * - GC'd from memory 10 minutes after the last subscriber dismounts.

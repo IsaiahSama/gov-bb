@@ -34,6 +34,7 @@ import type {
   ClientPrimitive,
   FormMeta,
 } from "@forms/types";
+import type { ServiceContract } from "@govtech-bb/form-types";
 import { getJourneyId } from "../analytics";
 import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
 
@@ -148,7 +149,7 @@ describe("FormFetchError", () => {
 describe("fetchFormDefinition", () => {
   it("returns a parsed ServiceContract on success", async () => {
     mockFetch.mockResolvedValue(makeOkResponse(minimalServiceContract));
-    const result = await fetchFormDefinition("test-form");
+    const result = (await fetchFormDefinition("test-form")) as ServiceContract;
     expect(result.formId).toBe("test-form");
     expect(result.version).toBe("1.0.0");
     expect(Array.isArray(result.steps)).toBe(true);

@@ -660,7 +660,7 @@ describe("Route.loader", () => {
         context: { queryClient: mockQueryClient },
         deps: { preview: undefined },
       } as any),
-    ).rejects.toBeInstanceOf(FormFetchError);
+    ).rejects.toMatchObject({ name: "FormFetchError", status: 501 });
     expect(mockQueryClient.ensureQueryData).toHaveBeenCalledTimes(1);
     expect(formMetaQueryOptions).not.toHaveBeenCalled();
   });

@@ -63,7 +63,9 @@ export const Route = createFileRoute("/forms/$formId/")({
   /**
    * Two-tier caching loader:
    *
-   * 1. Tier 1 — Fetch (or serve from cache) the ClientServiceContract.
+   * 1. Tier 1 — Fetch (or serve from cache) the contract: a v1
+   *    ClientServiceContract, or a v2.ServedForm, which shows the error page
+   *    until the v2 renderer lands (#46).
    *    Cache key: ["service-contract", formId, preview | null]
    *    This gives us the current `version` without building the form first.
    *    The preview token (from `?preview=`) is forwarded here so an operator

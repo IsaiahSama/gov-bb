@@ -301,11 +301,27 @@ describe("contract schemaVersion and the FormMeta cache (#46)", () => {
   });
 
   it.each([
-    ["keeps", "v1", v1Contract, true],
-    ["drops", "v2", v2MinimalContract, false],
+    [
+      "a published v1 contract drops neither",
+      undefined,
+      v1Contract,
+      [true, true],
+    ],
+    [
+      "a published v2 contract drops only the published one",
+      undefined,
+      v2MinimalContract,
+      [false, true],
+    ],
+    [
+      "a preview v2 contract drops only the preview one",
+      "tok",
+      v2MinimalContract,
+      [true, false],
+    ],
   ])(
-    "%s the published FormMeta when a %s contract loads, and leaves the preview one",
-    async (_verb, _version, data, kept) => {
+    "of the published and preview FormMetas, %s",
+    async (_case, preview, data, [publishedKept, previewKept]) => {
       const qc = new QueryClient({
         defaultOptions: { queries: { retry: false } },
       });
@@ -321,13 +337,13 @@ describe("contract schemaVersion and the FormMeta cache (#46)", () => {
         })),
       );
 
-      await qc.ensureQueryData(contractQueryOptions("v2-minimal"));
+      await qc.ensureQueryData(contractQueryOptions("v2-minimal", preview));
 
       expect(qc.getQueryData(formSchemaCacheKey("v2-minimal"))).toBe(
-        kept ? built : undefined,
+        publishedKept ? built : undefined,
       );
       expect(qc.getQueryData(formSchemaCacheKey("v2-minimal", "tok"))).toBe(
-        built,
+        previewKept ? built : undefined,
       );
     },
   );

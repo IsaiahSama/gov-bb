@@ -1,4 +1,4 @@
-import type { ApiResponseShape, ServiceContract } from "@govtech-bb/form-types";
+import type { ApiResponseShape } from "@govtech-bb/form-types";
 import { type PublicFormSummary } from "@govtech-bb/form-types";
 import type { FormDraftResponseBody } from "./form-draft.type";
 import type { FormSubmissionResponseBody } from "./form-submission.type";
@@ -29,8 +29,10 @@ export interface ApiResponse extends Omit<
   statusCode?: number;
 }
 
+// A v1 or a v2 contract, unparsed: fetchFormDefinition parses it by its
+// schemaVersion (#46).
 export interface FormDefinitionResponse extends ApiResponse {
-  data: ServiceContract;
+  data: unknown;
 }
 
 export interface FormDefinitionsListResponse extends ApiResponse {

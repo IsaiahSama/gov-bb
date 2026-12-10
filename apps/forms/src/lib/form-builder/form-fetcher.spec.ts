@@ -42,13 +42,13 @@ const minimalContract = {
 
 describe('fetchContract("master")', () => {
   it("returns a ClientServiceContract with a steps array", async () => {
-    const result: ClientServiceContract = await fetchContract("master");
+    const result = (await fetchContract("master")) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(Array.isArray(result.steps)).toBe(true);
   });
 
   it("returns an object with a formId string", async () => {
-    const result = await fetchContract("master");
+    const result = (await fetchContract("master")) as ClientServiceContract;
     expect(typeof result.formId).toBe("string");
     expect(result.formId.length).toBeGreaterThan(0);
   });
@@ -67,10 +67,10 @@ describe('fetchContract("master")', () => {
 describe("fetchContract synthetic IDs — preview token ignored", () => {
   it("fetchContract('master', token) resolves the local fixture and does NOT call fetchFormDefinition", async () => {
     mockFetchFormDefinition.mockClear();
-    const result: ClientServiceContract = await fetchContract(
+    const result = (await fetchContract(
       "master",
       "sometoken",
-    );
+    )) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(Array.isArray(result.steps)).toBe(true);
     expect(mockFetchFormDefinition).not.toHaveBeenCalled();
@@ -108,7 +108,9 @@ describe("fetchContract(<real-id>)", () => {
 
   it("returns a ClientServiceContract mapped from the API response", async () => {
     mockFetchFormDefinition.mockResolvedValue(minimalContract);
-    const result = await fetchContract("some-real-id");
+    const result = (await fetchContract(
+      "some-real-id",
+    )) as ClientServiceContract;
     expect(result).toBeDefined();
     expect(result.formId).toBe("test-form");
     expect(Array.isArray(result.steps)).toBe(true);
