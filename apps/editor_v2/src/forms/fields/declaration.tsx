@@ -6,7 +6,7 @@ import { SealCheck } from "@phosphor-icons/react";
 import { defineField } from "../field";
 import { govbbCheckbox, govbbMarkerLabel } from "../../ui/govbb";
 import { choicePresentation } from "./choice-options";
-import { fieldModule } from "../canvas/field-module";
+import { fieldModule, type FieldInsertion } from "../canvas/field-module";
 import { SettingsGroup } from "../canvas/settings-controls";
 import { InputStatus, InputHints, InputEnd, type FieldControlsProps } from "./field-controls";
 import { OptionValues } from "./choice-options-controls";
@@ -68,27 +68,30 @@ function DeclarationControls({ m, a }: FieldControlsProps) {
   );
 }
 
+/** The standard declaration agreed on #2920 (apps/api declaration-wording.spec.ts). */
+const standardOption =
+  "I confirm that the information I have provided is true and correct to the best of my knowledge.";
+
+export const declarationInsertion: FieldInsertion = {
+  id: "DECLARATION",
+  order: 15,
+  keywords: "declaration, confirm, consent, agree",
+  create: () => $createChoiceInput("declaration", declarationField.defaults, [standardOption]),
+  question: {
+    description: "One checkbox people tick to confirm or agree. It submits the option's value.",
+    label: "Agreement",
+    options: [standardOption],
+  },
+  answer: {
+    description:
+      "One checkbox with no question label. Use it under an existing label: every GovBB field needs a visible label.",
+    options: [standardOption],
+  },
+};
+
 export const DeclarationModule = () =>
   fieldModule({
     field: declarationField,
-    insertion: {
-      id: "DECLARATION",
-      order: 15,
-      keywords: "declaration, confirm, consent, agree",
-      create: () =>
-        $createChoiceInput("declaration", declarationField.defaults, [
-          "I confirm that the information I have given is correct",
-        ]),
-      question: {
-        description: "One checkbox people tick to confirm or agree. It submits the option's value.",
-        label: "Agreement",
-        options: ["I confirm that the information I have given is correct"],
-      },
-      answer: {
-        description:
-          "One checkbox with no question label. Use it under an existing label: every GovBB field needs a visible label.",
-        options: ["I confirm that the information I have given is correct"],
-      },
-    },
+    insertion: declarationInsertion,
     Controls: DeclarationControls,
   });

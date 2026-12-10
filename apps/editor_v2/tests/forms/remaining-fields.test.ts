@@ -165,7 +165,7 @@ test("choice modules retain declaration and question-shaped required wording plu
   ).toBe("You must confirm the declaration to continue");
   expect(
     defaultMessage("required", { kind: declarationField.kind, label: "Agree?", optionCount: 1 }),
-  ).toBe("You must confirm the declaration to continue");
+  ).toBe("You must confirm the declaration to continue.");
 
   for (const field of [radiosField, checkboxesField, selectField]) {
     expect(

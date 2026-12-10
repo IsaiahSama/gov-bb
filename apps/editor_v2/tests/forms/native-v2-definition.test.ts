@@ -23,8 +23,9 @@ import {
   prepareNativeImport,
 } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
-import { $updateSettings } from "../../src/forms/canvas/form-nodes";
-import { $createChoiceInput } from "../../src/forms/canvas/field-nodes";
+import { $setSettings, $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $createChoiceInput, $createFieldLabel } from "../../src/forms/canvas/field-nodes";
+import { declarationInsertion } from "../../src/forms/fields/declaration";
 import pension from "../fixtures/forms/v2/pension.json";
 
 /*
@@ -246,6 +247,73 @@ test("the canvas edits the declaration's label, option label and required messag
   });
   declarationOf(form).options[0]!.label = "I agree";
   expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
+});
+
+test("the canvas hides the declaration's label, makes it optional and changes its option value (#190)", () => {
+  const exported = edited((node, native) => {
+    if (native.part === "option") {
+      $updateSettings(node, { required: false, hideLabel: true });
+      $setSettings(node, { optionValue: "agreed" });
+    }
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  const form = keepable();
+  Object.assign(declarationOf(form), { parts: { label: { visible: false } } });
+  // Turned off, Required keeps its message, as it does on every question
+  declarationOf(form).required!.value = false;
+  declarationOf(form).options[0]!.value = "agreed";
+  expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
+});
+
+test("the Declaration insertion makes a required one-option declaration that exports (#190)", () => {
+  const imported = formSchemaToLexical(keepable(), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+  let exported;
+
+  try {
+    editor.update(
+      () => {
+        // After the first question's answer: a label, then what the slash menu's Declaration places
+        let at: LexicalNode = $getRoot()
+          .getChildren()
+          .find((node) => $native(node).part === "input")!;
+
+        for (const node of [
+          $createFieldLabel().append($createTextNode("Your agreement")),
+          ...declarationInsertion.create(),
+        ])
+          at = at.insertAfter(node);
+      },
+      { discrete: true },
+    );
+
+    exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  } finally {
+    editor.dispose();
+  }
+
+  expect(exported.diagnostics).toEqual([]);
+
+  const placed = exported
+    .schema!.steps.flatMap(({ elements }) => elements)
+    .find((element) => "label" in element && element.label === "Your agreement");
+
+  expect(placed).toMatchObject({
+    kind: "choice",
+    config: { selection: "single", presentation: "checkboxes" },
+    options: [
+      {
+        label:
+          "I confirm that the information I have provided is true and correct to the best of my knowledge.",
+      },
+    ],
+    required: { value: true, message: "You must confirm the declaration to continue." },
+  });
+  expect(placed).toHaveProperty("options.length", 1);
 });
 
 test("a declaration given a second option is refused at export: only one checkbox may submit one value (#190)", () => {

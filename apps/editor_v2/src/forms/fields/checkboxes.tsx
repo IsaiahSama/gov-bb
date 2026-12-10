@@ -66,11 +66,9 @@ export const checkboxesField = defineField({
 export const checkboxesInsertion: FieldInsertion = {
   id: "CHECKBOXES",
   order: 3,
-  keywords: "declaration, confirm",
   create: () => $createChoiceInput("checkboxes", checkboxesField.defaults),
   question: {
-    description:
-      "People tick every option that applies; add hint text ‘Select all that apply’. One checkbox on its own makes a declaration.",
+    description: "People tick every option that applies; add hint text ‘Select all that apply’.",
     label: "Where will you work as a hairdresser?",
     hint: "Select all that apply",
     options: ["At a salon", "From home", "At clients’ homes"],
