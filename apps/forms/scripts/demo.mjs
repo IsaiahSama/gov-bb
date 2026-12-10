@@ -298,6 +298,7 @@ async function handle(req, res, next) {
       status: "success",
       data: {
         key,
+        confirmToken: `demo-token-${key}`,
         uploadUrl: `${api}/uploads/${key}`,
         expiresIn: 3600,
         maxSize: 1048576,

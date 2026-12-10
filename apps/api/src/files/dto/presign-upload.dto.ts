@@ -71,6 +71,11 @@ export class PresignUploadResponseDto {
   uploadUrl!: string;
   @ApiProperty()
   key!: string;
+  @ApiProperty({
+    description:
+      "Send it back to confirm-upload with the key. Only this response carries it.",
+  })
+  confirmToken!: string;
   @ApiProperty()
   expiresIn!: number;
   @ApiProperty()

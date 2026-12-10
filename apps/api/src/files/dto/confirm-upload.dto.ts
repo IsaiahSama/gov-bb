@@ -57,4 +57,13 @@ export class ConfirmUploadDto {
   @MaxLength(100)
   @Matches(FIELD_ID_PATTERN)
   fieldId!: string;
+
+  // Proves the caller is the one who presigned the key (#194).
+  @ApiProperty({
+    description: "The confirmToken presign-upload returned with this key.",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  confirmToken!: string;
 }

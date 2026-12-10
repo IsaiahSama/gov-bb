@@ -9,6 +9,7 @@ import {
   sendFile,
   checkFile,
   UPLOAD_PROBLEM_MESSAGE,
+  type SentFile,
   type UploadBlockCode,
   setUploadBlock,
 } from "../lib/api/files";
@@ -45,7 +46,7 @@ interface PendingUpload {
   /** Kept so Retry can run again without the person picking the file again. */
   file?: File;
   /** Set once the file is in S3, so Retry only re-checks it. */
-  key?: string;
+  sent?: SentFile;
 }
 
 const CHECKING_MESSAGE = "Checking your file";
@@ -234,24 +235,24 @@ export default function FileUpload({
    * refuses a file that isn't clean at submit (ADR 0133). A verdict we don't
    * know is treated as "couldn't check".
    */
-  const runUpload = async (id: number, file: File, sentKey?: string) => {
+  const runUpload = async (id: number, file: File, sentFile?: SentFile) => {
     // One run per row: stop any earlier run for it, so two never both add
     // the file.
     runsRef.current.get(id)?.abort();
     const run = new AbortController();
     runsRef.current.set(id, run);
     const { signal } = run;
-    let key = sentKey;
+    let sent = sentFile;
     let lastPercent = -1;
     try {
-      if (!key) {
+      if (!sent) {
         updatePending(id, {
           status: "uploading",
           progress: 0,
           error: undefined,
         });
         setStatusMessage(`Uploading ${file.name}`);
-        key = await sendFile({
+        sent = await sendFile({
           file,
           formId: formId ?? "",
           stepId: presignStepId,
@@ -269,10 +270,10 @@ export default function FileUpload({
         });
         if (signal.aborted) return;
       }
-      updatePending(id, { status: "checking", key, error: undefined });
+      updatePending(id, { status: "checking", sent, error: undefined });
       setStatusMessage(`Checking ${file.name}`);
       const checked = await checkFile({
-        key,
+        ...sent,
         formId: formId ?? "",
         stepId: presignStepId,
         fieldId: field.fieldId,
@@ -292,8 +293,9 @@ export default function FileUpload({
       }
     } catch {
       if (signal.aborted) return;
-      // Keep the key: if the file reached S3, Retry only re-checks it.
-      updatePending(id, { key });
+      // Keep the key and its token: if the file reached S3, Retry only
+      // re-checks it.
+      updatePending(id, { sent });
       settle(id, file.name, "error", UPLOAD_PROBLEM_MESSAGE);
     } finally {
       if (runsRef.current.get(id) === run) runsRef.current.delete(id);
@@ -502,7 +504,7 @@ export default function FileUpload({
                 onRetry={() => {
                   // The Retry button goes away as the row restarts.
                   inputRef.current?.focus();
-                  if (p.file) void runUpload(p.id, p.file, p.key);
+                  if (p.file) void runUpload(p.id, p.file, p.sent);
                 }}
                 onRemove={() => dismissPending(p.id)}
               />

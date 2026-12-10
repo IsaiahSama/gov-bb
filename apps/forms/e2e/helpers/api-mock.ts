@@ -46,6 +46,7 @@ export const test = base.extend({
             data: {
               uploadUrl: `${origin}/__mock_uploads/${key}`,
               key,
+              confirmToken: `token-${key}`,
               expiresIn: 60,
               maxSize: 10 * 1024 * 1024,
             },
@@ -64,8 +65,10 @@ export const test = base.extend({
         method === "POST" &&
         url.pathname.endsWith("/files/confirm-upload")
       ) {
-        const { key } = request.postDataJSON() as ConfirmUploadRequest;
+        const { key, confirmToken } =
+          request.postDataJSON() as ConfirmUploadRequest;
         expect(uploaded.has(key)).toBe(true);
+        expect(confirmToken).toBe(`token-${key}`);
         await route.fulfill({
           headers,
           json: { status: "success", data: files.get(key) },

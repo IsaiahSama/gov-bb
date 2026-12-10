@@ -49,3 +49,9 @@ on both DTOs so it cannot inject `/` or `..` into the key.
 - Submission-binding (tying an upload to a real submission/session id, to curb
   anonymous storage abuse) remains an open, lower-priority follow-up — out of
   scope for #284.
+- The key alone did not prove the caller presigned it: anyone who learned a key
+  could confirm it and get a signed read URL (#194). Confirm now also needs the
+  `confirmToken` that only presign's response carries. Presign stores the
+  token's SHA-256 hash in the object's metadata through the presigned URL, and
+  confirm compares it with HeadObject's, so no shared secret is needed. A wrong
+  or missing token reads as "Upload not found".

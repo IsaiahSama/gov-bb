@@ -7,6 +7,7 @@ const VALID = {
   formId: "passport-renewal",
   stepId: "documents",
   fieldId: "policeCertificate",
+  confirmToken: "ct",
 };
 
 async function fieldsWithErrors(
@@ -20,6 +21,11 @@ async function fieldsWithErrors(
 describe("ConfirmUploadDto", () => {
   it("accepts a new-format key with the embedded tuple", async () => {
     expect(await fieldsWithErrors(VALID)).toEqual([]);
+  });
+
+  it("requires the confirm token presign returned (#194)", async () => {
+    const { confirmToken: _, ...keyOnly } = VALID;
+    expect(await fieldsWithErrors(keyOnly)).toEqual(["confirmToken"]);
   });
 
   it("accepts a legacy tuple-less key (rollout backward-compat, #284)", async () => {
