@@ -891,7 +891,7 @@ describe("FilesService", () => {
 
     it("issues keys the submit check accepts for this form (#183)", async () => {
       const presign = async (stepId: string, fieldId: string) => {
-        const { key } = await service.presignUpload({
+        const { key, confirmToken } = await service.presignUpload({
           ...dto,
           stepId,
           fieldId,
@@ -899,7 +899,16 @@ describe("FilesService", () => {
         expect(
           key.startsWith(questionKeyPrefix(dto.formId, stepId, fieldId)),
         ).toBe(true);
-        return { key, name: "id.pdf", size: 1024, type: "application/pdf" };
+        s3Mock.on(HeadObjectCommand, { Key: key }).resolves({
+          Metadata: { [CONFIRM_TOKEN_META]: sha256(confirmToken) },
+        });
+        const file = {
+          key,
+          name: "id.pdf",
+          size: 1024,
+          type: "application/pdf",
+        };
+        return { ...file, confirmToken };
       };
       const values = {
         applicant: { proof: [await presign("applicant", "proof")] },
@@ -908,7 +917,6 @@ describe("FilesService", () => {
           { photo: [await presign("persons", "photo")] },
         ],
       };
-      s3Mock.on(HeadObjectCommand).resolves({});
       s3Mock.on(GetObjectTaggingCommand).resolves(scanTag("NO_THREATS_FOUND"));
 
       // As runV2 calls it: file question keys by page key (#179).
@@ -1024,22 +1032,39 @@ describe("FilesService", () => {
     });
   });
 
-  describe("verifyKeysExist", () => {
-    it("returns the set of keys that do NOT exist", async () => {
-      s3Mock.on(HeadObjectCommand, { Key: "ok" }).resolves({});
+  describe("findUnusableFiles", () => {
+    const file = (key: string) => ({ key, confirmToken: CONFIRM_TOKEN });
+
+    it("returns the files that do NOT exist", async () => {
+      const ok = file("ok");
+      const missing = file("missing");
+      s3Mock.on(HeadObjectCommand, { Key: "ok" }).resolves({
+        Metadata: TOKEN_META,
+      });
       s3Mock
         .on(HeadObjectCommand, { Key: "missing" })
         .rejects({ name: "NotFound" });
-      const r = await service.verifyKeysExist(["ok", "missing"]);
-      expect(r).toEqual(new Set(["missing"]));
+      const r = await service.findUnusableFiles([ok, missing]);
+      expect(r).toEqual(new Set([missing]));
+    });
+
+    it("returns a file whose token is not the one presign gave for it (#205)", async () => {
+      const mine = file("mine");
+      const theirs = { key: "theirs", confirmToken: "their-token" };
+      const unhashed = file("pre-194");
+      s3Mock.on(HeadObjectCommand).resolves({ Metadata: TOKEN_META });
+      s3Mock.on(HeadObjectCommand, { Key: "pre-194" }).resolves({});
+      const r = await service.findUnusableFiles([mine, theirs, unhashed]);
+      expect(r).toEqual(new Set([theirs, unhashed]));
     });
 
     it("still classifies NoSuchKey as missing", async () => {
+      const gone = file("gone");
       s3Mock
         .on(HeadObjectCommand, { Key: "gone" })
         .rejects({ name: "NoSuchKey" });
-      const r = await service.verifyKeysExist(["gone"]);
-      expect(r).toEqual(new Set(["gone"]));
+      const r = await service.findUnusableFiles([gone]);
+      expect(r).toEqual(new Set([gone]));
     });
 
     it("treats a transient S3 error as a server error, not a missing file (#1989)", async () => {
@@ -1049,7 +1074,7 @@ describe("FilesService", () => {
         .on(HeadObjectCommand, { Key: "present-but-errored" })
         .rejects({ name: "AccessDenied" });
       await expect(
-        service.verifyKeysExist(["present-but-errored"]),
+        service.findUnusableFiles([file("present-but-errored")]),
       ).rejects.toThrow(InternalServerErrorException);
     });
 
@@ -1060,7 +1085,7 @@ describe("FilesService", () => {
           $metadata: { httpStatusCode: 500 },
         }),
       );
-      await expect(service.verifyKeysExist(["boom"])).rejects.toThrow(
+      await expect(service.findUnusableFiles([file("boom")])).rejects.toThrow(
         InternalServerErrorException,
       );
     });
@@ -1069,7 +1094,9 @@ describe("FilesService", () => {
       s3Mock
         .on(HeadObjectCommand, { Key: "slow" })
         .rejects({ name: "ThrottlingException" });
-      await expect(service.verifyKeysExist(["slow"])).rejects.toMatchObject({
+      await expect(
+        service.findUnusableFiles([file("slow")]),
+      ).rejects.toMatchObject({
         name: "ThrottlingException",
       });
     });
@@ -1100,7 +1127,7 @@ describe("FilesService", () => {
         ],
       });
 
-      s3Mock.on(HeadObjectCommand).resolves({});
+      s3Mock.on(HeadObjectCommand).resolves({ Metadata: TOKEN_META });
       s3Mock
         .on(HeadObjectCommand, { Key: jobKey("bad-key") })
         .rejects({ name: "NotFound" });
@@ -1114,6 +1141,7 @@ describe("FilesService", () => {
             policeCertificate: [
               {
                 key: docKey("ok-key"),
+                confirmToken: CONFIRM_TOKEN,
                 url: "u",
                 name: "ok.pdf",
                 size: 1,
@@ -1126,6 +1154,7 @@ describe("FilesService", () => {
               proof: [
                 {
                   key: jobKey("bad-key"),
+                  confirmToken: CONFIRM_TOKEN,
                   url: "u",
                   name: "bad.pdf",
                   size: 1,
@@ -1137,6 +1166,7 @@ describe("FilesService", () => {
               proof: [
                 {
                   key: jobKey("ok-key"),
+                  confirmToken: CONFIRM_TOKEN,
                   url: "u",
                   name: "ok2.pdf",
                   size: 1,
@@ -1209,6 +1239,7 @@ describe("FilesService", () => {
         name: `${key}.pdf`,
         size: 1,
         type: "application/pdf",
+        confirmToken: CONFIRM_TOKEN,
       });
       // `documents.policeCertificate` (single step) plus a repeatable `jobs`
       // step with one file per instance.
@@ -1233,7 +1264,7 @@ describe("FilesService", () => {
 
       beforeEach(() => {
         stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-        s3Mock.on(HeadObjectCommand).resolves({});
+        s3Mock.on(HeadObjectCommand).resolves({ Metadata: TOKEN_META });
         s3Mock
           .on(GetObjectTaggingCommand)
           .resolves(scanTag("NO_THREATS_FOUND"));
@@ -1376,7 +1407,7 @@ describe("FilesService", () => {
     describe("only a key under its own form and question (#183)", () => {
       // Every object exists and is clean: only where a key sits can refuse it.
       beforeEach(() => {
-        s3Mock.on(HeadObjectCommand).resolves({});
+        s3Mock.on(HeadObjectCommand).resolves({ Metadata: TOKEN_META });
         s3Mock
           .on(GetObjectTaggingCommand)
           .resolves(scanTag("NO_THREATS_FOUND"));
@@ -1395,6 +1426,7 @@ describe("FilesService", () => {
         name: "x.pdf",
         size: 1,
         type: "application/pdf",
+        confirmToken: CONFIRM_TOKEN,
       });
       const name = "abcdef01-2345-6789-abcd-ef0123456789-x.pdf";
 
@@ -1465,6 +1497,76 @@ describe("FilesService", () => {
           }),
         ).resolves.toEqual({});
         expect(s3Mock.commandCalls(HeadObjectCommand)).toHaveLength(3);
+      });
+    });
+
+    describe("a key the submitter did not presign (#205)", () => {
+      // Another applicant uploaded `theirs`: its object holds the hash of
+      // their token. Every object is clean, so only the token can refuse it.
+      const theirs = docKey("theirs");
+      beforeEach(() => {
+        s3Mock.on(HeadObjectCommand).resolves({ Metadata: TOKEN_META });
+        s3Mock.on(HeadObjectCommand, { Key: theirs }).resolves({
+          Metadata: { [CONFIRM_TOKEN_META]: sha256("their-token") },
+        });
+        s3Mock
+          .on(HeadObjectCommand, { Key: docKey("gone") })
+          .rejects({ name: "NotFound" });
+        s3Mock
+          .on(GetObjectTaggingCommand)
+          .resolves(scanTag("NO_THREATS_FOUND"));
+      });
+      const submit = (item: Record<string, unknown>) =>
+        service.verifySubmissionFiles(
+          "passport-renewal",
+          FilesService.collectFileFieldsByStep(makeContract()),
+          {
+            documents: {
+              policeCertificate: [
+                { name: "x.pdf", size: 1, type: "application/pdf", ...item },
+              ],
+            },
+          },
+        );
+      const NOT_FOUND = {
+        documents: { policeCertificate: ["Uploaded file not found"] },
+      };
+
+      it("refuses another applicant's key sent with the submitter's own token, without reading its scan tag", async () => {
+        await expect(
+          submit({ key: theirs, confirmToken: CONFIRM_TOKEN }),
+        ).resolves.toEqual(NOT_FOUND);
+        expect(s3Mock.commandCalls(GetObjectTaggingCommand)).toHaveLength(0);
+      });
+
+      it("answers a missing key and another applicant's key the same way", async () => {
+        const missing = await submit({
+          key: docKey("gone"),
+          confirmToken: CONFIRM_TOKEN,
+        });
+        const notMine = await submit({
+          key: theirs,
+          confirmToken: CONFIRM_TOKEN,
+        });
+        expect(notMine).toEqual(missing);
+      });
+
+      it("refuses a key sent without a token, without asking S3", async () => {
+        await expect(submit({ key: theirs })).resolves.toEqual(NOT_FOUND);
+        expect(s3Mock.commandCalls(HeadObjectCommand)).toHaveLength(0);
+      });
+
+      it("refuses an object with no token hash (confirmed before #194)", async () => {
+        s3Mock.on(HeadObjectCommand, { Key: docKey("old") }).resolves({});
+        await expect(
+          submit({ key: docKey("old"), confirmToken: CONFIRM_TOKEN }),
+        ).resolves.toEqual(NOT_FOUND);
+      });
+
+      it("accepts the key with the token presign gave for it", async () => {
+        await expect(
+          submit({ key: theirs, confirmToken: "their-token" }),
+        ).resolves.toEqual({});
       });
     });
   });

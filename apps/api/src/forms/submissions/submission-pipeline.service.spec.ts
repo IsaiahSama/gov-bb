@@ -1003,6 +1003,7 @@ describe("SubmissionPipelineService", () => {
               ...upload,
               url: "https://signed.example",
               scanStatus: "clean",
+              confirmToken: "secret",
               preview: "data:image/png;base64,AAAA",
             },
           ],

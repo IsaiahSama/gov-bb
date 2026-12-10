@@ -10,7 +10,7 @@ import {
 import { ApiWrappedResponse } from "@/common/swagger";
 import { CreateSubmissionDto, FormSubmissionResponseDto } from "./dto";
 
-// A v2 form's answers (#7), showing each kind's stored form.
+// A v2 form's answers (#7), showing each kind's form as sent.
 const V2_EXAMPLE = {
   formId: "apply-for-a-vehicle-permit",
   values: {
@@ -27,6 +27,7 @@ const V2_EXAMPLE = {
           name: "bill.pdf",
           size: 48213,
           type: "application/pdf",
+          confirmToken: "q3mVt0n2Jx8yZ7bC4kLw1sHfR6uPdE9aGiQoNcXvBzM",
         },
       ],
     },
@@ -74,7 +75,7 @@ export function CreateSubmissionDocs() {
         v2: {
           summary: "A v2 form",
           description:
-            "Answers by page key, then question key. A repeating page is a list of entries under its key, and a repeated question's answer is a list. Dates are ISO, numbers are numbers, a choice is its option's value, and a file is `{ key, name, size, type }`. Until v2 processors are dispatched, a v2 submission that passes its checks is refused with a 501.",
+            "Answers by page key, then question key. A repeating page is a list of entries under its key, and a repeated question's answer is a list. Dates are ISO, numbers are numbers, a choice is its option's value, and a file is `{ key, name, size, type, confirmToken }`, with the `confirmToken` presign returned for the key (it is checked, never stored). Until v2 processors are dispatched, a v2 submission that passes its checks is refused with a 501.",
           value: V2_EXAMPLE,
         },
       },

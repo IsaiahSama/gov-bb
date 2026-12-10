@@ -344,19 +344,27 @@ export class FilesService {
     return verdict;
   }
 
-  async verifyKeysExist(keys: string[]): Promise<Set<string>> {
+  /**
+   * The files submit can't use: no object at the key, or one presign gave a
+   * different token for (#205). Knowing a key is not enough to attach it, and
+   * a wrong token reads like a miss, so the reply doesn't say the key exists.
+   */
+  async findUnusableFiles<T extends { key: string; confirmToken: string }>(
+    files: T[],
+  ): Promise<Set<T>> {
     this.assertConfigured();
-    const missing = new Set<string>();
+    const unusable = new Set<T>();
     // Cap concurrency to avoid saturating S3 and turning throttling into
     // false "missing" errors. Throttle errors are re-raised, not swallowed.
     const CONCURRENCY = 10;
-    for (let i = 0; i < keys.length; i += CONCURRENCY) {
-      const batch = keys.slice(i, i + CONCURRENCY);
+    for (let i = 0; i < files.length; i += CONCURRENCY) {
+      const batch = files.slice(i, i + CONCURRENCY);
       await Promise.all(
-        batch.map(async (key) => {
+        batch.map(async (file) => {
+          let head;
           try {
-            await this.s3.send(
-              new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+            head = await this.s3.send(
+              new HeadObjectCommand({ Bucket: this.bucket, Key: file.key }),
             );
           } catch (err: unknown) {
             const name = (err as { name?: string } | null)?.name;
@@ -365,21 +373,23 @@ export class FilesService {
             // A genuine miss (object absent) stays a "missing" result so the
             // citizen still sees the field-level "Uploaded file not found".
             if (isGenuineMiss(err)) {
-              missing.add(key);
+              unusable.add(file);
               return;
             }
             // Anything else is a transient/unexpected S3 failure — the object
             // may well exist. Fail loud with the real cause logged, rather than
             // mislabelling a present file as missing (#1989).
             this.logger.error(
-              `HeadObject failed for ${key}: ${name ?? "unknown error"}`,
+              `HeadObject failed for ${file.key}: ${name ?? "unknown error"}`,
             );
             throw AppError.internal("Could not verify uploaded files");
           }
+          if (head.Metadata?.[CONFIRM_TOKEN_META] !== sha256(file.confirmToken))
+            unusable.add(file);
         }),
       );
     }
-    return missing;
+    return unusable;
   }
 
   /**
@@ -432,8 +442,8 @@ export class FilesService {
   /**
    * Walks every form contract once to find the file-typed field ids per step.
    * The pipeline passes this map to both `verifySubmissionFiles` (S3 existence
-   * check) and `normalizeForStorage` (URL stripping) — one walk, one source
-   * of truth.
+   * and token check) and `normalizeForStorage` (URL and token stripping) — one
+   * walk, one source of truth.
    */
   static collectFileFieldsByStep(
     contract: ServiceContract,
@@ -538,10 +548,14 @@ export class FilesService {
       fieldId: string;
       isRepeatable: boolean;
     }
-    const locations: Array<{ key: string; loc: Location }> = [];
-    // No key, or one presign never issued for this question (#183): another
-    // form's or question's upload. Refused without asking S3, with the
-    // missing-file message, so the reply never says whether that key exists.
+    const locations: Array<{
+      key: string;
+      confirmToken: string;
+      loc: Location;
+    }> = [];
+    // No key, one presign never issued for this question (#183), or no
+    // confirm token (#205). Refused without asking S3, with the missing-file
+    // message, so the reply never says whether that key exists.
     const unusable: Location[] = [];
 
     for (const { item, ...loc } of FilesService.walkFileItems(
@@ -554,9 +568,10 @@ export class FilesService {
       if (
         typeof item?.key === "string" &&
         item.key.startsWith(prefix) &&
-        SUBMISSION_KEY_PATTERN.test(item.key)
+        SUBMISSION_KEY_PATTERN.test(item.key) &&
+        typeof item.confirmToken === "string"
       ) {
-        locations.push({ key: item.key, loc });
+        locations.push({ key: item.key, confirmToken: item.confirmToken, loc });
       } else {
         unusable.push(loc);
       }
@@ -564,11 +579,11 @@ export class FilesService {
 
     if (locations.length === 0 && unusable.length === 0) return {};
 
-    const missingKeys =
+    const unusableFiles =
       locations.length > 0
-        ? await this.verifyKeysExist(locations.map((l) => l.key))
-        : new Set<string>();
-    const present = locations.filter((l) => !missingKeys.has(l.key));
+        ? await this.findUnusableFiles(locations)
+        : new Set<(typeof locations)[number]>();
+    const present = locations.filter((l) => !unusableFiles.has(l));
     // The security control for #2939: every file must be tagged clean by
     // GuardDuty, read from S3 now, never trusted from confirm-upload or form
     // state. Deliberately not behind UPLOAD_MALWARE_SCAN_ENABLED.
@@ -587,7 +602,7 @@ export class FilesService {
 
     const errors: Array<{ loc: Location; message: string }> = [
       ...locations
-        .filter((l) => missingKeys.has(l.key))
+        .filter((l) => unusableFiles.has(l))
         .map((l) => ({ loc: l.loc, message: "Uploaded file not found" })),
       ...unusable.map((loc) => ({ loc, message: "Uploaded file not found" })),
       ...present.flatMap((l) => {
@@ -629,7 +644,7 @@ export class FilesService {
 
   /**
    * The scan verdict for each key, read with the same concurrency cap as
-   * verifyKeysExist. A file uploaded seconds before submit may not be scanned
+   * findUnusableFiles. A file uploaded seconds before submit may not be scanned
    * yet, so keys still `pending` are re-read until ONE shared deadline for
    * the whole submission (not one per key or per batch), keeping a GuardDuty
    * outage to a ~4s delay however many files there are.
