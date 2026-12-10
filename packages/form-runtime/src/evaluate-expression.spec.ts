@@ -367,9 +367,34 @@ describe("context", () => {
       submittedAt: "2026-10-04T14:00:00.000Z",
     };
     expect(run({ context: "submissionReference" }, submitted)).toBe("ABC-123");
-    expect(run({ context: "submittedAt" }, submitted)).toBe(
-      "2026-10-04T14:00:00.000Z",
-    );
+    expect(run({ context: "submittedAt" }, submitted)).toBe("2026-10-04");
+  });
+
+  // The API sends the moment; validateDefinition types submittedAt as a date.
+  describe("submittedAt is its day in the form's time zone (#113)", () => {
+    // 23:30 on 8 December in Barbados (UTC-4).
+    const submittedAt = "2026-12-09T03:30:00.000Z";
+    const at = (fields: Partial<ExpressionContext> = {}) =>
+      run({ context: "submittedAt" }, { submittedAt, ...fields });
+
+    it("defaults to America/Barbados, and follows the form's time zone", () => {
+      expect(at()).toBe("2026-12-08");
+      expect(at({ timeZone: "UTC" })).toBe("2026-12-09");
+      expect(at({ timeZone: "Asia/Tokyo" })).toBe("2026-12-09");
+    });
+
+    it("works with the date ops", () => {
+      const day = { context: "submittedAt" };
+      const fields = { submittedAt };
+      expect(run({ op: "year", args: [day] }, fields)).toBe(2026);
+      expect(
+        run({ op: "daysBetween", args: [day, "2026-12-10"] }, fields),
+      ).toBe(2);
+    });
+
+    it.each(["", "garbage"])("is Invalid when unreadable, %j", (unreadable) => {
+      expect(at({ submittedAt: unreadable })).toBe(Invalid);
+    });
   });
 
   describe("today in the form's time zone (E3)", () => {

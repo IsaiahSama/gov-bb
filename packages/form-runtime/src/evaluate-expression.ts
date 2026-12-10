@@ -25,6 +25,9 @@ import {
  *   definition is wrong.
  * - `{ context: "today" }` is the caller's `today` when pinned, else today's
  *   date in the form's `timeZone`, else in America/Barbados (E3).
+ *   `submittedAt` is the day the submission's moment fell on in that time
+ *   zone, as validateDefinition types it a date (#113); Invalid when `Date`
+ *   can't read the moment.
  * - Date ops count calendar dates, with no time of day. Their counts match
  *   v1's Luxon ones in both directions (D6).
  *
@@ -55,13 +58,15 @@ export type ExpressionContext = Resolvers & {
   today?: string;
   /** Set once the form is submitted. */
   submissionReference?: string;
+  /** The moment it was submitted, as the API's ISO timestamp. */
   submittedAt?: string;
 };
 
 const DAY = 86_400_000;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const todayIn = (timeZone: string) => {
+// The ISO date a moment falls on in a time zone.
+const dayIn = (timeZone: string, moment: number) => {
   const { year, month, day } = Object.fromEntries(
     new Intl.DateTimeFormat("en", {
       timeZone,
@@ -69,7 +74,7 @@ const todayIn = (timeZone: string) => {
       month: "2-digit",
       day: "2-digit",
     })
-      .formatToParts(Date.now())
+      .formatToParts(moment)
       .map(({ type, value }) => [type, value]),
   );
   return `${year}-${month}-${day}`;
@@ -101,6 +106,13 @@ const monthsBetween = (start: string, end: string) => {
     end >= start ? addMonths(start, n) > end : addMonths(end, -n) < start;
   return overshoots ? n - 1 : n;
 };
+
+/**
+ * D6's whole years from one ISO date to another, which minAge and maxAge
+ * count: n × 12 months, as addMonths(start, m) only grows with m.
+ */
+export const wholeYearsBetween = (start: string, end: string) =>
+  Math.floor(monthsBetween(start, end) / 12);
 
 const ARITHMETIC = {
   add: (x: number, y: number) => x + y,
@@ -143,10 +155,16 @@ export const evaluateExpression = (
     return resolvers(expression.value, expression.scope, context).value(
       expression.value,
     );
-  if ("context" in expression)
-    return expression.context === "today"
-      ? (context.today ?? todayIn(context.timeZone ?? "America/Barbados"))
-      : (context[expression.context] ?? Missing);
+  if ("context" in expression) {
+    const timeZone = context.timeZone ?? "America/Barbados";
+    if (expression.context === "today")
+      return context.today ?? dayIn(timeZone, Date.now());
+    if (expression.context === "submissionReference")
+      return context.submissionReference ?? Missing;
+    if (context.submittedAt === undefined) return Missing;
+    const moment = Date.parse(context.submittedAt);
+    return Number.isNaN(moment) ? Invalid : dayIn(timeZone, moment);
+  }
 
   const evaluate = (input: v2.Expression) => evaluateExpression(input, context);
   if (expression.op === "coalesce") {
@@ -204,9 +222,8 @@ export const evaluateExpression = (
       if (!isDate(a) || !isDate(b)) return Invalid;
       if (expression.op === "daysBetween")
         return (Date.parse(b) - Date.parse(a)) / DAY;
-      // n × 12 months: addMonths(start, m) only grows with m.
       return expression.op === "monthsBetween"
         ? monthsBetween(a, b)
-        : Math.floor(monthsBetween(a, b) / 12);
+        : wholeYearsBetween(a, b);
   }
 };

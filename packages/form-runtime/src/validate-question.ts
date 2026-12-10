@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   type ExpressionContext,
   evaluateExpression,
+  wholeYearsBetween,
 } from "./evaluate-expression";
 import {
   type FileAnswer,
@@ -11,21 +12,23 @@ import {
   Missing,
   type Parsed,
   type Value,
+  isDate,
 } from "./parse-answer";
 
 /*
- * Running validation rules (#112).
+ * Running validation rules (#112, #113).
  *
  * What each rule means is form-types' v2/validation.ts (#76). This runs them
- * on a parsed answer (#106), for every kind but date, whose input check and
- * rules are #113's: until then a date rule passes here.
+ * on a parsed answer (#106).
  *
  * - Missing: only `required`, which fails when its `value` is true. Pass the
  *   question as logic leaves it, with setRequired's `value` (#109).
- * - Invalid: the kind's Invalid message alone, under rule id "invalid".
- *   Only a number can arrive Invalid from the browser (".5", "1e3", #106), so
- *   only a number has its own wording. Any other kind is Invalid only in a
- *   crafted request. Both are the owner's wording (#112).
+ * - Invalid: one message, under rule id "invalid": "Enter a number, like 1250
+ *   or 0.50" for a number and "Check your answer" for most kinds, both the
+ *   owner's wording (#112), and the date input's "{label} must be a real
+ *   date" for a date (below). Only a number can arrive Invalid from the
+ *   browser (".5", "1e3", #106); any other kind is Invalid only in a crafted
+ *   request.
  * - An answer: every rule, in list order, each failure with its id and
  *   message. A repeated question runs each rule on each entry, and fails it
  *   if any entry does. Within an answer, text rules test each line of opening
@@ -33,10 +36,31 @@ import {
  *   maxTotalFileSize totals one entry's files. A value a rule can't read,
  *   such as a number under minLength or text under fileTypes, fails it; no
  *   converted rule meets one.
- * - Bounds of minimum, maximum and equals are expressions (#107), evaluated
- *   once per run: inside a page repeat, pass the entry's resolvers in
- *   `context.entry`. A Missing bound skips its rule; an Invalid one, or one
- *   of the wrong type, fails it.
+ * - Bounds of minimum, maximum, equals, dateBefore and dateAfter are
+ *   expressions (#107), evaluated once per run: inside a page repeat, pass
+ *   the entry's resolvers in `context.entry`. A Missing bound skips its rule;
+ *   an Invalid one, or one of the wrong type, fails it. minAge and maxAge
+ *   count wholeYearsBetween(answer, today) (D6, E3).
+ *
+ * Dates (#113). A date question shows at most one error, as today: its
+ * input's, else its first failing rule's.
+ * - `readDateInput` is the date kind's input check on the boxes of the date
+ *   input. The browser runs it as the applicant types, and submits the ISO
+ *   date it returns (#7). It follows the GOV.UK date input guidance, in v1's
+ *   order and wording, and names the boxes to highlight:
+ *   1. Every box blank: Missing, so `required` speaks.
+ *   2. Some blank: "{label} must include a day" (or "a day and month"),
+ *      highlighting those, under rule id "incomplete".
+ *   3. A year that isn't 4 digits: "Year must include 4 numbers", "incomplete".
+ *   4. A year before 1900: "Year must be 1900 or later", "invalid".
+ *   5. An impossible month or day: "{label} must be a real date", "invalid",
+ *      highlighting that box, or all three when both are wrong.
+ *   A box reads as v1's `Number()` reads it: blank or not a number is blank.
+ * - On the answer, as the API gets it: an Invalid date fails with "{label}
+ *   must be a real date", and a year before 1900 with the floor's message,
+ *   both under "invalid". A rule's failure highlights the whole input.
+ * - The label in a message is the question's, as logic leaves it. A link in
+ *   it keeps only its text: the error summary already links each message.
  *
  * From v1 (`packages/form-validation/src/validate-field.ts` and `rules/`).
  * validation.ts's table says how each v1 rule converts; this lists what
@@ -57,15 +81,98 @@ import {
  * | scaleBy: value × factor against the bound; no answer skips, no factor fails | the bound divides by a lookup | Kept, see validation.ts note 4 |
  * | itemMaxSize, maxSize in bytes          | maxFileSize, maxTotalFileSize in MB of 1,048,576 bytes | Kept |
  * | fileTypes: the extension, or the MIME type verbatim; jpg and jpeg match | the same, and `isAllowedFileType` checks one file | Kept: `application/octet-stream` proves nothing, as no list names it |
+ * | `validateDateField`: one error, the input's, else the first failing rule's | the same, in list order | Kept |
+ * | The input check on the `{ day, month, year }` the browser stores, in the browser and the API | `readDateInput` in the browser; the API gets its ISO date (#7) and checks that it is real and from 1900 on | Kept for every date the browser sends |
+ * | A string answer: "must be a real date" if Luxon can't read it; no 1900 floor | an ISO date only, with the floor | Changed for crafted requests only |
+ * | "Enter {label}" when nothing is entered and `required` has no `error` | `required`'s message: the converter writes v1's sentence | Kept (E5) |
+ * | Date parts as numbers or digit text (#815) | text, as the v2 browser stores it | Kept: `Number()` reads both alike |
+ * | GOV.UK wording for a date rule with no `error` | the rule's message: the converter writes v1's sentence | Kept (E5) |
+ * | `today` in America/Barbados            | today in the form's `timeZone`      | Kept (E3): America/Barbados in converted forms |
+ * | A date reference that is absent skips the rule; a blank or unreadable one fails it | a Missing bound skips; an Invalid one fails | Kept, see validation.ts note 3 |
+ * | offsetMonths, clamped to the end of the month | addMonths in the bound      | Kept (D7) |
+ * | min, max, gt, lt with transform yearsSince (Luxon's diff) | minAge, maxAge | Kept, 29 February included (D6) |
+ * | min 0 with transform daysUntil         | dateAfter today                     | Kept |
+ * | minYear, maxYear on a date             | dateAfter, dateBefore a literal date | Kept |
  */
 
-/** A failed rule: its id, or "required" or "invalid", and its message. */
+/**
+ * A failed rule: its id, or "required", "invalid" or (from readDateInput)
+ * "incomplete", and its message.
+ */
 export type RuleError = { ruleId: string; message: v2.RichText };
 
 const MB = 1_048_576;
 // The owner's wording (#112), for plain numbers and money amounts alike.
 const INVALID_NUMBER = "Enter a number, like 1250 or 0.50";
 const INVALID = "Check your answer";
+// The date input's own errors (#113), in v1's wording.
+const YEAR_DIGITS = "Year must include 4 numbers";
+const YEAR_FLOOR = "Year must be 1900 or later";
+
+export type DatePart = "day" | "month" | "year";
+/** The text in each box of a date input, as the applicant typed it. */
+export type DateInput = Partial<Record<DatePart, string>>;
+/** A date input's error, with the boxes to highlight. */
+export type DateInputError = RuleError & { parts: DatePart[] };
+
+const DATE_PARTS: DatePart[] = ["day", "month", "year"];
+
+// The label, then the rest of the sentence. A link keeps only its text.
+const sentence = (label: v2.RichText, rest: string): v2.RichText => [
+  ...(typeof label === "string" ? [label] : label).flatMap((part) =>
+    typeof part === "object" && "link" in part
+      ? typeof part.content === "string"
+        ? [part.content]
+        : part.content
+      : [part],
+  ),
+  rest,
+];
+const realDate = (label: v2.RichText) =>
+  sentence(label, " must be a real date");
+
+/**
+ * The date kind's input check (#113) on the boxes of a date input: #7's ISO
+ * answer, Missing when every box is blank, or the error to show.
+ */
+export const readDateInput = (
+  question: v2.Question,
+  input: DateInput,
+): string | typeof Missing | DateInputError => {
+  const numbers = DATE_PARTS.map((part) => Number(input[part] || NaN));
+  const blank = DATE_PARTS.filter((_, i) => Number.isNaN(numbers[i]));
+  if (blank.length === 3) return Missing;
+  if (blank.length > 0)
+    return {
+      ruleId: "incomplete",
+      message: sentence(
+        question.label,
+        ` must include a ${blank.join(" and ")}`,
+      ),
+      parts: blank,
+    };
+  // The text, not the number: "0090" is 4 numbers, "12345" is not.
+  if (!/^\d{4}$/.test(String(input.year)))
+    return { ruleId: "incomplete", message: YEAR_DIGITS, parts: ["year"] };
+  const [day, month, year] = numbers;
+  if (year < 1900)
+    return { ruleId: "invalid", message: YEAR_FLOOR, parts: ["year"] };
+  const wrong: DatePart[] = [];
+  if (!Number.isInteger(month) || month < 1 || month > 12) wrong.push("month");
+  // With the month wrong too, any day up to 31 could be right.
+  const days = wrong.length
+    ? 31
+    : new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (!Number.isInteger(day) || day < 1 || day > days) wrong.push("day");
+  if (wrong.length > 0)
+    return {
+      ruleId: "invalid",
+      message: realDate(question.label),
+      parts: wrong.length > 1 ? DATE_PARTS : wrong,
+    };
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${input.year}-${pad(month)}-${pad(day)}`;
+};
 
 // A file name's lower-case extension: "doc.PDF" is "pdf", "README" is "".
 const extension = (name: string) => {
@@ -125,6 +232,8 @@ const passes = (
       (value) =>
         typeof value === "object" && !Array.isArray(value) && test(value),
     );
+  const dates = (test: (date: string) => boolean) =>
+    values.every((value) => isDate(value) && test(value));
   // Code points, as v1's zod counts them.
   const length = (text: string) => [...text].length;
 
@@ -180,9 +289,34 @@ const passes = (
       let total = 0;
       return files((file) => (total += file.size) <= rule.value * MB);
     }
-    default:
-      // dateBefore, dateAfter, dateIn, minAge and maxAge are #113's.
-      return true;
+    // ISO dates compare as strings.
+    case "dateBefore":
+      return (
+        isDate(bound) &&
+        dates((date) =>
+          rule.inclusive === false ? date < bound : date <= bound,
+        )
+      );
+    case "dateAfter":
+      return (
+        isDate(bound) &&
+        dates((date) =>
+          rule.inclusive === false ? date > bound : date >= bound,
+        )
+      );
+    case "dateIn":
+      return dates((date) => rule.value.includes(date));
+    // The bound is today.
+    case "minAge":
+      return (
+        isDate(bound) &&
+        dates((date) => wholeYearsBetween(date, bound) >= rule.value)
+      );
+    case "maxAge":
+      return (
+        isDate(bound) &&
+        dates((date) => wholeYearsBetween(date, bound) <= rule.value)
+      );
   }
 };
 
@@ -196,7 +330,12 @@ export const validateQuestion = (
     return [
       {
         ruleId: "invalid",
-        message: question.kind === "number" ? INVALID_NUMBER : INVALID,
+        message:
+          question.kind === "number"
+            ? INVALID_NUMBER
+            : question.kind === "date"
+              ? realDate(question.label)
+              : INVALID,
       },
     ];
   if (question.kind === "hidden") return [];
@@ -206,16 +345,25 @@ export const validateQuestion = (
       ? [{ ruleId: "required", message: required.message }]
       : [];
   const entries = question.repeat ? (answer as Value[]) : [answer];
-  return validation.flatMap((rule) => {
+  // ISO dates compare as strings: "1899-12-31" < "1900".
+  if (question.kind === "date" && entries.some((date) => String(date) < "1900"))
+    return [{ ruleId: "invalid", message: YEAR_FLOOR }];
+  const errors = validation.flatMap((rule) => {
     const bound =
       rule.type === "minimum" ||
       rule.type === "maximum" ||
-      rule.type === "equals"
+      rule.type === "equals" ||
+      rule.type === "dateBefore" ||
+      rule.type === "dateAfter"
         ? evaluateExpression(rule.value, context)
-        : undefined;
+        : rule.type === "minAge" || rule.type === "maxAge"
+          ? evaluateExpression({ context: "today" }, context)
+          : undefined;
     if (bound === Missing) return [];
     return entries.every((entry) => passes(rule, entry, bound))
       ? []
       : [{ ruleId: rule.id, message: rule.message }];
   });
+  // A date shows only its first failure, as today.
+  return question.kind === "date" ? errors.slice(0, 1) : errors;
 };

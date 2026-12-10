@@ -1,13 +1,7 @@
 import { v2 } from "@govtech-bb/form-types";
 import type { ConditionContext } from "./evaluate-condition";
 import { evaluateExpression } from "./evaluate-expression";
-import {
-  Invalid,
-  Missing,
-  type Parsed,
-  type Value,
-  isDate,
-} from "./parse-answer";
+import { Invalid, Missing, type Parsed, type Value } from "./parse-answer";
 
 /*
  * Resolving rich text (#114).
@@ -19,15 +13,14 @@ import {
  *
  * - A reference reads through the expression evaluator (#107), with its
  *   resolvers, repeat entry and pinned `today`. Missing or Invalid shows its
- *   `fallback`, or nothing. Its marks apply to the fallback too. A
- *   `submittedAt` that `Date` can't read is Invalid: Intl would throw on it.
+ *   `fallback`, or nothing. Its marks apply to the fallback too.
  * - With no format, a value shows as stored. A list (a multiple choice, a
  *   repeat) shows each item, joined by ", "; a file shows its name.
- * - number and date read in the form's `locale`, en-BB when not given; a
- *   date answer is a calendar day, and a moment (`submittedAt`) is the day
- *   it was in the form's `timeZone`, America/Barbados when not given. With
- *   no `style`, the locale's numeric date. currency reads in en-BB, as v1's
- *   json-logic op does, so BBD shows as "$"; a code Intl refuses shows BBD.
+ * - number and date read in the form's `locale`, en-BB when not given. A
+ *   date is a calendar day: the evaluator gives `submittedAt` as the day it
+ *   was in the form's `timeZone` (#113). With no `style`, the locale's
+ *   numeric date. currency reads in en-BB, as v1's json-logic op does, so
+ *   BBD shows as "$"; a code Intl refuses shows BBD.
  * - choice-label shows the option's label, resolved to plain text.
  *   boolean-label shows `trueLabel` or `falseLabel`, else "Yes" or "No".
  *   `validateDefinition` (#90) checks a format suits its value's type.
@@ -127,9 +120,7 @@ const show = (
       // An ISO date parses as midnight UTC, so it reads as that day in UTC.
       return new Intl.DateTimeFormat(locale, {
         dateStyle: format.style,
-        timeZone: isDate(value)
-          ? "UTC"
-          : (context.timeZone ?? "America/Barbados"),
+        timeZone: "UTC",
       }).format(new Date(value as string));
     case "choice-label": {
       const question = context.question(id);
@@ -149,12 +140,7 @@ const display = (reference: Reference, context: RichTextContext): string => {
     "context" in reference && reference.context === "polyclinic"
       ? (context.polyclinic ?? Missing)
       : evaluateExpression(reference, context);
-  const unreadable =
-    "context" in reference &&
-    reference.context === "submittedAt" &&
-    Number.isNaN(Date.parse(String(value)));
-  if (value === Missing || value === Invalid || unreadable)
-    return reference.fallback ?? "";
+  if (value === Missing || value === Invalid) return reference.fallback ?? "";
   const id = "answer" in reference ? reference.answer : "";
   return show(value, reference.format, id, context);
 };

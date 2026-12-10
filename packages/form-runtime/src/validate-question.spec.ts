@@ -1,9 +1,16 @@
 import { v2 } from "@govtech-bb/form-types";
 import {
+  type DateInput,
+  type DatePart,
   type ExpressionContext,
   Missing,
+  type RichTextContext,
+  type RuleError,
   isAllowedFileType,
   parseAnswer,
+  readDateInput,
+  resolveRichText,
+  segmentsToText,
   validateQuestion,
 } from "./index";
 
@@ -63,6 +70,11 @@ const OTHERS: Record<string, v2.Question> = {
   "email-address": question("text"),
   "income-frequency": FREQUENCY,
   "other-checks": question("choice", choice("multiple", "a", "b", "c")),
+  "start-date": question("date"),
+  "end-date": question("date"),
+  "course-start": question("date"),
+  "redirection-start-date": question("date"),
+  "event-from": question("date"),
 };
 
 // Raw answers are parsed by their question's kind, as the runtime does (#106).
@@ -87,14 +99,9 @@ const check = (
     ...fields,
   });
 
-type NonDate = Exclude<
-  v2.ValidationRule["type"],
-  "dateBefore" | "dateAfter" | "dateIn" | "minAge" | "maxAge"
->;
-
-// Every non-date rule type: tsc fails this table if one is left out.
+// Every rule type: tsc fails this table if one is left out.
 const CASES: Record<
-  NonDate,
+  v2.ValidationRule["type"],
   { kind: string; fields?: Fields; rule: Fields; pass: unknown; fail: unknown }
 > = {
   minLength: { kind: "text", rule: { value: 3 }, pass: "abc", fail: "ab" },
@@ -166,6 +173,37 @@ const CASES: Record<
     rule: { value: 5, unit: "MB" },
     pass: [file("a.pdf", 2 * MB), file("b.pdf", 3 * MB)],
     fail: [file("a.pdf", 2 * MB), file("b.pdf", 3 * MB + 1)],
+  },
+  dateBefore: {
+    kind: "date",
+    rule: { value: { context: "today" } },
+    pass: TODAY,
+    fail: "2026-10-05",
+  },
+  dateAfter: {
+    kind: "date",
+    rule: { value: { context: "today" } },
+    pass: TODAY,
+    fail: "2026-10-03",
+  },
+  dateIn: {
+    kind: "date",
+    rule: { value: ["2026-12-25", "2026-12-26"] },
+    pass: "2026-12-26",
+    fail: "2026-12-24",
+  },
+  // 18 on 4 October 2026, and 16 on the same day.
+  minAge: {
+    kind: "date",
+    rule: { value: 18 },
+    pass: "2008-10-04",
+    fail: "2008-10-05",
+  },
+  maxAge: {
+    kind: "date",
+    rule: { value: 15 },
+    pass: "2010-10-05",
+    fail: "2010-10-04",
   },
 };
 
@@ -360,14 +398,6 @@ describe("running", () => {
     expect(check(file, "a.pdf")).toEqual(
       failed("fileTypes", "maxFileSize", "maxTotalFileSize"),
     );
-  });
-
-  it("leaves date rules to #113", () => {
-    const rules = [
-      rule("dateBefore", { value: { context: "today" } }),
-      rule("minAge", { value: 18 }),
-    ];
-    expect(check(ask("date", rules), "2030-01-01")).toEqual([]);
   });
 });
 
@@ -913,7 +943,8 @@ describe("ported from rules/number.spec.ts", () => {
   });
 
   // notEqual: nothing uses it, so it doesn't convert (validation.ts).
-  // transform yearsSince and daysUntil: minAge, maxAge and dateAfter (#113).
+  // transform yearsSince and daysUntil: minAge, maxAge and dateAfter, under
+  // "ported from rules/number.spec.ts's transforms" below.
 
   describe("scaleBy (v2: the bound divides by a lookup)", () => {
     const factors = { weekly: 4, "twice-a-month": 2, monthly: 1 };
@@ -1380,5 +1411,970 @@ describe("ported from index.spec.ts", () => {
         }),
       ).toEqual([]);
     });
+  });
+});
+
+/*
+ * Dates (#113). v1's verdicts, with today pinned to 2026-10-04 where v1 read
+ * the clock in America/Barbados. The browser runs readDateInput on the boxes
+ * and validateQuestion on the ISO date it returns; the API runs
+ * validateQuestion on the ISO date it gets (#7).
+ */
+
+// What the applicant reads. These labels and messages are plain text.
+const plain = (message: v2.RichText) =>
+  typeof message === "string" ? message : message.join("");
+const said = (errors: RuleError[]) =>
+  errors.map(({ ruleId, message }) => ({ ruleId, message: plain(message) }));
+const fails = (ruleId: string, message: string) => [{ ruleId, message }];
+
+const DATE_OF_BIRTH = question("date", {
+  label: "Date of birth",
+  required: { value: true, message: "Enter date of birth" },
+});
+const dob = (rules: v2.ValidationRule[]) =>
+  ({ ...DATE_OF_BIRTH, validation: rules }) as v2.Question;
+// A date question for these tests, labelled "Date".
+const date = (...rules: v2.ValidationRule[]) =>
+  ask("date", rules, { label: "Date" });
+
+// The boxes as typed; one left out is blank.
+const boxes = (day?: string, month?: string, year?: string): DateInput => ({
+  day,
+  month,
+  year,
+});
+// readDateInput, its message as the applicant reads it.
+const read = (input: DateInput, q = DATE_OF_BIRTH) => {
+  const result = readDateInput(q, input);
+  return typeof result === "object"
+    ? { ...result, message: plain(result.message) }
+    : result;
+};
+// The browser's turn: the input check, then the rules on its ISO date.
+const typeIn = (q: v2.Question, input: DateInput, others: Fields = {}) => {
+  const value = readDateInput(q, input);
+  if (typeof value === "object") return said([value]);
+  return said(check(q, value === Missing ? undefined : value, others));
+};
+
+const today = { context: "today" } as const;
+// v1's rules on today, by their v1 keys (validation.ts's table).
+const past = (message = "past failed") =>
+  rule("dateBefore", { value: today, inclusive: false, message }, "past");
+const pastOrToday = rule("dateBefore", { value: today }, "pastOrToday");
+const future = rule("dateAfter", { value: today, inclusive: false }, "future");
+const futureOrToday = rule("dateAfter", { value: today }, "futureOrToday");
+
+describe("dates", () => {
+  it("returns at most one error: the first failing rule, in list order", () => {
+    const rules = [rule("dateBefore", { value: "2020-01-01" }), pastOrToday];
+    expect(check(date(...rules), "2030-01-01")).toEqual(failed("dateBefore"));
+    expect(check(date(...[...rules].reverse()), "2030-01-01")).toEqual(
+      failed("pastOrToday"),
+    );
+  });
+
+  it("runs each rule on each entry of a repeat, still showing one error", () => {
+    const repeated = ask("date", [pastOrToday, past()], { repeat: { min: 1 } });
+    expect(check(repeated, ["2020-01-01", "2021-01-01"])).toEqual([]);
+    expect(check(repeated, ["2020-01-01", "2030-01-01"])).toEqual(
+      failed("pastOrToday"),
+    );
+  });
+
+  // v1 checked the boxes the browser sent; v2's API gets the ISO date (#7).
+  it("applies the 1900 floor to the date the API gets, before any rule", () => {
+    const floor = fails("invalid", "Year must be 1900 or later");
+    expect(said(check(dob([past()]), "1899-12-31"))).toEqual(floor);
+    expect(said(check(dob([past()]), "0090-06-05"))).toEqual(floor);
+    expect(check(dob([past()]), "1900-01-01")).toEqual([]);
+    const repeated = ask("date", [], { repeat: { min: 1 } });
+    expect(said(check(repeated, ["1990-01-01", "1899-01-01"]))).toEqual(floor);
+  });
+
+  it("fails a date the API can't read as a real date, naming the label as logic leaves it", () => {
+    expect(said(check(DATE_OF_BIRTH, "2023-02-29"))).toEqual(
+      fails("invalid", "Date of birth must be a real date"),
+    );
+    const relabelled = { ...DATE_OF_BIRTH, label: "Child's date of birth" };
+    expect(said(check(relabelled as v2.Question, "05/06/1990"))).toEqual(
+      fails("invalid", "Child's date of birth must be a real date"),
+    );
+  });
+
+  it("keeps a label's references and marks in its messages, and a link's text alone", () => {
+    const label: v2.RichText = [
+      { text: "When did ", marks: ["bold"] },
+      { answer: "child-name" },
+      " start? ",
+      { link: "https://alpha.gov.bb/terms", content: "See terms" },
+      { link: "https://alpha.gov.bb/help", content: [{ text: " or help" }] },
+    ];
+    const q = { ...DATE_OF_BIRTH, label } as v2.Question;
+    const sentence = [
+      { text: "When did ", marks: ["bold"] },
+      { answer: "child-name" },
+      " start? ",
+      "See terms",
+      { text: " or help" },
+    ];
+    expect(readDateInput(q, boxes("5"))).toEqual({
+      ruleId: "incomplete",
+      message: [...sentence, " must include a month and year"],
+      parts: ["month", "year"],
+    });
+    expect(check(q, "2023-02-29")).toEqual([
+      { ruleId: "invalid", message: [...sentence, " must be a real date"] },
+    ]);
+  });
+
+  it("fails a rule whose bound isn't a date, and skips one whose bound is Missing", () => {
+    // As strings, "2026-10-04" is before "Barbados" and not after it.
+    for (const type of ["dateBefore", "dateAfter"]) {
+      const byName = date(rule(type, { value: { answer: "country" } }));
+      expect(check(byName, "2026-10-04", { country: "Barbados" })).toEqual(
+        failed(type),
+      );
+      expect(check(byName, "2026-10-04")).toEqual([]);
+    }
+  });
+
+  it("fails a date rule on a value that isn't a date: no converted rule meets one", () => {
+    expect(check(ask("text", [pastOrToday]), "2020-01-01x")).toEqual(
+      failed("pastOrToday"),
+    );
+  });
+});
+
+describe("ported from validate-date.spec.ts", () => {
+  const incomplete = (message: string, parts: DatePart[]) => ({
+    ruleId: "incomplete",
+    message,
+    parts,
+  });
+  const invalid = (message: string, parts: DatePart[]) => ({
+    ruleId: "invalid",
+    message,
+    parts,
+  });
+  const REAL = "Date of birth must be a real date";
+  const ALL: DatePart[] = ["day", "month", "year"];
+
+  describe("priority 1 — missing or incomplete", () => {
+    it("returns 'Enter [label]' when nothing is entered and the field is required (v2: Missing, then required's message, which the converter writes, E5)", () => {
+      expect(read({})).toBe(Missing);
+      expect(typeIn(DATE_OF_BIRTH, {})).toEqual(
+        fails("required", "Enter date of birth"),
+      );
+    });
+
+    it("treats an all-empty parts object as nothing entered", () => {
+      expect(read({})).toBe(Missing);
+    });
+
+    it("treats empty-string parts as nothing entered", () => {
+      expect(read(boxes("", "", ""))).toBe(Missing);
+    });
+
+    it("keeps an acronym label's casing in the 'Enter' message, and honours a configured required error (v2: required's message, written by the converter, E5)", () => {
+      for (const message of ["Enter NIS registration date", "Custom required"])
+        expect(
+          typeIn(question("date", { required: { value: true, message } }), {}),
+        ).toEqual(fails("required", message));
+    });
+
+    it("returns null when empty and not required", () => {
+      expect(typeIn(date(past()), {})).toEqual([]);
+      expect(typeIn(date(past()), boxes("", "", ""))).toEqual([]);
+    });
+
+    it("names the single missing part and highlights it", () => {
+      expect(read(boxes("5", undefined, "1990"))).toEqual(
+        incomplete("Date of birth must include a month", ["month"]),
+      );
+    });
+
+    it("names two missing parts and highlights both", () => {
+      expect(read(boxes(undefined, undefined, "1990"))).toEqual(
+        incomplete("Date of birth must include a day and month", [
+          "day",
+          "month",
+        ]),
+      );
+    });
+
+    it("flags incomplete dates even when the field is not required", () => {
+      expect(read(boxes("5"), date(past()))).toEqual(
+        incomplete("Date must include a month and year", ["month", "year"]),
+      );
+    });
+
+    it("requires 4 numbers in the year", () => {
+      expect(read(boxes("5", "6", "90"))).toEqual(
+        incomplete("Year must include 4 numbers", ["year"]),
+      );
+    });
+
+    // "validates numeric parts identically to string parts": v2's boxes hold
+    // text only, as the browser has stored them since #815 (ADR 0076).
+
+    it.each(["925", "12345"])("rejects the year %s", (year) => {
+      expect(read(boxes("5", "6", year))).toEqual(
+        incomplete("Year must include 4 numbers", ["year"]),
+      );
+    });
+
+    // v1's asPart: Number() of the text, and not a number is blank.
+    it("reads each box as v1 did: a letter is blank, a space is 0 (v2: the same)", () => {
+      expect(read(boxes("x", "6", "1990"))).toEqual(
+        incomplete("Date of birth must include a day", ["day"]),
+      );
+      expect(read(boxes(" ", "6", "1990"))).toEqual(invalid(REAL, ["day"]));
+      expect(read(boxes("5", "6", " 1990"))).toEqual(
+        incomplete("Year must include 4 numbers", ["year"]),
+      );
+    });
+  });
+
+  describe("priority 2 — information that cannot be correct", () => {
+    it.each(["1899", "1800", "0090"])(
+      "rejects the implausible year %s with the year bound message",
+      (year) => {
+        expect(read(boxes("5", "6", year))).toEqual(
+          invalid("Year must be 1900 or later", ["year"]),
+        );
+      },
+    );
+
+    it("rejects an impossible month and highlights the month field", () => {
+      expect(read(boxes("5", "13", "1990"))).toEqual(invalid(REAL, ["month"]));
+      expect(read(boxes("5", "0", "1990"))).toEqual(invalid(REAL, ["month"]));
+    });
+
+    it("rejects an impossible day for the month and highlights the day field", () => {
+      expect(read(boxes("31", "2", "1990"))).toEqual(invalid(REAL, ["day"]));
+      expect(read(boxes("0", "2", "1990"))).toEqual(invalid(REAL, ["day"]));
+      expect(read(boxes("31", "4", "1990"))).toEqual(invalid(REAL, ["day"]));
+      expect(read(boxes("31", "13", "1990"))).toEqual(invalid(REAL, ["month"]));
+    });
+
+    it("accepts 29 February in a leap year (v2: as its ISO date)", () => {
+      expect(read(boxes("29", "2", "2024"))).toBe("2024-02-29");
+      expect(read(boxes("29", "2", "2000"))).toBe("2000-02-29");
+    });
+
+    it("accepts a valid date whose parts carry leading zeros (v2: as its ISO date)", () => {
+      expect(read(boxes("09", "06", "1990"))).toBe("1990-06-09");
+      expect(read(boxes("9", "6", "1990"))).toBe("1990-06-09");
+      expect(read(boxes("009", "006", "1990"))).toBe("1990-06-09");
+    });
+
+    it("rejects 29 February in a non-leap year", () => {
+      expect(read(boxes("29", "2", "2023"))).toEqual(invalid(REAL, ["day"]));
+      expect(read(boxes("29", "2", "1900"))).toEqual(invalid(REAL, ["day"]));
+    });
+
+    it("highlights the whole input when more than one part is impossible", () => {
+      expect(read(boxes("32", "13", "1990"))).toEqual(invalid(REAL, ALL));
+      expect(read(boxes("0", "0", "1990"))).toEqual(invalid(REAL, ALL));
+    });
+
+    it("takes priority over configured rules (v2: on a date the rule fails too)", () => {
+      expect(typeIn(dob([past()]), boxes("31", "2", "9000"))).toEqual(
+        fails("invalid", REAL),
+      );
+    });
+  });
+
+  describe("priority 3 — configured rules (v2: each rule's message, which the converter writes in v1's wording, E5)", () => {
+    const named = (r: v2.ValidationRule, message: string) =>
+      ({ ...r, message }) as v2.ValidationRule;
+
+    it.each([
+      ["past", past(), "Date of birth must be in the past", "9000"],
+      [
+        "pastOrToday",
+        pastOrToday,
+        "Date of birth must be today or in the past",
+        "9000",
+      ],
+      ["future", future, "Date of birth must be in the future", "2000"],
+      [
+        "futureOrToday",
+        futureOrToday,
+        "Date of birth must be today or in the future",
+        "2000",
+      ],
+    ] as const)("uses %s's wording", (_, r, message, year) => {
+      expect(typeIn(dob([named(r, message)]), boxes("1", "1", year))).toEqual(
+        fails(r.id, message),
+      );
+    });
+
+    it("formats a literal threshold date in comparison messages (v2: an ISO bound, and the sentence as v1 shows it)", () => {
+      const after = named(
+        rule("dateAfter", { value: "2017-09-01", inclusive: false }, "after"),
+        "Date of birth must be after 1 September 2017",
+      );
+      expect(typeIn(dob([after]), boxes("1", "1", "2017"))).toEqual(
+        fails("after", "Date of birth must be after 1 September 2017"),
+      );
+      const onOrAfter = named(
+        rule("dateAfter", { value: "2017-09-01" }, "onOrAfter"),
+        "Date of birth must be the same as or after 1 September 2017",
+      );
+      expect(typeIn(dob([onOrAfter]), boxes("1", "1", "2017"))).toEqual(
+        fails(
+          "onOrAfter",
+          "Date of birth must be the same as or after 1 September 2017",
+        ),
+      );
+      const onOrBefore = named(
+        rule("dateBefore", { value: "2017-08-31" }, "onOrBefore"),
+        "Date of birth must be the same as or before 31 August 2017",
+      );
+      expect(typeIn(dob([onOrBefore]), boxes("1", "1", "2020"))).toEqual(
+        fails(
+          "onOrBefore",
+          "Date of birth must be the same as or before 31 August 2017",
+        ),
+      );
+    });
+
+    it("uses 'before' wording with a formatted referenced date (v2: the message references the answer, validation.ts note 1)", () => {
+      const before = rule(
+        "dateBefore",
+        {
+          value: { answer: "course-start" },
+          inclusive: false,
+          message: [
+            "Date of birth must be before ",
+            {
+              answer: "course-start",
+              format: { type: "date", style: "long" },
+            },
+          ],
+        },
+        "before",
+      );
+      const others = { "course-start": "2017-09-01" };
+      const [error] = check(dob([before]), "2020-01-01", others);
+      const context: RichTextContext = {
+        answer: resolve(others),
+        value: () => Missing,
+        question: () => DATE_OF_BIRTH,
+      };
+      expect(error?.ruleId).toBe("before");
+      expect(
+        segmentsToText(resolveRichText(error?.message ?? "", context)),
+      ).toBe("Date of birth must be before 1 September 2017");
+    });
+
+    it("prefers a configured error string over the default wording (v2: every rule has its message)", () => {
+      expect(
+        typeIn(dob([past("Custom past message")]), boxes("1", "1", "9000")),
+      ).toEqual(fails("past", "Custom past message"));
+    });
+
+    it("skips comparison rules whose reference is missing", () => {
+      const after = rule("dateAfter", { value: { answer: "other-date" } });
+      expect(typeIn(dob([after]), boxes("1", "1", "2020"))).toEqual([]);
+    });
+
+    it("returns null for a valid date", () => {
+      expect(typeIn(dob([past()]), boxes("5", "6", "1990"))).toEqual([]);
+    });
+  });
+
+  describe("legacy string values (v2: the answer is an ISO date, #7)", () => {
+    it("validates ISO string dates against configured rules", () => {
+      expect(check(dob([past()]), "1990-06-05")).toEqual([]);
+      expect(check(dob([past()]), "9000-01-01")).toEqual(failed("past"));
+    });
+
+    it("rejects an unparseable string as not a real date (v2: Invalid, with no boxes to highlight)", () => {
+      expect(said(check(DATE_OF_BIRTH, "not-a-date"))).toEqual(
+        fails("invalid", REAL),
+      );
+    });
+  });
+
+  // helpers: isDateValidationError has no v2 counterpart, as
+  // `DateInputError` is a type. isCompleteDateValue is readDateInput giving
+  // an ISO date, below. formatDateValue is rich text's date format (#114),
+  // above.
+  describe("helpers", () => {
+    it("isCompleteDateValue accepts both string and numeric { day, month, year } (v2: readDateInput gives an ISO date only when complete)", () => {
+      expect(read(boxes("5", "6", "1990"))).toBe("1990-06-05");
+      expect(read(boxes("09", "06", "2024"))).toBe("2024-06-09");
+      expect(typeof read(boxes("5", "6"))).toBe("object");
+      expect(typeof read(boxes("", "6", "1990"))).toBe("object");
+    });
+  });
+});
+
+describe("ported from rules/date.spec.ts", () => {
+  const PAST = "2000-01-01";
+  const FUTURE = "2099-12-31";
+
+  describe("parseDate — DateValue object format (v2: readDateInput reads the boxes, catching what the runner failed, as validateDateField did first)", () => {
+    it("parses a valid DateValue object with string parts", () => {
+      expect(typeIn(date(past()), boxes("1", "1", "2000"))).toEqual([]);
+    });
+
+    it("parses string parts that carry leading zeros", () => {
+      expect(typeIn(date(past()), boxes("01", "01", "2000"))).toEqual([]);
+    });
+
+    // "still parses numeric parts": v2's boxes are text (#815).
+
+    it.each([
+      [boxes("0", "1", "2000"), "invalid"],
+      [boxes("1", "0", "2000"), "invalid"],
+      [boxes("1", "1", "0"), "incomplete"],
+      [boxes("", "1", "2000"), "incomplete"],
+      [boxes("31", "2", "2020"), "invalid"],
+    ])("returns an error for %j (v2: the input's)", (input, ruleId) => {
+      expect(typeIn(date(past()), input)[0]?.ruleId).toBe(ruleId);
+    });
+
+    it("returns error for non-string non-object value (v2: Invalid)", () => {
+      expect(said(check(date(past()), 12345))).toEqual(
+        fails("invalid", "Date must be a real date"),
+      );
+    });
+
+    it("returns error for null value (v2: Missing, so the rule doesn't run, as validateDateField never ran it)", () => {
+      expect(check(date(past()), null)).toEqual([]);
+    });
+  });
+
+  describe("past (dateBefore today, inclusive false)", () => {
+    it("passes for a past date", () => {
+      expect(check(date(past()), PAST)).toEqual([]);
+    });
+
+    it("fails for a future date", () => {
+      expect(check(date(past()), FUTURE)).toEqual(failed("past"));
+    });
+
+    it("fails for today", () => {
+      expect(check(date(past()), TODAY)).toEqual(failed("past"));
+    });
+
+    it("uses custom error", () => {
+      expect(check(date(past("Past only")), FUTURE)).toEqual([
+        { ruleId: "past", message: "Past only" },
+      ]);
+    });
+
+    it('fails for invalid date string (v2: Invalid, "must be a real date")', () => {
+      expect(said(check(date(past()), "not-a-date"))).toEqual(
+        fails("invalid", "Date must be a real date"),
+      );
+    });
+  });
+
+  describe("pastOrToday (dateBefore today)", () => {
+    it("passes for a past date and for today", () => {
+      expect(check(date(pastOrToday), PAST)).toEqual([]);
+      expect(check(date(pastOrToday), TODAY)).toEqual([]);
+    });
+
+    it("fails for a future date", () => {
+      expect(check(date(pastOrToday), FUTURE)).toEqual(failed("pastOrToday"));
+    });
+  });
+
+  describe("future (dateAfter today, inclusive false)", () => {
+    it("passes for a future date", () => {
+      expect(check(date(future), FUTURE)).toEqual([]);
+    });
+
+    it("fails for a past date and for today", () => {
+      expect(check(date(future), PAST)).toEqual(failed("future"));
+      expect(check(date(future), TODAY)).toEqual(failed("future"));
+    });
+  });
+
+  describe("futureOrToday (dateAfter today)", () => {
+    it("passes for a future date and for today", () => {
+      expect(check(date(futureOrToday), FUTURE)).toEqual([]);
+      expect(check(date(futureOrToday), TODAY)).toEqual([]);
+    });
+
+    it("fails for a past date", () => {
+      expect(check(date(futureOrToday), PAST)).toEqual(failed("futureOrToday"));
+    });
+  });
+
+  describe("today() timezone — Barbados vs UTC evening window (#1825) (v2: today unpinned, in the form's time zone, E3)", () => {
+    // 2026-07-01T02:00Z is 2026-06-30 22:00 in America/Barbados (UTC-4).
+    beforeEach(() => {
+      vi.useFakeTimers({
+        now: new Date("2026-07-01T02:00:00Z"),
+        toFake: ["Date"],
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const now = (q: v2.Question, raw: string) =>
+      check(q, raw, {}, { today: undefined });
+
+    it("treats the Barbados calendar date as today, not the UTC date", () => {
+      expect(now(date(futureOrToday), "2026-06-30")).toEqual([]);
+      expect(now(date(past()), "2026-06-30")).toEqual(failed("past"));
+    });
+
+    it("treats the UTC-ahead date as the future", () => {
+      expect(now(date(future), "2026-07-01")).toEqual([]);
+      expect(now(date(pastOrToday), "2026-07-01")).toEqual(
+        failed("pastOrToday"),
+      );
+    });
+  });
+
+  // v2: a reference is the answer's form-unique id (#64), so targetStepId
+  // goes, and "flat fallback" and "scoped to targetStepId" are one case.
+  const START = { answer: "start-date" };
+  const END = { answer: "end-date" };
+
+  describe("after (dateAfter, inclusive false)", () => {
+    const after = (value: v2.Expression) =>
+      date(rule("dateAfter", { value, inclusive: false }, "after"));
+
+    it("passes when date is after reference value", () => {
+      expect(check(after("2020-01-01"), "2020-06-01")).toEqual([]);
+    });
+
+    it("fails when date equals reference value", () => {
+      expect(check(after("2020-01-01"), "2020-01-01")).toEqual(failed("after"));
+    });
+
+    it("uses referenced field", () => {
+      const others = { "start-date": "2020-01-01" };
+      expect(check(after(START), "2020-06-01", others)).toEqual([]);
+      expect(check(after(START), "2020-01-01", others)).toEqual(
+        failed("after"),
+      );
+    });
+
+    it("skips when reference field is missing", () => {
+      expect(check(after(START), "2020-01-01", {})).toEqual([]);
+    });
+
+    it("returns an error when referenced field resolves to a non-date string", () => {
+      expect(
+        check(after(START), "2020-06-01", { "start-date": "not-a-date" }),
+      ).toEqual(failed("after"));
+    });
+  });
+
+  describe("before (dateBefore, inclusive false)", () => {
+    const before = (value: v2.Expression) =>
+      date(rule("dateBefore", { value, inclusive: false }, "before"));
+
+    it("passes when date is before reference value", () => {
+      expect(check(before("2020-06-01"), "2020-01-01")).toEqual([]);
+    });
+
+    it("fails when date equals reference value", () => {
+      expect(check(before("2020-06-01"), "2020-06-01")).toEqual(
+        failed("before"),
+      );
+    });
+
+    it("skips when reference field is missing", () => {
+      expect(check(before(END), "2020-06-01", {})).toEqual([]);
+    });
+
+    it("uses referenced field, and fails when date is after it", () => {
+      const others = { "end-date": "2020-06-01" };
+      expect(check(before(END), "2020-01-01", others)).toEqual([]);
+      expect(check(before(END), "2020-12-01", others)).toEqual(
+        failed("before"),
+      );
+    });
+  });
+
+  describe("onOrAfter (dateAfter)", () => {
+    const onOrAfter = (value: v2.Expression) =>
+      date(rule("dateAfter", { value }, "onOrAfter"));
+
+    it("passes when date equals or is after reference", () => {
+      expect(check(onOrAfter("2020-01-01"), "2020-01-01")).toEqual([]);
+      expect(check(onOrAfter("2020-01-01"), "2020-06-01")).toEqual([]);
+    });
+
+    it("fails when date is before reference", () => {
+      expect(check(onOrAfter("2020-01-01"), "2019-12-31")).toEqual(
+        failed("onOrAfter"),
+      );
+    });
+
+    it("skips when reference field is missing", () => {
+      expect(check(onOrAfter(START), "2019-01-01", {})).toEqual([]);
+    });
+
+    it("uses referenced field, and fails when date is before it", () => {
+      const others = { "start-date": "2020-01-01" };
+      expect(check(onOrAfter(START), "2020-06-01", others)).toEqual([]);
+      expect(check(onOrAfter(START), "2019-12-31", others)).toEqual(
+        failed("onOrAfter"),
+      );
+    });
+  });
+
+  describe("onOrBefore (dateBefore)", () => {
+    const onOrBefore = (value: v2.Expression) =>
+      date(rule("dateBefore", { value }, "onOrBefore"));
+
+    it("passes when date equals or is before reference", () => {
+      expect(check(onOrBefore("2020-01-01"), "2020-01-01")).toEqual([]);
+      expect(check(onOrBefore("2020-01-01"), "2019-12-31")).toEqual([]);
+    });
+
+    it("fails when date is after reference", () => {
+      expect(check(onOrBefore("2020-01-01"), "2020-06-01")).toEqual(
+        failed("onOrBefore"),
+      );
+    });
+  });
+
+  describe("offsetMonths — reference + N months bound (v2: addMonths in the bound, D7)", () => {
+    const plus = (value: v2.Expression, months: number) => ({
+      op: "addMonths" as const,
+      args: [value, months] as [v2.Expression, v2.Expression],
+    });
+    const onOrBefore = (value: v2.Expression) =>
+      date(rule("dateBefore", { value }, "onOrBefore"));
+
+    it("onOrBefore passes when date equals or is before reference + offsetMonths, and fails past it", () => {
+      const limit = onOrBefore(plus("2020-01-10", 6));
+      expect(check(limit, "2020-07-10")).toEqual([]);
+      expect(check(limit, "2020-05-01")).toEqual([]);
+      expect(check(limit, "2020-07-11")).toEqual(failed("onOrBefore"));
+    });
+
+    it("applies offsetMonths to a resolved reference field", () => {
+      const limit = onOrBefore(plus(START, 6));
+      const others = { "start-date": "2020-01-10" };
+      expect(check(limit, "2020-07-10", others)).toEqual([]);
+      expect(check(limit, "2020-07-11", others)).toEqual(failed("onOrBefore"));
+    });
+
+    it("clamps to the last day when the target month is shorter", () => {
+      const limit = onOrBefore(plus("2020-08-31", 6));
+      expect(check(limit, "2021-02-28")).toEqual([]);
+      expect(check(limit, "2021-03-01")).toEqual(failed("onOrBefore"));
+    });
+
+    it("also shifts the bound for the after runner", () => {
+      const after = date(
+        rule(
+          "dateAfter",
+          { value: plus("2020-01-01", 1), inclusive: false },
+          "after",
+        ),
+      );
+      expect(check(after, "2020-02-02")).toEqual([]);
+      expect(check(after, "2020-02-01")).toEqual(failed("after"));
+    });
+
+    it("leaves the bound unchanged when offsetMonths is absent", () => {
+      expect(check(onOrBefore("2020-01-01"), "2020-01-01")).toEqual([]);
+    });
+  });
+
+  // v2: a literal bound is an ISO date. The schema refuses anything else,
+  // and the converter writes ISO.
+  describe("parseDate — DD/MM/YYYY literal thresholds (#633) (v2: refused, a literal bound is ISO)", () => {
+    const parses = (value: string) =>
+      v2.validationRuleSchema.safeParse({
+        id: "after",
+        type: "dateAfter",
+        value,
+        message: "after failed",
+      }).success;
+
+    it("parses ISO (YYYY-MM-DD) thresholds", () => {
+      expect(parses("2020-12-31")).toBe(true);
+    });
+
+    it.each([
+      "31/12/2020",
+      "01/02/2020",
+      "1/2/2020",
+      "31/12",
+      "1/2/3/4",
+      "aa/bb/cccc",
+      "0x10/01/2020",
+      "12.5/6/2020",
+      " 5 /6/2020",
+      "1/2/3",
+      "31/02/2020",
+      "32/01/2020",
+      "31/13/2020",
+      "00/00/0000",
+      "2020",
+    ])("refuses the threshold %j", (value) => {
+      expect(parses(value)).toBe(false);
+    });
+  });
+
+  // v2: minYear and maxYear on a date are a literal date bound.
+  describe("minYear and maxYear on a date (dateAfter n-01-01, dateBefore n-12-31)", () => {
+    const minYear = (message = "minYear failed") =>
+      date(rule("dateAfter", { value: "2000-01-01", message }, "minYear"));
+    const maxYear = date(
+      rule("dateBefore", { value: "2099-12-31" }, "maxYear"),
+    );
+
+    it("minYear passes when year >= minYear, and fails when it is less", () => {
+      expect(check(minYear(), "2000-06-15")).toEqual([]);
+      expect(check(minYear(), "2000-01-01")).toEqual([]);
+      expect(check(minYear(), "1999-12-31")).toEqual(failed("minYear"));
+    });
+
+    it("uses custom error", () => {
+      expect(check(minYear("Too old"), "1999-01-01")).toEqual([
+        { ruleId: "minYear", message: "Too old" },
+      ]);
+    });
+
+    it("maxYear passes when year <= maxYear, and fails when it is more", () => {
+      expect(check(maxYear, "2099-06-15")).toEqual([]);
+      expect(check(maxYear, "2099-12-31")).toEqual([]);
+      expect(check(maxYear, "2100-01-01")).toEqual(failed("maxYear"));
+    });
+  });
+
+  // v2: a year typed as a number is a number question, with minimum and
+  // maximum (validation.ts's table, note 2).
+  describe("minYear/maxYear — plain numeric year inputs (v2: minimum, maximum)", () => {
+    const year = (type: "minimum" | "maximum", value: v2.Expression) =>
+      ask("number", [rule(type, { value })]);
+
+    it("maxYear passes for a numeric year <= max, and fails above it", () => {
+      expect(check(year("maximum", 2099), 2020)).toEqual([]);
+      expect(check(year("maximum", 2099), "2020")).toEqual([]);
+      expect(check(year("maximum", 2099), 2100)).toEqual(failed("maximum"));
+    });
+
+    it("minYear passes for a numeric year >= min, and fails below it", () => {
+      expect(check(year("minimum", 2000), 2005)).toEqual([]);
+      expect(check(year("minimum", 2000), 1999)).toEqual(failed("minimum"));
+    });
+
+    // currentYear: the bound is year(today), so today's year is 2026.
+    const thisYear = { op: "year", args: [today] } as v2.Expression;
+
+    it("currentYear: maxYear passes for this year and a past one, and fails a future one", () => {
+      expect(check(year("maximum", thisYear), 2026)).toEqual([]);
+      expect(check(year("maximum", thisYear), 2021)).toEqual([]);
+      expect(check(year("maximum", thisYear), 2027)).toEqual(failed("maximum"));
+    });
+
+    it("currentYear: minYear treats this year as the lower bound", () => {
+      expect(check(year("minimum", thisYear), 2026)).toEqual([]);
+      expect(check(year("minimum", thisYear), 2025)).toEqual(failed("minimum"));
+    });
+  });
+});
+
+// rules/number.spec.ts's transforms, with today pinned to 2026-10-04.
+describe("ported from rules/number.spec.ts's transforms", () => {
+  const age = (type: "minAge" | "maxAge", value: number) =>
+    date(rule(type, { value }));
+  // A date of birth `years` before today.
+  const yearsAgo = (years: number) => `${2026 - years}-10-04`;
+
+  describe("yearsSince (v2: minAge, maxAge)", () => {
+    it("min: derives age from a DOB and enforces the lower bound", () => {
+      expect(check(age("minAge", 16), yearsAgo(20))).toEqual([]);
+      expect(check(age("minAge", 16), yearsAgo(10))).toEqual(failed("minAge"));
+    });
+
+    it("max: an out-of-range DOB (e.g. 1903) fails the upper bound (#992)", () => {
+      expect(check(age("maxAge", 24), "1903-01-01")).toEqual(failed("maxAge"));
+      expect(check(age("maxAge", 24), yearsAgo(20))).toEqual([]);
+    });
+
+    it("min + max compose to an age window (16–24)", () => {
+      const window = date(
+        rule("minAge", { value: 16 }),
+        rule("maxAge", { value: 24 }),
+      );
+      expect(check(window, yearsAgo(20))).toEqual([]);
+      expect(check(window, yearsAgo(15))).toEqual(failed("minAge"));
+      expect(check(window, yearsAgo(25))).toEqual(failed("maxAge"));
+    });
+
+    it('an empty/invalid date under transform fails (v2: Missing doesn\'t run the rule; Invalid is "must be a real date")', () => {
+      expect(check(age("maxAge", 24), "")).toEqual([]);
+      expect(check(age("maxAge", 24), "not-a-date")[0]?.ruleId).toBe("invalid");
+    });
+
+    it("gt / lt honour the transform (v2: gt n is minAge n + 1, lt n is maxAge n - 1)", () => {
+      expect(check(age("minAge", 17), yearsAgo(20))).toEqual([]);
+      expect(check(age("minAge", 17), yearsAgo(10))).toEqual(failed("minAge"));
+      expect(check(age("maxAge", 23), yearsAgo(20))).toEqual([]);
+      expect(check(age("maxAge", 23), yearsAgo(30))).toEqual(failed("maxAge"));
+    });
+  });
+
+  // daysUntil: only `min: 0` is in a recipe, and it is dateAfter today. The
+  // 14-day lead time and scaleBy on a transform convert to nothing: no recipe
+  // uses them (validation.ts).
+  describe("daysUntil with min 0 (v2: dateAfter today)", () => {
+    const leadTime = date(rule("dateAfter", { value: today }, "min"));
+
+    it("accepts today and later, and rejects a date in the past", () => {
+      expect(check(leadTime, TODAY)).toEqual([]);
+      expect(check(leadTime, "2026-10-05")).toEqual([]);
+      expect(check(leadTime, "2026-10-03")).toEqual(failed("min"));
+    });
+  });
+});
+
+/*
+ * The live recipes' date questions, converted as validation.ts's table says,
+ * with v1's verdicts for realistic dates (today 2026-10-04). A recipe's rules
+ * keep v1's key order, which is what v1 showed first.
+ */
+describe("live recipes' date questions", () => {
+  it("components/date-of-birth: before today", () => {
+    const q = dob([past("Date of birth must be in the past")]);
+    for (const raw of ["1990-06-05", "2026-10-03", "1900-01-01"])
+      expect(check(q, raw), raw).toEqual([]);
+    for (const raw of [TODAY, "2026-10-05", "2090-01-01"])
+      expect(said(check(q, raw)), raw).toEqual(
+        fails("past", "Date of birth must be in the past"),
+      );
+  });
+
+  // post-office-redirection-business, -deceased and -individual.
+  describe("the redirection end date: after the start, within 6 months of it, and today or later", () => {
+    const START_DATE = { answer: "redirection-start-date" };
+    const end = date(
+      rule("dateAfter", { value: START_DATE, inclusive: false }, "after"),
+      rule(
+        "dateBefore",
+        { value: { op: "addMonths", args: [START_DATE, 6] } },
+        "onOrBefore",
+      ),
+      rule("dateAfter", { value: today }, "futureOrToday"),
+    );
+
+    it.each([
+      // start, end, v1's error
+      [TODAY, TODAY, "after"],
+      [TODAY, "2026-10-03", "after"],
+      [TODAY, "2026-10-05", null],
+      [TODAY, "2027-04-04", null],
+      [TODAY, "2027-04-05", "onOrBefore"],
+      ["2026-08-31", "2027-02-28", null],
+      ["2026-08-31", "2027-03-01", "onOrBefore"],
+      ["2027-08-31", "2028-02-29", null],
+      ["2027-08-31", "2028-03-01", "onOrBefore"],
+      ["2026-12-31", "2027-06-30", null],
+      ["2026-12-31", "2027-07-01", "onOrBefore"],
+      ["2026-09-01", "2026-10-01", "futureOrToday"],
+      [undefined, "2026-10-03", "futureOrToday"],
+      [undefined, "2030-01-01", null],
+    ])("from %s, ending %s: %s", (start, raw, error) => {
+      expect(check(end, raw, { "redirection-start-date": start })).toEqual(
+        error ? failed(error) : [],
+      );
+    });
+  });
+
+  // apply-for-temporary-restaurant-permit, request-an-environmental-health-
+  // officer: the event starts today or later, and ends on or after its start.
+  describe("an event's dates", () => {
+    const from = date(rule("dateAfter", { value: today }, "min"));
+    const to = date(
+      rule("dateAfter", { value: { answer: "event-from" } }, "onOrAfter"),
+    );
+
+    it("starts today or later", () => {
+      expect(check(from, TODAY)).toEqual([]);
+      expect(check(from, "2026-12-01")).toEqual([]);
+      expect(check(from, "2026-10-03")).toEqual(failed("min"));
+    });
+
+    it("ends on or after the start, unless the start is unanswered", () => {
+      const others = { "event-from": "2026-12-01" };
+      expect(check(to, "2026-12-01", others)).toEqual([]);
+      expect(check(to, "2026-12-03", others)).toEqual([]);
+      expect(check(to, "2026-11-30", others)).toEqual(failed("onOrAfter"));
+      expect(check(to, "2026-11-30")).toEqual([]);
+    });
+  });
+
+  describe("age limits (D6: a 29 February birthday is a year older on 28 February)", () => {
+    // jobstart-plus-programme: gt 15 and lt 34, with yearsSince.
+    const jobstart = dob([
+      past(),
+      rule("minAge", { value: 16 }, "gt"),
+      rule("maxAge", { value: 33 }, "lt"),
+    ]);
+    // apply-for-national-summer-camp-programme: min 4 and max 15.
+    const camper = dob([
+      past(),
+      rule("maxAge", { value: 15 }, "max"),
+      rule("minAge", { value: 4 }, "min"),
+    ]);
+
+    it.each([
+      ["2010-10-04", null],
+      ["2010-10-05", "gt"],
+      ["1992-10-05", null],
+      ["1992-10-04", "lt"],
+      ["2030-01-01", "past"],
+    ])("jobstart-plus-programme, born %s: %s", (raw, error) => {
+      expect(check(jobstart, raw)).toEqual(error ? failed(error) : []);
+    });
+
+    it.each([
+      ["2022-10-04", null],
+      ["2022-10-05", "min"],
+      ["2010-10-05", null],
+      ["2010-10-04", "max"],
+    ])("national summer camp, born %s: %s", (raw, error) => {
+      expect(check(camper, raw)).toEqual(error ? failed(error) : []);
+    });
+
+    it.each([
+      ["2026-02-27", "2008-02-29", "gt"],
+      ["2026-02-28", "2008-02-29", null],
+      ["2026-03-01", "2008-02-29", null],
+      ["2028-02-28", "2012-02-29", "gt"],
+      ["2028-02-29", "2012-02-29", null],
+    ])("on %s, born %s: %s", (on, raw, error) => {
+      const sixteen = dob([rule("minAge", { value: 16 }, "gt")]);
+      const adult = dob([rule("minAge", { value: 18 }, "gt")]);
+      const q = raw === "2008-02-29" ? adult : sixteen;
+      expect(check(q, raw, {}, { today: on })).toEqual(
+        error ? failed(error) : [],
+      );
+    });
+  });
+
+  // apply-for-national-summer-camp-programme-tropical-trails-and-tales-
+  // science-camp-2026: maxYear 2014, then minYear 2010, on a date.
+  it("a camper born between 2010 and 2014", () => {
+    const message = "Enter a date of birth between 2010 and 2014";
+    const camper = dob([
+      past(),
+      rule("dateBefore", { value: "2014-12-31", message }, "maxYear"),
+      rule("dateAfter", { value: "2010-01-01", message }, "minYear"),
+    ]);
+    for (const raw of ["2010-01-01", "2012-06-15", "2014-12-31"])
+      expect(check(camper, raw), raw).toEqual([]);
+    expect(check(camper, "2009-12-31")[0]?.ruleId).toBe("minYear");
+    expect(check(camper, "2015-01-01")[0]?.ruleId).toBe("maxYear");
   });
 });
