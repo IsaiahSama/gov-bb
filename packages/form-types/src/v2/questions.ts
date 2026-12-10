@@ -170,7 +170,7 @@ import {
  * | ------------------------------------------- | ----------------------------------------------------- | ----------------- |
  * | fieldId (1484 in 93)                        | the ref's `id`; dropped where it is the component's name (81) | Kept |
  * | label (1099 in 93), hint (264 in 72)        | label, hint                                           | Kept |
- * | validations.required (1183 in 93)           | required, written whole; 296 have no `error`, so take v1's fallback | Kept |
+ * | validations.required (1183 in 93)           | required, written whole. 296 have no `error`, so take v1's fallback, which only one shows: nhc-land-property-application's `co-applicant-date-of-birth` (`value: true`) needs "Enter date of birth" (validate-date.ts), and its component has no `required` | Kept |
  * | a rule the component has: minLength (157), email (26), pattern (9), min (3) | a patch by rule id, written whole | Kept |
  * | a rule the component lacks (210 in 61)      | added, after the component's, in the override's order | Kept: v1's order |
  * | minLength on a select (7 in 3)              | dropped (#76)                                         | Kept |

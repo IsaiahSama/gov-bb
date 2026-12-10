@@ -971,7 +971,7 @@ describe("v2 applyOverrides", () => {
     it.each<[string, NonNullable<v2.Overrides["validation"]>]>([
       ["an added rule with fields missing", { email: { message: "Email" } }],
       ["a field its rule doesn't take", { minLength: { flags: "u" } }],
-      ["a rule its kind can't run", { minLength: { value: -1 } }],
+      ["a value its rule doesn't take", { minLength: { value: -1 } }],
     ])("throws on %s", (_, validation) =>
       expect(() =>
         v2.applyOverrides(name, place("name", { validation })),
@@ -1053,8 +1053,9 @@ describe("v2 applyOverrides", () => {
   });
 });
 
-// One row per line of the module's overrides table that leaves an override,
-// with a recipe's values. Each is the v2 component, the converted ref, and
+// The lines of the module's overrides table that leave an override, with a
+// recipe's values (hint, multiple, placeholder and ui.indent work as label,
+// ui.width and isHidden do). Each is the v2 component, the converted ref, and
 // the question v1's hydrated field converts to. #8's PR checks the same over
 // all 1728 refs.
 describe("v1 overrides convert to v2 overrides", () => {
@@ -1065,6 +1066,27 @@ describe("v1 overrides convert to v2 overrides", () => {
     options: [option("confirmed", "I confirm")],
     config: { selection: "single", presentation: "checkboxes" },
   };
+  const address: v2.Component = {
+    kind: "text",
+    label: "Address",
+    required: required("Address is required"),
+    validation: [
+      {
+        id: "minLength",
+        type: "minLength",
+        value: 5,
+        message: "Address must be at least 5 characters",
+      },
+    ],
+  };
+  // The registry's list, shortened.
+  const primarySchool = {
+    kind: "choice",
+    label: "Primary School",
+    required: required("Primary School is required"),
+    options: [option("workmans-primary", "Workman's Primary")],
+    config: { selection: "single", presentation: "dropdown", width: "long" },
+  } satisfies v2.Component;
   const placed = (id: string, component: v2.Component, rest: object) =>
     ({ type: "question", id, ...component, ...rest }) as v2.Question;
 
@@ -1103,6 +1125,61 @@ describe("v1 overrides convert to v2 overrides", () => {
       placed("regulations-acknowledged", confirmation, {
         options: [option("acknowledged", "I will follow the regulations.")],
         parts: { label: { visible: false } },
+      }),
+    ],
+    [
+      "a rule the component has, patched by rule id and written whole",
+      address,
+      {
+        type: "question",
+        ref: "components/address",
+        id: "home-address-1",
+        overrides: {
+          label: "Address line 1",
+          required: required("Enter the first line of the home address"),
+          validation: {
+            minLength: {
+              type: "minLength",
+              value: 2,
+              message: "Address must be at least 2 characters",
+            },
+          },
+        },
+      },
+      placed("home-address-1", address, {
+        label: "Address line 1",
+        required: required("Enter the first line of the home address"),
+        validation: [
+          {
+            id: "minLength",
+            type: "minLength",
+            value: 2,
+            message: "Address must be at least 2 characters",
+          },
+        ],
+      }),
+    ],
+    [
+      "ui.width",
+      address,
+      {
+        type: "question",
+        ref: "components/address",
+        id: "child-address-line-1",
+        overrides: { config: { width: "long" } },
+      },
+      placed("child-address-line-1", address, { config: { width: "long" } }),
+    ],
+    [
+      "options that append to the component's",
+      primarySchool,
+      {
+        type: "question",
+        ref: "components/primary-school",
+        overrides: { options: { other: { label: "Other", value: "other" } } },
+      },
+      placed("primary-school", primarySchool, {
+        options: [...primarySchool.options, option("other", "Other")],
       }),
     ],
     [
