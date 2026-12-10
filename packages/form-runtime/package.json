@@ -11,6 +11,8 @@
     "test:types": "tsc --noEmit"
   },
   "dependencies": {
-    "@govtech-bb/form-types": "workspace:*"
+    "@govtech-bb/form-types": "workspace:*",
+    "libphonenumber-js": "^1.13.5",
+    "zod": "^4.4.3"
   }
 }
