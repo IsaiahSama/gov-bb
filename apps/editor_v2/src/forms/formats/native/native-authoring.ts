@@ -42,12 +42,13 @@ import { compileGroups, groupedChoices } from "../../fields/grouped-checkboxes-g
 import { $renameNativeIds, unusedOptionValue } from "./native-copy";
 import { v2 } from "./schema/engine";
 
-// Pages bound before they had a title, by editor: in memory only, so nothing a draft saves
-const untitledPages = new WeakMap<LexicalEditor, Set<NodeKey>>();
+// Pages bound before they had a title, with the id they were bound with, by editor: in memory only, so nothing a
+// draft saves
+const untitledPages = new WeakMap<LexicalEditor, Map<NodeKey, string>>();
 
 function $untitledPages() {
   const editor = $getEditor(),
-    pages = untitledPages.get(editor) ?? new Set<NodeKey>();
+    pages = untitledPages.get(editor) ?? new Map<NodeKey, string>();
 
   untitledPages.set(editor, pages);
 
@@ -97,24 +98,21 @@ export function $bindNativeAuthoring(root = $getRoot()) {
 
       for (const head of $pageHead(node)) $setNative(head, { owner: $native(node).page!.id });
 
-      if (!$typedPageTitle(node)) $untitledPages().add(node.getKey());
+      if (!$typedPageTitle(node)) $untitledPages().set(node.getKey(), $native(node).page!.id);
     }
 
   // A page made with "---" is bound before it has a title, as "page-2". Once the author has typed a title and left
-  // it, the page is named from it, once. A loaded draft's pages were bound before, so loading renames nothing.
+  // it, the page is named from it, while it still has the id it was bound with: a Page ID the author set stays, and
+  // an undo back to "page-2" is named again. A loaded draft's pages were bound before, so loading renames nothing.
   const selection = $getSelection(),
-    typing = $isRangeSelection(selection) ? selection.anchor.getNode().getTopLevelElement() : null,
-    untitled = $untitledPages();
+    typing = $isRangeSelection(selection) ? selection.anchor.getNode().getTopLevelElement() : null;
 
-  for (const key of untitled) {
+  for (const [key, bound] of $untitledPages()) {
     const node = $getNodeByKey(key),
       page = node && $native(node).page,
       text = node ? $typedPageTitle(node) : "";
 
-    if (!node || !page) untitled.delete(key);
-
-    if (!node || !page || !text || $pageHead(node)[0]?.is(typing)) continue;
-    untitled.delete(key);
+    if (!node || page?.id !== bound || !text || $pageHead(node)[0]?.is(typing)) continue;
     taken.delete(page.id);
     const id = claimId(autoId(text, "page", "page-"), taken);
 

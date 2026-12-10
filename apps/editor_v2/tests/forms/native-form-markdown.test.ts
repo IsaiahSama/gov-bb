@@ -149,6 +149,7 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
       () =>
         $renameNativeIds(
           new Map([
+            ["details", "61a55826-df3a-4f24-984e-c5b76e501821"],
             ["first", "3f2a1b9c-0000-4000-8000-000000000000"],
             ["total", "total:staff"],
           ]),
@@ -166,7 +167,8 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
     try {
       const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
       expect(exported.diagnostics).toEqual([]);
-      // The question takes its submitted key as its id, so the key it submits doesn't change
+      // The page takes its title; the question its submitted key, so the key it submits doesn't change
+      expect(exported.schema?.blocks[0]).toMatchObject({ id: "details", type: "page" });
       expect(exported.schema?.blocks.slice(1, 4)).toMatchObject([
         { id: "staff", type: "question" },
         { id: "total-staff", expression: { args: [{ answer: "staff" }, 1] } },

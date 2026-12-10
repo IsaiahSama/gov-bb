@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { $createParagraphNode, $createTextNode, $getRoot, $isElementNode } from "lexical";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $isElementNode,
+  HISTORY_PUSH_TAG,
+  UNDO_COMMAND,
+} from "lexical";
+import { registerEditorHistory } from "../../src/editor/core/history";
+import { $setPageId } from "../../src/forms/form-pages/form-page-buttons";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -148,60 +157,95 @@ test("a new page takes a readable id from its title, in one namespace with quest
   }
 });
 
+// A page made with "---": a page break and an empty title, with the caret in the title
+const dashPage = (editor: ReturnType<typeof setup>) =>
+  editor.update(
+    () => {
+      const title = $createPageTitleNode();
+      $getRoot().append($createWidgetNode("page-break"), title);
+      title.select();
+    },
+    { discrete: true },
+  );
+
+const $lastTitle = () => $getRoot().getChildren().filter($isPageTitleNode).at(-1)!;
+
+const typeTitle = (editor: ReturnType<typeof setup>, text: string) =>
+  editor.update(
+    () => {
+      $lastTitle().clear().append($createTextNode(text));
+      $lastTitle().selectEnd();
+    },
+    { discrete: true },
+  );
+
+// Its own undo step, as an edit after leaving the title is
+const editElsewhere = (editor: ReturnType<typeof setup>) =>
+  editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
+    discrete: true,
+    tag: HISTORY_PUSH_TAG,
+  });
+
+const pageIds = (editor: ReturnType<typeof setup>) =>
+  editor.read(() =>
+    $getRoot()
+      .getChildren()
+      .flatMap((node) =>
+        $isPageBreak(node) && $native(node).page ? [$native(node).page!.id] : [],
+      ),
+  );
+
 test("a page made with --- is named from its title once the author leaves it, then keeps it (#41)", () => {
   const editor = setup();
 
-  const pageIds = () =>
-    editor.read(() =>
-      $getRoot()
-        .getChildren()
-        .flatMap((node) =>
-          $isPageBreak(node) && $native(node).page ? [$native(node).page!.id] : [],
-        ),
-    );
-
-  const $title = () => $getRoot().getChildren().filter($isPageTitleNode).at(-1)!;
-
   try {
-    editor.update(
-      () => {
-        const title = $createPageTitleNode();
-        $getRoot().append($createWidgetNode("page-break"), title);
-        title.select();
-      },
-      { discrete: true },
-    );
-    expect(pageIds()).toEqual(["page-2"]);
+    dashPage(editor);
+    expect(pageIds(editor)).toEqual(["page-2"]);
 
-    for (const text of ["C", "Contact details"])
-      editor.update(
-        () => {
-          $title().clear().append($createTextNode(text));
-          $title().selectEnd();
-        },
-        { discrete: true },
-      );
+    for (const text of ["C", "Contact details"]) typeTitle(editor, text);
     // Still typing it
-    expect(pageIds()).toEqual(["page-2"]);
+    expect(pageIds(editor)).toEqual(["page-2"]);
 
     // The next edit outside the title names the page
-    editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
-      discrete: true,
-    });
-    expect(pageIds()).toEqual(["contact-details"]);
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["contact-details"]);
 
-    editor.update(
-      () => {
-        $title().clear().append($createTextNode("Your contact details"));
-        $title().selectEnd();
-      },
-      { discrete: true },
-    );
-    editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
-      discrete: true,
-    });
-    expect(pageIds()).toEqual(["contact-details"]);
+    typeTitle(editor, "Your contact details");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["contact-details"]);
   } finally {
+    editor.dispose();
+  }
+});
+
+test("a --- page keeps a Page ID set before its title, and is named again after an undo (#41)", async () => {
+  const editor = setup(),
+    unregister = registerEditorHistory(editor);
+
+  try {
+    dashPage(editor);
+    editor.update(
+      () => $setPageId($getRoot().getChildren().filter($isPageBreak).at(-1)!, "pinned"),
+      {
+        discrete: true,
+      },
+    );
+    typeTitle(editor, "Contact details");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned"]);
+
+    dashPage(editor);
+    typeTitle(editor, "Address");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned", "address"]);
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(pageIds(editor)).toEqual(["pinned", "page-2"]);
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned", "address"]);
+  } finally {
+    unregister();
     editor.dispose();
   }
 });

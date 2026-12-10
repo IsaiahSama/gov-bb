@@ -24,6 +24,7 @@ import {
   $questionKey,
   $settings,
   $takenIds,
+  $typedPageTitle,
   settingsState,
 } from "../../canvas/form-nodes";
 import { nativeQuestionSettings } from "./native-settings";
@@ -211,7 +212,8 @@ export function refusedId(native: NativeNodeData) {
 
 /**
  * A draft from before #41, or an upgraded legacy one, can hold ids v2 refuses (a UUID, "total:staff"). Each gets a
- * readable one: a question its submitted key, which drafts kept readable, anything else a slug of its id.
+ * readable one: a question its submitted key, which drafts kept readable, a page its title, anything else a slug of
+ * its id.
  */
 export function $renameRefusedIds() {
   const taken = $takenIds(),
@@ -225,7 +227,13 @@ export function $renameRefusedIds() {
       renamed.set(
         id,
         claimId(
-          autoId(native.question ? v2.effectiveKey(native.question) : id, "block", "block-"),
+          autoId(
+            native.question
+              ? v2.effectiveKey(native.question)
+              : (native.page && $typedPageTitle(node)) || id,
+            "block",
+            "block-",
+          ),
           taken,
         ),
       );
