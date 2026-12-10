@@ -85,6 +85,54 @@ describe("REGISTRY_COMPONENTS_V2", () => {
 
   // Stored definitions patch a component by rule id and option id (#8), so
   // changing or dropping an id needs a migration of stored definitions.
+  const PINNED_IDS: Readonly<Record<string, string>> = {
+    "components/account-name": "rules: minLength",
+    "components/account-number": "rules: minLength",
+    "components/account-type": "options: checking savings business joint",
+    "components/additional-details": "",
+    "components/address": "rules: minLength",
+    "components/address-lookup": "rules: minLength",
+    "components/bank": "rules: minLength",
+    "components/confirmation": "options: confirmed",
+    "components/contact-telephone": "rules: phone",
+    "components/country":
+      "options: barbados antigua-and-barbuda bahamas belize cuba dominica dominican-republic grenada guyana haiti jamaica saint-kitts-and-nevis saint-lucia saint-vincent-and-the-grenadines suriname trinidad-and-tobago afghanistan albania algeria andorra angola argentina armenia australia austria azerbaijan bangladesh belarus belgium bolivia bosnia-and-herzegovina brazil bulgaria cambodia cameroon canada chile china colombia costa-rica croatia czech-republic dr-congo denmark ecuador egypt eritrea estonia ethiopia finland france georgia germany ghana greece guatemala honduras hungary india indonesia iran iraq ireland israel italy japan jordan kazakhstan kenya kuwait latvia lebanon libya lithuania luxembourg malaysia mexico moldova morocco mozambique namibia nepal netherlands new-zealand nicaragua nigeria norway pakistan panama paraguay peru philippines poland portugal romania russia saudi-arabia senegal serbia sierra-leone singapore slovakia somalia south-africa south-korea spain sri-lanka sudan sweden switzerland syria taiwan tanzania thailand tunisia turkey uganda ukraine united-kingdom united-states uruguay uzbekistan venezuela vietnam yemen zambia zimbabwe other",
+    "components/date": "",
+    "components/date-of-birth": "rules: past",
+    "components/email": "rules: email",
+    "components/fax-number": "rules: phone",
+    "components/first-name": "rules: minLength pattern",
+    "components/home-telephone": "rules: phone",
+    "components/last-name": "rules: minLength pattern",
+    "components/marital-status": "options: single married divorced",
+    "components/middle-name": "rules: minLength pattern",
+    "components/mobile-telephone": "rules: phone",
+    "components/money-bds": "rules: pattern min",
+    "components/name": "rules: minLength pattern",
+    "components/national-id-number": "rules: pattern",
+    "components/national-insurance-number": "rules: pattern",
+    "components/nationality":
+      "options: barbadian antiguan-and-barbudan bahamian belizean cuban dominican grenadian guyanese haitian jamaican kittsian-and-nevisian saint-lucian surinamese trinidadian-and-tobagonian vincentian afghan albanian algerian american andorran angolan argentine armenian australian austrian azerbaijani bangladeshi belarusian belgian bolivian bosnian brazilian british bulgarian cambodian cameroonian canadian chilean chinese colombian congolese costa-rican croatian czech danish dutch ecuadorian egyptian eritrean estonian ethiopian filipino finnish french georgian german ghanaian greek guatemalan honduran hungarian indian indonesian iranian iraqi irish israeli italian ivorian japanese jordanian kazakhstani kenyan korean kuwaiti latvian lebanese libyan lithuanian luxembourgish malaysian maldivian mexican moldovan moroccan mozambican myanmar namibian nepalese new-zealander nicaraguan nigerian norwegian pakistani panamanian paraguayan peruvian polish portuguese romanian russian saudi-arabian senegalese serbian sierra-leonean singaporean slovak somali south-african spanish sri-lankan sudanese swedish swiss syrian taiwanese tanzanian thai tunisian turkish ugandan ukrainian uruguayan uzbekistani venezuelan vietnamese yemeni zambian zimbabwean other",
+    "components/opening-hours": "rules: pattern",
+    "components/parish":
+      "options: christ-church st-andrew st-george st-james st-john st-joseph st-lucy st-michael st-peter st-philip st-thomas",
+    "components/passport-number": "rules: minLength",
+    "components/postcode": "rules: pattern",
+    "components/primary-school":
+      "options: a-dacosta-edwards all-saints-primary arthur-smith-primary bay-primary-school bayleys-primary belmont-primary blackman-gollop-primary charles-f-broome christ-church-girls cuthbert-moore-primary deacons-primary eagle-hall-primary eden-lodge ellerton-primary elliot-belgrave good-shepherd-primary gordon-greenidge-primary gordon-walters grantley-prescod-memorial grazettes-primary half-moon-fort hilda-skeene-primary hillaby-turners-hall hindsbury-primary holy-innocents-primary ignatius-byer-primary lawrence-t-gay luther-thorne-memorial milton-lynch-primary mount-tabor-primary-school new-horizon-academy reynold-weekes-primary-school roland-edwards-primary selah-primary-school sharon-primary st-albans-primary st-ambrose-primary st-bartholomew-primary st-bernards-primary st-catherines-primary st-christopher-primary st-elizabeth-primary st-george-primary st-giles-primary st-james-primary st-johns-primary st-joseph-primary st-judes-primary st-lawrence-primary st-lucys-primary st-lukes-brighton-primary st-margarets-primary-school st-marks-primary st-martins-mangrove st-marys-primary st-matthews-primary st-paul-primary st-philip-primary st-silas-primary st-stephens-primary the-ann-hill-school the-irving-wilson-school vauxhall-primary welches-primary wesley-hall-infants wesley-hall-junior west-terrace westbury-primary wilkie-cumberbatch workmans-primary",
+    "components/relationship":
+      "options: spouse parent child sibling grandparent grandchild friend colleague other",
+    "components/secondary-school":
+      "options: alexandra-school alleyne-school christ-church-foundation-school coleridge-parry-school combermere-school daryll-jordan-secondary-school deighton-griffith-secondary-school ellerslie-secondary-school grantley-adams-memorial-school graydon-sealy-secondary-school harrison-college parkinson-memorial-secondary-school princess-margaret-secondary-school queens-college springer-memorial-secondary-school frederick-smith-secondary-school lester-vaughan-school lodge-school st-george-secondary-school st-leonards-boys-secondary-school st-michael-school",
+    "components/sex": "options: male female",
+    "components/tamis-number": "rules: pattern minLength maxLength",
+    "components/telephone": "rules: phone",
+    "components/title": "options: mr miss ms mrs dr",
+    "components/town": "rules: minLength",
+    "components/upload-document": "",
+    "components/work-telephone": "rules: phone",
+  };
+
   it("pins each component's rule ids and option ids", () => {
     const ids = (label: string, list: { id: string }[] = []) =>
       list.length ? [`${label}: ${list.map(({ id }) => id).join(" ")}`] : [];
@@ -104,49 +152,7 @@ describe("REGISTRY_COMPONENTS_V2", () => {
           ].join("; "),
         ]),
       ),
-    ).toMatchInlineSnapshot(`
-      {
-        "components/account-name": "rules: minLength",
-        "components/account-number": "rules: minLength",
-        "components/account-type": "options: checking savings business joint",
-        "components/additional-details": "",
-        "components/address": "rules: minLength",
-        "components/address-lookup": "rules: minLength",
-        "components/bank": "rules: minLength",
-        "components/confirmation": "options: confirmed",
-        "components/contact-telephone": "rules: phone",
-        "components/country": "options: barbados antigua-and-barbuda bahamas belize cuba dominica dominican-republic grenada guyana haiti jamaica saint-kitts-and-nevis saint-lucia saint-vincent-and-the-grenadines suriname trinidad-and-tobago afghanistan albania algeria andorra angola argentina armenia australia austria azerbaijan bangladesh belarus belgium bolivia bosnia-and-herzegovina brazil bulgaria cambodia cameroon canada chile china colombia costa-rica croatia czech-republic dr-congo denmark ecuador egypt eritrea estonia ethiopia finland france georgia germany ghana greece guatemala honduras hungary india indonesia iran iraq ireland israel italy japan jordan kazakhstan kenya kuwait latvia lebanon libya lithuania luxembourg malaysia mexico moldova morocco mozambique namibia nepal netherlands new-zealand nicaragua nigeria norway pakistan panama paraguay peru philippines poland portugal romania russia saudi-arabia senegal serbia sierra-leone singapore slovakia somalia south-africa south-korea spain sri-lanka sudan sweden switzerland syria taiwan tanzania thailand tunisia turkey uganda ukraine united-kingdom united-states uruguay uzbekistan venezuela vietnam yemen zambia zimbabwe other",
-        "components/date": "",
-        "components/date-of-birth": "rules: past",
-        "components/email": "rules: email",
-        "components/fax-number": "rules: phone",
-        "components/first-name": "rules: minLength pattern",
-        "components/home-telephone": "rules: phone",
-        "components/last-name": "rules: minLength pattern",
-        "components/marital-status": "options: single married divorced",
-        "components/middle-name": "rules: minLength pattern",
-        "components/mobile-telephone": "rules: phone",
-        "components/money-bds": "rules: pattern min",
-        "components/name": "rules: minLength pattern",
-        "components/national-id-number": "rules: pattern",
-        "components/national-insurance-number": "rules: pattern",
-        "components/nationality": "options: barbadian antiguan-and-barbudan bahamian belizean cuban dominican grenadian guyanese haitian jamaican kittsian-and-nevisian saint-lucian surinamese trinidadian-and-tobagonian vincentian afghan albanian algerian american andorran angolan argentine armenian australian austrian azerbaijani bangladeshi belarusian belgian bolivian bosnian brazilian british bulgarian cambodian cameroonian canadian chilean chinese colombian congolese costa-rican croatian czech danish dutch ecuadorian egyptian eritrean estonian ethiopian filipino finnish french georgian german ghanaian greek guatemalan honduran hungarian indian indonesian iranian iraqi irish israeli italian ivorian japanese jordanian kazakhstani kenyan korean kuwaiti latvian lebanese libyan lithuanian luxembourgish malaysian maldivian mexican moldovan moroccan mozambican myanmar namibian nepalese new-zealander nicaraguan nigerian norwegian pakistani panamanian paraguayan peruvian polish portuguese romanian russian saudi-arabian senegalese serbian sierra-leonean singaporean slovak somali south-african spanish sri-lankan sudanese swedish swiss syrian taiwanese tanzanian thai tunisian turkish ugandan ukrainian uruguayan uzbekistani venezuelan vietnamese yemeni zambian zimbabwean other",
-        "components/opening-hours": "rules: pattern",
-        "components/parish": "options: christ-church st-andrew st-george st-james st-john st-joseph st-lucy st-michael st-peter st-philip st-thomas",
-        "components/passport-number": "rules: minLength",
-        "components/postcode": "rules: pattern",
-        "components/primary-school": "options: a-dacosta-edwards all-saints-primary arthur-smith-primary bay-primary-school bayleys-primary belmont-primary blackman-gollop-primary charles-f-broome christ-church-girls cuthbert-moore-primary deacons-primary eagle-hall-primary eden-lodge ellerton-primary elliot-belgrave good-shepherd-primary gordon-greenidge-primary gordon-walters grantley-prescod-memorial grazettes-primary half-moon-fort hilda-skeene-primary hillaby-turners-hall hindsbury-primary holy-innocents-primary ignatius-byer-primary lawrence-t-gay luther-thorne-memorial milton-lynch-primary mount-tabor-primary-school new-horizon-academy reynold-weekes-primary-school roland-edwards-primary selah-primary-school sharon-primary st-albans-primary st-ambrose-primary st-bartholomew-primary st-bernards-primary st-catherines-primary st-christopher-primary st-elizabeth-primary st-george-primary st-giles-primary st-james-primary st-johns-primary st-joseph-primary st-judes-primary st-lawrence-primary st-lucys-primary st-lukes-brighton-primary st-margarets-primary-school st-marks-primary st-martins-mangrove st-marys-primary st-matthews-primary st-paul-primary st-philip-primary st-silas-primary st-stephens-primary the-ann-hill-school the-irving-wilson-school vauxhall-primary welches-primary wesley-hall-infants wesley-hall-junior west-terrace westbury-primary wilkie-cumberbatch workmans-primary",
-        "components/relationship": "options: spouse parent child sibling grandparent grandchild friend colleague other",
-        "components/secondary-school": "options: alexandra-school alleyne-school christ-church-foundation-school coleridge-parry-school combermere-school daryll-jordan-secondary-school deighton-griffith-secondary-school ellerslie-secondary-school grantley-adams-memorial-school graydon-sealy-secondary-school harrison-college parkinson-memorial-secondary-school princess-margaret-secondary-school queens-college springer-memorial-secondary-school frederick-smith-secondary-school lester-vaughan-school lodge-school st-george-secondary-school st-leonards-boys-secondary-school st-michael-school",
-        "components/sex": "options: male female",
-        "components/tamis-number": "rules: pattern minLength maxLength",
-        "components/telephone": "rules: phone",
-        "components/title": "options: mr miss ms mrs dr",
-        "components/town": "rules: minLength",
-        "components/upload-document": "",
-        "components/work-telephone": "rules: phone",
-      }
-    `);
+    ).toEqual(PINNED_IDS);
   });
 
   // v1's `radio: { value: true }` does nothing, so Sex is optional unless a
