@@ -407,48 +407,116 @@ describe("v2 resolvedProcessorSchema", () => {
     },
   ])("rejects %j", bad(v2.resolvedProcessorSchema));
 
-  // An auth header is sent after the reserved ones, so it would replace
-  // them: a signature in X-Idempotency-Key changes on every retry (#221).
-  // axios trims and lower-cases a header's name, so padding doesn't help.
-  describe.each([
-    "Content-Type",
-    "X-Idempotency-Key",
-    "x-IDEMPOTENCY-key",
-    "X-Idempotency-Key ",
-    " Content-Type",
-    "x-idempotency-key\t",
-  ])("an auth header named %s", (name) => {
-    const webhook = (auth: object) => ({
+  // A webhook header's name, in the three places a definition sets one.
+  describe("a webhook header name", () => {
+    const webhook = (config: object) => ({
       type: "webhook",
-      config: { endpoint: { env: "FORM_WEBHOOK_A_URL" }, auth },
+      config: { endpoint: { env: "FORM_WEBHOOK_A_URL" }, ...config },
     });
+    const places: [string, (name: string) => object, PropertyKey[]][] = [
+      [
+        "an hmac signatureHeader",
+        (name) => ({
+          auth: {
+            scheme: "hmac",
+            secretEnv: "FORM_WEBHOOK_A_SECRET",
+            signatureHeader: name,
+          },
+        }),
+        ["auth", "signatureHeader"],
+      ],
+      [
+        "an apiKey header",
+        (name) => ({
+          auth: {
+            scheme: "apiKey",
+            header: name,
+            secretEnv: "FORM_WEBHOOK_A_KEY",
+          },
+        }),
+        ["auth", "header"],
+      ],
+      [
+        "a custom header",
+        (name) => ({ headers: { [name]: "x" } }),
+        ["headers"],
+      ],
+    ];
     // Authors get the same error from the definition's schema.
-    const refused = (auth: object, path: string[]) => {
-      for (const schema of [v2.resolvedProcessorSchema, v2.processorSchema])
-        expect(schema.safeParse(webhook(auth)).error?.issues).toEqual([
-          expect.objectContaining({
-            path: ["config", "auth", ...path],
-            message:
-              "An auth header can't be Content-Type or X-Idempotency-Key: the API sets those",
-          }),
-        ]);
+    const schemas = [v2.resolvedProcessorSchema, v2.processorSchema];
+    const refused = (name: string, message: string) => {
+      for (const [, config, path] of places)
+        for (const schema of schemas)
+          expect(schema.safeParse(webhook(config(name))).error?.issues).toEqual(
+            [
+              expect.objectContaining({
+                path: [
+                  "config",
+                  ...path,
+                  ...(path[0] === "headers" ? [name] : []),
+                ],
+                message,
+              }),
+            ],
+          );
     };
 
-    it("is refused as an hmac signatureHeader", () =>
+    // An auth header is sent after the reserved ones, so it would replace
+    // them: a signature in X-Idempotency-Key changes on every retry (#221).
+    // An API key in Host goes out in cleartext as the TLS server name, and
+    // the other three break delivery (#227). A custom header with one of
+    // these names is refused too, not dropped unseen at dispatch.
+    it.each([
+      "Content-Type",
+      "X-Idempotency-Key",
+      "x-IDEMPOTENCY-key",
+      "Host",
+      "host",
+      "HOST",
+      "Content-Length",
+      "content-length",
+      "CONTENT-LENGTH",
+      "Transfer-Encoding",
+      "transfer-encoding",
+      "TRANSFER-ENCODING",
+      "Connection",
+      "connection",
+      "CONNECTION",
+    ])("is refused if it is %j, a header the API sets", (name) =>
       refused(
-        {
-          scheme: "hmac",
-          secretEnv: "FORM_WEBHOOK_A_SECRET",
-          signatureHeader: name,
-        },
-        ["signatureHeader"],
-      ));
+        name,
+        "A webhook header can't be Content-Type, X-Idempotency-Key, Host, Content-Length, Transfer-Encoding or Connection: the API sets those",
+      ),
+    );
 
-    it("is refused as an apiKey header", () =>
+    // Not an HTTP token, so Node refuses it at delivery (#227). axios trims a
+    // name, so a padded reserved one (#221) would still replace it: the token
+    // rule refuses the padding.
+    it.each([
+      "X-Idempotency-Key ",
+      " Content-Type",
+      "x-idempotency-key\t",
+      " Host",
+      "X Sig",
+      "X-Sig:",
+      "X:Sig",
+      "X-Clé",
+      "X-Sig\r\n",
+      "",
+    ])("is refused if it is %j, not an HTTP token", (name) =>
       refused(
-        { scheme: "apiKey", header: name, secretEnv: "FORM_WEBHOOK_A_KEY" },
-        ["header"],
-      ));
+        name,
+        "A header name must be letters, digits or !#$%&'*+-.^_`|~, with no spaces or colons",
+      ),
+    );
+
+    it.each(["X-Webhook-Signature", "x_tenant.v1~", "!#$%&'*+-.^_`|~09AZaz"])(
+      "is accepted if it is %j",
+      (name) => {
+        for (const [, config] of places)
+          for (const schema of schemas) ok(schema)(webhook(config(name)));
+      },
+    );
   });
 
   // HTTP's header-value rule: the client strips or drops anything but tab,
