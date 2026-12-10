@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
-import { evaluateLogic, type EntryResult } from "@govtech-bb/form-runtime";
+import {
+  evaluateLogic,
+  type EntryResult,
+  type FileAnswer,
+} from "@govtech-bb/form-runtime";
 import { validate as validateFields } from "@govtech-bb/form-validation";
 import {
   v2,
@@ -23,7 +27,7 @@ import {
   type PerInstanceErrors,
   type StepLevelErrors,
 } from "./submission-fold";
-import { normalizeForStorage, projectFileField } from "./submission-normalize";
+import { normalizeForStorage } from "./submission-normalize";
 import type {
   SubmissionAuditTrailV2,
   SubmissionValues,
@@ -283,9 +287,11 @@ export class SubmissionPipelineService {
 
       // Stored: a submitted, shown page's answers as the runtime parses them
       // (#106), so dates are ISO, numbers numbers and a choice its option's
-      // value (#7). Hidden answers read as Missing and are left out, as are
-      // `submit: false` and file items' `url` and `scanStatus`. An Invalid
-      // answer is left out too, though #59 refuses it with a 422 first.
+      // value (#7). A file item keeps only `{ key, name, size, type }` (B7):
+      // not `url`, `scanStatus` or anything else the client adds. Hidden
+      // answers read as Missing and are left out, as are `submit: false`
+      // answers. An Invalid answer is left out too, with no error, until #59
+      // refuses it with a 422 first.
       if (Object.hasOwn(dto.values, key) && logic.visible[id])
         normalizedValues[key] = perScope((scope) =>
           Object.fromEntries(
@@ -294,12 +300,19 @@ export class SubmissionPipelineService {
               const keptOut =
                 question.kind !== "hidden" && question.submit === false;
               if (keptOut || typeof answer === "symbol") return [];
-              return [
-                [
-                  key,
-                  question.kind === "file" ? projectFileField(answer) : answer,
-                ],
-              ];
+              // The file check below refuses any item without a key.
+              const stored =
+                question.kind === "file"
+                  ? (answer as Array<FileAnswer & { key: string }>).map(
+                      (file) => ({
+                        key: file.key,
+                        name: file.name,
+                        size: file.size,
+                        type: file.type,
+                      }),
+                    )
+                  : answer;
+              return [[key, stored]];
             }),
           ),
         );

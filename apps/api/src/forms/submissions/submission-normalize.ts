@@ -22,7 +22,7 @@ function stripFileEntryUrl(item: unknown): unknown {
   return rest;
 }
 
-export function projectFileField(value: unknown): unknown {
+function projectFileField(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   return value.map(stripFileEntryUrl);
 }

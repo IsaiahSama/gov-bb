@@ -949,70 +949,138 @@ describe("SubmissionPipelineService", () => {
         ],
         logic,
       }) as unknown as v2.FormDefinition;
+    // Its key isn't its id, nor are its file question's and the repeating
+    // page's: everything the answers are grouped by is the key (#7).
     const about = {
       id: "about",
+      key: "applicant",
       role: "questions",
       title: "About you",
       elements: [
         question("age", { kind: "number" }),
         question("born", { kind: "date" }),
         question("note", { kind: "text", submit: false }),
-        question("documents", { kind: "file", config: {} }),
+        question("documents", { key: "proof", kind: "file", config: {} }),
       ],
     };
+    const people = {
+      id: "people",
+      key: "persons",
+      role: "questions",
+      title: "People",
+      repeat: { min: 1, addLabel: "Add another?" },
+      elements: [question("person-name", { key: "name", kind: "text" })],
+    };
     const upload = {
-      key: "uploads/small-form/about/documents/2026/12/abc-id.pdf",
+      key: "uploads/small-form/applicant/proof/2026/12/abc-id.pdf",
       name: "id.pdf",
       size: 1024,
       type: "application/pdf",
     };
 
-    it("stores parsed answers, without `submit: false` answers or a file's url and scanStatus", async () => {
+    it("stores parsed answers; a file item as only its key, name, size and type", async () => {
       resolveV2(smallForm([about]));
       const values = {
-        about: {
+        applicant: {
           age: "42",
           born: "1984-02-29",
           note: "kept out",
-          documents: [
-            { ...upload, url: "https://signed.example", scanStatus: "clean" },
+          proof: [
+            {
+              ...upload,
+              url: "https://signed.example",
+              scanStatus: "clean",
+              preview: "data:image/png;base64,AAAA",
+            },
           ],
         },
       };
 
       const { normalizedValues } = await service.run(v2Dto(values));
 
-      expect(normalizedValues).toEqual({
-        about: { age: 42, born: "1984-02-29", documents: [upload] },
+      expect(normalizedValues).toStrictEqual({
+        applicant: { age: 42, born: "1984-02-29", proof: [upload] },
       });
       expect(
         module.get(FilesService).verifySubmissionFiles,
       ).toHaveBeenCalledWith(
-        new Map([["about", new Set(["documents"])]]),
+        new Map([["applicant", new Set(["proof"])]]),
         values,
       );
     });
 
+    it("keys the stored values and the audit trail by page and question key, never id", async () => {
+      resolveV2(
+        smallForm(
+          [about, people],
+          [
+            {
+              id: "no-proof-for-children",
+              when: { op: "lt", left: { answer: "age" }, right: 18 },
+              actions: [
+                { type: "setVisible", targets: ["documents"], value: false },
+              ],
+            },
+          ],
+        ),
+      );
+
+      const { normalizedValues, auditTrail } = await service.run(
+        v2Dto({
+          applicant: { age: 12, proof: [upload] },
+          persons: [{ name: "Ann" }, { name: "Bo" }],
+        }),
+      );
+
+      expect(normalizedValues).toEqual({
+        applicant: { age: 12 },
+        persons: [{ name: "Ann" }, { name: "Bo" }],
+      });
+      expect(auditTrail).toMatchObject({
+        activeStepIds: ["applicant", "persons", "check-your-answers", "done"],
+        hiddenStepIds: [],
+        activeFieldIds: {
+          applicant: ["age", "born", "note"],
+          persons: [["name"], ["name"]],
+        },
+        hiddenFieldIds: { applicant: ["proof"], persons: [[], []] },
+      });
+      expect(
+        module.get(FilesService).verifySubmissionFiles,
+      ).toHaveBeenCalledWith(
+        new Map([["applicant", new Set(["proof"])]]),
+        expect.anything(),
+      );
+    });
+
+    it("rejects answers under a page's or a question's id with a 400", async () => {
+      resolveV2(smallForm([about, people]));
+
+      const byId: SubmissionValues[] = [
+        { about: { age: 42 } },
+        { applicant: { documents: [upload] } },
+        { people: [{ name: "Ann" }] },
+        { persons: [{ "person-name": "Ann" }] },
+      ];
+      for (const values of byId)
+        await expect(service.run(v2Dto(values))).rejects.toMatchObject({
+          status: 400,
+        });
+    });
+
     it("refuses a file the check refuses with a 422 under the page and question keys", async () => {
       resolveV2(smallForm([about]));
-      const bundle = { about: { documents: [INFECTED_FILE_MESSAGE] } };
+      const bundle = { applicant: { proof: [INFECTED_FILE_MESSAGE] } };
       vi.mocked(
         module.get(FilesService).verifySubmissionFiles,
       ).mockResolvedValue(bundle);
 
       await expect(
-        service.run(v2Dto({ about: { documents: [upload] } })),
+        service.run(v2Dto({ applicant: { proof: [upload] } })),
       ).rejects.toMatchObject({ status: 422, response: { errors: bundle } });
     });
 
     it("gives errors #7's 422 body: by question key, and per entry on a repeating page", async () => {
-      const people = {
-        id: "people",
-        role: "questions",
-        title: "People",
-        repeat: { min: 1, addLabel: "Add another?" },
-        elements: [question("person-name", { key: "name", kind: "text" })],
-      };
       const error = (target: string, message: string) => ({
         type: "error",
         target,
@@ -1048,16 +1116,16 @@ describe("SubmissionPipelineService", () => {
       await expect(
         service.run(
           v2Dto({
-            about: { age: 12 },
-            people: [{ name: "Ann" }, { name: "X" }],
+            applicant: { age: 12 },
+            persons: [{ name: "Ann" }, { name: "X" }],
           }),
         ),
       ).rejects.toMatchObject({
         status: 422,
         response: {
           errors: {
-            about: { age: ["You must be 18 or older"] },
-            people: {
+            applicant: { age: ["You must be 18 or older"] },
+            persons: {
               _step: ["Ask an adult to apply"],
               instances: [{}, { name: ["Enter a real name"] }],
             },
