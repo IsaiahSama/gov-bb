@@ -1,6 +1,7 @@
 import {
   applyFieldOverrides,
   v2,
+  type Option,
   type Primitive,
   type ValidationConfig,
 } from "@govtech-bb/form-types";
@@ -24,7 +25,7 @@ const check = (ref: string, component: v2.Component) => {
 };
 
 describe("REGISTRY_COMPONENTS_V2", () => {
-  it("holds the 28 named components that are not choices (#61)", () =>
+  it("holds the 39 named components (#61, #71)", () =>
     expect(Object.keys(registry).sort()).toEqual(
       [
         "first-name",
@@ -55,6 +56,17 @@ describe("REGISTRY_COMPONENTS_V2", () => {
         "upload-document",
         "address-lookup",
         "opening-hours",
+        "account-type",
+        "title",
+        "parish",
+        "country",
+        "nationality",
+        "relationship",
+        "marital-status",
+        "primary-school",
+        "secondary-school",
+        "sex",
+        "confirmation",
       ]
         .map((name) => `components/${name}`)
         .sort(),
@@ -71,6 +83,77 @@ describe("REGISTRY_COMPONENTS_V2", () => {
     expect(() => check(ref, component)).not.toThrow(),
   );
 
+  // Stored definitions patch a component by rule id and option id (#8), so
+  // changing or dropping an id needs a migration of stored definitions.
+  it("pins each component's rule ids and option ids", () => {
+    const ids = (label: string, list: { id: string }[] = []) =>
+      list.length ? [`${label}: ${list.map(({ id }) => id).join(" ")}`] : [];
+    expect(
+      Object.fromEntries(
+        entries.map(([ref, component]) => [
+          ref,
+          [
+            ...ids(
+              "rules",
+              "validation" in component ? component.validation : undefined,
+            ),
+            ...ids(
+              "options",
+              component.kind === "choice" ? component.options : undefined,
+            ),
+          ].join("; "),
+        ]),
+      ),
+    ).toMatchInlineSnapshot(`
+      {
+        "components/account-name": "rules: minLength",
+        "components/account-number": "rules: minLength",
+        "components/account-type": "options: checking savings business joint",
+        "components/additional-details": "",
+        "components/address": "rules: minLength",
+        "components/address-lookup": "rules: minLength",
+        "components/bank": "rules: minLength",
+        "components/confirmation": "options: confirmed",
+        "components/contact-telephone": "rules: phone",
+        "components/country": "options: barbados antigua-and-barbuda bahamas belize cuba dominica dominican-republic grenada guyana haiti jamaica saint-kitts-and-nevis saint-lucia saint-vincent-and-the-grenadines suriname trinidad-and-tobago afghanistan albania algeria andorra angola argentina armenia australia austria azerbaijan bangladesh belarus belgium bolivia bosnia-and-herzegovina brazil bulgaria cambodia cameroon canada chile china colombia costa-rica croatia czech-republic dr-congo denmark ecuador egypt eritrea estonia ethiopia finland france georgia germany ghana greece guatemala honduras hungary india indonesia iran iraq ireland israel italy japan jordan kazakhstan kenya kuwait latvia lebanon libya lithuania luxembourg malaysia mexico moldova morocco mozambique namibia nepal netherlands new-zealand nicaragua nigeria norway pakistan panama paraguay peru philippines poland portugal romania russia saudi-arabia senegal serbia sierra-leone singapore slovakia somalia south-africa south-korea spain sri-lanka sudan sweden switzerland syria taiwan tanzania thailand tunisia turkey uganda ukraine united-kingdom united-states uruguay uzbekistan venezuela vietnam yemen zambia zimbabwe other",
+        "components/date": "",
+        "components/date-of-birth": "rules: past",
+        "components/email": "rules: email",
+        "components/fax-number": "rules: phone",
+        "components/first-name": "rules: minLength pattern",
+        "components/home-telephone": "rules: phone",
+        "components/last-name": "rules: minLength pattern",
+        "components/marital-status": "options: single married divorced",
+        "components/middle-name": "rules: minLength pattern",
+        "components/mobile-telephone": "rules: phone",
+        "components/money-bds": "rules: pattern min",
+        "components/name": "rules: minLength pattern",
+        "components/national-id-number": "rules: pattern",
+        "components/national-insurance-number": "rules: pattern",
+        "components/nationality": "options: barbadian antiguan-and-barbudan bahamian belizean cuban dominican grenadian guyanese haitian jamaican kittsian-and-nevisian saint-lucian surinamese trinidadian-and-tobagonian vincentian afghan albanian algerian american andorran angolan argentine armenian australian austrian azerbaijani bangladeshi belarusian belgian bolivian bosnian brazilian british bulgarian cambodian cameroonian canadian chilean chinese colombian congolese costa-rican croatian czech danish dutch ecuadorian egyptian eritrean estonian ethiopian filipino finnish french georgian german ghanaian greek guatemalan honduran hungarian indian indonesian iranian iraqi irish israeli italian ivorian japanese jordanian kazakhstani kenyan korean kuwaiti latvian lebanese libyan lithuanian luxembourgish malaysian maldivian mexican moldovan moroccan mozambican myanmar namibian nepalese new-zealander nicaraguan nigerian norwegian pakistani panamanian paraguayan peruvian polish portuguese romanian russian saudi-arabian senegalese serbian sierra-leonean singaporean slovak somali south-african spanish sri-lankan sudanese swedish swiss syrian taiwanese tanzanian thai tunisian turkish ugandan ukrainian uruguayan uzbekistani venezuelan vietnamese yemeni zambian zimbabwean other",
+        "components/opening-hours": "rules: pattern",
+        "components/parish": "options: christ-church st-andrew st-george st-james st-john st-joseph st-lucy st-michael st-peter st-philip st-thomas",
+        "components/passport-number": "rules: minLength",
+        "components/postcode": "rules: pattern",
+        "components/primary-school": "options: a-dacosta-edwards all-saints-primary arthur-smith-primary bay-primary-school bayleys-primary belmont-primary blackman-gollop-primary charles-f-broome christ-church-girls cuthbert-moore-primary deacons-primary eagle-hall-primary eden-lodge ellerton-primary elliot-belgrave good-shepherd-primary gordon-greenidge-primary gordon-walters grantley-prescod-memorial grazettes-primary half-moon-fort hilda-skeene-primary hillaby-turners-hall hindsbury-primary holy-innocents-primary ignatius-byer-primary lawrence-t-gay luther-thorne-memorial milton-lynch-primary mount-tabor-primary-school new-horizon-academy reynold-weekes-primary-school roland-edwards-primary selah-primary-school sharon-primary st-albans-primary st-ambrose-primary st-bartholomew-primary st-bernards-primary st-catherines-primary st-christopher-primary st-elizabeth-primary st-george-primary st-giles-primary st-james-primary st-johns-primary st-joseph-primary st-judes-primary st-lawrence-primary st-lucys-primary st-lukes-brighton-primary st-margarets-primary-school st-marks-primary st-martins-mangrove st-marys-primary st-matthews-primary st-paul-primary st-philip-primary st-silas-primary st-stephens-primary the-ann-hill-school the-irving-wilson-school vauxhall-primary welches-primary wesley-hall-infants wesley-hall-junior west-terrace westbury-primary wilkie-cumberbatch workmans-primary",
+        "components/relationship": "options: spouse parent child sibling grandparent grandchild friend colleague other",
+        "components/secondary-school": "options: alexandra-school alleyne-school christ-church-foundation-school coleridge-parry-school combermere-school daryll-jordan-secondary-school deighton-griffith-secondary-school ellerslie-secondary-school grantley-adams-memorial-school graydon-sealy-secondary-school harrison-college parkinson-memorial-secondary-school princess-margaret-secondary-school queens-college springer-memorial-secondary-school frederick-smith-secondary-school lester-vaughan-school lodge-school st-george-secondary-school st-leonards-boys-secondary-school st-michael-school",
+        "components/sex": "options: male female",
+        "components/tamis-number": "rules: pattern minLength maxLength",
+        "components/telephone": "rules: phone",
+        "components/title": "options: mr miss ms mrs dr",
+        "components/town": "rules: minLength",
+        "components/upload-document": "",
+        "components/work-telephone": "rules: phone",
+      }
+    `);
+  });
+
+  // v1's `radio: { value: true }` does nothing, so Sex is optional unless a
+  // form sets required (#71). editor_v2's mirror makes it required.
+  it("leaves components/sex optional", () =>
+    expect(registry["components/sex"]).not.toHaveProperty("required"));
+
   describe("the check", () => {
     const base: v2.Component = { kind: "text", label: "A" };
     const rule = {
@@ -84,6 +167,19 @@ describe("REGISTRY_COMPONENTS_V2", () => {
       expect(() =>
         check("components/a", { ...base, validation: [rule, rule] }),
       ).toThrow("Each rule id must be unique within its question"));
+
+    it("fails two options with one id", () =>
+      expect(() =>
+        check("components/a", {
+          kind: "choice",
+          label: "A",
+          options: [
+            { id: "a", label: "A", value: "a" },
+            { id: "a", label: "B", value: "b" },
+          ],
+          config: { selection: "single", presentation: "radio" },
+        }),
+      ).toThrow("Each option id must be unique within its question"));
 
     it.each([
       ["behaviours", { behaviours: [{ type: "fieldConditionalOn" }] }],
@@ -142,9 +238,36 @@ const toRule = (
   throw new Error(`No v2 rule for v1's ${id}`);
 };
 
+// v1's radio rule checks the answer against a list of values. Given no list,
+// its runner does nothing (form-validation rules/array.ts), so it is dropped.
+const isDead = (id: string, { value }: ValidationConfig) =>
+  id === "radio" && !Array.isArray(value);
+
+// Other code reads the values, so each keeps its value and is its id (#71).
+const toOption = ({ label, value, ...unread }: Option) => {
+  if (Object.keys(unread).length)
+    throw new Error(
+      `Not converted: ${value}.${Object.keys(unread).join(", ")}`,
+    );
+  return { id: value, label, value };
+};
+
 const KINDS: Record<string, string> = { textarea: "long-text", tel: "phone" };
+const PRESENTATIONS: Record<string, string> = {
+  select: "dropdown",
+  radio: "radio",
+  checkbox: "checkboxes",
+};
 // What the conversion below reads; any other v1 key would be lost.
-const READ = ["fieldId", "label", "hint", "htmlType", "validations", "ui"];
+const READ = [
+  "fieldId",
+  "label",
+  "hint",
+  "htmlType",
+  "validations",
+  "ui",
+  "options",
+];
 const CONFIG = ["mask", "step", "multiple", "placeholder"] as const;
 const UI = ["width", "prefix"] as const;
 
@@ -162,22 +285,38 @@ const fromV1 = (field: Primitive) => {
   ];
   if (unread.length) throw new Error(`Not converted: ${unread.join(", ")}`);
   const { required, ...rules } = field.validations ?? {};
-  const kind = KINDS[field.htmlType] ?? field.htmlType;
-  const validation = Object.entries(rules).map(([id, rule]) =>
-    toRule(id, rule, kind),
-  );
-  const config = Object.fromEntries(
+  const presentation = PRESENTATIONS[field.htmlType];
+  const kind = presentation
+    ? "choice"
+    : (KINDS[field.htmlType] ?? field.htmlType);
+  const validation = Object.entries(rules)
+    .filter(([id, rule]) => !isDead(id, rule))
+    .map(([id, rule]) => toRule(id, rule, kind));
+  const config: Record<string, unknown> = Object.fromEntries(
     [
       ...UI.map((key) => [key, field.ui?.[key]] as const),
       ...CONFIG.map((key) => [key, field[key]] as const),
     ].filter(([, value]) => value !== undefined),
   );
+  const options = "options" in field ? field.options?.map(toOption) : undefined;
+  if (presentation) {
+    // A dropdown is single, so v1's `multiple: false` goes. A one-option
+    // checkbox is single too: it answers with its value (questions.ts).
+    if (config.multiple) throw new Error("Not converted: multiple");
+    delete config.multiple;
+    config.selection =
+      presentation === "checkboxes" && (options?.length ?? 0) > 1
+        ? "multiple"
+        : "single";
+    config.presentation = presentation;
+  }
   return {
     label: field.label,
     hint: field.hint,
     required: required && { value: required.value, message: required.error },
     validation: validation.length ? validation : undefined,
     kind,
+    options,
     config: Object.keys(config).length ? config : undefined,
   };
 };
