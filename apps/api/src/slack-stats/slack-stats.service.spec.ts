@@ -710,7 +710,7 @@ describe("SlackStatsService.buildReply — one form", () => {
     );
   });
 
-  it("labels a v2 form's pages and questions by their ids (#89)", async () => {
+  it("labels a v2 form's pages by id and questions by key (#89)", async () => {
     // Once: the other tests' forms are v1.
     formDefinitions.findV2ByFormId.mockResolvedValueOnce({
       served: {
@@ -721,7 +721,11 @@ describe("SlackStatsService.buildReply — one form", () => {
           {
             id: "details",
             role: "questions",
-            title: ["Your ", { text: "details", marks: ["bold"] }],
+            // With no answers, a reference shows its fallback.
+            title: [
+              "About ",
+              { answer: "name", fallback: "you", marks: ["bold"] },
+            ],
             elements: [
               { type: "content", id: "intro", content: "Tell us about you" },
               {
@@ -730,18 +734,16 @@ describe("SlackStatsService.buildReply — one form", () => {
                 kind: "text",
                 label: "Full name",
               },
+              { type: "question", id: "dob", kind: "date", label: "" },
+              // A converted question given a new id keeps today's field id
+              // as its key, and events carry that.
               {
                 type: "question",
-                id: "over-18",
-                kind: "boolean",
-                // With no answers, a reference shows its fallback.
-                label: [
-                  "Is ",
-                  { answer: "name", fallback: "the applicant" },
-                  " over 18?",
-                ],
+                id: "applying-for-who",
+                key: "applying-for",
+                kind: "text",
+                label: "Who are you applying for?",
               },
-              { type: "question", id: "dob", kind: "date", label: "" },
             ],
           },
           {
@@ -770,7 +772,7 @@ describe("SlackStatsService.buildReply — one form", () => {
           ];
         if (property === "fieldErrors")
           return [
-            { value: "over-18:required", total: 5 },
+            { value: "applying-for:required", total: 7 },
             { value: "dob:date", total: 4 },
             { value: "addAnother:required", total: 3 },
           ];
@@ -787,10 +789,10 @@ describe("SlackStatsService.buildReply — one form", () => {
     expect(formDefinitions.findByFormId).not.toHaveBeenCalled();
     expect(text).toContain("📝 Renew a passport");
     expect(text).toContain(
-      "Your details        ████████████  100\\nYour children       █████░░░░░░░   40\\nCheck your answers  ░░░░░░░░░░░░    0",
+      "About you           ████████████  100\\nYour children       █████░░░░░░░   40\\nCheck your answers  ░░░░░░░░░░░░    0",
     );
     expect(text).toContain(
-      "• ⁅Is the applicant over 18?⁆: *5*\\n• ⁅dob⁆: *4*\\n• ⁅Do you have another child?⁆: *3*",
+      "• ⁅Who are you applying for?⁆: *7*\\n• ⁅dob⁆: *4*\\n• ⁅Do you have another child?⁆: *3*",
     );
   });
 

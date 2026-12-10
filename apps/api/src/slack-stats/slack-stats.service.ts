@@ -145,9 +145,9 @@ const plainText = (text: v2.RichText) =>
   segmentsToText(resolveRichText(text, NO_ANSWERS));
 
 /**
- * A v2 form's pages and questions (#89), by page id and question id: a
- * converted form keeps today's step and field ids, so its events and their
- * history still match.
+ * A v2 form's pages and questions (#89), as its events name them: a page by
+ * its id, which a converted page keeps from its step, and a question by its
+ * key, which keeps today's field id when the question gets a new id (#64).
  */
 function v2FormNames(form: v2.ServedForm): FormNames {
   const labelByField = new Map<string, string>();
@@ -155,8 +155,8 @@ function v2FormNames(form: v2.ServedForm): FormNames {
   for (const page of form.steps) {
     for (const el of page.elements) {
       if (el.type !== "question") continue;
-      const id = v2.effectiveId(el);
-      labelByField.set(id, ("label" in el && plainText(el.label)) || id);
+      const key = v2.effectiveKey(el);
+      labelByField.set(key, ("label" in el && plainText(el.label)) || key);
     }
     if (page.role === "questions" && page.repeat) {
       addAnotherLabels.add(page.repeat.addLabel);

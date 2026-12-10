@@ -172,6 +172,15 @@ const HAS_DB = !!process.env.DB_HOST;
         { applicant: { email: "dev@govtech.bb", age: 34 } },
         V2,
       );
+      // A repeated email question: a list under its key. Each address is
+      // checked, so the team address in the first entry marks a test.
+      await submission(
+        formV2,
+        "submitted",
+        "2026-11-01 04:30",
+        { applicant: { email: ["dev@govtech.bb", "a.person@gmail.com"] } },
+        V2,
+      );
       await submission(
         formV2,
         "submitted",
@@ -384,7 +393,7 @@ const HAS_DB = !!process.env.DB_HOST;
           formId: formV2,
           month: "2026-11",
           applications: 1,
-          leftOutAsTests: 2,
+          leftOutAsTests: 3,
         },
       ]);
     });

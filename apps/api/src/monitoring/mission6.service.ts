@@ -94,6 +94,8 @@ const FORM_ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
 // Only these leave the database, never the full answers. A v2 row (#7) is
 // read the same way: its page and question keys are today's step and field
 // ids, and a repeating page is a list, which is skipped like a repeatable step.
+// A repeated question's answer is a list too: it comes out as its JSON text,
+// and isTestApplicant checks each address in it.
 const IDENTITY_SQL = `(
   select jsonb_object_agg(k, v) from (
     select step.key || '.' || kv.key as k, kv.value as v
