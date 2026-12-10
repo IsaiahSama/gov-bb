@@ -1,6 +1,7 @@
 import type { Mock, Mocked } from "vitest";
 import { SubmissionProcessorListener } from "./submission-processor.listener";
-import type { ProcessorFactory } from "./processors/processor-factory.service";
+import { ProcessorFactory } from "./processors/processor-factory.service";
+import { CamsProcessor } from "./processors/cams.processor";
 import type { ISubmissionProcessor } from "./processors/submission-processor.interface";
 import type { SqsProducerService } from "./sqs/sqs-producer.service";
 import type { SubmissionCreatedEvent } from "./submissions.types";
@@ -465,7 +466,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
   const queued = async (processor: Processor) => {
     const producer = makeProducer();
     await makeListener(
-      makeFactory([makeProcessor("webhook")]),
+      makeFactory([makeProcessor("webhook"), makeProcessor("cams")]),
       producer,
       true,
       new ExpressionsService(),
@@ -494,5 +495,43 @@ describe("SubmissionProcessorListener — v2 form", () => {
       },
     } as unknown as Processor;
     expect(await queued(unpaired)).not.toHaveBeenCalled();
+  });
+
+  // v1's schema has no `cams` type, so this entry only passes v2's check.
+  const cams = {
+    type: "cams",
+    config: {
+      programmeCode: "FEES",
+      applicant: { name: ["first-name"], email: "email", phone: "phone" },
+    },
+  } as unknown as Processor;
+
+  it("queues a CAMS connector under its own type (#77)", async () => {
+    expect(await queued(cams)).toHaveBeenCalledWith(
+      expect.objectContaining({ processors: [cams] }),
+      "cams",
+      0,
+    );
+  });
+
+  it("runs a CAMS connector through CamsProcessor (#77)", async () => {
+    const handler = new CamsProcessor(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    const process = vi
+      .spyOn(handler, "process")
+      .mockResolvedValue({ kind: "completed" } as any);
+    await makeListener(
+      new ProcessorFactory([makeProcessor("webhook"), handler]),
+      makeProducer(),
+      false,
+      new ExpressionsService(),
+    ).handleSubmissionCreated(v2Event(cams));
+    expect(process).toHaveBeenCalledWith(
+      expect.objectContaining({ processors: [cams], processorIndex: 0 }),
+    );
   });
 });
