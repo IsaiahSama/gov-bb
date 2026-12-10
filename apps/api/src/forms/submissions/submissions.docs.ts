@@ -87,12 +87,18 @@ export function CreateSubmissionDocs() {
     ApiResponse({
       status: 200,
       description:
-        "Duplicate — submission already exists. Returns only `id`, `referenceCode`, `formId`, `status` and `submittedAt` (plus empty placeholders until #199)",
+        "Either a new submission to a form that takes payment (`data.status` is `pending_payment`): " +
+        "the whole stored submission, as for 201, with the payment link in `meta.deferred`. " +
+        "Or a replay of an `Idempotency-Key` already used for this form: `data` has only `id`, " +
+        "`referenceCode`, `formId`, `status` and `submittedAt`, never the stored answers or audit " +
+        "trail. Until #199 a replay also carries `createdAt`, `updatedAt`, `idempotencyKey`, " +
+        "`values: {}` and `meta: null`, for forms bundles built before #187.",
     }),
     ApiResponse({
       status: 202,
       description:
-        "Submission is currently being processed. Returns only `id`, `referenceCode`, `formId`, `status` and `submittedAt` (plus empty placeholders until #199)",
+        "A replay of an `Idempotency-Key` whose submission is still being processed: the same " +
+        "`data` as a 200 replay.",
     }),
     ApiResponse({
       status: 400,

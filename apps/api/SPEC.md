@@ -59,7 +59,7 @@ Drafts have a **7-day inactivity TTL**. A daily cron job (`@Cron(EVERY_DAY_AT_MI
 
 Submission semantics:
 
-- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key for the same form returns the original submission's `id`, `referenceCode`, `formId`, `status` and `submittedAt` (`200`), never its `values` or `meta` (#187), or `202` if it is still being processed; a key already used by another form gets `409` (#182).
+- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key for the same form returns the original submission's `id`, `referenceCode`, `formId`, `status` and `submittedAt` (`200`), never its `values` or `meta` (#187) (until #199 also `createdAt`, `updatedAt`, `idempotencyKey`, `values: {}` and `meta: null`, for forms bundles built before #187), or `202` if it is still being processed; a key already used by another form gets `409` (#182).
 - **Optimistic concurrency.** The insert is a plain insert backed by the unique constraint on the key, so two in-flight retries cannot create duplicate rows: the loser answers as a replay of the winner (the same trimmed `data`) and runs no side effects.
 - **Validation.** The submission pipeline runs in this order:
   1. **Shape expansion** — `expandSubmission` walks the contract and the payload to produce instance lists for repeatable steps, surfacing shape errors (e.g. instance count > step `max`).
