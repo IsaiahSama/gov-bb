@@ -15,12 +15,17 @@ import { submissionKeyPrefix } from "@/files/submission-key";
 import {
   classifyRecipientField,
   CONTACT_DETAILS_PREFIX,
+  type RecipientKind,
+  v2,
 } from "@govtech-bb/form-types";
 import type {
   ISubmissionProcessor,
   ProcessorOutput,
 } from "./submission-processor.interface";
-import type { SubmissionCreatedEvent } from "../submissions.types";
+import {
+  formSchemaVersionOf,
+  type SubmissionCreatedEvent,
+} from "../submissions.types";
 import { readAnswer } from "../answers";
 import { FormConfigService } from "@/forms/form-config/form-config.service";
 import { CatchmentContactService } from "@/catchment/catchment-contact.service";
@@ -79,6 +84,35 @@ export function splitRecipients(recipient: string): string[] {
   return out;
 }
 
+/**
+ * Who a v2 email goes to, as v1's kinds (processors.ts): an `{ answer }` is
+ * the applicant's receipt, `departmentEmail` the MDA inbox from
+ * `form_config` (v1's `config.mdaEmail`), `{ contact: "email" }` the form's
+ * public contact, and a string a fixed address. `unknown` for anything else,
+ * which the v2 schema refuses.
+ */
+export function recipientKindV2(recipient: unknown): RecipientKind | "unknown" {
+  if (typeof recipient === "string") return "literal";
+  if (typeof recipient !== "object" || recipient === null) return "unknown";
+  if ("answer" in recipient) return "submitted";
+  if ("contact" in recipient) return "contact";
+  if ("context" in recipient) return "config";
+  return "unknown";
+}
+
+/** An email entry's recipient, and what its format reads for the email. */
+interface Recipient {
+  kind: RecipientKind;
+  /** Names the recipient in errors: v1's recipientField, or a v2 question
+   *  id or kind. A v2 fixed address is named by its kind, not written out. */
+  label: string;
+  resolve(): Promise<{ recipient: string | undefined; defaulted: boolean }>;
+  subject: string | undefined;
+  formTitle(): Promise<string>;
+  /** Page (step) key → its file questions' keys. */
+  fileFields(): Promise<Map<string, Set<string>>>;
+}
+
 @Injectable()
 export class EmailProcessor implements ISubmissionProcessor {
   readonly type = "email" as const;
@@ -122,15 +156,21 @@ export class EmailProcessor implements ISubmissionProcessor {
 
     const cfg = (entry.config ?? {}) as Record<string, unknown>;
 
-    await this.processEntry(payload, cfg);
+    await this.processEntry(
+      payload,
+      formSchemaVersionOf(payload.meta) === 2
+        ? this.recipientV2(payload, entry, index)
+        : this.recipientV1(payload, cfg),
+    );
 
     return { kind: "completed" };
   }
 
-  private async processEntry(
+  /** A v1 entry: `recipientField` is a path or a reserved token. */
+  private recipientV1(
     payload: SubmissionCreatedEvent,
     cfg: Record<string, unknown>,
-  ): Promise<void> {
+  ): Recipient {
     const recipientField = cfg["recipientField"] as string | undefined;
     if (!recipientField) {
       // Config error: a recipe with no recipientField will never succeed on
@@ -143,9 +183,94 @@ export class EmailProcessor implements ISubmissionProcessor {
     // Classify once: recipient resolution and the uploads gate below both
     // derive from `kind` so they can never disagree. See classifyRecipientField
     // (@govtech-bb/form-types) for the literal/contact/config/submitted rules.
-    // `kind`, `recipient` and `defaulted` are declared out here so the catch
-    // block can attribute the failure to the right recipient/outcome.
     const kind = classifyRecipientField(recipientField);
+    // Cached, so naming the form costs no extra fetch on the MDA path
+    // (uploads/body already resolve it).
+    const contract = () =>
+      this.emailBodyBuilder.resolveContract(payload.formId);
+    return {
+      kind,
+      label: recipientField,
+      resolve: async () => {
+        if (kind === "config") return this.resolveConfigRecipient(payload);
+        let recipient: string | undefined;
+        if (kind === "literal") recipient = recipientField;
+        else if (kind === "contact")
+          recipient = await this.resolveContactRecipient(
+            payload,
+            recipientField,
+          );
+        else if (kind === "catchment")
+          recipient = await this.resolveCatchmentRecipient(payload);
+        else
+          recipient = this.resolveSubmittedRecipient(payload, recipientField);
+        return { recipient, defaulted: false };
+      },
+      subject: cfg["subject"] as string | undefined,
+      formTitle: async () => (await contract()).title,
+      fileFields: async () =>
+        FilesService.collectFileFieldsByStep(await contract()),
+    };
+  }
+
+  /**
+   * A v2 entry (#22), checked again with v2's `resolvedProcessorSchema`, as
+   * the listener checks the snapshot. v2 expressions aren't evaluated yet
+   * (#218), so an answer-dependent subject or recipient fails here; the
+   * snapshot can't change, so it fails non-retryably. The audience follows
+   * the recipient's kind, as in v1.
+   */
+  private recipientV2(
+    payload: SubmissionCreatedEvent,
+    entry: unknown,
+    index: number,
+  ): Recipient {
+    const parsed = v2.resolvedProcessorSchema.safeParse(entry);
+    if (!parsed.success || parsed.data.type !== "email")
+      throw new NonRetryableError(
+        `Email processor[${index}] on submission ${payload.submissionId} is not a resolved v2 email`,
+      );
+    const { recipient, subject } = parsed.data.config;
+    const kind = recipientKindV2(recipient) as RecipientKind;
+    const definition = () =>
+      this.emailBodyBuilder.resolveDefinition(payload.formId);
+    return {
+      kind,
+      label:
+        typeof recipient === "object" && "answer" in recipient
+          ? recipient.answer
+          : kind,
+      resolve: async () => {
+        if (kind === "config") return this.resolveConfigRecipient(payload);
+        let address: unknown;
+        if (typeof recipient === "string") address = recipient;
+        else if ("answer" in recipient)
+          // #51's reader. It reads nothing on a repeating page, which the
+          // definition check refuses anyway (repeat-scope).
+          address = readAnswer(payload.values, {
+            reference: recipient,
+            form: await definition(),
+          });
+        else address = (await definition()).settings.contact?.email;
+        return {
+          recipient: typeof address === "string" ? address : undefined,
+          defaulted: false,
+        };
+      },
+      subject,
+      formTitle: async () => (await definition()).title,
+      fileFields: async () =>
+        FilesService.collectFileFieldsByPage(await definition()),
+    };
+  }
+
+  private async processEntry(
+    payload: SubmissionCreatedEvent,
+    target: Recipient,
+  ): Promise<void> {
+    // `recipient` and `defaulted` are declared out here so the catch block
+    // can attribute the failure to the right recipient/outcome.
+    const { kind, label: recipientField } = target;
     let recipient: string | undefined;
     let defaulted = false;
 
@@ -155,19 +280,7 @@ export class EmailProcessor implements ISubmissionProcessor {
     // outcome is also recorded to notification_log (best-effort) so an
     // undelivered MDA notification is visible and recoverable, never silent.
     try {
-      if (kind === "literal") {
-        recipient = recipientField;
-      } else if (kind === "contact") {
-        recipient = await this.resolveContactRecipient(payload, recipientField);
-      } else if (kind === "config") {
-        const resolved = await this.resolveConfigRecipient(payload);
-        recipient = resolved.recipient;
-        defaulted = resolved.defaulted;
-      } else if (kind === "catchment") {
-        recipient = await this.resolveCatchmentRecipient(payload);
-      } else {
-        recipient = this.resolveSubmittedRecipient(payload, recipientField);
-      }
+      ({ recipient, defaulted } = await target.resolve());
 
       const toAddresses = recipient ? splitRecipients(recipient) : [];
       if (!recipient || toAddresses.length === 0) {
@@ -190,17 +303,13 @@ export class EmailProcessor implements ISubmissionProcessor {
       // A recipe can set its own subject; otherwise the default depends on the
       // audience. The citizen ("submitted") gets a generic acknowledgement; the
       // MDA/reviewer gets a notification naming the form (matching the detailed
-      // template's heading). resolveContract is cached, so naming the form here
-      // costs no extra fetch on the MDA path (uploads/body already resolve it).
-      let subject = cfg["subject"] as string | undefined;
+      // template's heading).
+      let subject = target.subject;
       if (!subject) {
         if (kind === "submitted") {
           subject = "Your form submission has been received";
         } else {
-          const contract = await this.emailBodyBuilder.resolveContract(
-            payload.formId,
-          );
-          subject = `A new submission has been received for ${contract.title}`;
+          subject = `A new submission has been received for ${await target.formTitle()}`;
         }
       }
 
@@ -209,7 +318,7 @@ export class EmailProcessor implements ISubmissionProcessor {
       // already has their own files.
       const { attachments, fileLinks } =
         kind !== "submitted"
-          ? await this.collectUploads(payload)
+          ? await this.collectUploads(payload, await target.fileFields())
           : { attachments: [], fileLinks: [] };
 
       // Citizen ("submitted") gets the lightweight acknowledgement; every
@@ -431,17 +540,14 @@ export class EmailProcessor implements ISubmissionProcessor {
    * loudly and the SQS retry path re-attempts, rather than silently sending
    * the notification without the citizen's documents.
    */
-  private async collectUploads(payload: SubmissionCreatedEvent): Promise<{
+  private async collectUploads(
+    payload: SubmissionCreatedEvent,
+    fileFields: Map<string, Set<string>>,
+  ): Promise<{
     attachments: Mail.Attachment[];
     fileLinks: EmailFileLink[];
   }> {
-    const contract = await this.emailBodyBuilder.resolveContract(
-      payload.formId,
-    );
-    const entries = FilesService.collectFileEntries(
-      FilesService.collectFileFieldsByStep(contract),
-      payload.values,
-    );
+    const entries = FilesService.collectFileEntries(fileFields, payload.values);
 
     // Uploaded keys are always issued under the submission's own form prefix
     // (see buildSubmissionKey). A submitted key outside it is forged — emailing
