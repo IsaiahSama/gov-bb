@@ -207,6 +207,51 @@ describe("REGISTRY_COMPONENTS_V2", () => {
         }),
       ).toThrow("targets"));
   });
+
+  // The check above can't see references in a component's text, or the
+  // validator's rules on what a ref places (#154's review). A form adds an
+  // upload's file types (#2494), so this one does.
+  it("places every component in a definition the validator accepts", () => {
+    const page = (id: string, role: string, elements: unknown[] = []) => ({
+      id,
+      role,
+      title: id,
+      elements,
+    });
+    const definition = {
+      schemaVersion: 2,
+      id: "every-component",
+      title: "Every component",
+      mode: "application",
+      locale: "en-GB",
+      timeZone: "America/Barbados",
+      settings: { visibility: "public", hiddenAnswers: "retain" },
+      steps: [
+        page(
+          "components",
+          "questions",
+          entries.map(([ref, component]) => ({
+            type: "question",
+            ref,
+            ...(component.kind === "file" && {
+              overrides: {
+                validation: {
+                  fileTypes: {
+                    type: "fileTypes",
+                    value: [".pdf"],
+                    message: "Upload a PDF",
+                  },
+                },
+              },
+            }),
+          })),
+        ),
+        page("check-your-answers", "review"),
+        page("submission-confirmation", "confirmation"),
+      ],
+    };
+    expect(v2.validateDefinition(definition, registry)).toEqual([]);
+  });
 });
 
 // v1's rules as v2 writes them (form-types v2/validation.ts's table).
