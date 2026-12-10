@@ -1343,33 +1343,88 @@ describe("v2 validateDefinition", () => {
         }),
       ).toEqual([]));
 
-    it("reports a secret held in a webhook's headers or query", () =>
-      expect(
-        webhook({
-          url: "https://hooks.example.com/in?api_key=abc123",
-          headers: {
-            Authorization: "abc123",
-            "X-Api-Key": { answer: "name" },
-            "X-Custom": "Bearer abc123",
-          },
-        }),
-      ).toEqual([
-        ["inline-secret", config("headers", "Authorization")],
-        ["inline-secret", config("headers", "X-Api-Key")],
-        ["inline-secret", config("headers", "X-Custom")],
-        ["inline-secret", config("url")],
-      ]));
+    it.each([
+      "Authorization",
+      "Authentication",
+      "X-Auth-Key",
+      "X-Access-Key",
+      "x-functions-key",
+      "Ocp-Apim-Subscription-Key",
+      "X-Session-Id",
+    ])("reports a %s header", (name) =>
+      expect(webhook({ headers: { [name]: { answer: "name" } } })).toEqual([
+        ["inline-secret", config("headers", name)],
+      ]),
+    );
 
-    it("reports a secret in an endpoint's path, but not a path with none", () => {
-      const endpoint = (path?: string) =>
-        webhook({
+    it.each<unknown>([
+      "Bearer abc123",
+      " Bearer abc123",
+      "Basic YWxhZGRpbg==",
+      "Token abc123",
+      { op: "concat", args: ["Bearer ", { answer: "name" }] },
+    ])("reports a header holding the credential %j", (value) =>
+      expect(webhook({ headers: { "X-Custom": value } })).toEqual([
+        ["inline-secret", config("headers", "X-Custom")],
+      ]),
+    );
+
+    it.each([
+      "?api_key=abc123",
+      "?api%5Fkey=abc123",
+      "?%74oken=abc123",
+      "?key=abc123",
+      "?sig=abc123",
+      "?pwd=abc123",
+      "?pass=abc123",
+      "?auth=abc123",
+      "?form=a-form;token=abc123",
+      "?form=a-form&api_key=abc123",
+      "?form=a-form&api+key=abc123",
+    ])("reports a url query %s", (query) =>
+      expect(webhook({ url: `https://hooks.example.com/in${query}` })).toEqual([
+        ["inline-secret", config("url")],
+      ]),
+    );
+
+    it.each(["in?api%5Fkey=abc123", "in?form=a-form&token=abc123"])(
+      "reports an endpoint path %s",
+      (path) =>
+        expect(
+          webhook({
+            url: undefined,
+            endpoint: { env: "FORM_WEBHOOK_BASE", path },
+          }),
+        ).toEqual([["inline-secret", config("endpoint", "path")]]),
+    );
+
+    it.each<[string, object]>([
+      [
+        "a query of other names",
+        { url: "https://hooks.example.com/in?page=2&lang=en" },
+      ],
+      [
+        "other headers",
+        {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-Request-Id": "abc123",
+            "X-Count": { op: "toText", args: [5] },
+          },
+        },
+      ],
+      [
+        "an endpoint with no query, or no path",
+        {
           url: undefined,
-          endpoint: { env: "FORM_WEBHOOK_BASE", ...(path && { path }) },
-        });
-      expect(endpoint("in?token=abc123")).toEqual([
-        ["inline-secret", config("endpoint", "path")],
-      ]);
-      expect(endpoint()).toEqual([]);
-    });
+          endpoint: { env: "FORM_WEBHOOK_BASE", path: "in/hooks" },
+        },
+      ],
+      [
+        "an endpoint with no path",
+        { url: undefined, endpoint: { env: "FORM_WEBHOOK_BASE" } },
+      ],
+    ])("accepts %s", (_, config) => expect(webhook(config)).toEqual([]));
   });
 });

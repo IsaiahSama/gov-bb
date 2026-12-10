@@ -155,11 +155,33 @@ const fills = {
   coordinates: ["a hidden question", (q: Question) => q.kind === "hidden"],
 } as const;
 
-// Credentials go through a webhook's `auth` and a `secretEnv` (#9).
-const secret =
-  "authori[sz]ation|api[-_]?key|token|secret|password|credential|cookie|signature";
-const secretHeader = new RegExp(secret, "i");
-const secretQuery = new RegExp(`[?&][^=&#]*(?:${secret})`, "i");
+// Credentials go through a webhook's `auth` and a `secretEnv` (#9). A name
+// that holds any of these is taken for one. It is broad on purpose: a
+// harmless name such as X-Idempotency-Key is reported too.
+const secret = /auth|key|token|secret|pass|pwd|sig|cred|cookie|session/i;
+// A header value that starts with a credential scheme.
+const scheme = /^\s*(?:bearer|basic|token|digest)\b/i;
+// Every string in a value: a header may be an expression, such as a concat.
+const strings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(strings)
+      : [];
+// A URL's query parameter names, %-decoded as the server reads them.
+const queryNames = (target: string) =>
+  target
+    .split(/[?#]/)
+    .slice(1)
+    .join("&")
+    .split(/[&;]/)
+    .map((pair) =>
+      pair
+        .replace(/=.*/s, "")
+        .replace(/%([0-9a-f]{2})|\+/gi, (_match, hex?: string) =>
+          hex ? String.fromCharCode(parseInt(hex, 16)) : " ",
+        ),
+    );
 
 const hasOption = (node: Found["node"], option: string) =>
   !node ||
@@ -680,13 +702,15 @@ export function validateDefinition(
     path: Path,
   ) {
     for (const [name, value] of Object.entries(headers))
-      if (secretHeader.test(name) || /^(bearer|basic)\s/i.test(String(value)))
+      if (secret.test(name) || strings(value).some((text) => scheme.test(text)))
         report(
           "inline-secret",
           [...path, "headers", name],
           `A webhook sends credentials through \`auth\` with a secretEnv, never in a header`,
         );
-    if (secretQuery.test(String(url ?? endpoint?.path)))
+    if (
+      queryNames(url ?? endpoint?.path ?? "").some((name) => secret.test(name))
+    )
       report(
         "inline-secret",
         [...path, ...(url ? ["url"] : ["endpoint", "path"])],
