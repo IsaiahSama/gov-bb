@@ -24,10 +24,12 @@ import { richTextSchema } from "./rich-text";
  * - Every rule, and `required`, has its own `message`, in #81's RichText
  *   without links: a plain string, or text with answer references. The GOV.UK
  *   error summary wraps each message in a link, so a link in one would nest
- *   `<a>` in `<a>`. The runtime writes no
- *   wording of its own, except the date kind's input errors ("must be a real
- *   date", "Year must include 4 numbers", "Year must be 1900 or later"), which
- *   belong to reading a date (#113). Where v1 falls back to
+ *   `<a>` in `<a>`. The runtime writes no wording of its own, with two
+ *   exceptions. One is the Invalid messages, in the owner's wording (#112):
+ *   "Enter a number, like 1250 or 0.50" for a number, and "Check your answer"
+ *   for any other kind. The other is the date kind's input errors ("must be a
+ *   real date", "Year must include 4 numbers", "Year must be 1900 or later"),
+ *   which belong to reading a date (#113). Where v1 falls back to
  *   `defaultValidationMessage` or the GOV.UK date wording, the converter
  *   writes the sentence v1 shows, with a reference where v1 puts an answer in
  *   it (note 1). The cost: the API's 422 body and analytics' rebuilt messages
@@ -48,8 +50,8 @@ import { richTextSchema } from "./rich-text";
  *   the rule. One that is invalid (a bad date, a division by zero) fails it.
  *
  * Rules
- * - minLength, maxLength: the text's length in UTF-16 code units, untrimmed,
- *   as v1 counts it.
+ * - minLength, maxLength: the text's length in code points ("😀" is 1),
+ *   untrimmed, as v1 counts it: zod 4.6.7, through the root override.
  * - pattern: `new RegExp(pattern, flags)` matches the trimmed text. Flags are
  *   i, m, s, u and v: with g or y, `test` advances `lastIndex`.
  * - email, phone: today's checks (zod's email; libphonenumber, with Barbados

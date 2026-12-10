@@ -25,11 +25,14 @@ import {
  * - Invalid: the kind's Invalid message alone, under rule id "invalid".
  *   Only a number can arrive Invalid from the browser (".5", "1e3", #106), so
  *   only a number has its own wording. Any other kind is Invalid only in a
- *   crafted request.
+ *   crafted request. Both are the owner's wording (#112).
  * - An answer: every rule, in list order, each failure with its id and
- *   message. A rule tests each of the answer's values: each entry of a
- *   repeat, each line of opening hours. A value a rule can't read, such as a
- *   number under minLength, fails it; no converted rule meets one.
+ *   message. A repeated question runs each rule on each entry, and fails it
+ *   if any entry does. Within an answer, text rules test each line of opening
+ *   hours, count rules count a choice's selections or an upload's files, and
+ *   maxTotalFileSize totals one entry's files. A value a rule can't read,
+ *   such as a number under minLength or text under fileTypes, fails it; no
+ *   converted rule meets one.
  * - Bounds of minimum, maximum and equals are expressions (#107), evaluated
  *   once per run: inside a page repeat, pass the entry's resolvers in
  *   `context.entry`. A Missing bound skips its rule; an Invalid one, or one
@@ -44,7 +47,8 @@ import {
  * | `required` first; if it fails, only its message | the same                   | Kept |
  * | An empty answer skips every other rule | Missing skips them                  | Kept, except whitespace-only text, now Missing (#106, B5) |
  * | Other failures, in key order           | in list order, with their rule ids  | Kept |
- * | A number field's text read with `Number()`; ".5" or "1e3" passes, "abc" fails each number rule | Invalid: "Enter a number, like 1250 or 0.50" | Changed (owner decision on #112 to read numbers strictly; wording proposed there): one message, which replaces money-bds's "Enter the amount as a number, like 1250 or 1250.50" for those typings |
+ * | minLength, maxLength count code points (zod 4.6.7, through the root override) | the same: "😀" is 1 | Kept |
+ * | A number field's text read with `Number()`; ".5" or "1e3" passes, "abc" fails each number rule | Invalid: "Enter a number, like 1250 or 0.50" | Changed (owner decisions on #112: numbers read strictly, and this wording): one message, which replaces money-bds's "Enter the amount as a number, like 1250 or 1250.50" for those typings |
  * | A file entry that isn't a file fails each file rule | Invalid                  | Changed for crafted requests only |
  * | pattern compiled with "u", on the trimmed text; a bad regex fails | the authored flags, trimmed; the schema refuses a bad regex | Kept: the converter writes "u" |
  * | Text rules check each item of a list, skipping blanks | each value; the parser drops blanks | Kept |
@@ -59,7 +63,7 @@ import {
 export type RuleError = { ruleId: string; message: v2.RichText };
 
 const MB = 1_048_576;
-// Proposed on #112 for the owner, to suit plain numbers and money amounts.
+// The owner's wording (#112), for plain numbers and money amounts alike.
 const INVALID_NUMBER = "Enter a number, like 1250 or 0.50";
 const INVALID = "Check your answer";
 
@@ -103,25 +107,32 @@ const decimalPlaces = (n: number) => {
   return Math.max(0, (digits.split(".")[1]?.length ?? 0) - Number(exponent));
 };
 
+// Whether one answer, or one entry of a repeated question's, passes a rule.
 const passes = (
   rule: v2.ValidationRule,
-  answer: Value,
+  entry: Value,
   // Invalid matches no value, so it fails every rule that reads it.
   bound: Parsed | undefined,
 ): boolean => {
-  const values = Array.isArray(answer) ? answer : [answer];
+  const values = Array.isArray(entry) ? entry : [entry];
   const texts = (test: (text: string) => boolean) =>
     values.every((value) => typeof value === "string" && test(value));
   const numbers = (test: (n: number) => boolean) =>
     values.every((value) => typeof value === "number" && test(value));
-  // The file kind's parser lets only files through.
-  const files = values as FileAnswer[];
+  // A value that is an object but not a list is a file (#106).
+  const files = (test: (file: FileAnswer) => boolean) =>
+    values.every(
+      (value) =>
+        typeof value === "object" && !Array.isArray(value) && test(value),
+    );
+  // Code points, as v1's zod counts them.
+  const length = (text: string) => [...text].length;
 
   switch (rule.type) {
     case "minLength":
-      return texts((text) => text.length >= rule.value);
+      return texts((text) => length(text) >= rule.value);
     case "maxLength":
-      return texts((text) => text.length <= rule.value);
+      return texts((text) => length(text) <= rule.value);
     case "pattern": {
       const regex = new RegExp(rule.pattern, rule.flags);
       return texts((text) => regex.test(text.trim()));
@@ -147,7 +158,12 @@ const passes = (
         numbers((n) => (rule.inclusive === false ? n < bound : n <= bound))
       );
     case "equals":
-      return values.every((value) => value === bound);
+      // A list bound, such as another checkbox's answer: the same selections.
+      return Array.isArray(bound)
+        ? Array.isArray(entry) &&
+            entry.length === bound.length &&
+            entry.every((value) => bound.includes(value))
+        : values.every((value) => value === bound);
     case "minSelections":
     case "minFiles":
       return values.length >= rule.value;
@@ -155,13 +171,15 @@ const passes = (
     case "maxFiles":
       return values.length <= rule.value;
     case "fileTypes":
-      return files.every((file) => isAllowedFileType(file, rule.value));
+      return files((file) => isAllowedFileType(file, rule.value));
     case "maxFileSize":
-      return files.every((file) => file.size <= rule.value * MB);
-    case "maxTotalFileSize":
-      return (
-        files.reduce((total, file) => total + file.size, 0) <= rule.value * MB
-      );
+      return files((file) => file.size <= rule.value * MB);
+    case "maxTotalFileSize": {
+      // Sizes are 0 or more (#106), so the running total goes over the limit
+      // only if the whole total does.
+      let total = 0;
+      return files((file) => (total += file.size) <= rule.value * MB);
+    }
     default:
       // dateBefore, dateAfter, dateIn, minAge and maxAge are #113's.
       return true;
@@ -187,6 +205,7 @@ export const validateQuestion = (
     return required?.value
       ? [{ ruleId: "required", message: required.message }]
       : [];
+  const entries = question.repeat ? (answer as Value[]) : [answer];
   return validation.flatMap((rule) => {
     const bound =
       rule.type === "minimum" ||
@@ -195,7 +214,7 @@ export const validateQuestion = (
         ? evaluateExpression(rule.value, context)
         : undefined;
     if (bound === Missing) return [];
-    return passes(rule, answer, bound)
+    return entries.every((entry) => passes(rule, entry, bound))
       ? []
       : [{ ruleId: rule.id, message: rule.message }];
   });

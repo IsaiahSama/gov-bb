@@ -62,6 +62,7 @@ const OTHERS: Record<string, v2.Question> = {
   country: question("text"),
   password: question("text"),
   "income-frequency": FREQUENCY,
+  "other-checks": question("choice", choice("multiple", "a", "b", "c")),
 };
 
 // Raw answers are parsed by their question's kind, as the runtime does (#106).
@@ -282,12 +283,82 @@ describe("running", () => {
     );
   });
 
+  it("runs each rule on each entry of a repeated file question", () => {
+    const uploads = ask(
+      "file",
+      [
+        rule("fileTypes", { value: [".pdf"] }),
+        rule("maxFiles", { value: 1 }),
+        rule("maxFileSize", { value: 1, unit: "MB" }),
+        rule("maxTotalFileSize", { value: 1, unit: "MB" }),
+      ],
+      { repeat: { min: 1 } },
+    );
+    const half = (name: string) => file(name, MB / 2);
+    expect(check(uploads, [[half("a.pdf")], [half("b.pdf")]])).toEqual([]);
+    expect(check(uploads, [[half("a.pdf")], [half("b.exe")]])).toEqual(
+      failed("fileTypes"),
+    );
+    expect(
+      check(uploads, [[half("a.pdf")], [half("b.pdf"), half("c.pdf")]]),
+    ).toEqual(failed("maxFiles"));
+    expect(check(uploads, [[file("a.pdf", MB + 1)]])).toEqual(
+      failed("maxFileSize", "maxTotalFileSize"),
+    );
+  });
+
+  it("totals each entry's files on its own", () => {
+    const uploads = ask(
+      "file",
+      [rule("maxTotalFileSize", { value: 1, unit: "MB" })],
+      { repeat: { min: 1 } },
+    );
+    expect(check(uploads, [[file("a.pdf", MB)], [file("b.pdf", MB)]])).toEqual(
+      [],
+    );
+    expect(
+      check(uploads, [[file("a.pdf", MB)], [file("b.pdf", MB), file("c", 1)]]),
+    ).toEqual(failed("maxTotalFileSize"));
+  });
+
+  it("counts each entry's selections in a repeated checkbox question", () => {
+    const checks = ask(
+      "choice",
+      [
+        rule("minSelections", { value: 2 }),
+        rule("maxSelections", { value: 2 }),
+      ],
+      { ...choice("multiple", "a", "b", "c"), repeat: { min: 1 } },
+    );
+    expect(
+      check(checks, [
+        ["a", "b"],
+        ["b", "c"],
+      ]),
+    ).toEqual([]);
+    expect(check(checks, [["a"], ["b"]])).toEqual(failed("minSelections"));
+    expect(
+      check(checks, [
+        ["a", "b"],
+        ["a", "b", "c"],
+      ]),
+    ).toEqual(failed("maxSelections"));
+  });
+
   it("fails a value the rule can't read: no converted rule meets one", () => {
     expect(
       check(ask("number", [rule("minLength", { value: 1 })]), "5"),
     ).toEqual(failed("minLength"));
     expect(check(ask("text", [rule("integer")]), "5")).toEqual(
       failed("integer"),
+    );
+    const file = ask("text", [
+      rule("fileTypes", { value: [".pdf"] }),
+      rule("maxFileSize", { value: 1, unit: "MB" }),
+      rule("maxTotalFileSize", { value: 1, unit: "MB" }),
+    ]);
+    expect(check(file, "a.pdf")).toEqual(
+      failed("fileTypes", "maxFileSize", "maxTotalFileSize"),
     );
   });
 
@@ -568,9 +639,13 @@ describe("ported from rules/string.spec.ts", () => {
       expect(check(minLength(1), undefined)).toEqual([]);
     });
 
-    it("counts the text untrimmed, in UTF-16 code units", () => {
+    it("counts the text untrimmed, in code points, as v1's zod does", () => {
       expect(check(minLength(3), " a ")).toEqual([]);
-      expect(check(maxLength(1), "😀")).toEqual(failed("maxLength"));
+      expect(check(maxLength(1), "😀")).toEqual([]);
+      expect(check(maxLength(1), "😀😀")).toEqual(failed("maxLength"));
+      // components/first-name's minLength 2, and job-interests' minLength 4.
+      expect(check(minLength(2), "𠀋")).toEqual(failed("minLength"));
+      expect(check(minLength(4), "😀😀")).toEqual(failed("minLength"));
     });
   });
 
@@ -818,6 +893,22 @@ describe("ported from rules/number.spec.ts", () => {
 
     it("never equals a number and its text (v2: typed, #7)", () => {
       expect(check(equals("text", 5), "5")).toEqual(failed("equals"));
+    });
+
+    it("matches another checkbox's answer when the same options are selected", () => {
+      const same = equals(
+        "choice",
+        { answer: "other-checks" },
+        choice("multiple", "a", "b", "c"),
+      );
+      const others = { "other-checks": ["b", "a"] };
+      expect(check(same, ["a", "b"], others)).toEqual([]);
+      expect(check(same, ["a"], others)).toEqual(failed("equals"));
+      expect(check(same, ["a", "c"], others)).toEqual(failed("equals"));
+      const text = equals("text", { answer: "other-checks" });
+      expect(check(text, "a", { "other-checks": ["a"] })).toEqual(
+        failed("equals"),
+      );
     });
   });
 
