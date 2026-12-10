@@ -52,9 +52,12 @@ describe("readAnswer", () => {
       expect(readAnswer(VALUES, "children.0")).toBeUndefined();
     });
 
-    it("reads a repeat entry by its index, as json-logic's values.step.0.field does", () => {
+    // v1's payment walk read a longer path to its end, lists included.
+    it("walks a longer path into a repeat entry or a list answer", () => {
       expect(readAnswer(VALUES, "children.1.name")).toBe("Grace");
       expect(readAnswer(VALUES, "children.2.name")).toBeUndefined();
+      expect(readAnswer(VALUES, "about-you.phones.0")).toBe("421-1234");
+      expect(readAnswer(VALUES, "about-you.email.0")).toBeUndefined();
     });
   });
 
@@ -123,18 +126,23 @@ describe("writeAnswer", () => {
     expect(writeAnswer(VALUES, at("no-such-question"), "x")).toBe(VALUES);
   });
 
-  it("sets a v2 reference's answer, inside a repeat's current entry too", () => {
+  it("sets a v2 reference's answer", () => {
     expect(writeAnswer({}, at("your-email"), "e")).toEqual({
       "about-you": { email: "e" },
     });
+  });
 
-    const out = writeAnswer(
-      VALUES,
-      at("child-name", undefined, { page: "child-page", index: 1 }),
-      "Hopper",
+  // Nothing writes inside a repeat yet: the catchment fill writes a step's
+  // own field.
+  it("refuses a v2 reference on a repeating page and a longer v1 path", () => {
+    const entry = { page: "child-page", index: 1 };
+    expect(() =>
+      writeAnswer(VALUES, at("child-name", undefined, entry), "x"),
+    ).toThrow(/"child-name" is not a page's own answer/);
+    expect(() => writeAnswer(VALUES, at("child-name"), "x")).toThrow();
+    expect(() => writeAnswer(VALUES, "children.0.name", "x")).toThrow(
+      /"children.0.name" is not a page's own answer/,
     );
-    expect(out.children).toEqual([{ name: "Ada" }, { name: "Hopper" }]);
-    expect(VALUES.children).toEqual([{ name: "Ada" }, { name: "Grace" }]);
   });
 });
 

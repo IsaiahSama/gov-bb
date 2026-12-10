@@ -24,12 +24,15 @@ import {
  * config alone.
  */
 
-/** Reads a `"stepId.fieldId"` path out of the submission values, as text. */
+/** Reads a `"stepId.fieldId"` path out of the submission values, as text.
+ * A path with more than one "." reads nothing, as in v1. */
 export function readPath(
   values: SubmissionValues,
   path: string,
 ): string | null {
-  return answerText(readAnswer(values, path));
+  return path.split(".").length === 2
+    ? answerText(readAnswer(values, path))
+    : null;
 }
 
 /** Joins one or more paths (e.g. first + last name) into a single string. */

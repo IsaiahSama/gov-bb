@@ -328,15 +328,19 @@ export class EmailProcessor implements ISubmissionProcessor {
   /**
    * Resolves a recipient from submitted answer values.
    *
-   * recipientField format: "stepId.fieldId". On a repeatable step it yields
-   * `undefined` (see readAnswer), which the caller treats as an unresolved
+   * recipientField format: "stepId.fieldId". Only its first two segments are
+   * read, as v1 did. On a repeatable step that yields `undefined`, for
+   * "stepId.0.fieldId" too, which the caller treats as an unresolved
    * recipient.
    */
   private resolveSubmittedRecipient(
     payload: SubmissionCreatedEvent,
     recipientField: string,
   ): string | undefined {
-    return readAnswer(payload.values, recipientField) as string | undefined;
+    return readAnswer(
+      payload.values,
+      recipientField.split(".", 2).join("."),
+    ) as string | undefined;
   }
 
   /**

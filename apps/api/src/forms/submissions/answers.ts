@@ -7,9 +7,12 @@ import type { SubmissionValues } from "./submissions.types";
  * entries are a list under its key (#7). v1's step and field ids are those
  * keys.
  *
- * - A v1 path is "stepId.fieldId". "stepId.fieldId" on a repeating step
- *   reads nothing, as every v1 reader does; "stepId.0.fieldId" reads entry 0,
- *   as the payment processor and json-logic's `values.step.0.field` do.
+ * - A v1 path is "stepId.fieldId". On a repeating step it reads nothing, as
+ *   every v1 reader did. A longer path walks to its end, through lists too,
+ *   as the payment processor's walk did: "stepId.0.fieldId" reads entry 0,
+ *   and "stepId.fieldId.0" a list answer's first item. v1's other readers
+ *   read a longer path their own way, and keep it: CAMS reads nothing, and
+ *   email reads its first two segments.
  * - A v2 answer reference (#68) names a question by its form-unique id, so it
  *   is read against the form. A question on a repeating page is read only in
  *   the entry being evaluated (`entry`, the page's id and the entry's
@@ -32,26 +35,33 @@ export type AnswerAt =
 
 type Path = (string | number)[];
 
-function pathOf(at: AnswerAt): Path | undefined {
-  if (typeof at === "string") return at.split(".");
-  const { reference, form, entry } = at;
+// A v2 reference's question and the page it sits on.
+function find({ reference, form }: Exclude<AnswerAt, string>) {
   for (const page of form.steps) {
     const question = page.elements.find(({ id }) => id === reference.answer);
-    if (!question) continue;
-    const [pageKey, key] = [v2.effectiveKey(page), v2.effectiveKey(question)];
-    if (!page.repeat) return [pageKey, key];
-    return reference.scope !== "form" && entry?.page === page.id
-      ? [pageKey, entry.index, key]
-      : undefined;
+    if (question) return { page, question };
   }
   return undefined;
+}
+
+function pathOf(at: AnswerAt): Path | undefined {
+  if (typeof at === "string") return at.split(".");
+  const found = find(at);
+  if (!found) return undefined;
+  const { page, question } = found;
+  const [pageKey, key] = [v2.effectiveKey(page), v2.effectiveKey(question)];
+  if (!page.repeat) return [pageKey, key];
+  const { reference, entry } = at;
+  return reference.scope !== "form" && entry?.page === page.id
+    ? [pageKey, entry.index, key]
+    : undefined;
 }
 
 const isGroup = (node: unknown): node is Record<string, unknown> =>
   typeof node === "object" && node !== null && !Array.isArray(node);
 
-/** The answer at `at`, or undefined. An answer is read from a page group or
- * a repeat entry, never from a list. */
+/** The answer at `at`, or undefined. A two-segment path reads from a page
+ * group, never from a list. */
 export function readAnswer(values: SubmissionValues, at: AnswerAt): unknown {
   const path = pathOf(at);
   if (!path || path.length < 2) return undefined;
@@ -64,31 +74,35 @@ export function readAnswer(values: SubmissionValues, at: AnswerAt): unknown {
           : undefined,
       values,
     );
-  return isGroup(group) ? group[path[path.length - 1]] : undefined;
+  return isGroup(group) || (Array.isArray(group) && path.length > 2)
+    ? (group as Record<string | number, unknown>)[path[path.length - 1]]
+    : undefined;
 }
 
-// Copies each level on the way down. A field's group that isn't one becomes
-// a new group, as v1's catchment fill did.
-function put(node: unknown, [key, ...rest]: Path, value: unknown): unknown {
-  if (rest.length === 0)
-    return { ...(isGroup(node) ? node : {}), [key]: value };
-  const copy = (
-    Array.isArray(node) ? [...node] : { ...(isGroup(node) ? node : {}) }
-  ) as Record<string | number, unknown>;
-  copy[key] = put(copy[key], rest, value);
-  return copy;
-}
-
-/** A copy of `values` with `value` at `at`; `values` itself when `at`
- * names no answer. */
+/**
+ * A copy of `values` with `value` as a page's answer; `values` itself when
+ * `at` names no answer. A step that isn't a group becomes a new group, as
+ * v1's catchment fill did. Only the catchment fill writes, to a step's own
+ * field, so a v2 reference on a repeating page and a path of three or more
+ * segments throw.
+ */
 export function writeAnswer(
   values: SubmissionValues,
   at: AnswerAt,
   value: unknown,
 ): SubmissionValues {
+  if (typeof at === "string" ? at.split(".").length > 2 : find(at)?.page.repeat)
+    throw new Error(
+      `writeAnswer: "${typeof at === "string" ? at : at.reference.answer}" is not a page's own answer`,
+    );
   const path = pathOf(at);
   if (!path || path.length < 2) return values;
-  return put(values, path, value) as SubmissionValues;
+  const [page, question] = path;
+  const group = values[page];
+  return {
+    ...values,
+    [page]: { ...(isGroup(group) ? group : {}), [question]: value },
+  };
 }
 
 /**
