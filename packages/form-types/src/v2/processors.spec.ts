@@ -457,6 +457,21 @@ describe("v2 checkCamsFormData", () => {
     ).toEqual([]);
   });
 
+  it("skips a component ref whose overrides don't submit it (#8)", () => {
+    const ref = (submit: boolean) => ({
+      type: "question",
+      ref: "components/parish",
+      id: "business-parish",
+      key: "parish",
+      overrides: { submit },
+    });
+    const form = (submit: boolean) => ({
+      steps: [applicant, { id: "business", elements: [ref(submit)] }],
+    });
+    expect(check(form(false))).toEqual([]);
+    expect(check(form(true))).toHaveLength(1);
+  });
+
   // A ref with no id takes its component's name (#8, #84).
   it("names a component ref by its effective id", () => {
     const ref = { type: "question", ref: "components/parish" };

@@ -292,7 +292,8 @@ export type CamsForm = {
  * `form_data` hoists every included step's answers to the top level, beside
  * each repeating step's key, so v1 keeps only the last answer for a key that
  * repeats (#9). Keys may repeat across steps (#64), so this is checked
- * against the form. A question with `submit: false` sends nothing (#84).
+ * against the form. A question with `submit: false` sends nothing (#84), nor
+ * does a ref whose overrides set it (#8).
  */
 export function checkCamsFormData(
   form: CamsForm,
@@ -320,6 +321,9 @@ export function checkCamsFormData(
           if (
             element.type === "question" &&
             element.submit !== false &&
+            // ponytail: a ref's overrides only. A component that sets
+            // `submit: false` itself would need the registry passed in.
+            element.overrides?.submit !== false &&
             !lifted.has(effectiveId(element))
           )
             add(effectiveKey(element));

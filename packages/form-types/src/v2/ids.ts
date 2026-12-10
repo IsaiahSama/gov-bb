@@ -48,6 +48,7 @@ type ElementIds = (Identified | RefIdentified) & {
   hint?: unknown;
   config?: object;
   submit?: boolean;
+  overrides?: { submit?: boolean };
 };
 
 /**
