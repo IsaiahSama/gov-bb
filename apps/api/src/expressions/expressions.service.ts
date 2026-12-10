@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import jsonLogic from "json-logic-js";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Processor, ResolvedProcessor } from "@govtech-bb/form-types";
 import { resolvedProcessorSchema, v2 } from "@govtech-bb/form-types";
 import {
@@ -67,7 +67,7 @@ export class ExpressionsService {
       try {
         return checked(
           v2.resolvedProcessorSchema,
-          evaluateV2(p as v2.Processor, context),
+          evaluateV2(p as v2.Processor, context, i),
           i,
           p.type,
         );
@@ -79,14 +79,24 @@ export class ExpressionsService {
 }
 
 /**
- * Evaluates the fields processors.ts types as expressions. An email's
- * expression recipient is left as it is, so it still fails the check: an
- * answer-derived address would get the MDA summary (owner question on #218).
- * A Missing or Invalid value fails the check, an optional `subject` too.
- * So does a header value HTTP can't carry unchanged: the schema holds the
- * rule a literal is checked against when the definition is saved (#225).
+ * Evaluates the fields processors.ts types as expressions. A Missing or
+ * Invalid value fails the check, an optional `subject` too. So does a header
+ * value HTTP can't carry unchanged: the schema holds the rule a literal is
+ * checked against when the definition is saved (#225).
+ *
+ * An email's expression recipient, such as the textbook grant's lookup on
+ * the school, becomes the address it picks, which the handler sends as a
+ * fixed one: the MDA summary, with uploads, as v1 sends it (#247). It must
+ * be one email address, or the entry fails. A definition whose recipient
+ * reads an answer is refused when it loads (#240), and the listener refuses
+ * one again. The bare `{ answer }` receipt, `departmentEmail` and `contact`
+ * are the handler's to read.
  */
-function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
+function evaluateV2(
+  p: v2.Processor,
+  context: ExpressionContext,
+  i: number,
+): unknown {
   const value = (expression: v2.Expression) =>
     evaluateExpression(expression, context);
   switch (p.type) {
@@ -119,9 +129,26 @@ function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
       };
     }
     case "email": {
-      const { subject } = p.config;
-      if (subject === undefined) return p;
-      return { ...p, config: { ...p.config, subject: value(subject) } };
+      const { recipient, subject } = p.config;
+      const config = { ...p.config };
+      if (
+        typeof recipient === "object" &&
+        !(
+          "answer" in recipient ||
+          "context" in recipient ||
+          "contact" in recipient
+        )
+      ) {
+        const address = value(recipient);
+        // Never the value in the message: it can be any text.
+        if (!z.email().safeParse(address).success)
+          throw new BadRequestException(
+            `Processor[${i}] (email) failed post-resolution validation: config.recipient doesn't resolve to one email address`,
+          );
+        config.recipient = address as string;
+      }
+      if (subject !== undefined) config.subject = value(subject) as string;
+      return { ...p, config };
     }
     default:
       return p;

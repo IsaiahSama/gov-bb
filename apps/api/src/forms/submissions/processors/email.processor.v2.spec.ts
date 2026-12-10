@@ -1,7 +1,20 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import type { ConfigService } from "@nestjs/config";
 import type { SendEmailCommand } from "@aws-sdk/client-sesv2";
-import type { v2 } from "@govtech-bb/form-types";
+import {
+  v2,
+  type Processor,
+  type ServiceContractRecipe,
+} from "@govtech-bb/form-types";
+import {
+  REGISTRY_COMPONENTS_V2,
+  SCHOOL_EMAILS,
+  SCHOOL_EMAIL_FALLBACK,
+} from "@govtech-bb/registry";
+import { ExpressionsService } from "@/expressions/expressions.service";
 import { hydrateDefinition } from "@/registry/hydrate-definition";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { NotificationOutcome } from "@/database/entities/notification-log.entity";
 import {
   V2_ID,
@@ -9,8 +22,10 @@ import {
 } from "@/forms/form-definitions/__fixtures__/v2-definition";
 import {
   WORKED_EXAMPLE_ANSWERS,
+  submitV2,
   v1Recipe,
 } from "@/forms/form-definitions/__fixtures__/v2-submission";
+import { readBackV2 } from "../read-back-v2";
 import type {
   SubmissionCreatedEvent,
   SubmissionValues,
@@ -395,7 +410,7 @@ describe("v2 email entries", () => {
     expect(sent).not.toContain("Unit one");
   });
 
-  // The listener evaluates expressions (#218), but not a recipient's: an
+  // The listener evaluates expressions (#218), a recipient's too (#247): an
   // entry that reaches the handler still holding one is refused.
   it.each([
     [
@@ -452,6 +467,150 @@ describe("v2 email entries", () => {
         recipientKind: "literal",
         error: 'Could not resolve recipient at "literal"',
       }),
+    ]);
+  });
+});
+
+/* ── the textbook grant's school email (#247) ────────────────────────────── */
+
+describe("the textbook grant's emails go where v1 sends them", () => {
+  const FORM_ID = "get-a-primary-school-textbook-grant";
+  const recipe = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, `../../form-definitions/recipes/${FORM_ID}.json`),
+      "utf8",
+    ),
+  ) as ServiceContractRecipe;
+  const v1Processors = recipe.processors as Processor[];
+  // Its three emails as #9's table converts them (v2-processors.spec.ts).
+  const [receipt, school, mda] = v1Processors.map((p) => {
+    const { subject, label } = p.config as { subject: string; label: string };
+    return { subject, label };
+  });
+  const processors = [
+    { recipient: { answer: "applicant-email" }, ...receipt },
+    {
+      recipient: {
+        op: "lookup",
+        args: [{ answer: "child-school" }],
+        entries: Object.entries(SCHOOL_EMAILS).map(([key, value]) => ({
+          key,
+          value,
+        })),
+        fallback: SCHOOL_EMAIL_FALLBACK,
+      },
+      ...school,
+    },
+    { recipient: { context: "departmentEmail" }, ...mda },
+  ].map((config) => ({ type: "email", config }));
+  // The pages those emails read, as the recipe asks them.
+  const source = {
+    schemaVersion: 2,
+    id: FORM_ID,
+    title: recipe.title,
+    mode: "application",
+    locale: "en-GB",
+    timeZone: "America/Barbados",
+    settings: { visibility: "preview", hiddenAnswers: "retain" },
+    steps: [
+      {
+        id: "applicant-details",
+        role: "questions",
+        title: "Your details",
+        elements: [
+          { type: "question", ref: "components/email", id: "applicant-email" },
+        ],
+      },
+      {
+        id: "school-details",
+        role: "questions",
+        title: "Tell us about the school",
+        elements: [
+          {
+            type: "question",
+            ref: "components/primary-school",
+            id: "child-school",
+          },
+        ],
+      },
+      {
+        id: "check-your-answers",
+        role: "review",
+        title: "Check",
+        elements: [],
+      },
+      {
+        id: "submission-confirmation",
+        role: "confirmation",
+        title: "Submitted",
+        elements: [],
+      },
+    ],
+    processors,
+  } as unknown as v2.FormDefinition;
+  const definition = hydrateDefinition(source);
+  // The options are SCHOOL_EMAILS' keys, so only a school the map lacks
+  // reaches the fallback: v1 sends it there.
+  const question = definition.steps[1].elements[0] as v2.Question & {
+    options: unknown[];
+  };
+  question.options.push({
+    id: "not-listed",
+    label: "Not listed",
+    value: "not-listed",
+  });
+  const both = { contract: hydrateForm(recipe), definition } as Awaited<
+    ReturnType<typeof forms>
+  >;
+  const expressions = new ExpressionsService();
+
+  it("is a definition the API loads", () => {
+    expect(v2.validateDefinition(source, REGISTRY_COMPONENTS_V2)).toEqual([]);
+  });
+
+  it.each([
+    ...Object.entries(SCHOOL_EMAILS),
+    ["not-listed", SCHOOL_EMAIL_FALLBACK],
+  ])("for %s, sends the school's email to %s", async (key, address) => {
+    const values: SubmissionValues = {
+      "applicant-details": { "applicant-email": "jane@example.com" },
+      "school-details": { "child-school": key },
+    };
+    // v1: the listener resolves the recipe's json-logic, then each entry
+    // sends.
+    const v1 = expressions.resolveProcessors(v1Processors, { values });
+    // v2: the listener evaluates the stored submission's expressions.
+    const stored = await submitV2(definition, values, {
+      processors: processors as never,
+    });
+    const v2Resolved = expressions.resolveProcessorsV2(
+      stored.processors,
+      readBackV2(definition, stored).context,
+    );
+    expect(v2Resolved.filter((p) => p instanceof Error)).toEqual([]);
+
+    const sent = async (version: 1 | 2, resolved: unknown[], i: number) => {
+      const result = await run(both, {
+        ...event(version, resolved, values, i),
+        formId: FORM_ID,
+      });
+      return {
+        ...result,
+        to: (result.sends as { Destination: { ToAddresses: string[] } }[]).map(
+          (s) => s.Destination.ToAddresses,
+        ),
+      };
+    };
+    for (const i of [0, 1, 2])
+      expect(await sent(2, v2Resolved, i)).toEqual(await sent(1, v1, i));
+    // Not equal by both doing nothing.
+    const runs = await Promise.all(
+      [0, 1, 2].map((i) => sent(2, v2Resolved, i)),
+    );
+    expect(runs.map(({ to, templates }) => ({ to, templates }))).toEqual([
+      { to: [["jane@example.com"]], templates: [RECEIPT] },
+      { to: [[address]], templates: [SUMMARY] },
+      { to: [["testing@govtech.bb"]], templates: [SUMMARY] },
     ]);
   });
 });

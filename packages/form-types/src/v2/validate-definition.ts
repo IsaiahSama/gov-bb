@@ -1,6 +1,10 @@
 import type { Condition, Expression } from "./expressions";
 import type { z } from "zod";
-import { formDefinitionSchema, formShapeSchema } from "./form";
+import {
+  formDefinitionSchema,
+  formShapeSchema,
+  type FormDefinition,
+} from "./form";
 import { effectiveId } from "./ids";
 import type { LogicAction } from "./logic";
 import type { Page } from "./pages";
@@ -312,6 +316,52 @@ const underOf = (node: Found["node"]) => {
 const hasOption = (node: Found["node"], option: string) =>
   !node ||
   (node.kind === "choice" && node.options.some(({ id }) => id === option));
+
+/**
+ * Whether an email recipient other than the bare `{ answer }` receipt can
+ * hold an answer's text, directly or through calculated values: their
+ * expressions and the setValue rules that set them, enabled or not. A
+ * lookup's key only picks one of its entries, so only the entries and
+ * fallback count. Such a recipient would get every answer and file, so
+ * `validateDefinition` refuses it (#240), and the API won't send to it
+ * (#247).
+ */
+export function recipientCarriesAnswer(
+  recipient: Extract<Processor, { type: "email" }>["config"]["recipient"],
+  form: Pick<FormDefinition, "calculated" | "logic">,
+): boolean {
+  if (
+    typeof recipient !== "object" ||
+    "answer" in recipient ||
+    "context" in recipient ||
+    "contact" in recipient
+  )
+    return false;
+  // `seen` stops a loop of values.
+  const carries = (value: Expression, seen: Set<string>): boolean => {
+    if (typeof value !== "object" || "context" in value) return false;
+    if ("answer" in value) return true;
+    if ("value" in value) {
+      if (seen.has(value.value)) return false;
+      seen.add(value.value);
+      const found = form.calculated?.find(({ id }) => id === value.value);
+      const set = (form.logic ?? []).flatMap(({ actions }) =>
+        actions.flatMap((a) =>
+          a.type === "setValue" && a.target === value.value ? [a.value] : [],
+        ),
+      );
+      return [...(found ? [found.expression] : []), ...set].some((v) =>
+        carries(v, seen),
+      );
+    }
+    if (value.op === "lookup")
+      return [...value.entries.map((e) => e.value), value.fallback].some((v) =>
+        carries(v, seen),
+      );
+    return value.args.some((v: Expression) => carries(v, seen));
+  };
+  return carries(recipient, new Set());
+}
 
 /**
  * Every issue in a v2 definition, checked against the registry's
@@ -994,56 +1044,21 @@ export function validateDefinition(
       read(r, homeOf(value.scope));
   });
 
-  // Whether an expression's value can hold an answer's text, directly or
-  // through calculated values: their expressions and the setValue rules that
-  // set them, enabled or not. A lookup's key only picks one of its entries,
-  // so only the entries and fallback count. `seen` stops a loop of values.
-  const carriesAnswer = (value: Expression, seen: Set<string>): boolean => {
-    if (typeof value !== "object" || "context" in value) return false;
-    if ("answer" in value) return true;
-    if ("value" in value) {
-      if (seen.has(value.value)) return false;
-      seen.add(value.value);
-      const found = form.calculated?.find(({ id }) => id === value.value);
-      const set = (form.logic ?? []).flatMap(({ actions }) =>
-        actions.flatMap((a) =>
-          a.type === "setValue" && a.target === value.value ? [a.value] : [],
-        ),
-      );
-      return [...(found ? [found.expression] : []), ...set].some((v) =>
-        carriesAnswer(v, seen),
-      );
-    }
-    if (value.op === "lookup")
-      return [...value.entries.map((e) => e.value), value.fallback].some((v) =>
-        carriesAnswer(v, seen),
-      );
-    return value.args.some((v: Expression) => carriesAnswer(v, seen));
-  };
-
   // Processors run once, outside any repeat.
   form.processors?.forEach((processor, i) => {
     const path = ["processors", i, "config"];
     for (const r of reads(processor, ["processors", i])) read(r, "");
     // Any recipient but the bare receipt gets every answer and file, so an
     // applicant can't choose it (#240).
-    if (processor.type === "email") {
-      const { recipient } = processor.config;
-      if (
-        typeof recipient === "object" &&
-        !(
-          "answer" in recipient ||
-          "context" in recipient ||
-          "contact" in recipient
-        ) &&
-        carriesAnswer(recipient, new Set())
-      )
-        report(
-          "answer-recipient",
-          [...path, "recipient"],
-          "An email recipient other than the applicant's own { answer } gets every answer and file, so it can't come from an answer. A lookup on an answer may pick one of its fixed addresses",
-        );
-    }
+    if (
+      processor.type === "email" &&
+      recipientCarriesAnswer(processor.config.recipient, form)
+    )
+      report(
+        "answer-recipient",
+        [...path, "recipient"],
+        "An email recipient other than the applicant's own { answer } gets every answer and file, so it can't come from an answer. A lookup on an answer may pick one of its fixed addresses",
+      );
     if (processor.type === "cams") {
       const {
         applicant,

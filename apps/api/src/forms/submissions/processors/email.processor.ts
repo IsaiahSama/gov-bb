@@ -216,9 +216,11 @@ export class EmailProcessor implements ISubmissionProcessor {
   /**
    * A v2 entry (#22), checked again with v2's `resolvedProcessorSchema`, as
    * the listener checks the snapshot. The listener evaluates the subject
-   * (#218) but not an expression recipient, so an entry still holding an
-   * expression fails here; the snapshot can't change, so it fails
-   * non-retryably. The audience follows the recipient's kind, as in v1.
+   * (#218) and an expression recipient, such as a lookup on the school,
+   * which arrives as the address it picked (#247). So an entry still holding
+   * an expression was never evaluated; the snapshot can't change, so it
+   * fails non-retryably. The audience follows the recipient's kind, as in
+   * v1: a picked address is a fixed one, and gets the MDA summary.
    */
   private recipientV2(
     payload: SubmissionCreatedEvent,

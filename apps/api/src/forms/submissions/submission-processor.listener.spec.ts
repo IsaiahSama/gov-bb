@@ -154,7 +154,13 @@ const feeForm = {
     },
     { id: "check-your-answers", role: "review", title: "Check", elements: [] },
   ],
-  logic: [],
+  logic: [
+    {
+      id: "band-b-inbox",
+      when: { op: "selected", question: "band", option: "b" },
+      actions: [{ type: "setValue", target: "inbox", value: "b@mes.gov.bb" }],
+    },
+  ],
   calculated: [
     {
       id: "fee",
@@ -164,6 +170,17 @@ const feeForm = {
         args: [{ answer: "band" }],
         entries: [{ key: "a", value: 10 }],
         fallback: 25,
+      },
+    },
+    // A unit's inbox, picked by band, which the rule above sets for "b".
+    {
+      id: "inbox",
+      valueType: "string",
+      expression: {
+        op: "lookup",
+        args: [{ answer: "band" }],
+        entries: [{ key: "a", value: "a@mes.gov.bb" }],
+        fallback: "other@mes.gov.bb",
       },
     },
   ],
@@ -769,8 +786,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
         headers: { "X-Hidden": { answer: "hidden" } },
       },
     };
-    // Refused until the owner answers on #218: an answer-derived address
-    // would get the MDA summary.
+    // "Jane" is no email address (#247).
     const expressionRecipient = {
       type: "email",
       config: { recipient: { op: "toText", args: [{ answer: "name" }] } },
@@ -808,6 +824,66 @@ describe("SubmissionProcessorListener — v2 form", () => {
       2,
     );
     expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0, 1, 3]);
+  });
+
+  // #247: a calculated value reads as form-runtime reads it, setValue rules
+  // included.
+  it.each([
+    ["its expression", "a", "a@mes.gov.bb"],
+    ["a setValue rule that targets it", "b", "b@mes.gov.bb"],
+  ])(
+    "queues an email to a calculated value, set by %s",
+    async (_, band, address) => {
+      const event = await submitV2(
+        feeForm,
+        { about: { name: "Jane", band } },
+        {
+          processors: [
+            { type: "email", config: { recipient: { value: "inbox" } } },
+          ] as unknown as Processor[],
+        },
+      );
+
+      const { enqueue, repo } = await dispatch(event);
+
+      expect(enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          processors: [{ type: "email", config: { recipient: address } }],
+        }),
+        "email",
+        0,
+      );
+      expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
+    },
+  );
+
+  // The definition check refuses this when it loads (#240). Here the
+  // address is valid, so only the listener's own check stops it.
+  it("fails an email whose recipient reads an answer, though it resolves to an address", async () => {
+    const event = await store([
+      {
+        type: "email",
+        config: {
+          recipient: {
+            op: "concat",
+            args: [{ answer: "name" }, "@mes.gov.bb"],
+          },
+        },
+      },
+    ]);
+    const logged = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+
+    const { enqueue, repo } = await dispatch(event);
+
+    const [[, error]] = logged.mock.calls;
+    logged.mockRestore();
+    expect(error).toEqual(
+      new Error("Processor[0] (email) recipient reads an answer"),
+    );
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(repo.markProcessorsFailed).toHaveBeenCalledWith("sub-1", [0]);
   });
 
   it("records every non-gating entry failed, with or without a handler, when the form's v2 definition is gone (#224)", async () => {
