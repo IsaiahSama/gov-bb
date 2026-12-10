@@ -18,7 +18,12 @@ const choice = (
   options: [string, unknown][],
 ) =>
   question(id, "choice", {
-    options: options.map(([value, label]) => ({ id: value, label, value })),
+    // An id unlike its value, so a lookup by id can't pass for one by value.
+    options: options.map(([value, label]) => ({
+      id: `option-${value}`,
+      label,
+      value,
+    })),
     config: {
       selection,
       presentation: selection === "single" ? "radio" : "checkboxes",
@@ -271,6 +276,24 @@ describe("the date format", () => {
       "9 December 2026",
     );
   });
+
+  it.each(["", "garbage"])(
+    "shows the fallback for a submittedAt Date can't read, %j",
+    (submittedAt) => {
+      const fallback = "today";
+      const date = { type: "date", style: "long" };
+      expect(
+        show(
+          { context: "submittedAt", format: date, fallback },
+          {},
+          { submittedAt },
+        ),
+      ).toBe("today");
+      expect(
+        show({ context: "submittedAt", fallback }, {}, { submittedAt }),
+      ).toBe("today");
+    },
+  );
 });
 
 describe("the choice-label format", () => {

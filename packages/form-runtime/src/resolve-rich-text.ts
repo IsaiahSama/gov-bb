@@ -1,4 +1,4 @@
-import type { v2 } from "@govtech-bb/form-types";
+import { v2 } from "@govtech-bb/form-types";
 import type { ConditionContext } from "./evaluate-condition";
 import { evaluateExpression } from "./evaluate-expression";
 import {
@@ -19,7 +19,8 @@ import {
  *
  * - A reference reads through the expression evaluator (#107), with its
  *   resolvers, repeat entry and pinned `today`. Missing or Invalid shows its
- *   `fallback`, or nothing. Its marks apply to the fallback too.
+ *   `fallback`, or nothing. Its marks apply to the fallback too. A
+ *   `submittedAt` that `Date` can't read is Invalid: Intl would throw on it.
  * - With no format, a value shows as stored. A list (a multiple choice, a
  *   repeat) shows each item, joined by ", "; a file shows its name.
  * - number and date read in the form's `locale`, en-BB when not given; a
@@ -37,7 +38,8 @@ import {
  *   renderers (#67, #78) build its items, then resolve them here.
  * - Nothing is markdown. `segmentsToHtml` escapes all text and every href,
  *   so an answer can never add markup or a link. A link outside https,
- *   http, mailto and tel (rich-text.ts's schema) shows as its text alone.
+ *   http, mailto and tel (rich-text.ts's `SAFE_LINK_PATTERN`) shows as its
+ *   text alone.
  *
  * From v1 (`packages/form-conditions/src/confirmation-markdown.ts`,
  * `packages/expressions/src/operations/currency.ts`).
@@ -70,8 +72,6 @@ export type RichTextContext = ConditionContext & {
   landingUrl?: string;
 };
 
-// rich-text.ts's link schema, checked again on the resolved href.
-const SAFE_LINK = /^(?:https?:\/\/|mailto:|tel:)\S+$/;
 const TAGS = {
   bold: "strong",
   italic: "em",
@@ -149,7 +149,12 @@ const display = (reference: Reference, context: RichTextContext): string => {
     "context" in reference && reference.context === "polyclinic"
       ? (context.polyclinic ?? Missing)
       : evaluateExpression(reference, context);
-  if (value === Missing || value === Invalid) return reference.fallback ?? "";
+  const unreadable =
+    "context" in reference &&
+    reference.context === "submittedAt" &&
+    Number.isNaN(Date.parse(String(value)));
+  if (value === Missing || value === Invalid || unreadable)
+    return reference.fallback ?? "";
   const id = "answer" in reference ? reference.answer : "";
   return show(value, reference.format, id, context);
 };
@@ -178,7 +183,9 @@ export const resolveRichText = (
       const content = (
         typeof part.content === "string" ? [part.content] : part.content
       ).flatMap((item) => inline(item, context));
-      return SAFE_LINK.test(href) ? [{ link: href, content }] : content;
+      return v2.SAFE_LINK_PATTERN.test(href)
+        ? [{ link: href, content }]
+        : content;
     },
   );
 
@@ -203,7 +210,10 @@ export const segmentsToHtml = (segments: Segment[]) =>
     )
     .join("");
 
-/** Segments as plain text, for the printed answers: a break is a newline. */
+/**
+ * Segments as plain text, for the printed answers: a break is a newline and
+ * a link its text. A plain-text email would write a link as "text (url)".
+ */
 export const segmentsToText = (segments: Segment[]): string =>
   segments
     .flatMap((segment) => ("link" in segment ? segment.content : [segment]))
