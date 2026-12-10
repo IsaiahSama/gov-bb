@@ -5,7 +5,13 @@ import {
   SAFE_URL_ERROR,
 } from "../processor.type";
 import { expressionSchema } from "./expressions";
-import { effectiveId, effectiveKey, idSchema, type FormIds } from "./ids";
+import {
+  effectiveId,
+  effectiveKey,
+  idSchema,
+  type FormIds,
+  type FormIssue,
+} from "./ids";
 import type { PageRepeat } from "./pages";
 
 /*
@@ -288,7 +294,8 @@ export type CamsForm = {
 };
 
 /**
- * Reports keys a flat CAMS mapping would send twice. Without `groupByStep`,
+ * Reports keys a flat CAMS mapping would send twice, each at the step or
+ * question that sends it again. Without `groupByStep`,
  * `form_data` hoists every included step's answers to the top level, beside
  * each repeating step's key, so v1 keeps only the last answer for a key that
  * repeats (#9). Keys may repeat across steps (#64), so this is checked
@@ -298,26 +305,27 @@ export type CamsForm = {
 export function checkCamsFormData(
   form: CamsForm,
   processors: Processor[],
-): string[] {
-  const errors: string[] = [];
+): FormIssue[] {
+  const issues: FormIssue[] = [];
   for (const { type, config } of processors) {
     if (type !== "cams" || config.groupByStep) continue;
     const excluded = new Set(config.excludeSteps);
     const { name, email, phone } = config.applicant;
     const lifted = new Set([...name, email, phone]);
     const keys = new Set<string>();
-    const add = (key: string) => {
+    const add = (key: string, path: PropertyKey[]) => {
       if (keys.has(key))
-        errors.push(
-          `CAMS form_data would hold "${key}" twice; group it by step or give one question another key`,
-        );
+        issues.push({
+          path,
+          message: `CAMS form_data would hold "${key}" twice; group it by step or give one question another key`,
+        });
       keys.add(key);
     };
-    for (const step of form.steps) {
-      if (excluded.has(step.id)) continue;
-      if (step.repeat) add(effectiveKey(step));
+    form.steps.forEach((step, i) => {
+      if (excluded.has(step.id)) return;
+      if (step.repeat) add(effectiveKey(step), ["steps", i]);
       else
-        for (const element of step.elements)
+        step.elements.forEach((element, j) => {
           if (
             element.type === "question" &&
             element.submit !== false &&
@@ -326,8 +334,9 @@ export function checkCamsFormData(
             element.overrides?.submit !== false &&
             !lifted.has(effectiveId(element))
           )
-            add(effectiveKey(element));
-    }
+            add(effectiveKey(element), ["steps", i, "elements", j]);
+        });
+    });
   }
-  return errors;
+  return issues;
 }

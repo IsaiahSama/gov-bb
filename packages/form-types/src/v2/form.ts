@@ -176,20 +176,31 @@ const checkForm = (
   ctx: z.RefinementCtx,
 ) => {
   const { mode, steps, processors = [] } = form;
-  for (const message of [
+  for (const { path, message } of [
     ...((mode === "calculator") === (steps.at(-1)?.role === "result")
       ? []
       : [
-          "A calculator's pages end with a result page, and only a calculator's do",
+          {
+            path: ["mode"],
+            message:
+              "A calculator's pages end with a result page, and only a calculator's do",
+          },
         ]),
     ...checkIdsAndKeys(form),
     ...checkCamsFormData(form, processors),
   ])
-    ctx.addIssue({ code: "custom", message });
+    ctx.addIssue({ code: "custom", message, path });
 };
 
 export const formDefinitionSchema: z.ZodType<FormDefinition> =
   formShape.superRefine(checkForm);
+
+/**
+ * The definition's shape without the checks over the whole form, whose
+ * issues each sit at a path. The definition validator (#90) parses with it,
+ * so those issues don't stop its own checks.
+ */
+export const formShapeSchema: z.ZodType<FormDefinition> = formShape;
 
 // The annotations check one way; these check both, optional keys included.
 type Same<A, B> =

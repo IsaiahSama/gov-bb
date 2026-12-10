@@ -395,7 +395,11 @@ describe("v2 checkCamsFormData", () => {
         ],
       }),
     ).toEqual([
-      'CAMS form_data would hold "parish" twice; group it by step or give one question another key',
+      {
+        path: ["steps", 1, "elements", 0],
+        message:
+          'CAMS form_data would hold "parish" twice; group it by step or give one question another key',
+      },
     ]);
   });
 
@@ -413,7 +417,11 @@ describe("v2 checkCamsFormData", () => {
         ],
       }),
     ).toEqual([
-      'CAMS form_data would hold "children" twice; group it by step or give one question another key',
+      {
+        path: ["steps", 2, "elements", 0],
+        message:
+          'CAMS form_data would hold "children" twice; group it by step or give one question another key',
+      },
     ]);
   });
 
@@ -478,7 +486,11 @@ describe("v2 checkCamsFormData", () => {
     expect(
       check({ steps: [applicant, { id: "home", elements: [ref] }] }),
     ).toEqual([
-      'CAMS form_data would hold "parish" twice; group it by step or give one question another key',
+      {
+        path: ["steps", 1, "elements", 0],
+        message:
+          'CAMS form_data would hold "parish" twice; group it by step or give one question another key',
+      },
     ]);
     // Lifted into `applicant` by that id, so form_data leaves it out.
     expect(

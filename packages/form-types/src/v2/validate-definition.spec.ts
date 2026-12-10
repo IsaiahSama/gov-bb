@@ -1,0 +1,1606 @@
+import { v2 } from "../index";
+import offensiveMatterLicence from "./fixtures/apply-for-offensive-matter-licence.json";
+
+type Issue = [code: v2.DefinitionIssue["code"], path: PropertyKey[]];
+
+const option = (id: string) => ({ id, label: id, value: id });
+const text = (id: string, rest: object = {}) => ({
+  type: "question",
+  id,
+  kind: "text",
+  label: "A question",
+  ...rest,
+});
+const choice = (id: string, rest: object = {}) => ({
+  type: "question",
+  id,
+  kind: "choice",
+  label: "A choice",
+  options: [option("yes"), option("no")],
+  config: { selection: "single", presentation: "radio" },
+  ...rest,
+});
+const hidden = (id: string) => ({
+  type: "question",
+  id,
+  kind: "hidden",
+  label: "Coordinates",
+});
+const lookup = (id: string, targets: object) => ({
+  type: "question",
+  id,
+  kind: "address-lookup",
+  label: "Address",
+  config: { targets },
+});
+const paragraph = (id: string, rest: object = {}) => ({
+  id,
+  type: "content",
+  kind: "paragraph",
+  content: "Some text",
+  ...rest,
+});
+const ref = (name: string, rest: object = {}) => ({
+  type: "question",
+  ref: `components/${name}`,
+  ...rest,
+});
+const page = (id: string, elements: unknown[], rest: object = {}) => ({
+  id,
+  role: "questions",
+  title: "A page",
+  elements,
+  ...rest,
+});
+const repeating = (id: string, elements: unknown[]) =>
+  page(id, elements, { repeat: { min: 1, addLabel: "Add another?" } });
+const rule = (id: string, actions: unknown[], rest: object = {}) => ({
+  id,
+  when: true,
+  actions,
+  ...rest,
+});
+const show = (...targets: unknown[]) => ({
+  type: "setVisible",
+  targets,
+  value: true,
+});
+
+// The smallest application around `pages`: the review page and the
+// confirmation page follow them (#86).
+const form = (pages: unknown[], rest: object = {}) => ({
+  schemaVersion: 2,
+  id: "a-form",
+  title: "A form",
+  mode: "application",
+  locale: "en-GB",
+  timeZone: "America/Barbados",
+  settings: { visibility: "public", hiddenAnswers: "retain" },
+  steps: [
+    ...pages,
+    {
+      id: "check-your-answers",
+      role: "review",
+      title: "Check your answers",
+      elements: [],
+    },
+    {
+      id: "submission-confirmation",
+      role: "confirmation",
+      title: "Submitted",
+      elements: [],
+    },
+  ],
+  ...rest,
+});
+
+const minLength: v2.ValidationRule = {
+  id: "minLength",
+  type: "minLength",
+  value: 2,
+  message: "Enter at least 2 letters",
+};
+const firstName: v2.Component = {
+  kind: "text",
+  label: "First name",
+  validation: [minLength],
+};
+// The components #5's worked example places, as the registry (#61, #71)
+// would write them, shortened.
+const registry: v2.Registry = {
+  "components/first-name": firstName,
+  "components/middle-name": { kind: "text", label: "Middle name" },
+  "components/last-name": { kind: "text", label: "Last name" },
+  "components/telephone": { kind: "phone", label: "Telephone number" },
+  "components/email": { kind: "email", label: "Email address" },
+  "components/address": {
+    kind: "text",
+    label: "Address",
+    required: { value: true, message: "Enter your address" },
+  },
+  "components/parish": {
+    kind: "choice",
+    label: "Parish",
+    options: [option("st-michael"), option("christ-church")],
+    config: { selection: "single", presentation: "dropdown" },
+  },
+  "components/address-lookup": { kind: "address-lookup", label: "Address" },
+  "components/confirmation": {
+    kind: "choice",
+    label: "I confirm",
+    options: [option("confirmed")],
+    config: { selection: "single", presentation: "checkboxes" },
+  },
+};
+
+const issues = (definition: unknown, components = registry): Issue[] =>
+  v2
+    .validateDefinition(definition, components)
+    .map(({ code, path }) => [code, path]);
+
+const at = (step: number, element: number, ...rest: PropertyKey[]) => [
+  "steps",
+  step,
+  "elements",
+  element,
+  ...rest,
+];
+
+describe("v2 validateDefinition", () => {
+  it("accepts #5's worked example", () =>
+    expect(v2.validateDefinition(offensiveMatterLicence, registry)).toEqual(
+      [],
+    ));
+
+  describe("the schema", () => {
+    it("reports its issues, and only those: the other checks need its shape", () =>
+      expect(
+        v2.validateDefinition(
+          form([page("about", [text("name", { label: [{ answer: "x" }] })])], {
+            mode: "quiz",
+          }),
+          registry,
+        ),
+      ).toEqual([
+        { code: "schema", path: ["mode"], message: expect.any(String) },
+      ]));
+
+    it.each<[string, unknown, PropertyKey[]]>([
+      // ADR 0020, restored by checkIdsAndKeys (#64).
+      ["an id used twice", form([page("about", [text("about")])]), at(0, 0)],
+      // checkCamsFormData (#9).
+      [
+        "a key a flat CAMS mapping would send twice",
+        form(
+          [
+            page("one", [text("applicant"), text("city")]),
+            page("two", [text("other-city", { key: "city" })]),
+          ],
+          {
+            processors: [
+              {
+                type: "cams",
+                config: {
+                  programmeCode: "A_PROGRAMME",
+                  applicant: {
+                    name: ["applicant"],
+                    email: "applicant",
+                    phone: "applicant",
+                  },
+                },
+              },
+            ],
+          },
+        ),
+        at(1, 0),
+      ],
+      // A ref's override hint shares the namespace (#8).
+      [
+        "an override hint's block id used twice",
+        form([
+          page("about", [
+            ref("email", { overrides: { hint: [paragraph("about")] } }),
+          ]),
+        ]),
+        at(0, 0, "overrides", "hint", 0),
+      ],
+      [
+        "a calculator's pages that are an application's",
+        form([page("about", [text("name")])], { mode: "calculator" }),
+        ["mode"],
+      ],
+    ])("reports %s where it is", (_, definition, path) =>
+      expect(issues(definition)).toEqual([["schema", path]]),
+    );
+
+    it("checks on past the checks over the whole form", () =>
+      expect(
+        issues(
+          form([
+            page("about", [text("about", { label: [{ answer: "nobody" }] })]),
+          ]),
+        ),
+      ).toEqual([
+        ["schema", at(0, 0)],
+        ["unknown-reference", at(0, 0, "label", 0)],
+      ]));
+
+    // The overrides schema is strict, as v1's `checkOverrideKeys` was.
+    it.each([{ behaviours: [] }, { fieldId: "x" }, { validations: {} }])(
+      "rejects the override %j",
+      (overrides) =>
+        expect(
+          issues(form([page("about", [ref("email", { overrides })])])),
+        ).toEqual([["schema", at(0, 0, "overrides")]]),
+    );
+  });
+
+  describe("component refs", () => {
+    it("reports a component the registry lacks, and still resolves its id", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("nickname"),
+              text("name", { label: [{ answer: "nickname" }] }),
+            ]),
+          ]),
+        ),
+      ).toEqual([["unknown-component", at(0, 0, "ref")]]));
+
+    it("reports a patch for a rule or option the component lacks", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("first-name", {
+                overrides: {
+                  validation: {
+                    // `null` removes nothing.
+                    pattern: null,
+                    // A part of a rule adds a rule that can't merge.
+                    maxLength: { value: 5 },
+                  },
+                },
+              }),
+              ref("parish", { overrides: { options: { "st-james": null } } }),
+              ref("parish", {
+                id: "home-parish",
+                overrides: { options: { "st-james": { label: "St James" } } },
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["override-unknown-id", at(0, 0, "overrides", "validation", "pattern")],
+        [
+          "override-unknown-id",
+          at(0, 0, "overrides", "validation", "maxLength"),
+        ],
+        ["override-unknown-id", at(0, 1, "overrides", "options", "st-james")],
+        ["override-unknown-id", at(0, 2, "overrides", "options", "st-james")],
+      ]));
+
+    it("still merges a ref whose only unknown id is a null", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("first-name", {
+                overrides: {
+                  validation: { pattern: null, minLength: { value: -1 } },
+                },
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["override-unknown-id", at(0, 0, "overrides", "validation", "pattern")],
+        [
+          "invalid-override",
+          at(0, 0, "overrides", "validation", "minLength", "value"),
+        ],
+      ]));
+
+    it("accepts a whole rule or option the component lacks: it is added", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("first-name", {
+                overrides: {
+                  validation: {
+                    maxLength: {
+                      type: "maxLength",
+                      value: 50,
+                      message: "Enter 50 letters or fewer",
+                    },
+                  },
+                },
+              }),
+              ref("parish", {
+                overrides: {
+                  options: { other: { label: "Other", value: "other" } },
+                },
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([]));
+
+    // Definitions are stored per environment, so a registry edit is checked
+    // by running this over the stored ones.
+    it("catches a registry edit that breaks a stored patch", () => {
+      const stored = form([
+        page("about", [
+          ref("first-name", {
+            overrides: { validation: { minLength: { message: "Too short" } } },
+          }),
+        ]),
+      ]);
+      const renamed = {
+        ...registry,
+        "components/first-name": {
+          ...firstName,
+          validation: [{ ...minLength, id: "minLength-letters" }],
+        },
+      };
+      expect(issues(stored)).toEqual([]);
+      expect(issues(stored, renamed)).toEqual([
+        [
+          "override-unknown-id",
+          at(0, 0, "overrides", "validation", "minLength"),
+        ],
+      ]);
+    });
+
+    // applyOverrides' ZodError paths point into the merged question.
+    it.each<[string, object, PropertyKey[]]>([
+      [
+        "a value its rule doesn't take",
+        ref("first-name", {
+          overrides: { validation: { minLength: { value: -1 } } },
+        }),
+        ["validation", "minLength", "value"],
+      ],
+      [
+        "a config key its kind doesn't take",
+        ref("first-name", { overrides: { config: { prefix: "BDS $" } } }),
+        ["config", "prefix"],
+      ],
+      [
+        "options on a text component",
+        ref("first-name", { overrides: { options: [option("a")] } }),
+        ["options"],
+      ],
+      [
+        "a required with no message",
+        ref("first-name", { overrides: { required: { value: true } } }),
+        ["required", "message"],
+      ],
+      [
+        "a default of another type",
+        ref("first-name", { overrides: { default: 5 } }),
+        ["default"],
+      ],
+      [
+        "a new rule with a value its type doesn't take",
+        ref("first-name", {
+          overrides: {
+            validation: {
+              maxLength: { type: "maxLength", value: -1, message: "Long" },
+            },
+          },
+        }),
+        ["validation", "maxLength", "value"],
+      ],
+      [
+        "a new option with no label",
+        ref("parish", {
+          overrides: { options: { other: { value: "other" } } },
+        }),
+        ["options", "other", "label"],
+      ],
+      [
+        "an option list that repeats a value",
+        ref("parish", {
+          overrides: {
+            options: [option("a"), { id: "b", label: "B", value: "a" }],
+          },
+        }),
+        [],
+      ],
+    ])("reports %s at its override", (_, element, path) =>
+      expect(issues(form([page("about", [element])]))).toEqual([
+        ["invalid-override", at(0, 0, "overrides", ...path)],
+      ]),
+    );
+
+    const broken = {
+      ...registry,
+      // A component is strict, so one holding logic doesn't merge.
+      "components/with-logic": { kind: "text", label: "A", behaviours: [] },
+      "components/bad-rule": {
+        kind: "text",
+        label: "A",
+        validation: [
+          { id: "minLength", type: "minLength", value: -1, message: "Short" },
+        ],
+      },
+      "components/bad-config": {
+        kind: "text",
+        label: "A",
+        config: { prefix: "BDS $" },
+      },
+      "components/bad-options": {
+        kind: "choice",
+        label: "A",
+        options: [option("a"), { id: "b", label: "B", value: "a" }],
+        config: { selection: "single", presentation: "radio" },
+      },
+    } as v2.Registry;
+
+    it.each<[string, object]>([
+      ["holds logic", ref("with-logic")],
+      [
+        "has a bad rule the ref doesn't patch",
+        ref("bad-rule", {
+          overrides: {
+            validation: {
+              maxLength: { type: "maxLength", value: 5, message: "Long" },
+            },
+          },
+        }),
+      ],
+      [
+        "has a bad config key the ref doesn't set",
+        ref("bad-config", { overrides: { config: { width: "short" } } }),
+      ],
+      ["repeats an option value", ref("bad-options")],
+    ])("reports a component that %s at the ref", (_, element) =>
+      expect(issues(form([page("about", [element])]), broken)).toEqual([
+        ["invalid-component", at(0, 0, "ref")],
+      ]),
+    );
+
+    // checkIdsAndKeys can't see a component's own hint, so the validator
+    // reports its block ids whichever use comes first.
+    it.each<[string, unknown[], object, PropertyKey[]]>([
+      [
+        "the same component again",
+        [ref("help-text"), ref("help-text", { id: "help-text-again" })],
+        {},
+        at(0, 1),
+      ],
+      [
+        "an earlier inline block",
+        [paragraph("help"), ref("help-text")],
+        {},
+        at(0, 1),
+      ],
+      [
+        "a later inline block",
+        [ref("help-text"), paragraph("help")],
+        {},
+        at(0, 1),
+      ],
+      [
+        "a later page",
+        [ref("help-text")],
+        { steps: [page("help", [])] },
+        ["steps", 1],
+      ],
+      [
+        "a calculated value",
+        [ref("help-text")],
+        { calculated: [{ id: "help", valueType: "string", expression: "x" }] },
+        ["calculated", 0],
+      ],
+    ])(
+      "reports a component's hint block id that %s uses too",
+      (_, elements, more, path) => {
+        const { steps = [], ...rest } = more as { steps?: unknown[] };
+        expect(
+          issues(form([page("about", elements), ...steps], rest), {
+            "components/help-text": {
+              kind: "text",
+              label: "A",
+              hint: [paragraph("help") as v2.ContentBlock],
+            },
+          }),
+        ).toEqual([["duplicate-id", path]]);
+      },
+    );
+
+    // A component that reads an answer in a field the ref's patch doesn't
+    // set: the patch claims only the fields it sets (#90 review).
+    const reading = (answer: string): Record<string, v2.Component> => ({
+      "components/required": {
+        kind: "text",
+        label: "A",
+        required: { value: true, message: ["Enter it for ", { answer }] },
+      },
+      "components/bounded": {
+        kind: "number",
+        label: "A",
+        validation: [
+          {
+            id: "maximum",
+            type: "maximum",
+            value: { answer },
+            message: "Too big",
+          },
+        ],
+      },
+      "components/labelled": {
+        kind: "choice",
+        label: "A",
+        options: [{ id: "a", label: ["For ", { answer }], value: "a" }],
+        config: { selection: "single", presentation: "radio" },
+      },
+    });
+
+    it.each<[string, v2.Component, object?]>([
+      [
+        "reads an answer",
+        { kind: "text", label: ["Hello ", { answer: "name" }] },
+      ],
+      [
+        "sets an address lookup's targets, once for the ref",
+        {
+          kind: "address-lookup",
+          label: "A",
+          config: { targets: { line2: "name", parish: "name" } },
+        },
+      ],
+      [
+        "reads an answer in the required message a ref patches",
+        reading("name")["components/required"]!,
+        { required: { value: false } },
+      ],
+      [
+        "reads an answer no question has, in the required message a ref patches",
+        reading("nobody")["components/required"]!,
+        { required: { value: false } },
+      ],
+      [
+        "reads an answer in a rule bound a ref patches",
+        reading("name")["components/bounded"]!,
+        { validation: { maximum: { message: "Too much" } } },
+      ],
+      [
+        "reads an answer in an option label a ref patches",
+        reading("name")["components/labelled"]!,
+        { options: { a: { visible: false } } },
+      ],
+    ])(
+      "reports a component that %s: it carries no logic",
+      (_, component, overrides) =>
+        expect(
+          issues(
+            form([page("about", [text("name"), ref("odd", { overrides })])]),
+            { "components/odd": component },
+          ),
+        ).toEqual([["component-logic", at(0, 1, "ref")]]),
+    );
+
+    it.each<[string, object, PropertyKey[]]>([
+      [
+        "required",
+        ref("required", {
+          overrides: { required: { message: ["For ", { answer: "nobody" }] } },
+        }),
+        ["required", "message", 1],
+      ],
+      [
+        "bounded",
+        ref("bounded", {
+          overrides: {
+            validation: { maximum: { value: { answer: "nobody" } } },
+          },
+        }),
+        ["validation", "maximum", "value"],
+      ],
+    ])(
+      "reads the field a ref's patch on %s sets as the form's",
+      (_, element, path) =>
+        expect(
+          issues(
+            form([page("about", [text("name"), element])]),
+            reading("name"),
+          ),
+        ).toEqual([["unknown-reference", at(0, 1, "overrides", ...path)]]),
+    );
+
+    it("resolves what an override reads", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("name"),
+              ref("first-name", {
+                overrides: { label: ["For ", { answer: "name" }] },
+              }),
+              ref("last-name", {
+                overrides: { label: ["For ", { answer: "nobody" }] },
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([["unknown-reference", at(0, 2, "overrides", "label", 1)]]));
+  });
+
+  describe("references", () => {
+    it("reports an answer or value that names no question or calculated value", () =>
+      expect(
+        issues(
+          form(
+            [
+              page(
+                "about",
+                [
+                  // Inline rich text in a hint holds no blocks.
+                  text("name", {
+                    hint: ["Your ", { text: "full", marks: ["bold"] }],
+                  }),
+                  paragraph("intro", {
+                    content: [{ answer: "about" }, { value: "name" }],
+                  }),
+                ],
+                { title: ["About ", { answer: "nobody" }] },
+              ),
+            ],
+            { description: [{ answer: "missing" }] },
+          ),
+        ),
+      ).toEqual([
+        ["unknown-reference", ["description", 0]],
+        ["unknown-reference", ["steps", 0, "title", 1]],
+        ["unknown-reference", at(0, 1, "content", 0)],
+        ["unknown-reference", at(0, 1, "content", 1)],
+      ]));
+
+    it("reports a selected option the question lacks", () =>
+      expect(
+        issues(
+          form([page("about", [choice("colour"), text("name")])], {
+            logic: [
+              rule("a", [show("name")], {
+                when: {
+                  op: "all",
+                  conditions: [
+                    { op: "selected", question: "colour", option: "yes" },
+                    { op: "selected", question: "colour", option: "green" },
+                    { op: "selected", question: "name", option: "yes" },
+                  ],
+                },
+              }),
+            ],
+          }),
+        ),
+      ).toEqual([
+        ["unknown-option", ["logic", 0, "when", "conditions", 1]],
+        ["unknown-option", ["logic", 0, "when", "conditions", 2]],
+      ]));
+
+    // `applicant` is a plain page, `vehicles` a repeating one.
+    const repeat = (
+      applicant: unknown[],
+      vehicles: unknown[],
+      rest: object = {},
+    ) =>
+      form(
+        [
+          page("applicant", [text("name"), ...applicant]),
+          repeating("vehicles", [choice("kind"), ...vehicles]),
+        ],
+        rest,
+      );
+    const label = (reference: object) => ({ label: [reference] });
+
+    it.each<[string, unknown, Issue[]]>([
+      [
+        "reads into a repeat from outside it",
+        repeat([paragraph("intro", { content: [{ answer: "kind" }] })], []),
+        [["repeat-scope", at(0, 1, "content", 0)]],
+      ],
+      [
+        "reads outside the repeat with no scope",
+        repeat([], [text("plate", label({ answer: "name" }))]),
+        [["repeat-scope", at(1, 1, "label", 0)]],
+      ],
+      [
+        'reads its own entry with scope "form"',
+        repeat([], [text("plate", label({ answer: "kind", scope: "form" }))]),
+        [["repeat-scope", at(1, 1, "label", 0)]],
+      ],
+      [
+        'reads with scope "current" outside a repeat',
+        repeat(
+          [text("other", label({ answer: "name", scope: "current" }))],
+          [],
+        ),
+        [["repeat-scope", at(0, 1, "label", 0)]],
+      ],
+      [
+        "is a processor reading into a repeat",
+        repeat([], [], {
+          processors: [
+            { type: "email", config: { recipient: { answer: "kind" } } },
+          ],
+        }),
+        [["repeat-scope", ["processors", 0, "config", "recipient"]]],
+      ],
+      [
+        "is an unscoped rule reading into a repeat",
+        repeat([text("other")], [], {
+          logic: [
+            rule("a", [show("other")], {
+              when: { op: "selected", question: "kind", option: "yes" },
+            }),
+          ],
+        }),
+        [["repeat-scope", ["logic", 0, "when"]]],
+      ],
+      [
+        "is an unscoped value reading into a repeat",
+        repeat([], [], {
+          calculated: [
+            {
+              id: "kind-label",
+              valueType: "string",
+              expression: { answer: "kind" },
+            },
+          ],
+        }),
+        [["repeat-scope", ["calculated", 0, "expression"]]],
+      ],
+      [
+        "reads a value of the repeat from outside it",
+        repeat([text("other", label({ value: "kind-label" }))], [], {
+          calculated: [
+            {
+              id: "kind-label",
+              valueType: "string",
+              expression: { answer: "kind" },
+              scope: "vehicles",
+            },
+          ],
+        }),
+        [["repeat-scope", at(0, 1, "label", 0)]],
+      ],
+    ])("reports a reference that %s", (_, definition, expected) =>
+      expect(issues(definition)).toEqual(expected),
+    );
+
+    it("accepts references that keep to their scope", () =>
+      expect(
+        issues(
+          repeat(
+            [text("other", label({ answer: "name", scope: "form" }))],
+            [
+              text("plate", {
+                label: [
+                  { answer: "name", scope: "form" },
+                  { answer: "kind" },
+                  { answer: "kind", scope: "current" },
+                  { value: "kind-label" },
+                  { value: "total", scope: "form" },
+                ],
+              }),
+            ],
+            {
+              calculated: [
+                {
+                  id: "kind-label",
+                  valueType: "string",
+                  expression: { answer: "kind" },
+                  scope: "vehicles",
+                },
+                { id: "total", valueType: "number", expression: 1 },
+              ],
+              logic: [
+                rule("a", [show("plate")], {
+                  scope: "vehicles",
+                  when: { op: "selected", question: "kind", option: "yes" },
+                }),
+              ],
+            },
+          ),
+        ),
+      ).toEqual([]));
+
+    // An answer is typed by its question's kind, a value by its valueType.
+    const shown = (reference: object) =>
+      issues(
+        form(
+          [
+            page("about", [
+              text("name"),
+              text("age", { kind: "number" }),
+              text("born", { kind: "date" }),
+              text("agreed", { kind: "boolean" }),
+              choice("colour"),
+              paragraph("shown", { content: [reference] }),
+            ]),
+          ],
+          {
+            calculated: [
+              { id: "total", valueType: "number", expression: 1 },
+              { id: "summary", valueType: "string", expression: "x" },
+              { id: "due", valueType: "date", expression: "2027-01-01" },
+              { id: "paid", valueType: "boolean", expression: true },
+            ],
+          },
+        ),
+      );
+    const as = (type: string, rest: object = {}) => ({
+      format: { type, ...rest },
+    });
+    const bbd = { currency: "BBD" };
+
+    it.each<[string, object, boolean]>([
+      ["number on a number answer", { answer: "age", ...as("number") }, true],
+      [
+        "currency on a number value",
+        { value: "total", ...as("currency", bbd) },
+        true,
+      ],
+      ["date on a date answer", { answer: "born", ...as("date") }, true],
+      ["date on a date value", { value: "due", ...as("date") }, true],
+      ["date on today", { context: "today", ...as("date") }, true],
+      ["date on submittedAt", { context: "submittedAt", ...as("date") }, true],
+      [
+        "choice-label on a choice",
+        { answer: "colour", ...as("choice-label") },
+        true,
+      ],
+      [
+        "boolean-label on a boolean answer",
+        { answer: "agreed", ...as("boolean-label") },
+        true,
+      ],
+      [
+        "boolean-label on a boolean value",
+        { value: "paid", ...as("boolean-label") },
+        true,
+      ],
+      [
+        "currency on a text answer",
+        { answer: "name", ...as("currency", bbd) },
+        false,
+      ],
+      ["number on a choice", { answer: "colour", ...as("number") }, false],
+      ["date on a number value", { value: "total", ...as("date") }, false],
+      [
+        "date on the submission reference",
+        { context: "submissionReference", ...as("date") },
+        false,
+      ],
+      [
+        "number on the polyclinic",
+        { context: "polyclinic", ...as("number") },
+        false,
+      ],
+      [
+        "choice-label on today",
+        { context: "today", ...as("choice-label") },
+        false,
+      ],
+      [
+        "choice-label on a text value",
+        { value: "summary", ...as("choice-label") },
+        false,
+      ],
+      [
+        "boolean-label on a text answer",
+        { answer: "name", ...as("boolean-label") },
+        false,
+      ],
+    ])("checks a %s format", (_, reference, fits) =>
+      expect(shown(reference)).toEqual(
+        fits ? [] : [["bad-format", at(0, 5, "content", 0)]],
+      ),
+    );
+
+    it("reads a repeating page's own entry in its title", () =>
+      expect(
+        issues(
+          form([
+            page("vehicles", [text("plate")], {
+              title: ["Vehicle ", { answer: "plate" }],
+              repeat: { min: 1, addLabel: "Add another?" },
+            }),
+          ]),
+        ),
+      ).toEqual([]));
+
+    it("words a target's scope issue apart from a read's", () => {
+      // A rule's reads are checked before its targets.
+      const [read, target] = v2.validateDefinition(
+        repeat([text("other")], [], {
+          logic: [
+            rule("a", [show("kind")], {
+              when: { op: "selected", question: "kind", option: "yes" },
+            }),
+          ],
+        }),
+        registry,
+      );
+      expect(read?.message).toMatch(/only what runs per entry of it reads it/);
+      expect(target?.message).toMatch(
+        /only what runs per entry of it names it/,
+      );
+    });
+  });
+
+  describe("logic", () => {
+    // `about` is the first page, `more` a plain page after it, `vehicles` a
+    // repeating page.
+    const logic = (rules: unknown[], calculated?: unknown[]) =>
+      form(
+        [
+          page("about", [
+            choice("colour"),
+            text("name", { required: { value: false, message: "Enter it" } }),
+            lookup("address", { coordinates: "coordinates" }),
+            hidden("coordinates"),
+            paragraph("intro"),
+            {
+              id: "steps",
+              type: "content",
+              kind: "list",
+              content: "",
+              config: {
+                items: [
+                  {
+                    id: "first",
+                    content: "First",
+                    items: [{ id: "first-a", content: "A" }],
+                  },
+                  { id: "second", content: "Second" },
+                ],
+              },
+            },
+            {
+              id: "contacts",
+              type: "content",
+              kind: "list",
+              content: "",
+              config: { items: { context: "polyclinicContact" } },
+            },
+          ]),
+          page("more", [text("other")]),
+          repeating("vehicles", [text("plate")]),
+        ],
+        { logic: rules, calculated },
+      );
+    const target = (i: number, ...rest: PropertyKey[]) => [
+      "logic",
+      0,
+      "actions",
+      i,
+      ...rest,
+    ];
+
+    it("accepts each action on a target that suits it", () =>
+      expect(
+        issues(
+          logic(
+            [
+              rule("a", [
+                show(
+                  "more",
+                  "name",
+                  "intro",
+                  { question: "colour", option: "no" },
+                  { question: "name", part: "hint" },
+                  { list: "steps", item: "first-a" },
+                ),
+                { type: "setRequired", target: "name", value: true },
+                { type: "setLabel", target: "name", value: "Name" },
+                { type: "setHint", target: "name", value: "A hint" },
+                { type: "setTitle", target: "more", value: "More" },
+                { type: "setValue", target: "total", value: 2 },
+                { type: "error", target: "name", message: "Wrong" },
+                { type: "error", target: "more", message: "Wrong" },
+                { type: "setCompletionEnabled", target: "more", value: false },
+                { type: "goTo", from: "about", target: "check-your-answers" },
+              ]),
+              rule(
+                "b",
+                [
+                  show("plate"),
+                  { type: "setValue", target: "plate-count", value: 1 },
+                ],
+                { scope: "vehicles" },
+              ),
+            ],
+            [
+              { id: "total", valueType: "number", expression: 1 },
+              {
+                id: "plate-count",
+                valueType: "number",
+                expression: 1,
+                scope: "vehicles",
+              },
+            ],
+          ),
+        ),
+      ).toEqual([]));
+
+    it.each<[string, unknown, Issue["0"]]>([
+      ["names nothing", "nothing", "unknown-reference"],
+      ["is the first page", "about", "first-page-hidden"],
+      ["is a hidden question", "coordinates", "hidden-target"],
+      [
+        "is a hidden question's part",
+        { question: "coordinates", part: "label" },
+        "hidden-target",
+      ],
+      [
+        "is an option the question lacks",
+        { question: "colour", option: "green" },
+        "unknown-option",
+      ],
+      [
+        "is an option of a question with none",
+        { question: "name", option: "yes" },
+        "unknown-option",
+      ],
+      [
+        "is a list item that isn't there",
+        { list: "steps", item: "third" },
+        "unknown-item",
+      ],
+      [
+        "is an item of a list with none written",
+        { list: "contacts", item: "first" },
+        "unknown-item",
+      ],
+      [
+        "is an item of a paragraph",
+        { list: "intro", item: "first" },
+        "unknown-item",
+      ],
+      [
+        "is an item of nothing",
+        { list: "nothing", item: "first" },
+        "unknown-reference",
+      ],
+    ])("reports a setVisible target that %s", (_, t, code) =>
+      expect(issues(logic([rule("a", [show(t)])]))).toEqual([
+        [code, target(0, "targets", 0)],
+      ]),
+    );
+
+    it.each<[string, object, Issue]>([
+      [
+        "setRequired on a question with no required",
+        { type: "setRequired", target: "other", value: true },
+        ["required-missing", target(0, "target")],
+      ],
+      [
+        "setRequired on a page",
+        { type: "setRequired", target: "more", value: true },
+        ["unknown-reference", target(0, "target")],
+      ],
+      [
+        "setLabel on a page",
+        { type: "setLabel", target: "more", value: "More" },
+        ["unknown-reference", target(0, "target")],
+      ],
+      [
+        "setTitle on a question",
+        { type: "setTitle", target: "name", value: "Name" },
+        ["unknown-reference", target(0, "target")],
+      ],
+      [
+        "setValue on a question",
+        { type: "setValue", target: "name", value: 1 },
+        ["unknown-reference", target(0, "target")],
+      ],
+      [
+        "error on a content block",
+        { type: "error", target: "intro", message: "Wrong" },
+        ["unknown-reference", target(0, "target")],
+      ],
+      [
+        "setCompletionEnabled on a repeating page",
+        { type: "setCompletionEnabled", target: "vehicles", value: false },
+        ["repeat-continue", target(0, "target")],
+      ],
+      [
+        "goTo from a repeating page",
+        { type: "goTo", from: "vehicles", target: "check-your-answers" },
+        ["repeat-continue", target(0, "from")],
+      ],
+      [
+        "goTo from no page",
+        { type: "goTo", from: "nowhere", target: "check-your-answers" },
+        ["unknown-reference", target(0, "from")],
+      ],
+      [
+        "goTo an earlier page",
+        { type: "goTo", from: "more", target: "about" },
+        ["bad-goto", target(0, "target")],
+      ],
+      [
+        "goTo the page it leaves",
+        { type: "goTo", from: "more", target: "more" },
+        ["bad-goto", target(0, "target")],
+      ],
+      [
+        "goTo a repeating page",
+        { type: "goTo", from: "about", target: "vehicles" },
+        ["bad-goto", target(0, "target")],
+      ],
+      [
+        "goTo the confirmation page",
+        { type: "goTo", from: "about", target: "submission-confirmation" },
+        ["bad-goto", target(0, "target")],
+      ],
+    ])("reports %s", (_, action, expected) =>
+      expect(issues(logic([rule("a", [action])]))).toEqual([expected]),
+    );
+
+    it.each<[string, unknown, Issue[]]>([
+      [
+        "a rule scoped to a page that doesn't repeat",
+        logic([rule("a", [show("name")], { scope: "about" })]),
+        [["bad-scope", ["logic", 0, "scope"]]],
+      ],
+      [
+        "a value scoped to a page that doesn't repeat",
+        logic(
+          [],
+          [{ id: "a", valueType: "number", expression: 1, scope: "about" }],
+        ),
+        [["bad-scope", ["calculated", 0, "scope"]]],
+      ],
+      [
+        "a scoped rule that changes a page",
+        logic([rule("a", [show("more")], { scope: "vehicles" })]),
+        [["repeat-scope", target(0, "targets", 0)]],
+      ],
+      [
+        "a scoped rule that changes outside its page",
+        logic([rule("a", [show("name")], { scope: "vehicles" })]),
+        [["repeat-scope", target(0, "targets", 0)]],
+      ],
+      [
+        "an unscoped rule that changes inside a repeat",
+        logic([rule("a", [show("plate")])]),
+        [["repeat-scope", target(0, "targets", 0)]],
+      ],
+    ])("reports %s", (_, definition, expected) =>
+      expect(issues(definition)).toEqual(expected),
+    );
+  });
+
+  describe("layout", () => {
+    const under = (layout: object, rest: unknown[] = []) =>
+      issues(
+        form([
+          page("about", [
+            choice("colour"),
+            paragraph("intro"),
+            text("name", { layout: { under: layout } }),
+            ...rest,
+          ]),
+          page("more", [text("other")]),
+        ]),
+      );
+    const where = at(0, 2, "layout", "under");
+
+    it.each([
+      { block: "colour" },
+      { block: "intro" },
+      { question: "colour", option: "no" },
+    ])("accepts %j", (layout) => expect(under(layout)).toEqual([]));
+
+    it.each<[string, object, Issue["0"]]>([
+      ["nothing", { block: "nothing" }, "unknown-reference"],
+      ["its page", { block: "about" }, "unknown-reference"],
+      ["another page's question", { block: "other" }, "unknown-reference"],
+      [
+        "a content block's option",
+        { question: "intro", option: "a" },
+        "unknown-reference",
+      ],
+      [
+        "an option its question lacks",
+        { question: "colour", option: "green" },
+        "unknown-option",
+      ],
+    ])("reports an element placed under %s", (_, layout, code) =>
+      expect(under(layout)).toEqual([[code, where]]),
+    );
+
+    it("checks content blocks nested in an element", () => {
+      const misplaced = { layout: { under: { block: "nothing" } } };
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("name", { hint: [paragraph("help", misplaced)] }),
+              {
+                id: "more",
+                type: "content",
+                kind: "expandable",
+                content: "More",
+                config: {
+                  blocks: [
+                    {
+                      id: "warning",
+                      type: "content",
+                      kind: "callout",
+                      content: "Take care",
+                      config: { blocks: [paragraph("detail", misplaced)] },
+                    },
+                  ],
+                },
+              },
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["unknown-reference", at(0, 0, "hint", 0, "layout", "under")],
+        [
+          "unknown-reference",
+          at(
+            0,
+            1,
+            "config",
+            "blocks",
+            0,
+            "config",
+            "blocks",
+            0,
+            "layout",
+            "under",
+          ),
+        ],
+      ]);
+    });
+  });
+
+  describe("address lookups and hidden questions", () => {
+    const targets = (
+      slots: object,
+      elements: unknown[],
+      more: unknown[] = [],
+    ) =>
+      issues(
+        form([page("about", [lookup("address", slots), ...elements]), ...more]),
+      );
+
+    it("accepts a text line 2, a dropdown parish and hidden coordinates", () =>
+      expect(
+        targets(
+          { line2: "line-2", parish: "parish", coordinates: "coordinates" },
+          [
+            text("line-2"),
+            ref("parish"),
+            hidden("coordinates"),
+            // A lookup may fill nothing.
+            ref("address-lookup"),
+          ],
+        ),
+      ).toEqual([]));
+
+    it("reports a target of the wrong kind", () =>
+      expect(
+        targets({ line2: "radio", parish: "line-2", coordinates: "line-2" }, [
+          text("line-2"),
+          choice("radio"),
+        ]),
+      ).toEqual([
+        ["address-target", at(0, 0, "config", "targets", "line2")],
+        ["address-target", at(0, 0, "config", "targets", "parish")],
+        ["address-target", at(0, 0, "config", "targets", "coordinates")],
+      ]));
+
+    it("reports a target that is no question, or sits in another repeat", () =>
+      expect(
+        targets(
+          { line2: "nothing", parish: "parish", coordinates: "coordinates" },
+          [ref("nickname", { id: "parish" })],
+          [repeating("vehicles", [hidden("coordinates")])],
+        ),
+      ).toEqual([
+        ["unknown-component", at(0, 1, "ref")],
+        ["unknown-reference", at(0, 0, "config", "targets", "line2")],
+        ["repeat-scope", at(0, 0, "config", "targets", "coordinates")],
+      ]));
+
+    it("accepts a lookup on a repeating page that fills its own entry", () =>
+      expect(
+        issues(
+          form([
+            repeating("sites", [
+              lookup("address", {
+                line2: "line-2",
+                coordinates: "coordinates",
+              }),
+              text("line-2"),
+              hidden("coordinates"),
+            ]),
+          ]),
+        ),
+      ).toEqual([]));
+
+    it("reports a hidden question with no source", () =>
+      expect(issues(form([page("about", [hidden("coordinates")])]))).toEqual([
+        ["hidden-without-source", at(0, 0)],
+      ]));
+
+    // Only `coordinates` fills a hidden question.
+    it.each(["line2", "parish"])(
+      "reports a hidden question named only as %s",
+      (slot) =>
+        expect(
+          targets({ [slot]: "coordinates" }, [hidden("coordinates")]),
+        ).toEqual([
+          ["address-target", at(0, 0, "config", "targets", slot)],
+          ["hidden-without-source", at(0, 1)],
+        ]),
+    );
+
+    // A ref that didn't merge can't be checked, so what it names isn't
+    // reported again.
+    it("takes a lookup that didn't merge as its hidden question's source", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("no-lookup", {
+                overrides: {
+                  config: { targets: { coordinates: "coordinates" } },
+                },
+              }),
+              hidden("coordinates"),
+            ]),
+          ]),
+        ),
+      ).toEqual([["unknown-component", at(0, 0, "ref")]]));
+  });
+
+  // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.
+  describe("file questions", () => {
+    const fileTypes = {
+      fileTypes: {
+        type: "fileTypes",
+        value: [".pdf", ".jpg"],
+        message: "Upload a PDF or JPG",
+      },
+    };
+    const withUpload = {
+      ...registry,
+      "components/upload-document": { kind: "file", label: "Upload" },
+    } as v2.Registry;
+
+    it.each<[string, object, boolean]>([
+      ["an inline question with none", text("upload", { kind: "file" }), false],
+      [
+        "an inline question with other rules only",
+        text("upload", {
+          kind: "file",
+          validation: [
+            {
+              id: "maxFiles",
+              type: "maxFiles",
+              value: 2,
+              message: "At most 2",
+            },
+          ],
+        }),
+        false,
+      ],
+      [
+        "an inline question with a fileTypes rule",
+        text("upload", {
+          kind: "file",
+          validation: [{ id: "fileTypes", ...fileTypes.fileTypes }],
+        }),
+        true,
+      ],
+      ["a ref that adds none", ref("upload-document"), false],
+      [
+        "a ref that adds one",
+        ref("upload-document", { overrides: { validation: fileTypes } }),
+        true,
+      ],
+    ])("checks %s", (_, element, fits) =>
+      expect(issues(form([page("about", [element])]), withUpload)).toEqual(
+        fits ? [] : [["file-types-missing", at(0, 0)]],
+      ),
+    );
+  });
+
+  describe("processors", () => {
+    const cams = (config: object, pages: unknown[] = []) =>
+      issues(
+        form(
+          [
+            page("about", [text("name"), text("email"), text("phone")]),
+            ...pages,
+          ],
+          {
+            processors: [
+              {
+                type: "cams",
+                config: {
+                  programmeCode: "A_PROGRAMME",
+                  groupByStep: true,
+                  applicant: { name: ["name"], email: "email", phone: "phone" },
+                  ...config,
+                },
+              },
+            ],
+          },
+        ),
+      );
+    const config = (...rest: PropertyKey[]) => [
+      "processors",
+      0,
+      "config",
+      ...rest,
+    ];
+
+    it("accepts a CAMS connector without exclusions or routing", () =>
+      expect(cams({})).toEqual([]));
+
+    it("reports the ids a CAMS connector names that don't resolve", () =>
+      expect(
+        cams(
+          {
+            applicant: {
+              name: ["name", "nobody"],
+              email: "about",
+              phone: "plate",
+            },
+            excludeSteps: ["name"],
+            catchmentRouting: { coordinates: "nothing", parish: "name" },
+          },
+          [repeating("vehicles", [text("plate")])],
+        ),
+      ).toEqual([
+        ["unknown-reference", config("applicant", "name", 1)],
+        ["unknown-reference", config("applicant", "email")],
+        ["repeat-scope", config("applicant", "phone")],
+        ["unknown-reference", config("excludeSteps", 0)],
+        ["unknown-reference", config("catchmentRouting", "coordinates")],
+      ]));
+
+    it("resolves the answers and values a processor reads", () =>
+      expect(
+        issues(
+          form([page("about", [text("email")])], {
+            calculated: [{ id: "fee", valueType: "number", expression: 10 }],
+            processors: [
+              { type: "email", config: { recipient: { answer: "nobody" } } },
+              {
+                type: "payment",
+                config: {
+                  provider: "ezpay",
+                  department: "a-department",
+                  paymentCode: "A_CODE",
+                  amount: { value: "fee" },
+                  description: "A fee",
+                  customerEmail: { answer: "email" },
+                  customerName: "A name",
+                },
+              },
+            ],
+          }),
+        ),
+      ).toEqual([["unknown-reference", config("recipient")]]));
+
+    const webhook = (rest: object) =>
+      issues(
+        form([page("about", [text("name")])], {
+          processors: [
+            {
+              type: "webhook",
+              config: { url: "https://hooks.example.com/in", ...rest },
+            },
+          ],
+        }),
+      );
+
+    it("accepts a webhook that names its secrets", () =>
+      expect(
+        webhook({
+          url: "https://hooks.example.com/in?form=a-form",
+          headers: { "X-Form": "a-form", "X-Name": { answer: "name" } },
+          auth: { scheme: "hmac", secretEnv: "FORM_WEBHOOK_SECRET" },
+        }),
+      ).toEqual([]));
+
+    it.each([
+      "Authorization",
+      "Authentication",
+      "X-Auth-Key",
+      "X-Access-Key",
+      "x-functions-key",
+      "Ocp-Apim-Subscription-Key",
+      "X-Session-Id",
+    ])("reports a %s header", (name) =>
+      expect(webhook({ headers: { [name]: { answer: "name" } } })).toEqual([
+        ["inline-secret", config("headers", name)],
+      ]),
+    );
+
+    it.each<unknown>([
+      "Bearer abc123",
+      " Bearer abc123",
+      "Basic YWxhZGRpbg==",
+      "Token abc123",
+      "ApiKey abc123",
+      { op: "concat", args: ["Bearer ", { answer: "name" }] },
+    ])("reports a header holding the credential %j", (value) =>
+      expect(webhook({ headers: { "X-Custom": value } })).toEqual([
+        ["inline-secret", config("headers", "X-Custom")],
+      ]),
+    );
+
+    it.each([
+      "?api_key=abc123",
+      "?api%5Fkey=abc123",
+      "?%74oken=abc123",
+      "?key=abc123",
+      "?sig=abc123",
+      "?pwd=abc123",
+      "?pass=abc123",
+      "?auth=abc123",
+      "?form=a-form;token=abc123",
+      "?form=a-form&api_key=abc123",
+      "?form=a-form&api+key=abc123",
+    ])("reports a url query %s", (query) =>
+      expect(webhook({ url: `https://hooks.example.com/in${query}` })).toEqual([
+        ["inline-secret", config("url")],
+      ]),
+    );
+
+    it.each(["in?api%5Fkey=abc123", "in?form=a-form&token=abc123"])(
+      "reports an endpoint path %s",
+      (path) =>
+        expect(
+          webhook({
+            url: undefined,
+            endpoint: { env: "FORM_WEBHOOK_BASE", path },
+          }),
+        ).toEqual([["inline-secret", config("endpoint", "path")]]),
+    );
+
+    it.each<[string, object]>([
+      [
+        "a query of other names",
+        { url: "https://hooks.example.com/in?page=2&lang=en" },
+      ],
+      [
+        "other headers",
+        {
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-Request-Id": "abc123",
+            "X-Count": { op: "toText", args: [5] },
+          },
+        },
+      ],
+      [
+        "an endpoint with no query, or no path",
+        {
+          url: undefined,
+          endpoint: { env: "FORM_WEBHOOK_BASE", path: "in/hooks" },
+        },
+      ],
+      [
+        "an endpoint with no path",
+        { url: undefined, endpoint: { env: "FORM_WEBHOOK_BASE" } },
+      ],
+    ])("accepts %s", (_, config) => expect(webhook(config)).toEqual([]));
+  });
+});

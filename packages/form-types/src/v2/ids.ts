@@ -48,28 +48,47 @@ type ElementIds = (Identified | RefIdentified) & {
   hint?: unknown;
   config?: object;
   submit?: boolean;
-  overrides?: { submit?: boolean };
+  overrides?: { submit?: boolean; hint?: unknown };
 };
 
 /**
  * The parts of a form `checkIdsAndKeys` reads: pages (#86) with their
  * elements (#84), and calculated values (#68).
  * - A component ref is a question. Its id is `effectiveId`'s.
- * - Content blocks nested in a question's hint, a callout or an expandable
- *   share the namespace, so the check reads them too. List items don't: their
- *   ids are unique within their list (#81).
+ * - Content blocks nested in a question's hint, a ref's `overrides.hint`, a
+ *   callout or an expandable share the namespace, so the check reads them
+ *   too. List items don't: their ids are unique within their list (#81). A
+ *   component's own hint needs the registry: the validator (#90) checks it.
  */
 export type FormIds = {
   steps: (Identified & { elements: ElementIds[] })[];
   calculated?: (Identified & { scope?: string })[];
 };
 
-// The content blocks an element holds: a hint's, or a callout's or an
-// expandable's `config.blocks`. Inline rich text has no `type`.
-const nestedBlocks = ({ hint, config }: ElementIds): ElementIds[] =>
-  [hint, config && "blocks" in config ? config.blocks : undefined]
-    .flatMap((list) => (Array.isArray(list) ? list : []))
-    .filter((block) => typeof block?.type === "string");
+// The content blocks an element holds, each with its path in the element: a
+// hint's or a ref's override hint's, or a callout's or an expandable's
+// `config.blocks`. Inline rich text has no `type`.
+const nestedBlocks = ({
+  hint,
+  config,
+  overrides,
+}: ElementIds): [ElementIds, PropertyKey[]][] =>
+  (
+    [
+      [hint, ["hint"]],
+      [overrides?.hint, ["overrides", "hint"]],
+      [
+        config && "blocks" in config ? config.blocks : undefined,
+        ["config", "blocks"],
+      ],
+    ] as const
+  ).flatMap(([list, at]) =>
+    Array.isArray(list)
+      ? list.flatMap((block, k): [ElementIds, PropertyKey[]][] =>
+          typeof block?.type === "string" ? [[block, [...at, k]]] : [],
+        )
+      : [],
+  );
 
 /** An id: a component ref with none takes its component's name (#8). */
 export const effectiveId = (block: Identified | RefIdentified): string =>
@@ -81,42 +100,61 @@ export const effectiveId = (block: Identified | RefIdentified): string =>
 export const effectiveKey = (block: Identified | RefIdentified): string =>
   block.key ?? effectiveId(block);
 
-/** Reports ids used twice in the form and keys used twice in one scope. */
-export function checkIdsAndKeys(form: FormIds): string[] {
-  const errors: string[] = [];
+/** A problem a form-wide check finds, at its path in the form. */
+export type FormIssue = { path: PropertyKey[]; message: string };
+
+/**
+ * Reports ids used twice in the form and keys used twice in one scope, each
+ * at the element that uses it again.
+ */
+export function checkIdsAndKeys(form: FormIds): FormIssue[] {
+  const issues: FormIssue[] = [];
   const ids = new Set<string>();
   // Keys used per scope: a page id, or "" for the form.
   const keys = new Map<string, Set<string>>();
 
-  const addId = (block: Identified | RefIdentified) => {
+  const addId = (block: Identified | RefIdentified, path: PropertyKey[]) => {
     const id = effectiveId(block);
-    if (ids.has(id)) errors.push(`duplicate id "${id}"`);
+    if (ids.has(id)) issues.push({ path, message: `duplicate id "${id}"` });
     ids.add(id);
   };
-  const addKey = (block: Identified | RefIdentified, scope: string) => {
+  const addKey = (
+    block: Identified | RefIdentified,
+    scope: string,
+    path: PropertyKey[],
+  ) => {
     const key = effectiveKey(block);
     const used = keys.get(scope) ?? new Set<string>();
     if (used.has(key))
-      errors.push(
-        `duplicate key "${key}" ${scope ? `on page "${scope}"` : "at form level"}`,
-      );
+      issues.push({
+        path,
+        message: `duplicate key "${key}" ${scope ? `on page "${scope}"` : "at form level"}`,
+      });
     keys.set(scope, used.add(key));
   };
 
-  const addElement = (element: ElementIds, page: string) => {
-    addId(element);
-    if (element.type === "question") addKey(element, page);
-    for (const block of nestedBlocks(element)) addElement(block, page);
+  const addElement = (
+    element: ElementIds,
+    page: string,
+    path: PropertyKey[],
+  ) => {
+    addId(element, path);
+    if (element.type === "question") addKey(element, page, path);
+    for (const [block, at] of nestedBlocks(element))
+      addElement(block, page, [...path, ...at]);
   };
 
-  for (const step of form.steps) {
-    addId(step);
-    addKey(step, "");
-    for (const element of step.elements) addElement(element, step.id);
-  }
-  for (const value of form.calculated ?? []) {
-    addId(value);
-    addKey(value, value.scope ?? "");
-  }
-  return errors;
+  form.steps.forEach((step, i) => {
+    const path = ["steps", i];
+    addId(step, path);
+    addKey(step, "", path);
+    step.elements.forEach((element, j) =>
+      addElement(element, step.id, [...path, "elements", j]),
+    );
+  });
+  form.calculated?.forEach((value, i) => {
+    addId(value, ["calculated", i]);
+    addKey(value, value.scope ?? "", ["calculated", i]);
+  });
+  return issues;
 }
