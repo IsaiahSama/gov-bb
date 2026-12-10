@@ -7,7 +7,6 @@ import type { Page } from "./pages";
 import type { Processor } from "./processors";
 import {
   mergeOverrides,
-  optionSchema,
   questionSchema,
   type Component,
   type ComponentRef,
@@ -15,7 +14,6 @@ import {
   type Question,
 } from "./questions";
 import { displayReferenceSchema, type ContentBlock } from "./rich-text";
-import { validationRuleSchema } from "./validation";
 
 /*
  * The definition validator (#90): every check on a v2 definition that needs
@@ -212,29 +210,26 @@ export function validateDefinition(
         `The registry has no "${ref.ref}"`,
       );
     const { overrides } = ref;
-    // A patch for a rule or option the component lacks: `null` removes
-    // nothing, and anything short of a whole rule or option fails to merge.
+    const has = (list: "validation" | "options", id: string) =>
+      (component as { [key in typeof list]?: { id: string }[] })[list]?.some(
+        (item) => item.id === id,
+      );
+    // A patch for a rule or option the component lacks adds one, so a rule
+    // needs its `type` and an option its `value`. Short of that it can't
+    // merge, and a `null` removes nothing.
     let adds = false;
     for (const list of ["validation", "options"] as const) {
       const patches = overrides?.[list];
       if (!patches || Array.isArray(patches)) continue;
-      const own = (component as { [key in typeof list]?: { id: string }[] })[
-        list
-      ];
-      const schema =
-        list === "validation" ? validationRuleSchema : optionSchema;
+      const needs = list === "validation" ? "type" : "value";
       for (const [id, patch] of Object.entries(
         patches as Record<string, object | null>,
       )) {
-        if (
-          own?.some((item) => item.id === id) ||
-          (patch && schema.safeParse({ id, ...patch }).success)
-        )
-          continue;
+        if (has(list, id) || (patch && needs in patch)) continue;
         report(
           "override-unknown-id",
           [...path, "overrides", list, id],
-          `"${ref.ref}" has no ${list === "validation" ? "rule" : "option"} "${id}" to ${patch ? "patch, and a new one needs all its fields" : "remove"}`,
+          `"${ref.ref}" has no ${list === "validation" ? "rule" : "option"} "${id}" to ${patch ? `patch, and a new one needs its ${needs}` : "remove"}`,
         );
         adds ||= patch !== null;
       }
@@ -247,20 +242,25 @@ export function validateDefinition(
       if (key === undefined) return overrides && [...path, "overrides"];
       const own: unknown = overrides?.[key as keyof Overrides];
       if (own === undefined) return undefined;
-      // Validation, and an options patch, merge by id.
+      // Validation, and an options patch, merge by id: a field is the
+      // patch's when the patch sets it or added the whole item.
       if (
         (key === "validation" || key === "options") &&
         typeof next === "number" &&
         !Array.isArray(own)
       ) {
-        const id = (merged[key] as { id: string }[])[next]?.id;
-        return id !== undefined && id in (own as object)
+        const { id } = (merged[key] as { id: string }[])[next]!;
+        const patch = (own as Record<string, object | null>)[id];
+        const [field] = rest;
+        return patch && (field === undefined || !has(key, id) || field in patch)
           ? [...path, "overrides", key, id, ...rest]
           : undefined;
       }
-      // Config and parts merge key by key.
+      // Config, parts and a component's own `required` merge key by key.
       if (
-        (key === "config" || key === "parts") &&
+        (key === "config" ||
+          key === "parts" ||
+          (key === "required" && "required" in component)) &&
         next !== undefined &&
         !(next in (own as object))
       )
@@ -341,6 +341,8 @@ export function validateDefinition(
     return found;
   };
 
+  // The hidden questions address lookups fill.
+  const sources = new Set<string>();
   form.steps.forEach((page, at) => {
     const path = ["steps", at];
     const home = homeOf(page.id);
@@ -363,13 +365,21 @@ export function validateDefinition(
           placed.push(
             visit(merged.question, elementPath, merged.locate, home, at),
           );
-        else
+        else {
           add(effectiveId(element), {
             what: "question",
             path: elementPath,
             home,
             at,
           });
+          // Its targets can't be checked, but the hidden question it names
+          // has a source.
+          const targets = element.overrides?.config?.targets as
+            | { coordinates?: unknown }
+            | undefined;
+          if (typeof targets?.coordinates === "string")
+            sources.add(targets.coordinates);
+        }
       }
     });
   });
@@ -382,14 +392,15 @@ export function validateDefinition(
     }),
   );
 
-  // An id used as a `what`, from `context` (the repeating page it runs per
-  // entry of, or ""). A read's `scope: "form"` reads outside the repeat.
+  // An id named as a `what`, from `context` (the repeating page it runs per
+  // entry of, or ""). A read may take a scope: `"form"` reads outside the
+  // repeat. A target, such as a rule's, takes none.
   const resolve = (
     id: string,
     whats: What[],
     path: Path,
     context: string,
-    scope?: Read["scope"],
+    read?: { scope?: Read["scope"] },
   ) => {
     const found = index.get(id);
     if (!found || !whats.includes(found.what))
@@ -398,6 +409,7 @@ export function validateDefinition(
         path,
         `"${id}" names no ${whats.join(" or ")}`,
       );
+    const scope = read?.scope;
     if (scope === "current" && !context)
       report(
         "repeat-scope",
@@ -409,8 +421,10 @@ export function validateDefinition(
         "repeat-scope",
         path,
         found.home
-          ? `"${id}" is on the repeating page "${found.home}": only what runs per entry of it may use it`
-          : `"${id}" is outside the repeating page "${context}": read it with scope "form"; a rule scoped to the page changes only its entries`,
+          ? `"${id}" is on the repeating page "${found.home}": only what runs per entry of it ${read ? "reads" : "names"} it`
+          : read
+            ? `"${id}" is outside the repeating page "${context}": read it with scope "form"`
+            : `"${id}" is outside the repeating page "${context}": what runs per entry of it changes only that entry`,
       );
     return found;
   };
@@ -418,7 +432,7 @@ export function validateDefinition(
     [{ id, what, scope, option }, path]: [Read, Path],
     context: string,
   ) => {
-    const found = resolve(id, [what], path, context, scope);
+    const found = resolve(id, [what], path, context, { scope });
     if (found && option !== undefined && !hasOption(found.node, option))
       report("unknown-option", path, `"${id}" has no option "${option}"`);
   };
@@ -429,7 +443,6 @@ export function validateDefinition(
     const pageItself = { ...page, elements: [] };
     for (const r of reads(pageItself, ["steps", at])) read(r, homeOf(page.id));
   });
-  const sources = new Set<string>();
   for (const { node, path, locate, home } of placed) {
     for (const [r, sub] of reads(node, [])) {
       const at = locate?.(sub);
@@ -442,19 +455,22 @@ export function validateDefinition(
         );
     }
     if (node?.kind !== "address-lookup") continue;
-    for (const [slot, id] of Object.entries(
+    const targets = Object.entries(
       (node.config?.targets ?? {}) as Record<string, string>,
-    )) {
-      const [noun, fits] = fills[slot as keyof typeof fills];
-      const at = locate?.(["config", "targets", slot]);
-      if (!at) {
+    );
+    const where = locate?.(["config", "targets"]);
+    if (!where) {
+      if (targets.length)
         report(
           "component-logic",
           [...path, "ref"],
           `A component carries no logic: the form sets an address lookup's targets`,
         );
-        continue;
-      }
+      continue;
+    }
+    for (const [slot, id] of targets) {
+      const [noun, fits] = fills[slot as keyof typeof fills];
+      const at = [...where, slot];
       const target = resolve(id, ["question"], at, home);
       if (target?.node && !fits(target.node as Question))
         report(

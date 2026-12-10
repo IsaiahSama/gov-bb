@@ -281,6 +281,27 @@ describe("v2 validateDefinition", () => {
         ["override-unknown-id", at(0, 2, "overrides", "options", "st-james")],
       ]));
 
+    it("still merges a ref whose only unknown id is a null", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("first-name", {
+                overrides: {
+                  validation: { pattern: null, minLength: { value: -1 } },
+                },
+              }),
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["override-unknown-id", at(0, 0, "overrides", "validation", "pattern")],
+        [
+          "invalid-override",
+          at(0, 0, "overrides", "validation", "minLength", "value"),
+        ],
+      ]));
+
     it("accepts a whole rule or option the component lacks: it is added", () =>
       expect(
         issues(
@@ -363,6 +384,24 @@ describe("v2 validateDefinition", () => {
         ["default"],
       ],
       [
+        "a new rule with a value its type doesn't take",
+        ref("first-name", {
+          overrides: {
+            validation: {
+              maxLength: { type: "maxLength", value: -1, message: "Long" },
+            },
+          },
+        }),
+        ["validation", "maxLength", "value"],
+      ],
+      [
+        "a new option with no label",
+        ref("parish", {
+          overrides: { options: { other: { value: "other" } } },
+        }),
+        ["options", "other", "label"],
+      ],
+      [
         "an option list that repeats a value",
         ref("parish", {
           overrides: {
@@ -443,25 +482,104 @@ describe("v2 validateDefinition", () => {
         ),
       ).toEqual([["duplicate-id", at(0, 1)]]));
 
-    it.each<[string, v2.Component]>([
+    // A component that reads an answer in a field the ref's patch doesn't
+    // set: the patch claims only the fields it sets (#90 review).
+    const reading = (answer: string): Record<string, v2.Component> => ({
+      "components/required": {
+        kind: "text",
+        label: "A",
+        required: { value: true, message: ["Enter it for ", { answer }] },
+      },
+      "components/bounded": {
+        kind: "number",
+        label: "A",
+        validation: [
+          {
+            id: "maximum",
+            type: "maximum",
+            value: { answer },
+            message: "Too big",
+          },
+        ],
+      },
+      "components/labelled": {
+        kind: "choice",
+        label: "A",
+        options: [{ id: "a", label: ["For ", { answer }], value: "a" }],
+        config: { selection: "single", presentation: "radio" },
+      },
+    });
+
+    it.each<[string, v2.Component, object?]>([
       [
         "reads an answer",
         { kind: "text", label: ["Hello ", { answer: "name" }] },
       ],
       [
-        "sets an address lookup's targets",
+        "sets an address lookup's targets, once for the ref",
         {
           kind: "address-lookup",
           label: "A",
-          config: { targets: { line2: "name" } },
+          config: { targets: { line2: "name", parish: "name" } },
         },
       ],
-    ])("reports a component that %s: it carries no logic", (_, component) =>
-      expect(
-        issues(form([page("about", [text("name"), ref("odd")])]), {
-          "components/odd": component,
+      [
+        "reads an answer in the required message a ref patches",
+        reading("name")["components/required"]!,
+        { required: { value: false } },
+      ],
+      [
+        "reads an answer no question has, in the required message a ref patches",
+        reading("nobody")["components/required"]!,
+        { required: { value: false } },
+      ],
+      [
+        "reads an answer in a rule bound a ref patches",
+        reading("name")["components/bounded"]!,
+        { validation: { maximum: { message: "Too much" } } },
+      ],
+      [
+        "reads an answer in an option label a ref patches",
+        reading("name")["components/labelled"]!,
+        { options: { a: { visible: false } } },
+      ],
+    ])(
+      "reports a component that %s: it carries no logic",
+      (_, component, overrides) =>
+        expect(
+          issues(
+            form([page("about", [text("name"), ref("odd", { overrides })])]),
+            { "components/odd": component },
+          ),
+        ).toEqual([["component-logic", at(0, 1, "ref")]]),
+    );
+
+    it.each<[string, object, PropertyKey[]]>([
+      [
+        "required",
+        ref("required", {
+          overrides: { required: { message: ["For ", { answer: "nobody" }] } },
         }),
-      ).toEqual([["component-logic", at(0, 1, "ref")]]),
+        ["required", "message", 1],
+      ],
+      [
+        "bounded",
+        ref("bounded", {
+          overrides: {
+            validation: { maximum: { value: { answer: "nobody" } } },
+          },
+        }),
+        ["validation", "maximum", "value"],
+      ],
+    ])(
+      "reads the field a ref's patch on %s sets as the form's",
+      (_, element, path) =>
+        expect(
+          issues(
+            form([page("about", [text("name"), element])]),
+            reading("name"),
+          ),
+        ).toEqual([["unknown-reference", at(0, 1, "overrides", ...path)]]),
     );
 
     it("resolves what an override reads", () =>
@@ -661,6 +779,36 @@ describe("v2 validateDefinition", () => {
           ),
         ),
       ).toEqual([]));
+
+    it("reads a repeating page's own entry in its title", () =>
+      expect(
+        issues(
+          form([
+            page("vehicles", [text("plate")], {
+              title: ["Vehicle ", { answer: "plate" }],
+              repeat: { min: 1, addLabel: "Add another?" },
+            }),
+          ]),
+        ),
+      ).toEqual([]));
+
+    it("words a target's scope issue apart from a read's", () => {
+      // A rule's reads are checked before its targets.
+      const [read, target] = v2.validateDefinition(
+        repeat([text("other")], [], {
+          logic: [
+            rule("a", [show("kind")], {
+              when: { op: "selected", question: "kind", option: "yes" },
+            }),
+          ],
+        }),
+        registry,
+      );
+      expect(read?.message).toMatch(/only what runs per entry of it reads it/);
+      expect(target?.message).toMatch(
+        /only what runs per entry of it names it/,
+      );
+    });
   });
 
   describe("logic", () => {
@@ -1043,10 +1191,56 @@ describe("v2 validateDefinition", () => {
         ["repeat-scope", at(0, 0, "config", "targets", "coordinates")],
       ]));
 
+    it("accepts a lookup on a repeating page that fills its own entry", () =>
+      expect(
+        issues(
+          form([
+            repeating("sites", [
+              lookup("address", {
+                line2: "line-2",
+                coordinates: "coordinates",
+              }),
+              text("line-2"),
+              hidden("coordinates"),
+            ]),
+          ]),
+        ),
+      ).toEqual([]));
+
     it("reports a hidden question with no source", () =>
       expect(issues(form([page("about", [hidden("coordinates")])]))).toEqual([
         ["hidden-without-source", at(0, 0)],
       ]));
+
+    // Only `coordinates` fills a hidden question.
+    it.each(["line2", "parish"])(
+      "reports a hidden question named only as %s",
+      (slot) =>
+        expect(
+          targets({ [slot]: "coordinates" }, [hidden("coordinates")]),
+        ).toEqual([
+          ["address-target", at(0, 0, "config", "targets", slot)],
+          ["hidden-without-source", at(0, 1)],
+        ]),
+    );
+
+    // A ref that didn't merge can't be checked, so what it names isn't
+    // reported again.
+    it("takes a lookup that didn't merge as its hidden question's source", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              ref("no-lookup", {
+                overrides: {
+                  config: { targets: { coordinates: "coordinates" } },
+                },
+              }),
+              hidden("coordinates"),
+            ]),
+          ]),
+        ),
+      ).toEqual([["unknown-component", at(0, 0, "ref")]]));
   });
 
   describe("processors", () => {
