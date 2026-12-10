@@ -1696,6 +1696,39 @@ describe("v2 validateDefinition", () => {
       ),
     );
 
+    // Its answer would be a list of lists, which the API doesn't read (#57).
+    it("refuses a repeated file question, inline, set on a ref or a component's own", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              text("upload", {
+                kind: "file",
+                validation: [{ id: "fileTypes", ...fileTypes.fileTypes }],
+                repeat: { min: 1, max: 3 },
+              }),
+              ref("upload-document", {
+                overrides: { validation: fileTypes, repeat: { min: 1 } },
+              }),
+              ref("repeated-upload"),
+            ]),
+          ]),
+          {
+            ...withUpload,
+            "components/repeated-upload": {
+              kind: "file",
+              label: "Upload",
+              validation: [{ id: "fileTypes", ...fileTypes.fileTypes }],
+              repeat: { min: 1 },
+            } as v2.Component,
+          },
+        ),
+      ).toEqual([
+        ["file-repeat", at(0, 0, "repeat")],
+        ["file-repeat", at(0, 1, "overrides", "repeat")],
+        ["file-repeat", at(0, 2, "ref")],
+      ]));
+
     // form-runtime's isAllowedFileType reads "." and "image/" as no
     // extension, and a browser sends application/octet-stream for any file
     // it can't type (#160's review).

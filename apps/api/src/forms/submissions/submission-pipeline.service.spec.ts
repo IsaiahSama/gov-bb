@@ -10,10 +10,15 @@ import { SubmissionPipelineService } from "./submission-pipeline.service";
 import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
 import { FormDraftsService } from "../form-drafts/form-drafts.service";
 import { FilesService } from "@/files/files.service";
-import type { ServiceContract } from "@govtech-bb/form-types";
+import type { ServiceContract, v2 } from "@govtech-bb/form-types";
 import type { FormDraftEntity } from "@/database/entities/form-draft.entity";
-import type { SubmitDto } from "./submissions.types";
+import type { SubmissionValues, SubmitDto } from "./submissions.types";
 import { INFECTED_FILE_MESSAGE } from "@/files/malware-scan-status";
+import { hydrateDefinition } from "@/registry/hydrate-definition";
+import {
+  V2_ID,
+  v2Definition,
+} from "../form-definitions/__fixtures__/v2-definition";
 
 const mockDraft = (overrides: Partial<FormDraftEntity> = {}): FormDraftEntity =>
   ({
@@ -79,7 +84,12 @@ describe("SubmissionPipelineService", () => {
         },
         {
           provide: FormDefinitionsService,
-          useValue: { findByFormId: vi.fn(), getRecipe: vi.fn() },
+          useValue: {
+            findByFormId: vi.fn(),
+            getRecipe: vi.fn(),
+            // Not a v2 form, so run() takes the v1 path.
+            findV2ByFormId: vi.fn().mockResolvedValue(null),
+          },
         },
         {
           provide: FilesService,
@@ -763,6 +773,403 @@ describe("SubmissionPipelineService", () => {
       expect(perInstance[0]).toEqual(
         expect.arrayContaining(["field-a", "field-b"]),
       );
+    });
+  });
+
+  // Answers by page key, then question key; a repeating page's entries a
+  // list under its key (#7).
+  describe("a v2 form (#57)", () => {
+    const resolveV2 = (definition: v2.FormDefinition) => {
+      definitionsService.findV2ByFormId.mockResolvedValue({
+        definition,
+        served: {} as v2.ServedForm,
+      });
+    };
+    const v2Dto = (values: SubmissionValues): SubmitDto => ({
+      idempotencyKey: "idem-v2",
+      formId: V2_ID,
+      values,
+    });
+
+    // #5's worked example, hydrated as findV2ByFormId returns it. Applying
+    // for yourself hides the person and business pages and the permission
+    // question. `applying-for-who` is submitted under its key, `applying-for`.
+    const workedExample = async () =>
+      hydrateDefinition((await v2Definition()) as v2.FormDefinition);
+    const vehicles = [
+      { "application-type": "new", "vehicle-registration-number": "M 1234" },
+      { "application-type": "renew", "vehicle-registration-number": "M 5678" },
+    ];
+    const answers = (): SubmissionValues => ({
+      "applying-for": { "applying-for": "yourself" },
+      "personal-and-contact-details": {
+        "applicant-first-name": "Jane",
+        "applicant-last-name": "Doe",
+        "applicant-telephone": ["+1 246 555 0100"],
+        "applicant-email": "jane@example.com",
+        "applicant-address-line-1": "1 Bay Street",
+        "applicant-parish": "st-michael",
+      },
+      "operator-address": {
+        "operator-address-line-1": "2 Broad Street",
+        "operator-parish": "st-michael",
+        "operator-address-coordinates": "13.1,-59.6",
+      },
+      "vehicle-details": vehicles,
+      declaration: { "declaration-confirmed": "confirmed" },
+    });
+
+    it("stores the shown answers in #7's shape, leaving hidden ones out", async () => {
+      const definition = await workedExample();
+      resolveV2(definition);
+      const values = answers();
+      values["applying-for"] = {
+        "applying-for": "yourself",
+        "has-permission": "yes",
+      };
+      values["person-details"] = { "person-first-name": "John" };
+
+      const result = await service.run(v2Dto(values));
+
+      expect(result.contract).toBe(definition);
+      expect(result.normalizedValues).toEqual(answers());
+    });
+
+    it("records shown and hidden pages and questions by key, per repeat entry", async () => {
+      resolveV2(await workedExample());
+
+      const { auditTrail } = await service.run(v2Dto(answers()));
+
+      expect(auditTrail).toMatchObject({
+        schemaVersion: 2,
+        formSchemaVersion: 2,
+        pinnedFormVersion: null,
+        draftId: null,
+        activeStepIds: [
+          "applying-for",
+          "personal-and-contact-details",
+          "operator-address",
+          "vehicle-details",
+          "check-your-answers",
+          "declaration",
+          "submission-confirmation",
+        ],
+        hiddenStepIds: ["person-details", "business-details"],
+      });
+      expect(auditTrail.activeFieldIds["applying-for"]).toEqual([
+        "applying-for",
+      ]);
+      expect(auditTrail.hiddenFieldIds["applying-for"]).toEqual([
+        "has-permission",
+      ]);
+      expect(auditTrail.activeFieldIds["vehicle-details"]).toEqual([
+        ["application-type", "vehicle-registration-number"],
+        ["application-type", "vehicle-registration-number"],
+      ]);
+      expect(auditTrail.hiddenFieldIds["vehicle-details"]).toEqual([[], []]);
+      expect(auditTrail.activeFieldIds["business-details"]).toEqual([]);
+      expect(auditTrail.hiddenFieldIds["business-details"]).toEqual([
+        "business-name",
+        "business-relationship",
+      ]);
+    });
+
+    // Shown is the logic's `visible`, not a route stop: a shown repeating
+    // page with no entries has none.
+    it("records a shown repeating page with no entries as shown, with none", async () => {
+      resolveV2(await workedExample());
+
+      const { auditTrail, normalizedValues } = await service.run(
+        v2Dto({ ...answers(), "vehicle-details": [] }),
+      );
+
+      expect(auditTrail.activeStepIds).toContain("vehicle-details");
+      expect(auditTrail.activeFieldIds["vehicle-details"]).toEqual([]);
+      expect(auditTrail.hiddenFieldIds["vehicle-details"]).toEqual([]);
+      expect(normalizedValues["vehicle-details"]).toEqual([]);
+    });
+
+    it.each([
+      ["an unknown page key", { "no-such-page": {} }, "unknown_step"],
+      [
+        "a question's id where its key belongs",
+        { "applying-for": { "applying-for-who": "yourself" } },
+        "unknown_field",
+      ],
+      [
+        "a repeating page's entry not in a list",
+        { "vehicle-details": vehicles[0] },
+        "expected_array_got_object",
+      ],
+      [
+        "a page that doesn't repeat as a list",
+        { "applying-for": [{ "applying-for": "yourself" }] },
+        "expected_object_got_array",
+      ],
+      [
+        "more entries than the page's max",
+        { "vehicle-details": Array.from({ length: 21 }, () => vehicles[0]) },
+        "too_many_instances",
+      ],
+    ])("rejects %s with a 400", async (_, values, reason) => {
+      resolveV2(await workedExample());
+
+      await expect(service.run(v2Dto(values))).rejects.toMatchObject({
+        status: 400,
+        response: { errors: [expect.objectContaining({ reason })] },
+      });
+    });
+
+    // Questions the worked example lacks: a number, a date, a file and one
+    // kept out of the submission.
+    const question = (id: string, fields: object) => ({
+      type: "question",
+      id,
+      label: id,
+      ...fields,
+    });
+    const smallForm = (pages: object[], logic: object[] = []) =>
+      ({
+        schemaVersion: 2,
+        id: "small-form",
+        title: "Small form",
+        mode: "application",
+        locale: "en-GB",
+        timeZone: "America/Barbados",
+        settings: { visibility: "public", hiddenAnswers: "retain" },
+        steps: [
+          ...pages,
+          {
+            id: "check-your-answers",
+            role: "review",
+            title: "Check",
+            elements: [],
+          },
+          { id: "done", role: "confirmation", title: "Done", elements: [] },
+        ],
+        logic,
+      }) as unknown as v2.FormDefinition;
+    // Its key isn't its id, nor are its file question's and the repeating
+    // page's: everything the answers are grouped by is the key (#7).
+    const about = {
+      id: "about",
+      key: "applicant",
+      role: "questions",
+      title: "About you",
+      elements: [
+        question("age", { kind: "number" }),
+        question("born", { kind: "date" }),
+        question("note", { kind: "text", submit: false }),
+        question("documents", { key: "proof", kind: "file", config: {} }),
+      ],
+    };
+    const people = {
+      id: "people",
+      key: "persons",
+      role: "questions",
+      title: "People",
+      repeat: { min: 1, addLabel: "Add another?" },
+      elements: [question("person-name", { key: "name", kind: "text" })],
+    };
+    const upload = {
+      key: "uploads/small-form/applicant/proof/2026/12/abc-id.pdf",
+      name: "id.pdf",
+      size: 1024,
+      type: "application/pdf",
+    };
+
+    it("stores parsed answers; a file item as only its key, name, size and type", async () => {
+      resolveV2(smallForm([about]));
+      const values = {
+        applicant: {
+          age: "42",
+          born: "1984-02-29",
+          note: "kept out",
+          proof: [
+            {
+              ...upload,
+              url: "https://signed.example",
+              scanStatus: "clean",
+              preview: "data:image/png;base64,AAAA",
+            },
+          ],
+        },
+      };
+
+      const { normalizedValues } = await service.run(v2Dto(values));
+
+      expect(normalizedValues).toStrictEqual({
+        applicant: { age: 42, born: "1984-02-29", proof: [upload] },
+      });
+      expect(
+        module.get(FilesService).verifySubmissionFiles,
+      ).toHaveBeenCalledWith(
+        new Map([["applicant", new Set(["proof"])]]),
+        values,
+      );
+    });
+
+    it("keys the stored values and the audit trail by page and question key, never id", async () => {
+      resolveV2(
+        smallForm(
+          [about, people],
+          [
+            {
+              id: "no-proof-for-children",
+              when: { op: "lt", left: { answer: "age" }, right: 18 },
+              actions: [
+                { type: "setVisible", targets: ["documents"], value: false },
+              ],
+            },
+          ],
+        ),
+      );
+
+      const { normalizedValues, auditTrail } = await service.run(
+        v2Dto({
+          applicant: { age: 12, proof: [upload] },
+          persons: [{ name: "Ann" }, { name: "Bo" }],
+        }),
+      );
+
+      expect(normalizedValues).toEqual({
+        applicant: { age: 12 },
+        persons: [{ name: "Ann" }, { name: "Bo" }],
+      });
+      expect(auditTrail).toMatchObject({
+        activeStepIds: ["applicant", "persons", "check-your-answers", "done"],
+        hiddenStepIds: [],
+        activeFieldIds: {
+          applicant: ["age", "born", "note"],
+          persons: [["name"], ["name"]],
+        },
+        hiddenFieldIds: { applicant: ["proof"], persons: [[], []] },
+      });
+      expect(
+        module.get(FilesService).verifySubmissionFiles,
+      ).toHaveBeenCalledWith(
+        new Map([["applicant", new Set(["proof"])]]),
+        expect.anything(),
+      );
+    });
+
+    it("rejects answers under a page's or a question's id with a 400", async () => {
+      resolveV2(smallForm([about, people]));
+
+      const byId: SubmissionValues[] = [
+        { about: { age: 42 } },
+        { applicant: { documents: [upload] } },
+        { people: [{ name: "Ann" }] },
+        { persons: [{ "person-name": "Ann" }] },
+      ];
+      for (const values of byId)
+        await expect(service.run(v2Dto(values))).rejects.toMatchObject({
+          status: 400,
+        });
+    });
+
+    it("refuses a file the check refuses with a 422 under the page and question keys", async () => {
+      resolveV2(smallForm([about]));
+      const bundle = { applicant: { proof: [INFECTED_FILE_MESSAGE] } };
+      vi.mocked(
+        module.get(FilesService).verifySubmissionFiles,
+      ).mockResolvedValue(bundle);
+
+      await expect(
+        service.run(v2Dto({ applicant: { proof: [upload] } })),
+      ).rejects.toMatchObject({ status: 422, response: { errors: bundle } });
+    });
+
+    it("gives errors #7's 422 body: by question key, and per entry on a repeating page", async () => {
+      const error = (target: string, message: string) => ({
+        type: "error",
+        target,
+        message,
+      });
+      const is = (id: string, value: unknown) => ({
+        op: "eq",
+        left: { answer: id },
+        right: value,
+      });
+      resolveV2(
+        smallForm(
+          [about, people],
+          [
+            {
+              id: "adult",
+              when: { op: "lt", left: { answer: "age" }, right: 18 },
+              actions: [
+                error("age", "You must be 18 or older"),
+                error("people", "Ask an adult to apply"),
+              ],
+            },
+            {
+              id: "not-x",
+              scope: "people",
+              when: is("person-name", "X"),
+              actions: [error("person-name", "Enter a real name")],
+            },
+          ],
+        ),
+      );
+
+      await expect(
+        service.run(
+          v2Dto({
+            applicant: { age: 12 },
+            persons: [{ name: "Ann" }, { name: "X" }],
+          }),
+        ),
+      ).rejects.toMatchObject({
+        status: 422,
+        response: {
+          errors: {
+            applicant: { age: ["You must be 18 or older"] },
+            persons: {
+              _step: ["Ask an adult to apply"],
+              instances: [{}, { name: ["Enter a real name"] }],
+            },
+          },
+        },
+      });
+    });
+
+    // Its processors are its definition's alone: never form_config's, which
+    // findByFormId merges in (#9).
+    it("reads a v2 form behind its visibility gate, never through findByFormId", async () => {
+      resolveV2(await workedExample());
+
+      await service.run(v2Dto(answers()));
+
+      expect(definitionsService.findV2ByFormId).toHaveBeenLastCalledWith({
+        formId: V2_ID,
+      });
+      expect(definitionsService.findByFormId).not.toHaveBeenCalled();
+      expect(definitionsService.getRecipe).not.toHaveBeenCalled();
+    });
+
+    it("lets a preview submission past the gate", async () => {
+      resolveV2(await workedExample());
+
+      await service.run({ ...v2Dto(answers()), bypassVisibility: true });
+
+      expect(definitionsService.findV2ByFormId).toHaveBeenCalledTimes(1);
+      expect(definitionsService.findV2ByFormId).toHaveBeenCalledWith({
+        formId: V2_ID,
+        bypassVisibility: true,
+      });
+    });
+
+    it("refuses a hidden v2 form with the unpublished-preview 400", async () => {
+      const definition = await workedExample();
+      definitionsService.findV2ByFormId
+        .mockResolvedValueOnce({ definition, served: {} as v2.ServedForm })
+        .mockResolvedValueOnce(null);
+
+      await expect(service.run(v2Dto(answers()))).rejects.toThrow(
+        /unpublished preview/,
+      );
+      expect(definitionsService.findByFormId).not.toHaveBeenCalled();
     });
   });
 });

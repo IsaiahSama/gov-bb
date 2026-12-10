@@ -1,6 +1,7 @@
 import { Test } from "@nestjs/testing";
 import { HttpStatus, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import request from "supertest";
 import { SubmissionsController } from "./submissions.controller";
 import { SubmissionsService } from "./submissions.service";
@@ -123,5 +124,27 @@ describe("POST /submissions — wire HTTP status", () => {
     await post().set("X-Journey-Id", journeyId);
 
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ journeyId }));
+  });
+
+  it("documents the body with a v1 and a v2 example, and the v2 501 (#57)", () => {
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().build(),
+    );
+    const post = document.paths["/submissions"].post;
+    const body = post?.requestBody as {
+      content: Record<string, { schema: object; examples: object }>;
+    };
+    const json = body.content["application/json"];
+
+    expect(json.schema).toEqual({
+      $ref: "#/components/schemas/CreateSubmissionDto",
+    });
+    expect(Object.keys(json.examples)).toEqual(["v1", "v2"]);
+    expect(json.examples).toMatchObject({
+      v2: { value: { values: { vehicles: [{}, {}] } } },
+    });
+    expect(document.components?.schemas).toHaveProperty("CreateSubmissionDto");
+    expect(post?.responses).toHaveProperty("501");
   });
 });

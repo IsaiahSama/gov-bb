@@ -2,6 +2,7 @@ import type { Mock } from "vitest";
 import {
   BadRequestException,
   HttpStatus,
+  NotImplementedException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import {
@@ -167,6 +168,26 @@ describe("SubmissionsService", () => {
       );
       expect(txRepo.save).not.toHaveBeenCalled();
       expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    // Nothing dispatches v2 processors yet (#57): a v2 submission must never
+    // be acknowledged while they are dropped or run as v1.
+    it("refuses a checked v2 submission with a 501, storing and dispatching nothing", async () => {
+      const { pipeline, txRepo, eventEmitter, processorFactory, service } =
+        makeMocks({ processors: [{ type: "email", config: {} }] });
+      vi.mocked(pipeline.run).mockResolvedValue({
+        draft: null,
+        contract: { schemaVersion: 2, processors: [] },
+        auditTrail: { ...AUDIT_TRAIL, schemaVersion: 2, formSchemaVersion: 2 },
+        normalizedValues: { "step-1": { field1: "value1" } },
+      } as never);
+
+      await expect(service.submit(BASE_DTO)).rejects.toThrow(
+        NotImplementedException,
+      );
+      expect(txRepo.save).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+      expect(processorFactory.resolveSplit).not.toHaveBeenCalled();
     });
 
     it("creates a new submission when key is unique", async () => {

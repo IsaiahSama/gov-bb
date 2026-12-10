@@ -54,7 +54,8 @@ import { ruleKinds } from "./validation";
  *   or time, or an answer with "", which no answer is; and `selected` never
  *   tests a repeated question.
  * - A rule type applies only to the kinds validation.ts's `ruleKinds` gives
- *   it, and a fileTypes entry names an extension or a whole MIME type.
+ *   it, and a fileTypes entry names an extension or a whole MIME type. A
+ *   file question doesn't repeat: `config.multiple` takes several files.
  * - No element sits under itself, no rule hides the review or confirmation
  *   page or skips the review page, and a hidden question sits on a page
  *   that always shows: no enabled rule hides it or skips it. CAMS
@@ -102,6 +103,7 @@ export type DefinitionIssue = {
     | "inline-secret"
     | "bad-format"
     | "file-types-missing"
+    | "file-repeat"
     | "rule-kind"
     | "layout-cycle"
     | "fixed-page-hidden"
@@ -680,6 +682,15 @@ export function validateDefinition(
         "file-types-missing",
         path,
         "A file question says which types it takes: give it a fileTypes rule",
+      );
+    // A file answer is a list already, so a repeated one would be a list of
+    // lists, which the API's upload check and storage don't read (#57). No
+    // v1 recipe repeats a file field.
+    if (node?.kind === "file" && node.repeat)
+      report(
+        "file-repeat",
+        locate?.(["repeat"]) ?? [...path, "ref"],
+        "A file question doesn't repeat: let it take several files with config.multiple",
       );
     if (node?.kind !== "address-lookup") continue;
     const targets = Object.entries(

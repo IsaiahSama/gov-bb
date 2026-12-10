@@ -39,6 +39,16 @@ interface SubmissionAuditTrailV1 {
 /**
  * activeFieldIds / hiddenFieldIds are `string[][]` for repeatable steps
  * (one entry per instance), `string[]` otherwise.
+ *
+ * A v2 form's trail (`formSchemaVersion: 2`, #57) has the same fields, read
+ * as its answers are grouped (#7): by page key, then question key, never by
+ * id. What was shown is what the v2 runtime's logic decided.
+ * - activeStepIds, hiddenStepIds: every page's key, shown or hidden. A page
+ *   a goTo skips is hidden.
+ * - activeFieldIds, hiddenFieldIds: every page's question keys, shown or
+ *   hidden, so a hidden page lists all its questions as hidden. A repeating
+ *   page always has one list per entry, even for one entry, and `[]` for
+ *   none. A question repeat is one key: its answer is the list.
  */
 export interface SubmissionAuditTrailV2 {
   schemaVersion: 2;

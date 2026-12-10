@@ -83,7 +83,8 @@ export class CreateSubmissionDto {
   draftId?: string;
 
   @ApiProperty({
-    description: "Step-scoped field values; repeatable steps are arrays",
+    description:
+      "Answers by step id then field id (v1), or by page key then question key (v2); a repeating step or page is a list of entries",
     type: "object",
     additionalProperties: true,
     example: {

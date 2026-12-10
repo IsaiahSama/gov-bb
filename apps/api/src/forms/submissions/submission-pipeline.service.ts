@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateLogic,
+  type EntryResult,
+  type FileAnswer,
+} from "@govtech-bb/form-runtime";
 import { validate as validateFields } from "@govtech-bb/form-validation";
 import {
   v2,
@@ -8,7 +13,10 @@ import {
   type Primitive,
 } from "@govtech-bb/form-types";
 import type { FormDraftEntity } from "@/database/entities/form-draft.entity";
-import { FormDefinitionsService } from "../form-definitions/form-definitions.service";
+import {
+  FormDefinitionsService,
+  type V2Form,
+} from "../form-definitions/form-definitions.service";
 import { FormDraftsService } from "../form-drafts/form-drafts.service";
 import { FilesService } from "@/files/files.service";
 import { AppError } from "@/common/errors";
@@ -26,9 +34,13 @@ import type {
   SubmitDto,
 } from "./submissions.types";
 
+const UNPUBLISHED_PREVIEW =
+  "This recipe is an unpublished preview and cannot be submitted. Publish the form before submitting.";
+
 export interface PipelineResult {
   draft: FormDraftEntity | null;
-  contract: ServiceContract;
+  /** A v1 recipe, or a v2 definition as `findV2ByFormId` hydrates it (#57). */
+  contract: ServiceContract | v2.FormDefinition;
   auditTrail: SubmissionAuditTrailV2;
   normalizedValues: SubmissionValues;
 }
@@ -99,6 +111,8 @@ export class SubmissionPipelineService {
 
   async run(submitted: SubmitDto): Promise<PipelineResult> {
     const { draft, contract } = await this.resolveDraftAndContract(submitted);
+    if ("definition" in contract)
+      return this.runV2(submitted, draft, contract.definition);
     // A located address's parish is read-only on the form; when the lookup that
     // writes it failed, take it from the coordinate rather than refuse a field
     // the applicant cannot change.
@@ -164,14 +178,171 @@ export class SubmissionPipelineService {
       fileFieldsByStep,
     });
 
-    const auditTrail = this.buildAuditTrail(dto, draft, cond, contract);
+    const auditTrail = this.buildAuditTrail(
+      dto,
+      draft,
+      shownByConditions(cond),
+      contract,
+    );
 
     return { draft, contract, auditTrail, normalizedValues };
   }
 
-  private async resolveDraftAndContract(
+  /**
+   * A v2 submission (#57). Its answers are in #7's shape: by page key, then
+   * question key, with a repeating page's entries a list under its key. Those
+   * keys equal today's step and field ids, so v1's shape check, 422 body
+   * (`foldErrors`) and file check run on them unchanged. The v2 runtime's
+   * logic decides what was shown (#109, #110).
+   */
+  private async runV2(
     dto: SubmitDto,
-  ): Promise<{ draft: FormDraftEntity | null; contract: ServiceContract }> {
+    draft: FormDraftEntity | null,
+    definition: v2.FormDefinition,
+  ): Promise<PipelineResult> {
+    // Hydrated, so every question is inline: no ref is left to place.
+    const pages = definition.steps.map((page) => ({
+      id: page.id,
+      key: v2.effectiveKey(page),
+      repeat: page.role === "questions" ? page.repeat : undefined,
+      questions: page.elements.flatMap((element) =>
+        element.type === "question" && !("ref" in element)
+          ? [{ question: element, key: v2.effectiveKey(element) }]
+          : [],
+      ),
+    }));
+
+    const expanded = expandSubmission(
+      {
+        steps: pages.map(({ key, repeat, questions }) => ({
+          stepId: key,
+          elements: questions.map(({ key }) => ({ fieldId: key })),
+          behaviours: repeat
+            ? [
+                {
+                  type: "repeatable" as const,
+                  min: repeat.min,
+                  max: repeat.max ?? Infinity,
+                },
+              ]
+            : [],
+        })),
+      },
+      dto.values,
+    );
+    if (expanded.shapeErrors.length > 0) {
+      throw AppError.badRequest({
+        message: "Bad submission payload",
+        errors: expanded.shapeErrors,
+      });
+    }
+
+    const logic = evaluateLogic(definition, dto.values);
+
+    const perInstanceErrors: PerInstanceErrors = new Map();
+    const stepLevelErrors: StepLevelErrors = new Map();
+    const fileFields = new Map<string, Set<string>>();
+    const normalizedValues: SubmissionValues = {};
+    const shown: Shown = {
+      activeStepIds: [],
+      hiddenStepIds: [],
+      activeFieldIds: {},
+      hiddenFieldIds: {},
+    };
+    for (const { id, key, repeat, questions } of pages) {
+      // The form's scope, or each entry's on a repeating page (#110).
+      const scopes: EntryResult[] = repeat ? logic.entries[key] : [logic];
+      const perScope = <T>(read: (scope: EntryResult) => T) =>
+        repeat ? scopes.map(read) : read(logic);
+      const keys = (scope: EntryResult, visible: boolean) =>
+        questions
+          .filter(({ question }) => scope.visible[question.id] === visible)
+          .map(({ key }) => key);
+
+      (logic.visible[id] ? shown.activeStepIds : shown.hiddenStepIds).push(key);
+      shown.activeFieldIds[key] = perScope((scope) => keys(scope, true));
+      shown.hiddenFieldIds[key] = perScope((scope) => keys(scope, false));
+
+      // The 422's messages, from the runtime's errors by id. Validation is
+      // #59's: it adds the rule messages and repeat counts here. Until then
+      // only `error` rules report.
+      const pageErrors = logic.errors[id];
+      if (pageErrors) stepLevelErrors.set(key, pageErrors);
+      scopes.forEach((scope, index) => {
+        const errors = Object.fromEntries(
+          questions.flatMap(({ question, key }) => {
+            const messages = scope.errors[question.id];
+            return messages ? [[key, messages]] : [];
+          }),
+        );
+        if (Object.keys(errors).length > 0)
+          perInstanceErrors.set(`${key}:${index}`, errors);
+      });
+
+      const files = questions.filter(
+        ({ question }) => question.kind === "file",
+      );
+      if (files.length > 0)
+        fileFields.set(key, new Set(files.map(({ key }) => key)));
+
+      // Stored: a submitted, shown page's answers as the runtime parses them
+      // (#106), so dates are ISO, numbers numbers and a choice its option's
+      // value (#7). A file item keeps only `{ key, name, size, type }` (B7):
+      // not `url`, `scanStatus` or anything else the client adds. Hidden
+      // answers read as Missing and are left out, as are `submit: false`
+      // answers. An Invalid answer is left out too, with no error, until #59
+      // refuses it with a 422 first.
+      if (Object.hasOwn(dto.values, key) && logic.visible[id])
+        normalizedValues[key] = perScope((scope) =>
+          Object.fromEntries(
+            questions.flatMap(({ question, key }) => {
+              const answer = scope.answers[question.id];
+              const keptOut =
+                question.kind !== "hidden" && question.submit === false;
+              if (keptOut || typeof answer === "symbol") return [];
+              // The file check below refuses any item without a key.
+              const stored =
+                question.kind === "file"
+                  ? (answer as Array<FileAnswer & { key: string }>).map(
+                      (file) => ({
+                        key: file.key,
+                        name: file.name,
+                        size: file.size,
+                        type: file.type,
+                      }),
+                    )
+                  : answer;
+              return [[key, stored]];
+            }),
+          ),
+        );
+    }
+
+    const bundle = foldErrors({
+      instances: expanded.instances,
+      perInstanceErrors,
+      stepLevelErrors,
+    });
+    if (Object.keys(bundle).length > 0) {
+      throw AppError.unprocessable(bundle);
+    }
+
+    const fileBundle = await this.filesService.verifySubmissionFiles(
+      fileFields,
+      dto.values,
+    );
+    if (Object.keys(fileBundle).length > 0) {
+      throw AppError.unprocessable(fileBundle);
+    }
+
+    const auditTrail = this.buildAuditTrail(dto, draft, shown, definition);
+    return { draft, contract: definition, auditTrail, normalizedValues };
+  }
+
+  private async resolveDraftAndContract(dto: SubmitDto): Promise<{
+    draft: FormDraftEntity | null;
+    contract: ServiceContract | V2Form;
+  }> {
     // A ?preview= submission (valid RECIPE_PREVIEW_TOKEN) bypasses the #1646
     // visibility gate so a published-but-flagged form resolves and submits
     // normally for a reviewer (#1682).
@@ -197,6 +368,10 @@ export class SubmissionPipelineService {
    * exists but is hidden from the public, it is not submittable — surface a
    * clear 400; if it's genuinely unknown, re-throw the original 404. Any
    * non-NotFound error is re-thrown unchanged.
+   *
+   * A v2 form (#57) never goes through `findByFormId`: its processors are
+   * its definition's alone, never `form_config`'s, which are v1's (#9). The
+   * same gate applies to it.
    */
   private async resolveSubmittableContract({
     formId,
@@ -204,7 +379,20 @@ export class SubmissionPipelineService {
   }: {
     formId: string;
     bypassVisibility?: boolean;
-  }): Promise<ServiceContract> {
+  }): Promise<ServiceContract | V2Form> {
+    const v2Form = await this.formDefinitionsService.findV2ByFormId({
+      formId,
+      bypassVisibility: true,
+    });
+    if (v2Form) {
+      if (
+        bypassVisibility ||
+        (await this.formDefinitionsService.findV2ByFormId({ formId }))
+      )
+        return v2Form;
+      throw AppError.badRequest(UNPUBLISHED_PREVIEW);
+    }
+
     try {
       return await this.formDefinitionsService.findByFormId({
         formId,
@@ -219,9 +407,7 @@ export class SubmissionPipelineService {
         bypassVisibility: true,
       });
       if (hiddenRecipe) {
-        throw AppError.badRequest(
-          "This recipe is an unpublished preview and cannot be submitted. Publish the form before submitting.",
-        );
+        throw AppError.badRequest(UNPUBLISHED_PREVIEW);
       }
 
       throw err;
@@ -299,34 +485,12 @@ export class SubmissionPipelineService {
   private buildAuditTrail(
     dto: SubmitDto,
     draft: FormDraftEntity | null,
-    cond: ReturnType<typeof evaluateFormConditions>,
-    contract: ServiceContract,
+    shown: Shown,
+    contract: ServiceContract | v2.FormDefinition,
   ): SubmissionAuditTrailV2 {
     const visitedPages = draft
       ? Array.from({ length: draft.lastActivePage + 1 }, (_, i) => i)
       : [];
-
-    const activeFieldIds: Record<string, string[] | string[][]> = {};
-    const hiddenFieldIds: Record<string, string[] | string[][]> = {};
-
-    for (const [stepId, instArr] of cond.activeFieldsByInstance) {
-      if (instArr.length === 1) {
-        activeFieldIds[stepId] = Array.from(instArr[0]);
-      } else {
-        activeFieldIds[stepId] = instArr.map((s) => Array.from(s));
-      }
-    }
-    for (const [stepId, instArr] of cond.hiddenFieldsByInstance) {
-      if (instArr.length === 1) {
-        hiddenFieldIds[stepId] = Array.from(instArr[0]);
-      } else {
-        hiddenFieldIds[stepId] = instArr.map((s) => Array.from(s));
-      }
-    }
-    for (const stepId of cond.hiddenStepIds) {
-      const flat = cond.hiddenFieldIds.get(stepId);
-      if (flat) hiddenFieldIds[stepId] = Array.from(flat);
-    }
 
     return {
       schemaVersion: 2,
@@ -334,12 +498,48 @@ export class SubmissionPipelineService {
       formSchemaVersion: v2.formSchemaVersion(contract),
       pinnedFormVersion: draft?.formVersion ?? dto.formVersion ?? null,
       draftId: dto.draftId ?? null,
-      activeStepIds: Array.from(cond.activeStepIds),
-      hiddenStepIds: Array.from(cond.hiddenStepIds),
-      activeFieldIds,
-      hiddenFieldIds,
+      ...shown,
       visitedPages,
       submittedAt: new Date().toISOString(),
     };
   }
+}
+
+/** What the audit trail records as shown and hidden. */
+type Shown = Pick<
+  SubmissionAuditTrailV2,
+  "activeStepIds" | "hiddenStepIds" | "activeFieldIds" | "hiddenFieldIds"
+>;
+
+function shownByConditions(
+  cond: ReturnType<typeof evaluateFormConditions>,
+): Shown {
+  const activeFieldIds: Record<string, string[] | string[][]> = {};
+  const hiddenFieldIds: Record<string, string[] | string[][]> = {};
+
+  for (const [stepId, instArr] of cond.activeFieldsByInstance) {
+    if (instArr.length === 1) {
+      activeFieldIds[stepId] = Array.from(instArr[0]);
+    } else {
+      activeFieldIds[stepId] = instArr.map((s) => Array.from(s));
+    }
+  }
+  for (const [stepId, instArr] of cond.hiddenFieldsByInstance) {
+    if (instArr.length === 1) {
+      hiddenFieldIds[stepId] = Array.from(instArr[0]);
+    } else {
+      hiddenFieldIds[stepId] = instArr.map((s) => Array.from(s));
+    }
+  }
+  for (const stepId of cond.hiddenStepIds) {
+    const flat = cond.hiddenFieldIds.get(stepId);
+    if (flat) hiddenFieldIds[stepId] = Array.from(flat);
+  }
+
+  return {
+    activeStepIds: Array.from(cond.activeStepIds),
+    hiddenStepIds: Array.from(cond.hiddenStepIds),
+    activeFieldIds,
+    hiddenFieldIds,
+  };
 }

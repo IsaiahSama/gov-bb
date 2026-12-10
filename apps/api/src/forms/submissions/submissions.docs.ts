@@ -1,7 +1,41 @@
 import { applyDecorators } from "@nestjs/common";
-import { ApiBody, ApiHeader, ApiOperation, ApiResponse } from "@nestjs/swagger";
+import {
+  ApiBody,
+  ApiExtraModels,
+  ApiHeader,
+  ApiOperation,
+  ApiResponse,
+  getSchemaPath,
+} from "@nestjs/swagger";
 import { ApiWrappedResponse } from "@/common/swagger";
 import { CreateSubmissionDto, FormSubmissionResponseDto } from "./dto";
+
+// A v2 form's answers (#7), showing each kind's stored form.
+const V2_EXAMPLE = {
+  formId: "apply-for-a-vehicle-permit",
+  values: {
+    "about-you": {
+      "date-of-birth": "1990-04-21",
+      "household-size": 3,
+      parish: "st-michael",
+      telephone: ["+1 246 555 0100"],
+    },
+    "supporting-documents": {
+      "proof-of-address": [
+        {
+          key: "uploads/apply-for-a-vehicle-permit/supporting-documents/proof-of-address/2026/12/0b6f7c1e-bill.pdf",
+          name: "bill.pdf",
+          size: 48213,
+          type: "application/pdf",
+        },
+      ],
+    },
+    vehicles: [
+      { "registration-number": "M 1234" },
+      { "registration-number": "M 5678" },
+    ],
+  },
+};
 
 export function CreateSubmissionDocs() {
   return applyDecorators(
@@ -19,7 +53,30 @@ export function CreateSubmissionDocs() {
       example: "req-abc-123",
       required: true,
     }),
-    ApiBody({ type: CreateSubmissionDto }),
+    ApiExtraModels(CreateSubmissionDto),
+    ApiBody({
+      schema: { $ref: getSchemaPath(CreateSubmissionDto) },
+      examples: {
+        v1: {
+          summary: "A v1 form",
+          description:
+            "Answers by step id, then field id. A repeatable step is a list of entries.",
+          value: {
+            formId: "passport-renewal",
+            values: {
+              personal: { firstName: "Jane" },
+              jobs: [{ employer: "ACME" }],
+            },
+          },
+        },
+        v2: {
+          summary: "A v2 form",
+          description:
+            "Answers by page key, then question key. A repeating page is a list of entries under its key, and a repeated question's answer is a list. Dates are ISO, numbers are numbers, a choice is its option's value, and a file is `{ key, name, size, type }`. Until v2 processors are dispatched, a v2 submission that passes its checks is refused with a 501.",
+          value: V2_EXAMPLE,
+        },
+      },
+    }),
     ApiWrappedResponse({
       status: 201,
       type: FormSubmissionResponseDto,
@@ -36,6 +93,11 @@ export function CreateSubmissionDocs() {
     ApiResponse({
       status: 400,
       description: "Idempotency-Key header missing or request body invalid",
+    }),
+    ApiResponse({
+      status: 501,
+      description:
+        "A v2 form: its processors are not dispatched yet, so nothing is stored",
     }),
     ApiResponse({
       status: 429,

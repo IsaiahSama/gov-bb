@@ -1,4 +1,9 @@
-import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotImplementedException,
+} from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { DeepPartial } from "typeorm";
 import {
@@ -71,6 +76,25 @@ export class SubmissionsService {
       auditTrail,
       normalizedValues: pipelineValues,
     } = await this.pipeline.run(dto);
+
+    // A checked v2 submission stops here, before it is stored or
+    // acknowledged (#57). The exception filter logs the 501. Lift this only
+    // when ALL of these hold, never on dispatch alone:
+    // - v2 processors dispatch: CAMS #77, webhook #19, payment #21, email
+    //   #22. v1's handlers can't read v2 config, so until then the applicant
+    //   would be told it went through while its processors are dropped.
+    // - v2 answers are validated (#59): required, repeat min and max, rules,
+    //   and visible pages left out of the payload. Until then a v2
+    //   submission with every required answer missing passes the pipeline.
+    // - An Invalid answer is refused, not dropped from the stored values
+    //   without an error as the pipeline does now (#59).
+    // - Calculated values with `submit: true` are stored with the answers,
+    //   as v2/expressions.ts says. The pipeline stores none yet (#181).
+    if ("schemaVersion" in contract) {
+      throw new NotImplementedException(
+        "This form cannot take submissions yet",
+      );
+    }
 
     // #1936: reject a submission whose form has closed. The UI gates this too,
     // but a direct POST would otherwise slip through. Smoke submissions bypass
