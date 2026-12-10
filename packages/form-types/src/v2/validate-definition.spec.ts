@@ -1251,6 +1251,27 @@ describe("v2 validateDefinition", () => {
       expect(under(layout)).toEqual([[code, where]]),
     );
 
+    it("reports an element placed under itself", () =>
+      expect(under({ block: "name" })).toEqual([["layout-cycle", where]]));
+
+    it("reports each element of a cycle, but not one placed under it", () =>
+      expect(
+        issues(
+          form([
+            page("about", [
+              choice("a", { layout: { under: { block: "b" } } }),
+              text("b", {
+                layout: { under: { question: "a", option: "yes" } },
+              }),
+              text("c", { layout: { under: { block: "a" } } }),
+            ]),
+          ]),
+        ),
+      ).toEqual([
+        ["layout-cycle", at(0, 0, "layout", "under")],
+        ["layout-cycle", at(0, 1, "layout", "under")],
+      ]));
+
     it("checks content blocks nested in an element", () => {
       const misplaced = { layout: { under: { block: "nothing" } } };
       expect(

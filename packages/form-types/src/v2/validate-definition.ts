@@ -90,7 +90,8 @@ export type DefinitionIssue = {
     | "inline-secret"
     | "bad-format"
     | "file-types-missing"
-    | "rule-kind";
+    | "rule-kind"
+    | "layout-cycle";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -205,7 +206,10 @@ const texts: Question["kind"][] = [
   "phone",
   "address-lookup",
 ];
-const ruleKinds = {
+const ruleKinds: Record<
+  Exclude<ValidationRule["type"], "equals">,
+  Question["kind"][]
+> = {
   minLength: texts,
   maxLength: texts,
   pattern: [...texts, "opening-hours"],
@@ -227,10 +231,7 @@ const ruleKinds = {
   maxFiles: ["file"],
   maxFileSize: ["file"],
   maxTotalFileSize: ["file"],
-} satisfies Record<
-  Exclude<ValidationRule["type"], "equals">,
-  Question["kind"][]
->;
+};
 
 // The question an address lookup's target names (questions.ts).
 const fills = {
@@ -270,6 +271,14 @@ const queryNames = (target: string) =>
           hex ? String.fromCharCode(parseInt(hex, 16)) : " ",
         ),
     );
+
+// What an element's layout places it under, and that element's id.
+const underOf = (node: Found["node"]) => {
+  const under = node && "layout" in node ? node.layout?.under : undefined;
+  return (
+    under && { under, id: "block" in under ? under.block : under.question }
+  );
+};
 
 const hasOption = (node: Found["node"], option: string) =>
   !node ||
@@ -651,9 +660,9 @@ export function validateDefinition(
         path,
         `A hidden question needs a source: name it as an address lookup's coordinates`,
       );
-    const under = node && "layout" in node ? node.layout?.under : undefined;
-    if (!under) continue;
-    const id = "block" in under ? under.block : under.question;
+    const placement = underOf(node);
+    if (!node || !placement) continue;
+    const { under, id } = placement;
     const target = index.get(id);
     const whats: What[] =
       "block" in under ? ["question", "content block"] : ["question"];
@@ -670,6 +679,17 @@ export function validateDefinition(
         where,
         `"${id}" has no option "${under.option}"`,
       );
+    else {
+      // What it sits under must not sit under it.
+      const seen = new Set<string>();
+      let up: string | undefined = id;
+      while (up && up !== node.id && !seen.has(up)) {
+        seen.add(up);
+        up = underOf(index.get(up)?.node)?.id;
+      }
+      if (up === node.id)
+        report("layout-cycle", where, `"${node.id}" is placed under itself`);
+    }
   }
 
   // Logic: what each rule reads and changes (logic.ts).
