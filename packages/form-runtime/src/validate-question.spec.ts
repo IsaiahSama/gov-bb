@@ -60,7 +60,7 @@ const OTHERS: Record<string, v2.Question> = {
   "minimum-wage": question("number"),
   "income-limit": question("number"),
   country: question("text"),
-  password: question("text"),
+  "email-address": question("text"),
   "income-frequency": FREQUENCY,
   "other-checks": question("choice", choice("multiple", "a", "b", "c")),
 };
@@ -1286,17 +1286,19 @@ describe("ported from index.spec.ts", () => {
   describe("cross-field (v2: equals another answer)", () => {
     const confirm = ask(
       "text",
-      [rule("equals", { value: { answer: "password" } })],
+      [rule("equals", { value: { answer: "email-address" } })],
       { required: REQUIRED },
     );
 
     it("fails when the answers differ, and passes when they match", () => {
-      expect(check(confirm, "wrong", { password: "secret123" })).toEqual(
-        failed("equals"),
-      );
-      expect(check(confirm, "secret123", { password: "secret123" })).toEqual(
-        [],
-      );
+      expect(
+        check(confirm, "wrong", { "email-address": "ada@example.com" }),
+      ).toEqual(failed("equals"));
+      expect(
+        check(confirm, "ada@example.com", {
+          "email-address": "ada@example.com",
+        }),
+      ).toEqual([]);
     });
 
     it("skips the rule when the referenced answer is absent", () => {
