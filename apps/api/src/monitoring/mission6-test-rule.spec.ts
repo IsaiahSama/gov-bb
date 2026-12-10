@@ -105,6 +105,30 @@ describe("isTestApplicant", () => {
     ).toBe(true);
   });
 
+  // A v2 repeated question's answer is a list, which jsonb_each_text gives as
+  // its JSON text (#89).
+  it("checks every address of a repeated email question", () => {
+    const named = parseNamedTestInboxes("Tester@Gmail.com");
+    const emails = (...list: string[]) => ({
+      "contact.email": JSON.stringify(list).replaceAll(",", ", "),
+    });
+    expect(
+      isTestApplicant(emails("a.person@gmail.com", "dev@govtech.bb"), none),
+    ).toBe(true);
+    expect(
+      isTestApplicant(emails("dev@govtech.bb", "a.person@gmail.com"), none),
+    ).toBe(true);
+    expect(
+      isTestApplicant(emails("tester@gmail.com", "a.person@gmail.com"), named),
+    ).toBe(true);
+    expect(
+      isTestApplicant(
+        emails("a.person@gmail.com", "b.person@gmail.com"),
+        named,
+      ),
+    ).toBe(false);
+  });
+
   it("keeps a submission with no identity answers", () => {
     expect(isTestApplicant(null, none)).toBe(false);
     expect(isTestApplicant({}, none)).toBe(false);

@@ -14,9 +14,9 @@
  * servants apply for services as citizens too.
  *
  * On purpose, the rule reads every email and person-name answer in the
- * top-level and single-object steps (repeatable steps are not read), not
- * only the applicant's own (there is no standard applicant
- * field across forms). A team address anywhere in a form almost always means
+ * top-level and single-object steps (repeatable steps are not read), every
+ * address of a repeated email question included, not only the applicant's
+ * own (there is no standard applicant field across forms). A team address anywhere in a form almost always means
  * a test; the cost is that a real citizen who names a GovTech colleague as a
  * referee or emergency contact is left out too, which is rare. Name parts are
  * joined per step, so a step holding two people (a birth certificate's
@@ -68,6 +68,20 @@ function namePosition(field: string): number {
   return 0;
 }
 
+/** An email answer's addresses. A v2 repeated question's answer is a list,
+ *  which arrives as its JSON text (#89): each item is an address. */
+function addresses(value: string): string[] {
+  if (!value.startsWith("[")) return [value];
+  try {
+    const list: unknown = JSON.parse(value);
+    return Array.isArray(list)
+      ? list.filter((item): item is string => typeof item === "string")
+      : [value];
+  } catch {
+    return [value];
+  }
+}
+
 function stepId(key: string): string {
   const dot = key.lastIndexOf(".");
   return dot === -1 ? "" : key.slice(0, dot);
@@ -92,12 +106,14 @@ export function isTestApplicant(
     const field = fieldId(key);
 
     if (EMAIL_KEY.test(field)) {
-      const email = value.toLowerCase();
-      // The domain only: a real applicant's address can contain one of these
-      // words before the @ (govtech.fan@gmail.com).
-      const domain = email.slice(email.lastIndexOf("@") + 1);
-      if (TEAM_OR_THROWAWAY_DOMAIN.test(domain)) return true;
-      if (namedInboxes.has(email)) return true;
+      for (const address of addresses(value)) {
+        const email = address.trim().toLowerCase();
+        // The domain only: a real applicant's address can contain one of
+        // these words before the @ (govtech.fan@gmail.com).
+        const domain = email.slice(email.lastIndexOf("@") + 1);
+        if (TEAM_OR_THROWAWAY_DOMAIN.test(domain)) return true;
+        if (namedInboxes.has(email)) return true;
+      }
       continue;
     }
 

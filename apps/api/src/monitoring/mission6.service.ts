@@ -91,7 +91,11 @@ const FORM_ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 // The applicant's identity answers: every answer whose field id mentions
 // email or name, keyed "<stepId>.<fieldId>" (top-level answers by field id).
-// Only these leave the database, never the full answers.
+// Only these leave the database, never the full answers. A v2 row (#7) is
+// read the same way: its page and question keys are today's step and field
+// ids, and a repeating page is a list, which is skipped like a repeatable step.
+// A repeated question's answer is a list too: it comes out as its JSON text,
+// and isTestApplicant checks each address in it.
 const IDENTITY_SQL = `(
   select jsonb_object_agg(k, v) from (
     select step.key || '.' || kv.key as k, kv.value as v
@@ -139,7 +143,8 @@ const PAYMENTS_SQL = `
 
 // Survey responses that reached the service (the same statuses as an
 // application), dated the same way. Each answer is read where the recipe puts
-// it (step id, then field id), or top level for an older flat submission.
+// it (step id, then field id), or top level for an older flat submission. A
+// v2 response keeps those keys as its page and question keys (#7).
 const SURVEY_SQL = `
   select to_char(fs.created_at - interval '4 hours', 'YYYY-MM') as month,
          coalesce(fs.values #>> '{difficulty-rating,referring-service}', fs.values ->> 'referring-service') as service,
