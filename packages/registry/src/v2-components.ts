@@ -1,4 +1,17 @@
-import type { v2 } from "@govtech-bb/form-types";
+import type { Option, v2 } from "@govtech-bb/form-types";
+import {
+  AccountType,
+  Confirmation,
+  Country,
+  MaritalStatus,
+  Nationality,
+  Parish,
+  PrimarySchool,
+  Relationship,
+  SecondarySchool,
+  Sex,
+  Title,
+} from "./components";
 import {
   idFormatRule,
   NATIONAL_ID_FORMAT,
@@ -21,11 +34,22 @@ import { personNameRule } from "./person-name-pattern";
  * its v1 twin. A component carries no logic: an address lookup's targets are
  * set by the form, on its ref.
  *
- * Not here: the choices (#71), content and show-hide (#75), and the
- * `generic-*` components and `blocks/…`, which never enter v2.
+ * A choice takes its options from its v1 component, so each list has one
+ * source until cutover (#71).
+ *
+ * Not here: content and show-hide (#75), and the `generic-*` components and
+ * `blocks/…`, which never enter v2.
  */
 
 const required = (message: string) => ({ value: true, message });
+
+// Each option keeps its v1 value, label and place, and its id is its value
+// (questions.ts): the API's parish maps, SCHOOL_EMAILS and past submissions
+// read the values.
+const options = (list: Option[]): v2.Option[] =>
+  list.map(({ label, value }) => ({ id: value, label, value }));
+
+const dropdown = { selection: "single", presentation: "dropdown" } as const;
 
 const minLength = (value: number, message: string): v2.ValidationRule => ({
   id: "minLength",
@@ -226,5 +250,85 @@ export const REGISTRY_COMPONENTS_V2: Readonly<
       },
     ],
     kind: "opening-hours",
+  },
+  "components/account-type": {
+    label: "Account type",
+    required: required("Account type is required"),
+    kind: "choice",
+    options: options(AccountType.options),
+    config: { ...dropdown },
+  },
+  "components/title": {
+    label: "Title",
+    required: required("Title is required"),
+    kind: "choice",
+    options: options(Title.options),
+    config: { ...dropdown, width: "short" },
+  },
+  "components/parish": {
+    label: "Parish",
+    required: required("Parish is required"),
+    kind: "choice",
+    options: options(Parish.options),
+    config: { ...dropdown, width: "long" },
+  },
+  "components/country": {
+    label: "Country",
+    required: required("Country is required"),
+    kind: "choice",
+    options: options(Country.options),
+    config: { ...dropdown },
+  },
+  "components/nationality": {
+    label: "Nationality / Citizenship",
+    required: required("Nationality is required"),
+    kind: "choice",
+    options: options(Nationality.options),
+    config: { ...dropdown },
+  },
+  "components/relationship": {
+    label: "Relationship",
+    required: required("Relationship is required"),
+    kind: "choice",
+    options: options(Relationship.options),
+    config: { ...dropdown },
+  },
+  "components/marital-status": {
+    label: "Marital status",
+    required: required("Marital status is required"),
+    kind: "choice",
+    options: options(MaritalStatus.options),
+    config: { ...dropdown },
+  },
+  "components/primary-school": {
+    label: "Primary School",
+    required: required("Primary School is required"),
+    kind: "choice",
+    options: options(PrimarySchool.options),
+    config: { ...dropdown, width: "long" },
+  },
+  "components/secondary-school": {
+    label: "Secondary School",
+    required: required("Secondary School is required"),
+    kind: "choice",
+    options: options(SecondarySchool.options),
+    config: { ...dropdown, width: "long" },
+  },
+  // Optional unless a form sets required: v1's `radio: { value: true }` does
+  // nothing, as its runner needs a list of values, so it is dropped (#71).
+  "components/sex": {
+    label: "Sex",
+    kind: "choice",
+    options: options(Sex.options),
+    config: { selection: "single", presentation: "radio" },
+  },
+  // A one-option checkbox: single, so it answers with its value, or nothing
+  // when unticked, as today (questions.ts).
+  "components/confirmation": {
+    label: "I confirm...",
+    required: required("You must confirm the declaration to continue"),
+    kind: "choice",
+    options: options(Confirmation.options),
+    config: { selection: "single", presentation: "checkboxes" },
   },
 };
