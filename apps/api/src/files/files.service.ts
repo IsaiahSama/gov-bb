@@ -30,7 +30,11 @@ import {
   scanVerdictFromTag,
   type ScanVerdict,
 } from "./malware-scan-status";
-import { buildSubmissionKey, parseSubmissionKey } from "./submission-key";
+import {
+  buildSubmissionKey,
+  parseSubmissionKey,
+  questionKeyPrefix,
+} from "./submission-key";
 import type {
   SubmissionValues,
   ValidationErrorBundle,
@@ -474,6 +478,7 @@ export class FilesService {
   }
 
   async verifySubmissionFiles(
+    formId: string,
     fileFieldsByStep: Map<string, Set<string>>,
     values: SubmissionValues,
   ): Promise<ValidationErrorBundle> {
@@ -486,20 +491,24 @@ export class FilesService {
       isRepeatable: boolean;
     }
     const locations: Array<{ key: string; loc: Location }> = [];
-    const keyless: Location[] = [];
+    // No key, or one presign never issued for this question (#183): another
+    // form's or question's upload. Refused without asking S3, with the
+    // missing-file message, so the reply never says whether that key exists.
+    const unusable: Location[] = [];
 
     for (const { item, ...loc } of FilesService.walkFileItems(
       fileFieldsByStep,
       values,
     )) {
-      if (typeof item?.key === "string" && item.key.length > 0) {
+      const prefix = questionKeyPrefix(formId, loc.stepId, loc.fieldId);
+      if (typeof item?.key === "string" && item.key.startsWith(prefix)) {
         locations.push({ key: item.key, loc });
       } else {
-        keyless.push(loc);
+        unusable.push(loc);
       }
     }
 
-    if (locations.length === 0 && keyless.length === 0) return {};
+    if (locations.length === 0 && unusable.length === 0) return {};
 
     const missingKeys =
       locations.length > 0
@@ -526,7 +535,7 @@ export class FilesService {
       ...locations
         .filter((l) => missingKeys.has(l.key))
         .map((l) => ({ loc: l.loc, message: "Uploaded file not found" })),
-      ...keyless.map((loc) => ({ loc, message: "Uploaded file not found" })),
+      ...unusable.map((loc) => ({ loc, message: "Uploaded file not found" })),
       ...present.flatMap((l) => {
         const message = scanRefusalMessage(verdicts.get(l.key)!);
         return message ? [{ loc: l.loc, message }] : [];
@@ -537,7 +546,7 @@ export class FilesService {
     // Pad `{}` for clean instances based on the max index seen across all
     // locations, matching foldErrors' bundle shape for repeatable steps.
     const maxIndexByStep = new Map<string, number>();
-    const allLocs: Location[] = [...locations.map((l) => l.loc), ...keyless];
+    const allLocs: Location[] = [...locations.map((l) => l.loc), ...unusable];
     for (const loc of allLocs) {
       if (!loc.isRepeatable) continue;
       const prev = maxIndexByStep.get(loc.stepId) ?? -1;

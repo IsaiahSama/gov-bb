@@ -308,6 +308,18 @@ describe("SubmissionPipelineService", () => {
       await expect(service.run(baseDto())).resolves.toBeDefined();
     });
 
+    // #183: the check refuses a key outside this form's own prefix.
+    it("checks the files against the submitted form's id", async () => {
+      await service.run(baseDto());
+      expect(
+        module.get(FilesService).verifySubmissionFiles,
+      ).toHaveBeenCalledWith(
+        "passport-renewal",
+        expect.any(Map),
+        expect.anything(),
+      );
+    });
+
     // #2939: FilesService refuses a file GuardDuty hasn't tagged clean; the
     // pipeline must turn that into a 422 before anything is persisted.
     it("rejects with 422 when a file fails the malware scan check", async () => {
@@ -972,7 +984,7 @@ describe("SubmissionPipelineService", () => {
       elements: [question("person-name", { key: "name", kind: "text" })],
     };
     const upload = {
-      key: "uploads/small-form/applicant/proof/2026/12/abc-id.pdf",
+      key: `uploads/${V2_ID}/applicant/proof/2026/12/abc-id.pdf`,
       name: "id.pdf",
       size: 1024,
       type: "application/pdf",
@@ -1004,6 +1016,7 @@ describe("SubmissionPipelineService", () => {
       expect(
         module.get(FilesService).verifySubmissionFiles,
       ).toHaveBeenCalledWith(
+        V2_ID,
         new Map([["applicant", new Set(["proof"])]]),
         values,
       );
@@ -1048,6 +1061,7 @@ describe("SubmissionPipelineService", () => {
       expect(
         module.get(FilesService).verifySubmissionFiles,
       ).toHaveBeenCalledWith(
+        V2_ID,
         new Map([["applicant", new Set(["proof"])]]),
         expect.anything(),
       );
