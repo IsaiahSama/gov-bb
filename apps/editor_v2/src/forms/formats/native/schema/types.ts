@@ -100,6 +100,18 @@ export type LogicAction =
 
 export type LogicRule = { id: string; when: Condition; actions: LogicAction[]; enabled?: boolean };
 
+/** At form level a rule has no page (#43), so goTo names the page it leaves and setCompletionEnabled its page. */
+export type FormLogicAction =
+  | Exclude<LogicAction, { type: "goTo" | "setCompletionEnabled" }>
+  | { type: "goTo"; from: string; target: string }
+  | { type: "setCompletionEnabled"; target: string; value: boolean };
+
+/** A form-level rule (#43): `scope` names the repeating page it runs once per entry of. */
+export type FormLogicRule = Omit<LogicRule, "actions"> & {
+  actions: FormLogicAction[];
+  scope?: string;
+};
+
 export type ValidationRule = { id: string; message: string } & (
   | {
       type:
@@ -241,13 +253,17 @@ export type CalculatedBlock = {
   visible?: boolean;
 };
 
+/** A form-level calculated value (#43): `scope` names the repeating page it is worked out per entry of. */
+export type FormCalculated = Omit<CalculatedBlock, "type"> & { scope?: string };
+
+/** The canvas groups rules in logic blocks it places on a page. They exist only in the editor (#43). */
 export type LogicBlock = { id: string; type: "logic"; rules: LogicRule[]; visible?: boolean };
 
-/** What a page holds. Logic and calculated values sit on their page until #43 moves them to form level. */
+/** What a page holds. Logic and calculated values sit at form level (#43). */
 export type FormElement<
   Q extends QuestionBase = QuestionBlock,
   C extends ContentBase = ContentBlock,
-> = Q | C | CalculatedBlock | LogicBlock;
+> = Q | C;
 
 /** A page and its elements: v2's nested step (#42). The editor still edits pages as one flat run of blocks. */
 export type FormStep<
@@ -255,11 +271,14 @@ export type FormStep<
   C extends ContentBase = ContentBlock,
 > = PageBlock & { elements: FormElement<Q, C>[] };
 
-/** A page or an element, the flat run the canvas edits and registry fragments hold. */
+/**
+ * A page, an element, or a calculated value or logic block the canvas places on a page: the flat run the canvas
+ * edits and registry fragments hold.
+ */
 export type FormBlock<
   Q extends QuestionBase = QuestionBlock,
   C extends ContentBase = ContentBlock,
-> = PageBlock | FormElement<Q, C>;
+> = PageBlock | FormElement<Q, C> | CalculatedBlock | LogicBlock;
 
 export type FormSettingsV2 = {
   visibility: "draft" | "preview" | "public" | "maintenance";
@@ -294,6 +313,8 @@ export type FormDefinitionV2<
   timeZone: string;
   settings: FormSettingsV2;
   steps: FormStep<Q, C>[];
+  logic?: FormLogicRule[];
+  calculated?: FormCalculated[];
 };
 
 /** Installed extensions keep their own typed config; these erased envelopes are the dispatch boundary. */
@@ -304,3 +325,9 @@ export type AnyFormElement = FormElement<QuestionBase, ContentBase>;
 export type AnyFormStep = FormStep<QuestionBase, ContentBase>;
 
 export type AnyFormDefinition = FormDefinitionV2<QuestionBase, ContentBase>;
+
+/** A page with what the canvas places on it: its elements, calculated values and logic blocks (#43). */
+export type AnyPlacedStep = PageBlock & { elements: Exclude<AnyFormBlock, PageBlock>[] };
+
+/** A form as the canvas copies and inserts it: logic and calculated values may sit on their pages. */
+export type AnyPlacedForm = Omit<AnyFormDefinition, "steps"> & { steps: AnyPlacedStep[] };

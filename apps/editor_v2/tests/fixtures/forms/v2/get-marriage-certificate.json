@@ -382,48 +382,6 @@
             "value": true,
             "message": "Select whether you are a Barbados national"
           }
-        },
-        {
-          "id": "applicant-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "applicant-id-number-optionalIf-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "applicant-id-number",
-                  "value": false
-                }
-              ]
-            },
-            {
-              "id": "applicant-passport-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-passport-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -599,48 +557,6 @@
             }
           ],
           "visible": false
-        },
-        {
-          "id": "husband-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "husband-id-number-optionalIf-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "husband-passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "husband-id-number",
-                  "value": false
-                }
-              ]
-            },
-            {
-              "id": "husband-passport-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "husband-passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "husband-passport-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -778,48 +694,6 @@
             }
           ],
           "visible": false
-        },
-        {
-          "id": "wife-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "wife-id-number-optionalIf-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "wife-passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "wife-id-number",
-                  "value": false
-                }
-              ]
-            },
-            {
-              "id": "wife-passport-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "wife-passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "wife-passport-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -961,50 +835,6 @@
             "value": true,
             "message": "Explanation is required"
           }
-        },
-        {
-          "id": "reason-for-requesting-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "show-page",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "no"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "page-reason-for-requesting"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "relationship-other-description-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "relationship-to-married-persons"
-                },
-                "right": "other"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "relationship-other-description"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -1176,6 +1006,154 @@
               }
             ]
           }
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "applicant-id-number-optionalIf-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "applicant-id-number",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-passport-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "husband-id-number-optionalIf-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "husband-passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "husband-id-number",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "husband-passport-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "husband-passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "husband-passport-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "wife-id-number-optionalIf-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "wife-passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "wife-id-number",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "wife-passport-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "wife-passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "wife-passport-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "show-page",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "page-reason-for-requesting"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "relationship-other-description-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "relationship-to-married-persons"
+        },
+        "right": "other"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "relationship-other-description"
+          ],
+          "value": true
         }
       ]
     }

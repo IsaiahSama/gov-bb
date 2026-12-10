@@ -75,11 +75,17 @@ If you don’t have a National ID number, you can use your passport number inste
 
 - :option[No]{#no optionValue="No"}
 
+::long-answer[Which roads?]{#roads fieldId="roads" required="false"}
+::error{rule="required" message="Enter the roads"}
+
+::file-upload[Upload a site plan]{#site-plan fieldId="site-plan" required}
+
 :::logic{#conditional-logic}
 ```json
 {
   "native": {
-    "id": "closure-follow-up",
+    "id": "road-closure-logic",
+    "type": "logic",
     "rules": [
       {
         "id": "show-closure",
@@ -99,17 +105,11 @@ If you don’t have a National ID number, you can use your passport number inste
           }
         ]
       }
-    ],
-    "type": "logic"
+    ]
   }
 }
 ```
 :::
-
-::long-answer[Which roads?]{#roads fieldId="roads" required="false"}
-::error{rule="required" message="Enter the roads"}
-
-::file-upload[Upload a site plan]{#site-plan fieldId="site-plan" required}
 
 ---
 
@@ -1007,7 +1007,8 @@ We will email you within 5 working days.
       "state": {
         "native": {
           "logic": {
-            "id": "closure-follow-up",
+            "id": "road-closure-logic",
+            "type": "logic",
             "rules": [
               {
                 "id": "show-closure",
@@ -1027,12 +1028,11 @@ We will email you within 5 working days.
                   }
                 ]
               }
-            ],
-            "type": "logic"
+            ]
           }
         }
       },
-      "identity": "closure-follow-up"
+      "identity": "road-closure-logic"
     },
     "i-confirm-the-information-i-have-given-is-correct": {
       "state": {

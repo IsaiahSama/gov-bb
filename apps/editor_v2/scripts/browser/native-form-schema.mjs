@@ -284,14 +284,6 @@ try {
               { id: "weekly", label: "Weekly", value: "week" },
             ],
           },
-          {
-            id: "total",
-            type: "calculated",
-            name: "Payment total",
-            valueType: "number",
-            key: "total",
-            expression: { op: "add", args: [{ answer: "amount" }, 10] },
-          },
         ],
       },
       {
@@ -310,6 +302,15 @@ try {
             ],
           },
         ],
+      },
+    ],
+    calculated: [
+      {
+        id: "total",
+        name: "Payment total",
+        valueType: "number",
+        key: "total",
+        expression: { op: "add", args: [{ answer: "amount" }, 10] },
       },
     ],
   };

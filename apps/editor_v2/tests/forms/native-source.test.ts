@@ -53,26 +53,23 @@ const form: AnyFormDefinition = {
             { id: "two", value: 2, label: "Two" },
           ],
         },
-        {
-          id: "total",
-          type: "calculated",
-          valueType: "number",
-          expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
-        },
-        {
-          id: "rules",
-          type: "logic",
-          rules: [
-            {
-              id: "always",
-              when: true,
-              actions: [{ type: "setRequired", target: "amount", value: false }],
-            },
-          ],
-        },
       ],
     },
     { id: "confirmation", type: "page", role: "confirmation", title: "Confirmation", elements: [] },
+  ],
+  logic: [
+    {
+      id: "always",
+      when: true,
+      actions: [{ type: "setRequired", target: "amount", value: false }],
+    },
+  ],
+  calculated: [
+    {
+      id: "total",
+      valueType: "number",
+      expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
+    },
   ],
 };
 
@@ -140,9 +137,7 @@ test("editable source settings update native payloads while preserving identitie
   expect(nativeBlocks(exported).find((block) => block.id === "total")).toMatchObject({
     expression: { op: "multiply", args: [{ answer: "amount" }, 5] },
   });
-  expect(nativeBlocks(exported).find((block) => block.id === "rules")).toMatchObject({
-    rules: [{ actions: [{ value: true }] }],
-  });
+  expect(exported.logic).toMatchObject([{ actions: [{ value: true }] }]);
 });
 
 test("omitting the source field alias preserves a submitted key while an explicit blank remains repairable", () => {

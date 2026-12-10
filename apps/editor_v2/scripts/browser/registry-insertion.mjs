@@ -105,16 +105,15 @@ try {
 
       assert.deepEqual(parish.layout, { under: { question: country.id, option: option.id } });
 
-      const logic = output.steps
-        .flatMap((step) => step.elements)
-        .filter((block) => block.type === "logic")[index];
+      // Rules sit at form level (#43)
+      const rule = output.logic[index];
 
-      assert.deepEqual(logic.rules[0].when, {
+      assert.deepEqual(rule.when, {
         op: "selected",
         question: country.id,
         option: option.id,
       });
-      assert.ok(logic.rules[0].actions[0].targets.includes(parish.id));
+      assert.ok(rule.actions[0].targets.includes(parish.id));
     });
 
   await page.getByRole("button", { name: "Undo insertion", exact: true }).click();

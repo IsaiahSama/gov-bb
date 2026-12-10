@@ -412,25 +412,6 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
               key: "favourite-colour",
               label: "Colour",
             },
-            {
-              id: "total-cost",
-              type: "calculated",
-              valueType: "number",
-              key: "total",
-              submit: true,
-              expression: { answer: "price" },
-            },
-            {
-              id: "rules",
-              type: "logic",
-              rules: [
-                {
-                  id: "skip",
-                  when: { op: "gt", left: { answer: "price" }, right: 5 },
-                  actions: [{ type: "goTo", target: "more" }],
-                },
-              ],
-            },
           ],
         },
         {
@@ -439,6 +420,22 @@ function idForm(visibility: AnyFormDefinition["settings"]["visibility"] = "draft
           role: "questions",
           title: "More",
           elements: [{ id: "notes", type: "question", kind: "text", label: "Notes" }],
+        },
+      ],
+      logic: [
+        {
+          id: "skip",
+          when: { op: "gt", left: { answer: "price" }, right: 5 },
+          actions: [{ type: "goTo", from: "details", target: "more" }],
+        },
+      ],
+      calculated: [
+        {
+          id: "total-cost",
+          valueType: "number",
+          key: "total",
+          submit: true,
+          expression: { answer: "price" },
         },
       ],
     },
@@ -487,7 +484,7 @@ test("Field ID renames a native question in one undo step and refuses another id
           "favourite-colour",
           "more",
           "notes",
-          "rules",
+          "details-logic",
           "total",
           "total-cost",
         ].sort(),

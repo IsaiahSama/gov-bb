@@ -93,11 +93,16 @@ test("two address groups have independent references and submitted keys through 
       "country-2",
     ]);
     expect(countries.every((country) => !("key" in country))).toBe(true);
-    const rules = nativeBlocks(output).filter((block) => block.type === "logic");
+    // Each copy's rule keeps its id in its logic block; export makes the second unique in the form (#43)
+    const rules = output.logic ?? [];
+    expect(rules.map((rule) => rule.id)).toEqual([
+      "show-barbados-address",
+      "show-barbados-address-2",
+    ]);
     countries.forEach((country, index) => {
       if (country.type !== "question") return;
       const option = country.options!.find((option) => option.value === "barbados")!;
-      expect(rules[index]!.rules[0]!.when).toEqual({
+      expect(rules[index]!.when).toEqual({
         op: "selected",
         question: country.id,
         option: option.id,

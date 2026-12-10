@@ -4,7 +4,12 @@ import { executeAction, rankActions } from "../../src/editor/core/actions";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { govbbFormRegistryEntries } from "../../src/presets/form-registry/entries";
 import { registryPreviewQuestions } from "../../src/presets/form-registry/preview";
-import { remapNativeForm, type AnyFormBlock } from "../../src/forms/formats/native/schema";
+import {
+  nativeBlocks,
+  nativeFormFromBlocks,
+  remapNativeForm,
+  type AnyFormBlock,
+} from "../../src/forms/formats/native/schema";
 import { registryDocument } from "../../src/forms/form-registry/validation";
 import { nativeHost, nativeOutput } from "../helpers/native-form";
 import baseline from "../fixtures/forms/registry-entry-baseline.json";
@@ -37,20 +42,24 @@ for (const entry of govbbFormRegistryEntries)
         }).executed,
       ).toBe(true);
 
-      const actual = nativeOutput(editor),
+      // The entry's envelope holds its blocks on one page; export lifts its logic to form level (#43)
+      const document = registryDocument(entry),
+        expected = nativeFormFromBlocks(document, nativeBlocks(document)),
+        actual = nativeOutput(editor),
         inserted = actual.steps.flatMap((step) => step.elements),
-        blocks = inserted.slice(0, entry.blocks.length);
+        blocks = inserted.slice(0, expected.steps[0]!.elements.length);
 
-      for (const extra of inserted.slice(entry.blocks.length))
+      for (const extra of inserted.slice(blocks.length))
         expect(extra).toMatchObject({ type: "content", kind: "paragraph", content: "" });
 
-      // The entry's envelope holds its blocks on one page
-      const expected = registryDocument(entry),
-        page = { ...actual, steps: [{ ...actual.steps[0]!, elements: blocks }] };
+      const page = remapNativeForm(
+          { ...actual, steps: [{ ...actual.steps[0]!, elements: blocks }] },
+          identities(blocks),
+        ),
+        envelope = remapNativeForm(expected, identities(expected.steps[0]!.elements));
 
-      expect(remapNativeForm(page, identities(blocks)).steps[0]!.elements).toEqual(
-        remapNativeForm(expected, identities(expected.steps[0]!.elements)).steps[0]!.elements,
-      );
+      expect(page.steps[0]!.elements).toEqual(envelope.steps[0]!.elements);
+      expect(page.logic).toEqual(envelope.logic);
       const previews = registryPreviewQuestions(entry, govbbFormEditor);
       expect(previews.map((preview) => preview.label)).toEqual(
         entry.blocks

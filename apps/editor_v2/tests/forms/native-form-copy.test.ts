@@ -155,29 +155,26 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
     },
     { id: "name", type: "question", kind: "text", label: "Name" },
     { id: "greeting", type: "content", kind: "paragraph", content: ["Hello ", { answer: "name" }] },
-    {
-      id: "shout",
-      type: "calculated",
-      valueType: "string",
-      expression: { op: "concat", args: [{ answer: "name" }, "!"] },
-    },
-    {
-      id: "rules",
-      type: "logic",
-      rules: [
-        {
-          id: "show",
-          when: { op: "eq", left: { answer: "name" }, right: { value: "shout" } },
-          actions: [
-            { type: "setVisible", targets: ["detail", "greeting"], value: true },
-            { type: "goTo", target: "next" },
-          ],
-        },
-      ],
-    },
     { id: "email", type: "question", kind: "email", label: "Email" },
   );
   form.steps.push({ id: "next", type: "page", role: "questions", title: "Next", elements: [] });
+  form.calculated = [
+    {
+      id: "shout",
+      valueType: "string",
+      expression: { op: "concat", args: [{ answer: "name" }, "!"] },
+    },
+  ];
+  form.logic = [
+    {
+      id: "show",
+      when: { op: "eq", left: { answer: "name" }, right: { value: "shout" } },
+      actions: [
+        { type: "setVisible", targets: ["detail", "greeting"], value: true },
+        { type: "goTo", from: "page", target: "next" },
+      ],
+    },
+  ];
   form.settings.notifications = { applicant: { enabled: true, recipient: { answer: "email" } } };
 
   const renamed = new Map([
@@ -338,10 +335,10 @@ test("a question pasted onto another page keeps its submitted key; a copy on its
 
 test("a copied keyless calculated value's id, its submitted key too, avoids other values' keys (#42)", () => {
   const form = example();
-  form.steps[0]!.elements.push(
-    { id: "total", type: "calculated", valueType: "number", expression: 1 },
-    { id: "other", type: "calculated", valueType: "number", key: "total-2", expression: 2 },
-  );
+  form.calculated = [
+    { id: "total", valueType: "number", expression: 1 },
+    { id: "other", valueType: "number", key: "total-2", expression: 2 },
+  ];
   const editor = setup(form);
 
   try {
@@ -362,6 +359,39 @@ test("a copied keyless calculated value's id, its submitted key too, avoids othe
       ["total", undefined],
       ["total-3", undefined],
       ["other", "total-2"],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a copied keyless calculated value on a repeating page avoids that page's question keys too (#43)", () => {
+  // Its key shares the page's scope with the questions there, as v2's checkIdsAndKeys holds it
+  const form = example();
+  form.steps.push({
+    id: "members",
+    type: "page",
+    role: "questions",
+    title: "Members",
+    repeat: { key: "members", min: 1, addLabel: "Add another" },
+    elements: [{ id: "count", type: "question", kind: "number", key: "total-2", label: "Count" }],
+  });
+  form.calculated = [{ id: "total", valueType: "number", expression: 1, scope: "members" }];
+  const editor = setup(form);
+
+  try {
+    editor.update(
+      () =>
+        $duplicateBlocks([
+          $getRoot()
+            .getChildren()
+            .find((node) => $native(node).calculated?.id === "total")!,
+        ]),
+      { discrete: true },
+    );
+    expect(exported(editor).calculated).toEqual([
+      { id: "total", valueType: "number", expression: 1, scope: "members" },
+      { id: "total-3", valueType: "number", expression: 1, scope: "members" },
     ]);
   } finally {
     editor.dispose();

@@ -356,48 +356,6 @@
               "message": "Please enter a valid phone number"
             }
           ]
-        },
-        {
-          "id": "applicant-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "applicant-id-number-optionalIf-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "applicant-id-number",
-                  "value": false
-                }
-              ]
-            },
-            {
-              "id": "applicant-passport-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-passport-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -504,31 +462,6 @@
             }
           ],
           "visible": false
-        },
-        {
-          "id": "relationship-to-person-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "relationship-other-description-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "relationship"
-                },
-                "right": "other"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "relationship-other-description"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -724,50 +657,6 @@
             "value": true,
             "message": "Place of death is required"
           }
-        },
-        {
-          "id": "deceased-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "deceased-date-of-death-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "deceased-known-date-of-death"
-                },
-                "right": "yes"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "deceased-date-of-death"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "deceased-estimated-date-of-death-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "deceased-known-date-of-death"
-                },
-                "right": "no"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "deceased-estimated-date-of-death"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -933,6 +822,101 @@
               }
             ]
           }
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "applicant-id-number-optionalIf-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "applicant-id-number",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-passport-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "relationship-other-description-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "relationship"
+        },
+        "right": "other"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "relationship-other-description"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "deceased-date-of-death-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "deceased-known-date-of-death"
+        },
+        "right": "yes"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "deceased-date-of-death"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "deceased-estimated-date-of-death-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "deceased-known-date-of-death"
+        },
+        "right": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "deceased-estimated-date-of-death"
+          ],
+          "value": true
         }
       ]
     }

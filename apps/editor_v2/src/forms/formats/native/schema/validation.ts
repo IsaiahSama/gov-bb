@@ -13,7 +13,7 @@ import type {
   QuestionBase,
   QuestionBlock,
   Condition,
-  LogicAction,
+  FormLogicAction,
   VisibilityTarget,
 } from "./types";
 
@@ -626,6 +626,7 @@ export function validateFormDefinition(
       return;
     }
 
+    // At form level goTo names the page it leaves and setCompletionEnabled its page (#43)
     const type = input.type;
     record(
       input,
@@ -635,10 +636,8 @@ export function validateFormDefinition(
         : type === "error"
           ? ["type", "target", "message"]
           : type === "goTo"
-            ? ["type", "target"]
-            : type === "setCompletionEnabled"
-              ? ["type", "value"]
-              : ["type", "target", "value"],
+            ? ["type", "from", "target"]
+            : ["type", "target", "value"],
       ["type"],
     );
     enumeration(
@@ -660,13 +659,40 @@ export function validateFormDefinition(
       array(input.targets, [...path, "targets"], 1).forEach((target, index) =>
         visibilityTarget(target, [...path, "targets", index]),
       );
-    else if (type !== "setCompletionEnabled") text(input.target, [...path, "target"], true);
+    else text(input.target, [...path, "target"], true);
+
+    if (type === "goTo") text(input.from, [...path, "from"], true);
 
     if (["setVisible", "setRequired", "setCompletionEnabled"].includes(String(type)))
       bool(input.value, [...path, "value"]);
     else if (type === "setValue") expression(input.value, [...path, "value"]);
     else if (type === "setLabel" || type === "setTitle") richText(input.value, [...path, "value"]);
-    else if (type === "error") text(input.message, [...path, "message"]);
+    // v2 refuses an error with no words (#72)
+    else if (type === "error") text(input.message, [...path, "message"], true);
+  };
+
+  const rule = (input: unknown, path: NativePath) => {
+    const previousBlock = blockId;
+    blockId = object(input) && typeof input.id === "string" ? input.id : undefined;
+
+    const value = record(
+      input,
+      path,
+      ["id", "when", "actions", "enabled", "scope"],
+      ["id", "when", "actions"],
+    );
+
+    if (value) {
+      text(value.id, [...path, "id"], true);
+      optional(value, "enabled", path, bool);
+      optional(value, "scope", path, (item, at) => text(item, at, true));
+      condition(value.when, [...path, "when"]);
+      array(value.actions, [...path, "actions"], 1).forEach((item, index) =>
+        action(item, [...path, "actions", index]),
+      );
+    }
+
+    blockId = previousBlock;
   };
 
   const repeat = (input: unknown, path: NativePath, page: boolean) => {
@@ -847,11 +873,12 @@ export function validateFormDefinition(
     }
   };
 
-  // A form holds pages, a page holds the other blocks, and a hint or expandable holds content (#42)
+  // A form holds pages and its calculated values, a page holds questions and content, and a hint or expandable
+  // holds content (#42, #43)
   const block = (
     input: unknown,
     path: NativePath,
-    types: readonly string[] = ["question", "content", "calculated", "logic"],
+    types: readonly string[] = ["question", "content"],
   ): void => {
     const previousBlock = blockId;
     blockId = object(input) && typeof input.id === "string" ? input.id : undefined;
@@ -899,16 +926,24 @@ export function validateFormDefinition(
         "layout",
       ],
       content: ["id", "type", "kind", "content", "visible", "config", "layout"],
-      calculated: ["id", "type", "name", "valueType", "expression", "key", "submit", "visible"],
-      logic: ["id", "type", "rules", "visible"],
+      calculated: [
+        "id",
+        "type",
+        "name",
+        "valueType",
+        "expression",
+        "key",
+        "submit",
+        "visible",
+        "scope",
+      ],
     };
 
     record(input, path, keys[String(type)] ?? ["id", "type"], ["id", "type"]);
     text(input.id, [...path, "id"], true);
 
-    // Pages, questions, content and calculated values share v2's one id namespace (#41). Logic blocks
-    // are the canvas's own until #43 moves their rules to form level.
-    const id = type !== "logic" && typeof input.id === "string" && v2.idSchema.safeParse(input.id);
+    // Pages, questions, content and calculated values share v2's one id namespace (#41)
+    const id = typeof input.id === "string" && v2.idSchema.safeParse(input.id);
 
     if (id && id.error) issue("id", id.error.issues[0]!.message, [...path, "id"]);
     enumeration(type, [...path, "type"], types);
@@ -965,9 +1000,15 @@ export function validateFormDefinition(
           ]);
       }
 
-      array(input.elements, [...path, "elements"]).forEach((item, index) =>
-        block(item, [...path, "elements", index]),
-      );
+      array(input.elements, [...path, "elements"]).forEach((item, index) => {
+        if (object(item) && (item.type === "logic" || item.type === "calculated"))
+          issue(
+            "form-level-logic",
+            "Logic and calculated values sit at form level: move this to the form's logic or calculated.",
+            [...path, "elements", index],
+          );
+        else block(item, [...path, "elements", index]);
+      });
     } else if (type === "question") {
       text(input.kind, [...path, "kind"], true);
       optional(input, "key", path, (key, at) => text(key, at, true));
@@ -1272,32 +1313,13 @@ export function validateFormDefinition(
       optional(input, "expression", path, expression);
       optional(input, "key", path, (item, at) => text(item, at, true));
       optional(input, "submit", path, bool);
+      optional(input, "scope", path, (item, at) => text(item, at, true));
 
       if (input.submit === true && !own(input, "key"))
         issue("calculated-key", "A submitted calculated value needs an answer key.", [
           ...path,
           "key",
         ]);
-    } else if (type === "logic") {
-      const rules = array(input.rules, [...path, "rules"], 1);
-      rules.forEach((item, index) => {
-        const at = [...path, "rules", index],
-          rule = record(item, at, ["id", "when", "actions", "enabled"], ["id", "when", "actions"]);
-
-        if (rule) {
-          text(rule.id, [...at, "id"], true);
-          optional(rule, "enabled", at, bool);
-          condition(rule.when, [...at, "when"]);
-          array(rule.actions, [...at, "actions"], 1).forEach((item, index) =>
-            action(item, [...at, "actions", index]),
-          );
-        }
-      });
-      unique(
-        rules.map((rule) => (object(rule) ? rule.id : undefined)),
-        [...path, "rules"],
-        "rule ID",
-      );
     }
 
     blockId = previousBlock;
@@ -1316,6 +1338,8 @@ export function validateFormDefinition(
       "timeZone",
       "settings",
       "steps",
+      "logic",
+      "calculated",
     ],
     ["schemaVersion", "id", "title", "mode", "locale", "timeZone", "settings", "steps"],
   );
@@ -1471,6 +1495,30 @@ export function validateFormDefinition(
 
   array(form.steps, ["steps"], 1).forEach((item, index) => block(item, ["steps", index], ["page"]));
 
+  // A calculated value checks as a block of its own type, which it doesn't write (#43)
+  optional(form, "calculated", [], (input, path) =>
+    array(input, path).forEach((item, index) => {
+      if (object(item) && own(item, "type"))
+        issue("unknown-property", "Unsupported property type.", [...path, index, "type"]);
+      block(
+        object(item) ? { ...item, type: "calculated" } : item,
+        [...path, index],
+        ["calculated"],
+      );
+    }),
+  );
+
+  optional(form, "logic", [], (input, path) => {
+    const rules = array(input, path);
+    rules.forEach((item, index) => rule(item, [...path, index]));
+    // v2's rule ids are unique across the form (#72)
+    unique(
+      rules.map((item) => (object(item) ? item.id : undefined)),
+      path,
+      "rule ID",
+    );
+  });
+
   if (diagnostics.length) return { status: "blocked", schema: null, diagnostics };
   // SAFETY: every owned form/block property passed the non-coercing checks above; extension configs remain opaque until their module validators run.
   const schema = value as AnyFormDefinition;
@@ -1536,23 +1584,22 @@ export function validateFormDefinition(
 
         if (diagnostics.slice(before).some((issue) => issue.severity === "error"))
           invalidModules.add(entry.id);
-      } else if (
-        (entry.type === "logic" || entry.type === "calculated") &&
-        capabilities.structural &&
-        !capabilities.structural.includes(entry.type)
-      )
-        diagnostics.push(
-          nativeDiagnostic(
-            "missing-module",
-            `No installed module supports ${entry.type}.`,
-            path,
-            entry.id,
-          ),
-        );
+      }
+
       nestedBlocks(entry).forEach((child) => check(child.block, [...path, ...child.path]));
     };
 
     for (const { block, path } of nativeFormEntries(schema)) check(block, path);
+
+    for (const type of ["logic", "calculated"] as const)
+      if (
+        schema[type]?.length &&
+        capabilities.structural &&
+        !capabilities.structural.includes(type)
+      )
+        diagnostics.push(
+          nativeDiagnostic("missing-module", `No installed module supports ${type}.`, [type]),
+        );
   }
 
   diagnostics.push(...validateReferencesAndSemantics(schema, capabilities, invalidModules));
@@ -1653,6 +1700,23 @@ function validateReferencesAndSemantics(
   nativeFormEntries(form).forEach(({ block, path }, order) => {
     if (block.type === "page") currentPage = block;
     add(block, path, order);
+  });
+
+  // The repeating page a scope names, if it names one (#43). An id that isn't a page is a reference error already.
+  const scopePage = (scope: string | undefined, path: NativePath, blockId: string) => {
+    const page = scope === undefined ? undefined : entries.get(scope)?.block;
+
+    if (page?.type !== "page") return;
+
+    if (!page.repeat) issue("scope", "A scope must name a repeating page.", path, blockId);
+
+    return page.repeat && page;
+  };
+
+  // A calculated value belongs to the repeating page its scope names, else to the form
+  form.calculated?.forEach((value, index) => {
+    currentPage = scopePage(value.scope, ["calculated", index, "scope"], value.id) || undefined;
+    add({ ...value, type: "calculated" }, ["calculated", index], entries.size);
   });
   const first = form.steps[0];
 
@@ -1907,8 +1971,12 @@ function validateReferencesAndSemantics(
   };
 
   const referenceScope = (reference: NativeReference, target: BlockEntry): void => {
-    const source = reference.blockId ? entries.get(reference.blockId) : undefined;
-    const fromScope = source?.scope ?? "form";
+    // A rule reads its own scope (#43); its id isn't a block id
+    const fromScope =
+      reference.path[0] === "logic"
+        ? (form.logic?.[Number(reference.path[1])]?.scope ?? "form")
+        : ((reference.blockId ? entries.get(reference.blockId)?.scope : undefined) ?? "form");
+
     const resolved = reference.scope === "form" ? "form" : fromScope;
 
     if (reference.scope === "current" && fromScope === "form")
@@ -2037,12 +2105,13 @@ function validateReferencesAndSemantics(
         reference.blockId,
       );
 
-    // Action targets and layout addresses use dedicated scope rules below.
+    // Action targets, layout addresses and pages (a scope, a goTo's origin) use dedicated scope rules below.
     const actionTarget =
       reference.path.includes("actions") &&
       (reference.path.at(-1) === "target" || reference.path.includes("targets"));
 
-    if (!actionTarget && !reference.path.includes("layout")) referenceScope(reference, target);
+    if (!actionTarget && !reference.path.includes("layout") && reference.kind !== "page")
+      referenceScope(reference, target);
 
     if (
       reference.path[0] === "settings" &&
@@ -2136,9 +2205,9 @@ function validateReferencesAndSemantics(
     typeof target === "string" ? target : "question" in target ? target.question : target.list;
 
   const checkActionTarget = (
-    action: LogicAction,
+    action: FormLogicAction,
     targetId: string,
-    from: BlockEntry,
+    from: { id: string; scope: string },
     path: NativePath,
   ) => {
     const target = entries.get(targetId);
@@ -2149,7 +2218,9 @@ function validateReferencesAndSemantics(
     const wanted =
       action.type === "setRequired" || action.type === "setLabel"
         ? "question"
-        : action.type === "setTitle" || action.type === "goTo"
+        : action.type === "setTitle" ||
+            action.type === "goTo" ||
+            action.type === "setCompletionEnabled"
           ? "page"
           : action.type === "setValue"
             ? "calculated"
@@ -2159,14 +2230,14 @@ function validateReferencesAndSemantics(
       (wanted && type !== wanted) ||
       (action.type === "error" && type !== "question" && type !== "page")
     )
-      issue("action-target-kind", `${action.type} cannot target ${type}.`, path, from.block.id);
+      issue("action-target-kind", `${action.type} cannot target ${type}.`, path, from.id);
 
-    if (action.type === "setVisible" && (type === "logic" || type === "calculated"))
+    if (action.type === "setVisible" && type === "calculated")
       issue(
         "action-target-kind",
         "Visibility targets must render respondent content.",
         path,
-        from.block.id,
+        from.id,
       );
 
     const repeatPageWrite =
@@ -2180,19 +2251,19 @@ function validateReferencesAndSemantics(
         "action-scope",
         "A repeated entry can affect only its own descendants; form rules cannot fan out into entries.",
         path,
-        from.block.id,
+        from.id,
       );
 
     if (action.type === "goTo") {
       if (from.scope !== "form")
-        issue("action-scope", "A per-entry rule cannot navigate.", path, from.block.id);
+        issue("action-scope", "A per-entry rule cannot navigate.", path, from.id);
 
-      if (target.order <= (from.page ? entries.get(from.page.id)!.order : from.order))
+      if (target.order <= (entries.get(action.from)?.order ?? -1))
         issue(
           "navigation-order",
           "Conditional navigation must target a later page.",
           path,
-          from.block.id,
+          from.id,
         );
 
       if (target.block.type === "page" && target.block.role === "confirmation")
@@ -2200,7 +2271,7 @@ function validateReferencesAndSemantics(
           "navigation-confirmation",
           "Confirmation is reached only after successful host submission.",
           path,
-          from.block.id,
+          from.id,
         );
     }
   };
@@ -2399,78 +2470,107 @@ function validateReferencesAndSemantics(
           block.id,
         );
     }
-
-    if (block.type === "logic")
-      block.rules.forEach((rule, index) => {
-        const at = [...path, "rules", index];
-        conditionTypes(rule.when, [...at, "when"], block.id);
-        const inputs = conditionDependencies(rule.when);
-        rule.actions.forEach((action, actionIndex) => {
-          const actionPath = [...at, "actions", actionIndex];
-
-          if (capabilities?.actions && !capabilities.actions.includes(action.type))
-            issue(
-              "missing-module",
-              `No installed module supports ${action.type}.`,
-              [...actionPath, "type"],
-              block.id,
-            );
-
-          if (action.type === "setVisible")
-            action.targets.forEach((target, targetIndex) => {
-              const id = targetId(target);
-              checkActionTarget(action, id, entry, [...actionPath, "targets", targetIndex]);
-
-              if (id === first?.id && typeof target === "string")
-                issue(
-                  "first-page",
-                  "The first questions page must remain unconditional.",
-                  [...actionPath, "targets", targetIndex],
-                  block.id,
-                );
-
-              // Only whole block and input-part visibility mask effective answers; labels/hints/options are presentation.
-              if (typeof target === "string" || ("part" in target && target.part === "input"))
-                inputs.forEach((input) => edge(id, input));
-
-              if (
-                typeof target !== "string" &&
-                "list" in target &&
-                entries.get(target.list)?.block.type !== "content"
-              )
-                issue(
-                  "action-target-kind",
-                  "A list-item address must name a list block.",
-                  [...actionPath, "targets", targetIndex],
-                  block.id,
-                );
-            });
-          else if ("target" in action)
-            checkActionTarget(action, action.target, entry, [...actionPath, "target"]);
-
-          if (action.type === "setValue") {
-            const target = entries.get(action.target)?.block,
-              actual = expressionType(
-                action.value,
-                [...actionPath, "value"],
-                block.id,
-                target?.type === "calculated" ? target.valueType : undefined,
-              );
-
-            if (target?.type === "calculated" && !compatible(actual, target.valueType))
-              issue(
-                "calculated-type",
-                `This assignment produces ${actual}, but ${target.id} declares ${target.valueType}.`,
-                [...actionPath, "value"],
-                block.id,
-              );
-            [...inputs, ...expressionDependencies(action.value)].forEach((id) =>
-              edge(action.target, id),
-            );
-          }
-        });
-      });
   }
+
+  // A rule reads its scope and the pages it acts from off itself, not from where it sits (#43)
+  form.logic?.forEach((rule, index) => {
+    const at = ["logic", index],
+      from = { id: rule.id, scope: rule.scope ?? "form" },
+      pages = new Set<string>();
+
+    scopePage(rule.scope, [...at, "scope"], rule.id);
+    conditionTypes(rule.when, [...at, "when"], rule.id);
+    const inputs = conditionDependencies(rule.when);
+    rule.actions.forEach((action, actionIndex) => {
+      const actionPath = [...at, "actions", actionIndex];
+
+      if (capabilities?.actions && !capabilities.actions.includes(action.type))
+        issue(
+          "missing-module",
+          `No installed module supports ${action.type}.`,
+          [...actionPath, "type"],
+          rule.id,
+        );
+
+      // The canvas shows a rule on one page, the one its goTo leaves or its Continue belongs to
+      if (action.type === "goTo" || action.type === "setCompletionEnabled") {
+        pages.add(action.type === "goTo" ? action.from : action.target);
+
+        if (pages.size > 1)
+          issue(
+            "rule-page",
+            "A rule's go-to and Continue actions must all act on one page.",
+            actionPath,
+            rule.id,
+          );
+      }
+
+      // v2 allows it, but the canvas runs a rule on a repeating page once per entry, and those can't navigate
+      if (action.type === "goTo" && !rule.scope) {
+        const origin = entries.get(action.from)?.block;
+
+        if (origin?.type === "page" && origin.repeat)
+          issue(
+            "navigation-scope",
+            "Continue on a repeating page can't lead elsewhere: its rules run once per entry, and those can't navigate.",
+            [...actionPath, "from"],
+            rule.id,
+          );
+      }
+
+      if (action.type === "setVisible")
+        action.targets.forEach((target, targetIndex) => {
+          const id = targetId(target);
+          checkActionTarget(action, id, from, [...actionPath, "targets", targetIndex]);
+
+          if (id === first?.id && typeof target === "string")
+            issue(
+              "first-page",
+              "The first questions page must remain unconditional.",
+              [...actionPath, "targets", targetIndex],
+              rule.id,
+            );
+
+          // Only whole block and input-part visibility mask effective answers; labels/hints/options are presentation.
+          if (typeof target === "string" || ("part" in target && target.part === "input"))
+            inputs.forEach((input) => edge(id, input));
+
+          if (
+            typeof target !== "string" &&
+            "list" in target &&
+            entries.get(target.list)?.block.type !== "content"
+          )
+            issue(
+              "action-target-kind",
+              "A list-item address must name a list block.",
+              [...actionPath, "targets", targetIndex],
+              rule.id,
+            );
+        });
+      else checkActionTarget(action, action.target, from, [...actionPath, "target"]);
+
+      if (action.type === "setValue") {
+        const target = entries.get(action.target)?.block,
+          actual = expressionType(
+            action.value,
+            [...actionPath, "value"],
+            rule.id,
+            target?.type === "calculated" ? target.valueType : undefined,
+          );
+
+        if (target?.type === "calculated" && !compatible(actual, target.valueType))
+          issue(
+            "calculated-type",
+            `This assignment produces ${actual}, but ${target.id} declares ${target.valueType}.`,
+            [...actionPath, "value"],
+            rule.id,
+          );
+        [...inputs, ...expressionDependencies(action.value)].forEach((id) =>
+          edge(action.target, id),
+        );
+      }
+    });
+  });
 
   const visited = new Set<string>(),
     stack = new Set<string>(),

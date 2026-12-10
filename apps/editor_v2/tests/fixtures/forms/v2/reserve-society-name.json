@@ -66,31 +66,6 @@
             "message": "Current society name is required"
           },
           "visible": false
-        },
-        {
-          "id": "request-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "current-society-name-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "request-purpose"
-                },
-                "right": "change-name"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "current-society-name"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -597,6 +572,27 @@
           "type": "content",
           "kind": "paragraph",
           "content": "We have received your submission. You will receive a confirmation email at the address you provided."
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "current-society-name-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "request-purpose"
+        },
+        "right": "change-name"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "current-society-name"
+          ],
+          "value": true
         }
       ]
     }

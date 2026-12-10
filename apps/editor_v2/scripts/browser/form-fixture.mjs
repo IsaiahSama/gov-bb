@@ -75,6 +75,12 @@ export async function reloadEditorFromSource(page) {
   await page.reload();
 }
 
-/** A native definition's pages, each followed by its elements: the flat run the canvas edits (#42). */
-export const nativeBlocks = (form) =>
-  form.steps.flatMap(({ elements, ...page }) => [page, ...elements]);
+/**
+ * A native definition's pages, each followed by its elements (#42), then its form-level calculated values and rules
+ * (#43), each rule as a logic block of one, keyed by the rule's id.
+ */
+export const nativeBlocks = (form) => [
+  ...form.steps.flatMap(({ elements, ...page }) => [page, ...elements]),
+  ...(form.calculated ?? []).map((value) => ({ ...value, type: "calculated" })),
+  ...(form.logic ?? []).map((rule) => ({ id: rule.id, type: "logic", rules: [rule] })),
+];

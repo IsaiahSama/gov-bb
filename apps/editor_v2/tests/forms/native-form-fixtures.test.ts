@@ -144,23 +144,42 @@ describe("seven full native form fixtures", () => {
         const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
 
         if (exported.status !== "ready") throw Error(`${name}: export failed`);
-        // v2 lifts calculated values to form level (#43)
-        const form: Required<v2.FormIds> = { steps: [], calculated: [] };
+        const { steps, logic = [], calculated = [] } = exported.schema;
+        const form: Required<v2.FormIds> = { steps: [], calculated };
 
-        for (const step of exported.schema.steps) {
+        for (const step of steps) {
           form.steps.push({ id: step.id, elements: [] });
 
-          for (const block of step.elements)
-            if (block.type === "calculated") form.calculated.push(block);
-            else if (block.type !== "logic") {
-              // The check reads a config only for the content blocks it nests, so it takes an object (#84)
-              const { config, ...element } = block;
+          for (const block of step.elements) {
+            // The check reads a config only for the content blocks it nests, so it takes an object (#84)
+            const { config, ...element } = block;
 
-              form.steps
-                .at(-1)!
-                .elements.push({ ...element, ...(config instanceof Object && { config }) });
-            }
+            form.steps
+              .at(-1)!
+              .elements.push({ ...element, ...(config instanceof Object && { config }) });
+          }
         }
+
+        // Export writes logic and calculated values at form level, in v2's shapes (#43)
+        expect(
+          steps
+            .flatMap((step) => step.elements)
+            .filter((block) => block.type !== "question" && block.type !== "content"),
+        ).toEqual([]);
+        // ponytail: v2 needs an expression; the canvas keeps a value only rules set (nis) without one until #65
+        expect(
+          v2.calculatedSchema
+            .array()
+            .safeParse(calculated.filter(({ expression }) => expression !== undefined)).error,
+          name,
+        ).toBeUndefined();
+        // ponytail: rule ids converted from v1 keep camelCase ("…-fieldConditionalOn-1"); #65 makes them kebab-case
+        expect(
+          v2.logicSchema
+            .safeParse(logic)
+            .error?.issues.filter(({ path }) => path.at(-1) !== "id") ?? [],
+          name,
+        ).toEqual([]);
 
         expect(v2.checkIdsAndKeys(form), name).toEqual([]);
 

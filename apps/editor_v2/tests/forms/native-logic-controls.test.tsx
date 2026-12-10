@@ -258,23 +258,6 @@ const form: AnyFormDefinition = {
           config: { selection: "single" },
           options: [{ id: "one", label: "Another option", value: false }],
         },
-        {
-          id: "total",
-          type: "calculated",
-          valueType: "number",
-          expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
-        },
-        {
-          id: "rules",
-          type: "logic",
-          rules: [
-            {
-              id: "optional",
-              when: { op: "eq", left: { answer: "toggle" }, right: false },
-              actions: [{ type: "setRequired", target: "amount", value: false }],
-            },
-          ],
-        },
       ],
     },
     {
@@ -290,6 +273,20 @@ const form: AnyFormDefinition = {
           content: ["Total: ", { value: "total" }],
         },
       ],
+    },
+  ],
+  logic: [
+    {
+      id: "optional",
+      when: { op: "eq", left: { answer: "toggle" }, right: false },
+      actions: [{ type: "setRequired", target: "amount", value: false }],
+    },
+  ],
+  calculated: [
+    {
+      id: "total",
+      valueType: "number",
+      expression: { op: "multiply", args: [{ answer: "amount" }, 2] },
     },
   ],
 };
@@ -318,7 +315,7 @@ test("native control writes and mention settings change the exported form withou
           expression,
           submit: false,
         });
-        const logic = nodes.find((node) => $native(node).logic?.id === "rules")!;
+        const logic = nodes.find((node) => $native(node).logic?.id === "page-logic")!;
         $setNativeWidget(logic.getKey(), {
           ...$native(logic).logic!,
           rules: [
@@ -347,15 +344,13 @@ test("native control writes and mention settings change the exported form withou
       expression,
       submit: false,
     });
-    expect(nativeBlocks(exported.schema!).find((block) => block.id === "rules")).toMatchObject({
-      rules: [
-        {
-          id: "optional",
-          enabled: false,
-          actions: [{ type: "setRequired", target: "amount", value: false }],
-        },
-      ],
-    });
+    expect(exported.schema!.logic).toMatchObject([
+      {
+        id: "optional",
+        enabled: false,
+        actions: [{ type: "setRequired", target: "amount", value: false }],
+      },
+    ]);
     expect(nativeBlocks(exported.schema!).at(-1)).toMatchObject({
       content: [
         "Total: ",
@@ -398,7 +393,7 @@ test("unfinished native controls remain in the editable state while runnable exp
       () => {
         const logic = $getRoot()
           .getChildren()
-          .find((node) => $native(node).logic?.id === "rules")!;
+          .find((node) => $native(node).logic?.id === "page-logic")!;
 
         $setNativeWidget(logic.getKey(), {
           ...$native(logic).logic!,
@@ -419,7 +414,7 @@ test("unfinished native controls remain in the editable state while runnable exp
     editor.read(() => {
       const logic = $getRoot()
         .getChildren()
-        .find((node) => $native(node).logic?.id === "rules")!;
+        .find((node) => $native(node).logic?.id === "page-logic")!;
 
       expect($native(logic).logic?.rules[0]?.when).toEqual({ op: "all", conditions: [] });
     });

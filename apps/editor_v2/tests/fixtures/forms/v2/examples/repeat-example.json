@@ -97,35 +97,6 @@
           "visible": false,
           "required": { "value": true, "message": "Enter a phone number" },
           "repeat": { "min": 1, "max": 4, "addLabel": "Add another phone number" }
-        },
-        {
-          "id": "member-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "member-without-national-id",
-              "when": {
-                "op": "eq",
-                "left": { "answer": "member-no-national-id", "scope": "current" },
-                "right": true
-              },
-              "actions": [
-                { "type": "setVisible", "targets": ["member-national-id"], "value": false },
-                { "type": "setRequired", "target": "member-national-id", "value": false }
-              ]
-            },
-            {
-              "id": "member-contact-numbers",
-              "when": {
-                "op": "eq",
-                "left": { "answer": "include-phone-numbers", "scope": "form" },
-                "right": true
-              },
-              "actions": [
-                { "type": "setVisible", "targets": ["member-phones"], "value": true }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -143,6 +114,33 @@
       "role": "confirmation",
       "title": "Household details received",
       "elements": []
+    }
+  ],
+  "logic": [
+    {
+      "id": "member-without-national-id",
+      "when": {
+        "op": "eq",
+        "left": { "answer": "member-no-national-id", "scope": "current" },
+        "right": true
+      },
+      "actions": [
+        { "type": "setVisible", "targets": ["member-national-id"], "value": false },
+        { "type": "setRequired", "target": "member-national-id", "value": false }
+      ],
+      "scope": "household-members-page"
+    },
+    {
+      "id": "member-contact-numbers",
+      "when": {
+        "op": "eq",
+        "left": { "answer": "include-phone-numbers", "scope": "form" },
+        "right": true
+      },
+      "actions": [
+        { "type": "setVisible", "targets": ["member-phones"], "value": true }
+      ],
+      "scope": "household-members-page"
     }
   ]
 }

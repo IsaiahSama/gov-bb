@@ -5,14 +5,13 @@ import { resolveNativeContent, resolveNativeField, type NativeContentBlock } fro
 import type {
   AnyFormDefinition,
   AnyFormBlock,
-  AnyFormElement,
-  AnyFormStep,
   ContentBase,
   QuestionBase,
   RichText,
   PageBlock,
 } from "./schema/types";
 import { nativeSemanticEqual } from "./schema/semantics";
+import { nativeFormFromBlocks, nativePlacedSteps } from "./schema/references";
 import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
   nativeMetadata,
@@ -542,10 +541,30 @@ export function nativeFormToSerialized(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): SerializedEditorState {
-  const { title: formTitle, steps, ...formMetadata } = form;
+  const { title: formTitle, steps: _, logic: __, calculated: ___, ...formMetadata } = form;
 
-  // Each page lowers to a page boundary followed by its elements, so the editing document stays flat (#42)
-  const [firstPage, ...body] = steps.flatMap(({ elements, ...page }) =>
+  const placed = nativePlacedSteps(form),
+    back = nativeFormFromBlocks(
+      form,
+      placed.flatMap(({ elements, ...page }) => [page, ...elements]),
+    );
+
+  // The canvas shows rules and values in page order: refuse one it can't place in order, where it is (#43)
+  for (const key of ["logic", "calculated"] as const)
+    form[key]?.forEach((item, index) => {
+      const again = back[key]?.[index];
+
+      if (again?.id !== item.id || again.scope !== item.scope)
+        fail(
+          "The canvas can't place this in its order: list rules and values in page order.",
+          item.id,
+          [key, index],
+        );
+    });
+
+  // Each page lowers to a page boundary followed by its elements, so the editing document stays flat (#42), and
+  // form-level logic and calculated values follow the page the canvas places them on (#43)
+  const [firstPage, ...body] = placed.flatMap(({ elements, ...page }) =>
     nativeBlocksToSerialized([page, ...elements], definition),
   );
 
@@ -582,15 +601,13 @@ export function serializedToNativeForm(
   if (!first || first.type !== "form-title" || !form)
     return fail("This draft needs native form bindings before JSON export");
   const consumed = new Set<NativeRawNode>();
-  const steps: AnyFormStep[] = [];
+  const blocks: AnyFormBlock[] = [];
   const containers = new Map<NativeRawNode, string>();
 
   // A block belongs to the page boundary before it
-  const addElement = (element: AnyFormElement) => {
-    const step = steps.at(-1);
-
-    if (!step) return fail("Every block must belong to a page.", element.id);
-    step.elements.push(element);
+  const addElement = (element: Exclude<AnyFormBlock, PageBlock>) => {
+    if (!blocks.length) return fail("Every block must belong to a page.", element.id);
+    blocks.push(element);
   };
 
   const ancestors: { id: string; depth: number }[] = [];
@@ -826,7 +843,7 @@ export function serializedToNativeForm(
           consumed.add(description);
         }
 
-        steps.push({ ...page, elements: [] });
+        blocks.push(page);
       } else if (native.hintOwner) {
         continue;
       } else if (native.question) {
@@ -916,7 +933,7 @@ export function serializedToNativeForm(
       "title",
     ]);
 
-  return { ...structuredClone(form), title: serviceName, steps };
+  return nativeFormFromBlocks({ ...structuredClone(form), title: serviceName, steps: [] }, blocks);
 }
 
 /** A label's words as the canvas shows them: a line break is a space, an answer reference its fallback. */
@@ -946,8 +963,13 @@ export function $withDefaultFormMessages(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): AnyFormDefinition {
+  // Export leaves out an empty logic or calculated list, which v2 allows (#43)
+  const { logic, calculated, ...rest } = form;
+
   return {
-    ...form,
+    ...rest,
+    ...(!!logic?.length && { logic }),
+    ...(!!calculated?.length && { calculated }),
     steps: form.steps.map((step) => ({
       ...step,
       elements: step.elements.map((block) => {

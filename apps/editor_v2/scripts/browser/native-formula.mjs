@@ -42,15 +42,6 @@ const fixture = {
       title: "Payment details",
       elements: [
         { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
-        {
-          id: "total",
-          type: "calculated",
-          name: "Total",
-          key: "total",
-          valueType: "number",
-          expression: originalExpression,
-        },
-        { id: unnamedId, type: "calculated", valueType: "number", expression: 0 },
       ],
     },
     {
@@ -67,6 +58,16 @@ const fixture = {
         },
       ],
     },
+  ],
+  calculated: [
+    {
+      id: "total",
+      name: "Total",
+      key: "total",
+      valueType: "number",
+      expression: originalExpression,
+    },
+    { id: unnamedId, valueType: "number", expression: 0 },
   ],
 };
 

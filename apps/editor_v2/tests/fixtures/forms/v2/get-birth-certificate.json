@@ -355,48 +355,6 @@
               "message": "Please enter a valid phone number"
             }
           ]
-        },
-        {
-          "id": "applicant-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "applicant-nid-optionalIf-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setRequired",
-                  "target": "applicant-nid",
-                  "value": false
-                }
-              ]
-            },
-            {
-              "id": "applicant-passport-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "passport-toggle"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "applicant-passport-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -518,50 +476,6 @@
             "message": "Please describe your relationship"
           },
           "visible": false
-        },
-        {
-          "id": "relationship-to-person-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "show-page",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "no"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "page-relationship-to-person"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "relationship-other-description-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "relationship-to-person"
-                },
-                "right": "other"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "relationship-other-description"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -647,50 +561,6 @@
             }
           ],
           "visible": false
-        },
-        {
-          "id": "person-deceased-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "show-page",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "no"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "page-person-deceased"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "person-death-date-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "person-is-deceased"
-                },
-                "right": "yes"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "person-death-date"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -822,50 +692,6 @@
             }
           ],
           "visible": false
-        },
-        {
-          "id": "person-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "show-page",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "no"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "page-person-details"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "person-nis-number-fieldConditionalOn-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "person-has-nis"
-                },
-                "right": "yes"
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "person-nis-number"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -925,29 +751,6 @@
             "value": false,
             "message": ""
           }
-        },
-        {
-          "id": "birth-details-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "title-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "yes"
-              },
-              "actions": [
-                {
-                  "type": "setTitle",
-                  "target": "page-birth-details",
-                  "value": "Provide your birth details"
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -1098,29 +901,6 @@
             "value": false,
             "message": ""
           }
-        },
-        {
-          "id": "parents-logic",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "title-1",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "applying-for-yourself"
-                },
-                "right": "yes"
-              },
-              "actions": [
-                {
-                  "type": "setTitle",
-                  "target": "page-parents",
-                  "value": "Tell us your parents' names"
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -1286,6 +1066,192 @@
               }
             ]
           }
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "applicant-nid-optionalIf-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setRequired",
+          "target": "applicant-nid",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "applicant-passport-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "passport-toggle"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "applicant-passport-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "show-page",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "page-relationship-to-person"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "relationship-other-description-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "relationship-to-person"
+        },
+        "right": "other"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "relationship-other-description"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "show-page-2",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "page-person-deceased"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "person-death-date-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "person-is-deceased"
+        },
+        "right": "yes"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "person-death-date"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "show-page-3",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "no"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "page-person-details"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "person-nis-number-fieldConditionalOn-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "person-has-nis"
+        },
+        "right": "yes"
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "person-nis-number"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "title-1",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "yes"
+      },
+      "actions": [
+        {
+          "type": "setTitle",
+          "target": "page-birth-details",
+          "value": "Provide your birth details"
+        }
+      ]
+    },
+    {
+      "id": "title-1-2",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "applying-for-yourself"
+        },
+        "right": "yes"
+      },
+      "actions": [
+        {
+          "type": "setTitle",
+          "target": "page-parents",
+          "value": "Tell us your parents' names"
         }
       ]
     }

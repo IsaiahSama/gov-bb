@@ -1,5 +1,5 @@
 import { defineFormRegistryEntry } from "../../forms/form-registry/definition";
-import { content, question, option, rule } from "../../forms/form-registry/builders";
+import { content, question, option } from "../../forms/form-registry/builders";
 import type { AnyFormDefinition, QuestionBase } from "../../forms/formats/native/schema";
 import { componentQuestion } from "./questions";
 
@@ -124,22 +124,6 @@ export const demoForm: AnyFormDefinition = {
           visible: false,
           layout: { under: { question: "close-road", option: "yes" } },
         }),
-        rule({
-          id: "closure-follow-up",
-          rules: [
-            {
-              id: "show-closure",
-              when: { op: "selected", question: "close-road", option: "yes" },
-              actions: [
-                {
-                  type: "setVisible",
-                  targets: ["closure-duration", "closure-warning"],
-                  value: true,
-                },
-              ],
-            },
-          ],
-        }),
         field("roads", "long-text", "Which roads?", {
           required: { value: false, message: "Enter the roads" },
         }),
@@ -224,6 +208,15 @@ export const demoForm: AnyFormDefinition = {
             ],
           },
         }),
+      ],
+    },
+  ],
+  logic: [
+    {
+      id: "show-closure",
+      when: { op: "selected", question: "close-road", option: "yes" },
+      actions: [
+        { type: "setVisible", targets: ["closure-duration", "closure-warning"], value: true },
       ],
     },
   ],

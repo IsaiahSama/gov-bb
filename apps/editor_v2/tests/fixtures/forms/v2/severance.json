@@ -114,35 +114,6 @@
             "value": true,
             "message": "Enter your last day at work including day, month and year"
           }
-        },
-        {
-          "id": "years",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "wholeYearsBetween",
-            "args": [
-              {
-                "answer": "start-iso"
-              },
-              {
-                "answer": "end-iso"
-              }
-            ]
-          }
-        },
-        {
-          "id": "end-year",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "year",
-            "args": [
-              {
-                "answer": "end-iso"
-              }
-            ]
-          }
         }
       ]
     },
@@ -203,689 +174,6 @@
           "type": "content",
           "kind": "paragraph",
           "content": "Use your average gross pay over the last 104 weeks."
-        },
-        {
-          "id": "raw-weekly",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "answer": "simple-avg"
-          }
-        },
-        {
-          "id": "weekly-cap",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "lookup",
-            "args": [
-              {
-                "value": "end-year"
-              }
-            ],
-            "entries": [
-              {
-                "key": 2015,
-                "value": 1060
-              },
-              {
-                "key": 2016,
-                "value": 1060
-              },
-              {
-                "key": 2017,
-                "value": 1073
-              },
-              {
-                "key": 2018,
-                "value": 1073
-              },
-              {
-                "key": 2019,
-                "value": 1112
-              },
-              {
-                "key": 2020,
-                "value": 1128
-              },
-              {
-                "key": 2021,
-                "value": 1128
-              },
-              {
-                "key": 2022,
-                "value": 1126
-              },
-              {
-                "key": 2023,
-                "value": 1182
-              },
-              {
-                "key": 2024,
-                "value": 1201
-              },
-              {
-                "key": 2025,
-                "value": 1219
-              },
-              {
-                "key": 2026,
-                "value": 1238
-              }
-            ],
-            "fallback": {
-              "value": "raw-weekly"
-            }
-          }
-        },
-        {
-          "id": "avg-weekly",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "min",
-            "args": [
-              {
-                "value": "raw-weekly"
-              },
-              {
-                "value": "weekly-cap"
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier1-years",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "min",
-            "args": [
-              {
-                "value": "years"
-              },
-              10
-            ]
-          }
-        },
-        {
-          "id": "tier2-years",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "max",
-            "args": [
-              0,
-              {
-                "op": "min",
-                "args": [
-                  {
-                    "op": "subtract",
-                    "args": [
-                      {
-                        "value": "years"
-                      },
-                      10
-                    ]
-                  },
-                  10
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier3-years",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "max",
-            "args": [
-              0,
-              {
-                "op": "min",
-                "args": [
-                  {
-                    "op": "subtract",
-                    "args": [
-                      {
-                        "value": "years"
-                      },
-                      20
-                    ]
-                  },
-                  13
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier1-weeks",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier1-years"
-              },
-              2.5
-            ]
-          }
-        },
-        {
-          "id": "tier2-weeks",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier2-years"
-              },
-              3
-            ]
-          }
-        },
-        {
-          "id": "tier3-weeks",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier3-years"
-              },
-              3.5
-            ]
-          }
-        },
-        {
-          "id": "entitled-weeks",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "add",
-            "args": [
-              {
-                "value": "tier1-weeks"
-              },
-              {
-                "value": "tier2-weeks"
-              },
-              {
-                "value": "tier3-weeks"
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier1-pay",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier1-weeks"
-              },
-              {
-                "value": "avg-weekly"
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier2-pay",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier2-weeks"
-              },
-              {
-                "value": "avg-weekly"
-              }
-            ]
-          }
-        },
-        {
-          "id": "tier3-pay",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "tier3-weeks"
-              },
-              {
-                "value": "avg-weekly"
-              }
-            ]
-          }
-        },
-        {
-          "id": "severance",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "value": "entitled-weeks"
-              },
-              {
-                "value": "avg-weekly"
-              }
-            ]
-          }
-        },
-        {
-          "id": "gap-illustration-value",
-          "type": "calculated",
-          "valueType": "number",
-          "expression": {
-            "op": "multiply",
-            "args": [
-              {
-                "op": "divide",
-                "args": [
-                  {
-                    "op": "multiply",
-                    "args": [
-                      {
-                        "value": "raw-weekly"
-                      },
-                      96
-                    ]
-                  },
-                  104
-                ]
-              },
-              {
-                "value": "entitled-weeks"
-              }
-            ]
-          }
-        },
-        {
-          "id": "ceiling-applied",
-          "type": "calculated",
-          "valueType": "boolean",
-          "expression": false
-        },
-        {
-          "id": "severance-rules",
-          "type": "logic",
-          "rules": [
-            {
-              "id": "ask-reason",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "employment"
-                },
-                "right": false
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "reason-page"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "ask-dates",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "eq",
-                    "left": {
-                      "answer": "employment"
-                    },
-                    "right": false
-                  },
-                  {
-                    "op": "not",
-                    "condition": {
-                      "op": "empty",
-                      "value": {
-                        "answer": "reason"
-                      }
-                    }
-                  },
-                  {
-                    "op": "not",
-                    "condition": {
-                      "op": "selected",
-                      "question": "reason",
-                      "option": "other"
-                    }
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "dates-page"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "ask-pay",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "all",
-                    "conditions": [
-                      {
-                        "op": "eq",
-                        "left": {
-                          "answer": "employment"
-                        },
-                        "right": false
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "empty",
-                          "value": {
-                            "answer": "reason"
-                          }
-                        }
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "selected",
-                          "question": "reason",
-                          "option": "other"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "op": "gte",
-                    "left": {
-                      "value": "years"
-                    },
-                    "right": 2
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "pay-page"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "start-not-future",
-              "when": {
-                "op": "gt",
-                "left": {
-                  "answer": "start-iso"
-                },
-                "right": {
-                  "context": "today"
-                }
-              },
-              "actions": [
-                {
-                  "type": "error",
-                  "target": "start-iso",
-                  "message": "Start date cannot be in the future"
-                }
-              ]
-            },
-            {
-              "id": "end-after-start",
-              "when": {
-                "op": "lte",
-                "left": {
-                  "answer": "end-iso"
-                },
-                "right": {
-                  "answer": "start-iso"
-                }
-              },
-              "actions": [
-                {
-                  "type": "error",
-                  "target": "end-iso",
-                  "message": "End date must be after start date"
-                }
-              ]
-            },
-            {
-              "id": "monthly-to-weekly",
-              "when": {
-                "op": "selected",
-                "question": "period",
-                "option": "monthly"
-              },
-              "actions": [
-                {
-                  "type": "setValue",
-                  "target": "raw-weekly",
-                  "value": {
-                    "op": "divide",
-                    "args": [
-                      {
-                        "op": "multiply",
-                        "args": [
-                          {
-                            "answer": "simple-avg"
-                          },
-                          12
-                        ]
-                      },
-                      52
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "id": "apply-ceiling-notice",
-              "when": {
-                "op": "gt",
-                "left": {
-                  "value": "raw-weekly"
-                },
-                "right": {
-                  "value": "weekly-cap"
-                }
-              },
-              "actions": [
-                {
-                  "type": "setValue",
-                  "target": "ceiling-applied",
-                  "value": true
-                },
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "ceiling-notice"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "self-employed-result",
-              "when": {
-                "op": "eq",
-                "left": {
-                  "answer": "employment"
-                },
-                "right": true
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "self-employed-result"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "uncovered-result",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "eq",
-                    "left": {
-                      "answer": "employment"
-                    },
-                    "right": false
-                  },
-                  {
-                    "op": "selected",
-                    "question": "reason",
-                    "option": "other"
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "uncovered-result"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "short-service-result",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "all",
-                    "conditions": [
-                      {
-                        "op": "eq",
-                        "left": {
-                          "answer": "employment"
-                        },
-                        "right": false
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "empty",
-                          "value": {
-                            "answer": "reason"
-                          }
-                        }
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "selected",
-                          "question": "reason",
-                          "option": "other"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "op": "lt",
-                    "left": {
-                      "value": "years"
-                    },
-                    "right": 2
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "under-two-years-result"
-                  ],
-                  "value": true
-                }
-              ]
-            },
-            {
-              "id": "estimate-result",
-              "when": {
-                "op": "all",
-                "conditions": [
-                  {
-                    "op": "all",
-                    "conditions": [
-                      {
-                        "op": "eq",
-                        "left": {
-                          "answer": "employment"
-                        },
-                        "right": false
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "empty",
-                          "value": {
-                            "answer": "reason"
-                          }
-                        }
-                      },
-                      {
-                        "op": "not",
-                        "condition": {
-                          "op": "selected",
-                          "question": "reason",
-                          "option": "other"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "op": "gte",
-                    "left": {
-                      "value": "years"
-                    },
-                    "right": 2
-                  }
-                ]
-              },
-              "actions": [
-                {
-                  "type": "setVisible",
-                  "targets": [
-                    "severance-estimate",
-                    "tier-breakdown",
-                    "gap-illustration"
-                  ],
-                  "value": true
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -1019,6 +307,698 @@
           "content": "Confirm your entitlement and the applicable insurable earnings ceiling with the Labour Department. Unknown end years remain uncapped in this source reference."
         }
       ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "ask-reason",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "employment"
+        },
+        "right": false
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "reason-page"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "ask-dates",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "eq",
+            "left": {
+              "answer": "employment"
+            },
+            "right": false
+          },
+          {
+            "op": "not",
+            "condition": {
+              "op": "empty",
+              "value": {
+                "answer": "reason"
+              }
+            }
+          },
+          {
+            "op": "not",
+            "condition": {
+              "op": "selected",
+              "question": "reason",
+              "option": "other"
+            }
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "dates-page"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "ask-pay",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "all",
+            "conditions": [
+              {
+                "op": "eq",
+                "left": {
+                  "answer": "employment"
+                },
+                "right": false
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "empty",
+                  "value": {
+                    "answer": "reason"
+                  }
+                }
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "selected",
+                  "question": "reason",
+                  "option": "other"
+                }
+              }
+            ]
+          },
+          {
+            "op": "gte",
+            "left": {
+              "value": "years"
+            },
+            "right": 2
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "pay-page"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "start-not-future",
+      "when": {
+        "op": "gt",
+        "left": {
+          "answer": "start-iso"
+        },
+        "right": {
+          "context": "today"
+        }
+      },
+      "actions": [
+        {
+          "type": "error",
+          "target": "start-iso",
+          "message": "Start date cannot be in the future"
+        }
+      ]
+    },
+    {
+      "id": "end-after-start",
+      "when": {
+        "op": "lte",
+        "left": {
+          "answer": "end-iso"
+        },
+        "right": {
+          "answer": "start-iso"
+        }
+      },
+      "actions": [
+        {
+          "type": "error",
+          "target": "end-iso",
+          "message": "End date must be after start date"
+        }
+      ]
+    },
+    {
+      "id": "monthly-to-weekly",
+      "when": {
+        "op": "selected",
+        "question": "period",
+        "option": "monthly"
+      },
+      "actions": [
+        {
+          "type": "setValue",
+          "target": "raw-weekly",
+          "value": {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "answer": "simple-avg"
+                  },
+                  12
+                ]
+              },
+              52
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "apply-ceiling-notice",
+      "when": {
+        "op": "gt",
+        "left": {
+          "value": "raw-weekly"
+        },
+        "right": {
+          "value": "weekly-cap"
+        }
+      },
+      "actions": [
+        {
+          "type": "setValue",
+          "target": "ceiling-applied",
+          "value": true
+        },
+        {
+          "type": "setVisible",
+          "targets": [
+            "ceiling-notice"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "self-employed-result",
+      "when": {
+        "op": "eq",
+        "left": {
+          "answer": "employment"
+        },
+        "right": true
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "self-employed-result"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "uncovered-result",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "eq",
+            "left": {
+              "answer": "employment"
+            },
+            "right": false
+          },
+          {
+            "op": "selected",
+            "question": "reason",
+            "option": "other"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "uncovered-result"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "short-service-result",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "all",
+            "conditions": [
+              {
+                "op": "eq",
+                "left": {
+                  "answer": "employment"
+                },
+                "right": false
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "empty",
+                  "value": {
+                    "answer": "reason"
+                  }
+                }
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "selected",
+                  "question": "reason",
+                  "option": "other"
+                }
+              }
+            ]
+          },
+          {
+            "op": "lt",
+            "left": {
+              "value": "years"
+            },
+            "right": 2
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "under-two-years-result"
+          ],
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "estimate-result",
+      "when": {
+        "op": "all",
+        "conditions": [
+          {
+            "op": "all",
+            "conditions": [
+              {
+                "op": "eq",
+                "left": {
+                  "answer": "employment"
+                },
+                "right": false
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "empty",
+                  "value": {
+                    "answer": "reason"
+                  }
+                }
+              },
+              {
+                "op": "not",
+                "condition": {
+                  "op": "selected",
+                  "question": "reason",
+                  "option": "other"
+                }
+              }
+            ]
+          },
+          {
+            "op": "gte",
+            "left": {
+              "value": "years"
+            },
+            "right": 2
+          }
+        ]
+      },
+      "actions": [
+        {
+          "type": "setVisible",
+          "targets": [
+            "severance-estimate",
+            "tier-breakdown",
+            "gap-illustration"
+          ],
+          "value": true
+        }
+      ]
+    }
+  ],
+  "calculated": [
+    {
+      "id": "years",
+      "valueType": "number",
+      "expression": {
+        "op": "wholeYearsBetween",
+        "args": [
+          {
+            "answer": "start-iso"
+          },
+          {
+            "answer": "end-iso"
+          }
+        ]
+      }
+    },
+    {
+      "id": "end-year",
+      "valueType": "number",
+      "expression": {
+        "op": "year",
+        "args": [
+          {
+            "answer": "end-iso"
+          }
+        ]
+      }
+    },
+    {
+      "id": "raw-weekly",
+      "valueType": "number",
+      "expression": {
+        "answer": "simple-avg"
+      }
+    },
+    {
+      "id": "weekly-cap",
+      "valueType": "number",
+      "expression": {
+        "op": "lookup",
+        "args": [
+          {
+            "value": "end-year"
+          }
+        ],
+        "entries": [
+          {
+            "key": 2015,
+            "value": 1060
+          },
+          {
+            "key": 2016,
+            "value": 1060
+          },
+          {
+            "key": 2017,
+            "value": 1073
+          },
+          {
+            "key": 2018,
+            "value": 1073
+          },
+          {
+            "key": 2019,
+            "value": 1112
+          },
+          {
+            "key": 2020,
+            "value": 1128
+          },
+          {
+            "key": 2021,
+            "value": 1128
+          },
+          {
+            "key": 2022,
+            "value": 1126
+          },
+          {
+            "key": 2023,
+            "value": 1182
+          },
+          {
+            "key": 2024,
+            "value": 1201
+          },
+          {
+            "key": 2025,
+            "value": 1219
+          },
+          {
+            "key": 2026,
+            "value": 1238
+          }
+        ],
+        "fallback": {
+          "value": "raw-weekly"
+        }
+      }
+    },
+    {
+      "id": "avg-weekly",
+      "valueType": "number",
+      "expression": {
+        "op": "min",
+        "args": [
+          {
+            "value": "raw-weekly"
+          },
+          {
+            "value": "weekly-cap"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier1-years",
+      "valueType": "number",
+      "expression": {
+        "op": "min",
+        "args": [
+          {
+            "value": "years"
+          },
+          10
+        ]
+      }
+    },
+    {
+      "id": "tier2-years",
+      "valueType": "number",
+      "expression": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "min",
+            "args": [
+              {
+                "op": "subtract",
+                "args": [
+                  {
+                    "value": "years"
+                  },
+                  10
+                ]
+              },
+              10
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier3-years",
+      "valueType": "number",
+      "expression": {
+        "op": "max",
+        "args": [
+          0,
+          {
+            "op": "min",
+            "args": [
+              {
+                "op": "subtract",
+                "args": [
+                  {
+                    "value": "years"
+                  },
+                  20
+                ]
+              },
+              13
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier1-weeks",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier1-years"
+          },
+          2.5
+        ]
+      }
+    },
+    {
+      "id": "tier2-weeks",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier2-years"
+          },
+          3
+        ]
+      }
+    },
+    {
+      "id": "tier3-weeks",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier3-years"
+          },
+          3.5
+        ]
+      }
+    },
+    {
+      "id": "entitled-weeks",
+      "valueType": "number",
+      "expression": {
+        "op": "add",
+        "args": [
+          {
+            "value": "tier1-weeks"
+          },
+          {
+            "value": "tier2-weeks"
+          },
+          {
+            "value": "tier3-weeks"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier1-pay",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier1-weeks"
+          },
+          {
+            "value": "avg-weekly"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier2-pay",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier2-weeks"
+          },
+          {
+            "value": "avg-weekly"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tier3-pay",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "tier3-weeks"
+          },
+          {
+            "value": "avg-weekly"
+          }
+        ]
+      }
+    },
+    {
+      "id": "severance",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "value": "entitled-weeks"
+          },
+          {
+            "value": "avg-weekly"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gap-illustration-value",
+      "valueType": "number",
+      "expression": {
+        "op": "multiply",
+        "args": [
+          {
+            "op": "divide",
+            "args": [
+              {
+                "op": "multiply",
+                "args": [
+                  {
+                    "value": "raw-weekly"
+                  },
+                  96
+                ]
+              },
+              104
+            ]
+          },
+          {
+            "value": "entitled-weeks"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ceiling-applied",
+      "valueType": "boolean",
+      "expression": false
     }
   ]
 }
