@@ -88,14 +88,12 @@ export class ExpressionsService {
 function evaluateV2(p: v2.Processor, context: ExpressionContext): unknown {
   const value = (expression: v2.Expression) =>
     evaluateExpression(expression, context);
-  // The HTTP client strips CR and LF from a header and drops characters above
-  // U+00FF, so a value holding one would be sent altered: Invalid instead.
+  // HTTP's header-value rule: tab, visible ASCII and 0x80-0xFF. The HTTP
+  // client strips or drops anything else, so the value would be sent
+  // altered: Invalid instead.
   const header = (expression: v2.Expression) => {
     const result = value(expression);
-    return typeof result === "string" &&
-      [...result].some(
-        (c) => c === "\r" || c === "\n" || (c.codePointAt(0) ?? 0) > 0xff,
-      )
+    return typeof result === "string" && /[^\t\x20-\x7e\x80-\xff]/.test(result)
       ? Invalid
       : result;
   };

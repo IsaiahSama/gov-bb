@@ -406,8 +406,20 @@ describe("ExpressionsService", () => {
       });
     });
 
-    // The HTTP client would strip CR and LF and drop characters above U+00FF.
-    it.each(["a\r\nX-Injected: 1", "trail\n", "Łukasz", "日本"])(
+    // HTTP's header-value rule: the client would strip or drop anything but
+    // tab, visible ASCII and 0x80-0xFF.
+    it.each([
+      "a\r\nX-Injected: 1",
+      "trail\n",
+      "a\rb",
+      "a\u0000b",
+      "a\u000bb",
+      "a\u001bb",
+      "a\u007fb",
+      "Ā",
+      "Łukasz",
+      "日本",
+    ])(
       "fails a header that can't carry its evaluated value (%j), naming no value",
       (header) => {
         const [result] = service.resolveProcessorsV2(
@@ -429,22 +441,25 @@ describe("ExpressionsService", () => {
       },
     );
 
-    it("keeps a Latin-1 header value", () => {
-      const [result] = service.resolveProcessorsV2(
-        [
-          {
-            type: "webhook",
-            config: {
-              endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
-              headers: { "X-Name": { answer: "name" } },
-            },
-          } as { type: string },
-        ],
-        { ...context, answer: () => "José" },
-      );
-      expect(result).toMatchObject({
-        config: { headers: { "X-Name": "José" } },
-      });
-    });
+    it.each(["José", "ÿ", "a\tb", " ~"])(
+      "keeps a header value HTTP can carry (%j)",
+      (header) => {
+        const [result] = service.resolveProcessorsV2(
+          [
+            {
+              type: "webhook",
+              config: {
+                endpoint: { env: "FORM_WEBHOOK_MDA_URL" },
+                headers: { "X-Name": { answer: "name" } },
+              },
+            } as { type: string },
+          ],
+          { ...context, answer: () => header },
+        );
+        expect(result).toMatchObject({
+          config: { headers: { "X-Name": header } },
+        });
+      },
+    );
   });
 });
