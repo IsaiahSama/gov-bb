@@ -1,3 +1,5 @@
+import type { v2 } from "@govtech-bb/form-types";
+
 /**
  * Shared format definitions for the Barbados national-identifier fields —
  * `pattern`, input `mask`, and error `message` in one place so the components
@@ -49,3 +51,18 @@ export const TAMIS_FORMAT: IdFormat = {
   pattern: "^\\d+$",
   error: "Enter a valid TAMIS number (digits only)",
 };
+
+/**
+ * An identifier's pattern and error as a v2 rule (#61). Its id is v1's key,
+ * and `u` is the flag v1's runner always adds.
+ */
+export const idFormatRule = ({
+  pattern,
+  error,
+}: IdFormat): v2.ValidationRule => ({
+  id: "pattern",
+  type: "pattern",
+  pattern,
+  flags: "u",
+  message: error,
+});

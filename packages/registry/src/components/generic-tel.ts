@@ -1,10 +1,11 @@
 import type { TelPrimitive } from "@govtech-bb/form-types";
+import { TELEPHONE_HINT } from "../hints";
 
 export const GenericTel: TelPrimitive = {
   fieldId: "generic-tel",
   htmlType: "tel",
   label: "Telephone number",
-  hint: "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+  hint: TELEPHONE_HINT,
   validations: {
     required: {
       value: true,

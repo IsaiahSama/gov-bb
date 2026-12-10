@@ -5,6 +5,7 @@ import { REGISTRY_COMPONENTS } from "./components";
 export { REGISTRY_COMPONENTS } from "./components";
 export { SCHOOL_EMAILS, SCHOOL_EMAIL_FALLBACK } from "./components";
 export { REGISTRY_BLOCKS } from "./blocks";
+export { REGISTRY_COMPONENTS_V2 } from "./v2-components";
 export {
   PERSON_NAME_PATTERN,
   PERSON_NAME_ALLOWED,
