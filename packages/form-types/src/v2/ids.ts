@@ -16,16 +16,22 @@ import { kebabIdSchema } from "../id-pattern";
  * - Question keys are unique within their page. A repeating page is one scope:
  *   each entry holds its questions' keys. Questions on different pages may
  *   share a key.
- * - Provisional: a calculated value's key is unique within the repeating page
- *   its `scope` names, or, with no scope, across the form beside the page
- *   keys. Where a submitted calculated value sits in the answers is still
- *   #7's to settle: an unscoped value at the top level beside the page keys
- *   extends the shape decided there.
+ * - A calculated value's key is unique within the repeating page its `scope`
+ *   names, or, with no scope, across the form beside the page keys. Submitted
+ *   values (`submit: true`) sit under the reserved top-level key
+ *   `_calculated` (`CALCULATED_KEY`, #181), shaped as the answers are: an
+ *   unscoped value under its key, a scoped one in a list of entries under
+ *   its repeating page's key, entry i holding entry i's values. So
+ *   `{ "_calculated": { total: 5, crew: [{ fee: 2 }, { fee: 3 }] } }`, and no
+ *   two keys there clash. No page key is `_calculated`: keys are kebab-case.
  *
  * A converted form keeps each step id as its page's key and each field id as
  * its question's key. Where a field id repeats across steps, or equals its own
  * step's id, the question takes a new id and keeps the old one as its key.
  */
+
+/** Where the answers hold submitted calculated values (#181). */
+export const CALCULATED_KEY = "_calculated";
 
 /** A page, element or calculated value id. */
 export const idSchema = kebabIdSchema;

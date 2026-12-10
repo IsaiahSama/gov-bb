@@ -14,6 +14,7 @@ import {
   type WebhookMapping,
 } from "@govtech-bb/form-types";
 import { v2Definition } from "@/forms/form-definitions/__fixtures__/v2-definition";
+import { readAnswer } from "../answers";
 import { referencePrefixFromProcessors } from "../reference-code";
 import type { SubmissionValues } from "../submissions.types";
 
@@ -189,6 +190,29 @@ describe("webhook-mapping", () => {
       expect(payload.form_data["collection-persons"]).toEqual([
         { "collection-person-first-name": "Bob" },
       ]);
+    });
+  });
+
+  describe("a v2 submission's calculated values (#181)", () => {
+    const calculated = { total: 15, crew: [{ fee: 20 }, {}] };
+    const values = { ...VALUES, _calculated: calculated } as SubmissionValues;
+
+    it.each([false, true])(
+      "keeps `_calculated` under its key in form_data, never hoisted (groupByStep %s)",
+      (groupByStep) => {
+        const { form_data } = buildMappedCasePayload({
+          mapping: { ...MAPPING, groupByStep },
+          values,
+          referenceCode: "SCIENCE2026-2606-Y5RPJEP",
+          submittedAt: "2026-06-18T09:00:00.000Z",
+        });
+        expect(form_data._calculated).toEqual(calculated);
+        expect(form_data).not.toHaveProperty("total");
+      },
+    );
+
+    it("reads `_calculated.<key>` as a path", () => {
+      expect(readAnswer(values, "_calculated.total")).toBe(15);
     });
   });
 
