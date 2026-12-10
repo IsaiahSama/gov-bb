@@ -1,4 +1,4 @@
-import type { Condition } from "./expressions";
+import type { Condition, Expression } from "./expressions";
 import type { z } from "zod";
 import { formDefinitionSchema, formShapeSchema } from "./form";
 import { effectiveId } from "./ids";
@@ -94,7 +94,8 @@ export type DefinitionIssue = {
     | "layout-cycle"
     | "fixed-page-hidden"
     | "hidden-on-hideable-page"
-    | "catchment-target";
+    | "catchment-target"
+    | "ordered-type";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -133,11 +134,12 @@ type Read = {
 };
 
 type DisplayFormat = z.infer<typeof displayFormatSchema>;
-type ValueType = "string" | "number" | "boolean" | "date" | "choice";
+type ValueType = "string" | "number" | "boolean" | "date" | "time" | "choice";
 // The kinds whose answer isn't text (questions.ts).
 const kindTypes: Partial<Record<Question["kind"], ValueType>> = {
   number: "number",
   date: "date",
+  time: "time",
   boolean: "boolean",
   choice: "choice",
 };
@@ -187,6 +189,24 @@ function* reads(value: unknown, path: Path): Generator<[Read, Path]> {
     for (const [key, child] of Object.entries(value))
       yield* reads(child, [...path, Array.isArray(value) ? Number(key) : key]);
 }
+
+type Comparison = Extract<Condition, { left: unknown }>;
+// Every comparison in a condition, with its path.
+function* comparisons(
+  value: unknown,
+  path: Path,
+): Generator<[Comparison, Path]> {
+  if (!value || typeof value !== "object") return;
+  if ("left" in value) yield [value as Comparison, path];
+  else
+    for (const [key, child] of Object.entries(value))
+      yield* comparisons(child, [
+        ...path,
+        Array.isArray(value) ? Number(key) : key,
+      ]);
+}
+// What the runtime never orders (form-runtime's evaluate-condition.ts).
+const unordered = new Set<ValueType | undefined>(["string", "boolean"]);
 
 // What each action but setVisible targets (logic.ts).
 const actionTargets = {
@@ -599,6 +619,14 @@ export function validateDefinition(
       report("unknown-option", path, `"${id}" has no option "${option}"`);
     checkFormat(format, found?.valueType, id, path);
   };
+  // The type of what a comparison's side reads. ponytail: a literal or an op
+  // is left untyped; type ops when a check needs them.
+  const typeOf = (side: Expression) =>
+    typeof side !== "object" || "op" in side
+      ? undefined
+      : "context" in side
+        ? contextTypes[side.context]
+        : index.get("answer" in side ? side.answer : side.value)?.valueType;
 
   // Elements: what they read, where they sit, and address lookups' targets.
   for (const r of reads(form.description, ["description"])) read(r, "");
@@ -719,6 +747,19 @@ export function validateDefinition(
     const context = homeOf(rule.scope);
     checkScope(rule.scope, [...path, "scope"]);
     for (const r of reads(rule, path)) read(r, context);
+    for (const [comparison, at] of comparisons(rule.when, [...path, "when"]))
+      for (const side of ["left", "right"] as const) {
+        const type = typeOf(comparison[side]);
+        if (
+          ["gt", "gte", "lt", "lte"].includes(comparison.op) &&
+          unordered.has(type)
+        )
+          report(
+            "ordered-type",
+            [...at, side],
+            `${comparison.op} orders numbers, dates and times, never a ${type} value`,
+          );
+      }
     rule.actions.forEach((action, j) => {
       const at = [...path, "actions", j];
       if (action.type === "setVisible") {

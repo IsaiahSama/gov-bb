@@ -1468,6 +1468,56 @@ describe("v2 validateDefinition", () => {
       ).toEqual([["unknown-component", at(0, 0, "ref")]]));
   });
 
+  // Answers carry no type at runtime, so a comparison is checked by the
+  // types of what it reads (#155's review).
+  describe("comparisons", () => {
+    const when = (condition: unknown) =>
+      issues(
+        form(
+          [
+            page("about", [
+              text("name"),
+              text("count", { kind: "number" }),
+              text("born", { kind: "date" }),
+              text("opens", { kind: "time" }),
+              text("agree", { kind: "boolean" }),
+            ]),
+          ],
+          { logic: [rule("a", [show("name")], { when: condition })] },
+        ),
+      );
+    const side = (...rest: PropertyKey[]) => ["logic", 0, "when", ...rest];
+
+    it.each<[string, unknown, unknown]>([
+      ["a number", { answer: "count" }, 1],
+      ["a date", { answer: "born" }, { context: "today" }],
+      ["a time", { answer: "opens" }, "09:00"],
+    ])("accepts an ordered op on %s", (_, left, right) =>
+      expect(when({ op: "gte", left, right })).toEqual([]),
+    );
+
+    it("reports an ordered op on text or a boolean", () =>
+      expect(
+        when({
+          op: "not",
+          condition: {
+            op: "any",
+            conditions: [
+              {
+                op: "lt",
+                left: { answer: "name" },
+                right: { context: "today" },
+              },
+              { op: "gt", left: 1, right: { answer: "agree" } },
+            ],
+          },
+        }),
+      ).toEqual([
+        ["ordered-type", side("condition", "conditions", 0, "left")],
+        ["ordered-type", side("condition", "conditions", 1, "right")],
+      ]));
+  });
+
   // ADR 0142's file-field check (#2494), as v1's checkFileFieldsDeclareTypes.
   describe("file questions", () => {
     const fileTypes = {
