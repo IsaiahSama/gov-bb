@@ -1,7 +1,8 @@
-import type {
-  Primitive,
-  ServiceContract,
-  WebhookMapping,
+import {
+  type Primitive,
+  type ServiceContract,
+  type WebhookMapping,
+  v2,
 } from "@govtech-bb/form-types";
 import { answerText, readAnswer } from "../answers";
 import type { SubmissionValues } from "../submissions.types";
@@ -82,6 +83,13 @@ function buildFormData(
 
   for (const [stepId, stepValue] of Object.entries(values)) {
     if (excluded.has(stepId)) continue;
+
+    // A v2 form's submitted calculated values (#181) stay under their key,
+    // never hoisted beside question keys. No v1 step id holds a "_".
+    if (stepId === v2.CALCULATED_KEY) {
+      result[stepId] = stepValue;
+      continue;
+    }
 
     if (Array.isArray(stepValue)) {
       // Repeatable step — resolve option labels within each instance's fields.

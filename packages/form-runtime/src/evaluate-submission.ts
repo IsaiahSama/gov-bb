@@ -57,6 +57,12 @@ import { validateQuestion } from "./validate-question";
  *   a hidden page or question, an unanswered or Invalid answer, one with
  *   `submit: false`, and a page that doesn't repeat, with nothing left. A
  *   `submit: false` answer is still judged, so the browser must send it.
+ * - answers also hold the `submit: true` calculated values under
+ *   `_calculated` (#181, ids.ts), worked out here from the answers as logic
+ *   leaves them. The client's own `_calculated` is never read. A missing or
+ *   invalid value is left out, a repeating page's list when no entry has
+ *   one, and `_calculated` when nothing is left. Numbers aren't rounded
+ *   (#156).
  * - route and review: computeRoute's and reviewItems' (#111). The route is
  *   the audit trail's record of the pages and questions that were active.
  *
@@ -81,12 +87,17 @@ export type SubmissionErrors = Record<
   Messages | { _step?: string[]; instances: Messages[] }
 >;
 type Answers = Record<string, Value>;
+// `_calculated`: unscoped values by key, a repeating page's entries by its.
+type Calculated = Record<string, Value | Answers[]>;
 
 export type SubmissionVerdict = {
   valid: boolean;
   errors: SubmissionErrors;
-  /** The cleaned answers: what logic leaves shown, parsed. */
-  answers: Record<string, Answers | Answers[]>;
+  /**
+   * The cleaned answers: what logic leaves shown, parsed. With the submitted
+   * calculated values under `_calculated` (#181).
+   */
+  answers: Record<string, Answers | Answers[] | Calculated>;
   route: RouteStop[];
   review: ReviewSection[];
 };
@@ -195,6 +206,31 @@ export const evaluateSubmission = (
       if (has(judged.kept)) cleaned[key] = judged.kept;
     }
   }
+
+  // `submit: true` calculated values, as the answers leave them (#181).
+  const values = (state: EntryResult, scope?: string) => {
+    const kept: Answers = {};
+    for (const value of definition.calculated ?? []) {
+      const result = state.values[value.id];
+      if (
+        value.submit &&
+        value.scope === scope &&
+        result !== Missing &&
+        result !== Invalid
+      )
+        kept[v2.effectiveKey(value)] = result;
+    }
+    return kept;
+  };
+  const calculated: Calculated = values(logic);
+  for (const page of definition.steps) {
+    const key = v2.effectiveKey(page);
+    const entries = logic.visible[page.id]
+      ? (logic.entries[key] ?? []).map((entry) => values(entry, page.id))
+      : [];
+    if (entries.some(has)) calculated[key] = entries;
+  }
+  if (has(calculated)) cleaned[v2.CALCULATED_KEY] = calculated;
 
   return {
     valid: !has(errors),

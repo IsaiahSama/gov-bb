@@ -716,6 +716,96 @@ describe("evaluateSubmission on a small form", () => {
     });
   });
 
+  it("adds `submit: true` calculated values under `_calculated`, worked out from the answers, never the client's (#181)", () => {
+    const number = { kind: "number" };
+    const form = {
+      ...small({
+        steps: [
+          page("fees", [question("base", number), question("unused", number)]),
+          page("crew", [question("days", number), question("shown")], {
+            repeat: { min: 0, addLabel: "Another?" },
+          }),
+        ],
+        logic: [
+          {
+            id: "hide-days",
+            scope: "crew",
+            when: when("shown", "no"),
+            actions: [{ type: "setVisible", targets: ["days"], value: false }],
+          },
+          {
+            id: "hide-crew",
+            when: { op: "eq", left: { answer: "base" }, right: 0 },
+            actions: [{ type: "setVisible", targets: ["crew"], value: false }],
+          },
+        ],
+      }),
+      calculated: [
+        // Unscoped, by key. Not rounded (#156): 0.1 × 3 is 0.30000000000000004.
+        {
+          id: "total",
+          key: "total-fee",
+          valueType: "number",
+          submit: true,
+          expression: { op: "multiply", args: [{ answer: "base" }, 3] },
+        },
+        // Missing, or invalid, so left out.
+        {
+          id: "unused-double",
+          valueType: "number",
+          submit: true,
+          expression: { op: "multiply", args: [{ answer: "unused" }, 2] },
+        },
+        {
+          id: "by-zero",
+          valueType: "number",
+          submit: true,
+          expression: { op: "divide", args: [1, 0] },
+        },
+        // Not submitted.
+        {
+          id: "internal",
+          valueType: "number",
+          expression: 1,
+        },
+        // Per entry, under the page's key; missing where `days` is hidden.
+        {
+          id: "crew-fee",
+          key: "fee",
+          scope: "crew",
+          valueType: "number",
+          submit: true,
+          expression: { op: "multiply", args: [{ answer: "days" }, 10] },
+        },
+      ],
+    } as Parameters<typeof evaluateSubmission>[0];
+    const verdict = judge(
+      {
+        fees: { base: 0.1 },
+        crew: [
+          { days: 2, shown: "yes" },
+          { days: 5, shown: "no" },
+        ],
+        _calculated: { "total-fee": 1000, internal: 7 },
+      },
+      form,
+    );
+    expect(verdict.answers).toEqual({
+      fees: { base: 0.1 },
+      crew: [{ days: 2, shown: "yes" }, { shown: "no" }],
+      _calculated: {
+        "total-fee": 0.30000000000000004,
+        crew: [{ fee: 20 }, {}],
+      },
+    });
+    // A hidden repeating page's values go with its answers.
+    expect(
+      judge({ fees: { base: 0 }, crew: [{ days: 2 }] }, form).answers,
+    ).toEqual({ fees: { base: 0 }, _calculated: { "total-fee": 0 } });
+    // Nothing worked out, nothing added.
+    expect(judge({}, form).answers).toEqual({ crew: [] });
+  });
+
   it('judges a page and a question with the id "constructor" as any other', () => {
     const required = { required: { value: true, message: "Answer it" } };
     const form = small({

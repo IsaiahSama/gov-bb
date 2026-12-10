@@ -4,6 +4,7 @@ import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
   type PlacedForm,
   evaluateLogic,
+  evaluateSubmission,
   placeRefs,
 } from "@govtech-bb/form-runtime";
 import {
@@ -266,6 +267,49 @@ describe("buildSubmissionSectionsV2", () => {
         ],
       }).map((s) => s.fields[1].label),
     ).toEqual(["Age of Tom", "Age of Ann"]);
+  });
+
+  it("reads stored answers with their `_calculated` values, which are no section (#181)", () => {
+    const definition = {
+      timeZone: "America/Barbados",
+      locale: "en-GB",
+      steps: [
+        page("fees", [
+          question("copies", { kind: "number" }),
+          question("collect", { label: ["Collect ", { value: "total" }] }),
+        ]),
+      ],
+      calculated: [
+        {
+          id: "total",
+          valueType: "number",
+          submit: true,
+          expression: { op: "multiply", args: [{ answer: "copies" }, 5] },
+        },
+      ],
+    } as unknown as PlacedForm;
+    const { answers } = evaluateSubmission(
+      definition,
+      { fees: { copies: 3, collect: "yes" } },
+      { today: "2026-12-10" },
+    );
+    expect(answers._calculated).toEqual({ total: 15 });
+
+    expect(
+      buildSubmissionSectionsV2({
+        definition,
+        logic: evaluateLogic(definition, answers),
+      }),
+    ).toEqual([
+      {
+        stepId: "fees",
+        title: "Title fees",
+        fields: [
+          { fieldId: "copies", label: "Label copies", value: "3" },
+          { fieldId: "collect", label: "Collect 15", value: "yes" },
+        ],
+      },
+    ]);
   });
 
   it("fills a title's references", () => {

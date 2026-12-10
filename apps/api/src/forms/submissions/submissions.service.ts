@@ -90,8 +90,9 @@ export class SubmissionsService {
     //   submission with every required answer missing passes the pipeline.
     // - An Invalid answer is refused, not dropped from the stored values
     //   without an error as the pipeline does now (#59).
-    // - Calculated values with `submit: true` are stored with the answers,
-    //   as v2/expressions.ts says. The pipeline stores none yet (#181).
+    // - Calculated values with `submit: true` are stored under `_calculated`
+    //   (#181): the pipeline stores `evaluateSubmission`'s `answers`, which
+    //   work them out on the server, never the client's values (#59).
     if ("schemaVersion" in contract) {
       throw new NotImplementedException(
         "This form cannot take submissions yet",

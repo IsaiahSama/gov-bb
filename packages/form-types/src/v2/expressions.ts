@@ -238,8 +238,13 @@ export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
 
 /**
  * A form-level `calculated[]` entry. Its id and key follow #64. With
- * `submit: true` the value is stored under its key with the answers and goes
- * to processors; the API computes it itself and never takes the browser's.
+ * `submit: true` the value is stored in the answers under the reserved
+ * top-level key `_calculated`, by its key (#181, `CALCULATED_KEY`):
+ * `{ "_calculated": { <key>: value } }`, and goes to processors. A scoped
+ * value sits in a list of entries under its repeating page's key, as that
+ * page's answers do (ids.ts). The API computes it itself
+ * (`evaluateSubmission`) and never takes the browser's. A missing or invalid
+ * value is left out, as an answer is, and a number isn't rounded (#156).
  * Otherwise it only feeds logic and display.
  */
 export const calculatedSchema = z.strictObject({

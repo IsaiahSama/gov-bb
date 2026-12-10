@@ -27,6 +27,10 @@ import type { SummarySection } from "./types";
  *   inputs, `review: false` questions (show-hide), unanswered questions and
  *   sections left with no rows.
  * - Titles and labels are the ones logic set, their references filled.
+ * - Stored answers carry the submitted calculated values under `_calculated`
+ *   (#181). It is no page, so it makes no section; a `{ value }` reference
+ *   reads the value logic works out from the stored answers, which is what
+ *   was stored when `logic` gets the submission's own `today`.
  *
  * | v1 (`buildSubmissionSections`)              | v2                                   | Today's behaviour |
  * | ------------------------------------------- | ------------------------------------ | ----------------- |
