@@ -2,7 +2,7 @@ import { authenticatedPage } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "./playwright.mjs";
-import { openDemoForm, reloadEditorFromSource } from "./form-fixture.mjs";
+import { openDemoForm, reloadEditorFromSource, nativeBlocks } from "./form-fixture.mjs";
 
 const browser = await chromium.launch();
 
@@ -20,7 +20,7 @@ const formula = page.getByRole("textbox", { name: "Edit formula", exact: true })
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 
-const total = (document) => document.blocks.find((block) => block.id === "total");
+const total = (document) => nativeBlocks(document).find((block) => block.id === "total");
 
 const originalExpression = { op: "multiply", args: [{ answer: "amount", scope: "form" }, 0.05] };
 
@@ -34,20 +34,39 @@ const fixture = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "details", type: "page", role: "questions", title: "Payment details" },
-    { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+  steps: [
     {
-      id: "total",
-      type: "calculated",
-      name: "Total",
-      key: "total",
-      valueType: "number",
-      expression: originalExpression,
+      id: "details",
+      type: "page",
+      role: "questions",
+      title: "Payment details",
+      elements: [
+        { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+        {
+          id: "total",
+          type: "calculated",
+          name: "Total",
+          key: "total",
+          valueType: "number",
+          expression: originalExpression,
+        },
+        { id: unnamedId, type: "calculated", valueType: "number", expression: 0 },
+      ],
     },
-    { id: unnamedId, type: "calculated", valueType: "number", expression: 0 },
-    { id: "result", type: "page", role: "result", title: "Your estimate" },
-    { id: "summary", type: "content", kind: "paragraph", content: ["Total: ", { value: "total" }] },
+    {
+      id: "result",
+      type: "page",
+      role: "result",
+      title: "Your estimate",
+      elements: [
+        {
+          id: "summary",
+          type: "content",
+          kind: "paragraph",
+          content: ["Total: ", { value: "total" }],
+        },
+      ],
+    },
   ],
 };
 

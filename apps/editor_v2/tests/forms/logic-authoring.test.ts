@@ -2,7 +2,7 @@ import { jsonSetting } from "../helpers/serialized-test-data";
 import { $isOptionNode } from "../../src/forms/canvas/answer-nodes";
 import { nativeRegistryEditor, nativeRegistryForm } from "../helpers/native-registry-editor";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { visitNativeReferences } from "../../src/forms/formats/native/schema";
+import { nativeBlocks, visitNativeReferences } from "../../src/forms/formats/native/schema";
 import { createEditor } from "../helpers/default-form";
 import { expect, test } from "vitest";
 import {
@@ -395,14 +395,17 @@ test("a native composite follow-up keeps one owner per inner target and includes
     );
 
     const form = nativeRegistryForm(editor),
-      logic = form.blocks.filter((block) => block.type === "logic");
+      logic = nativeBlocks(form).filter((block) => block.type === "logic");
 
     expect(logic).toHaveLength(2);
     const owners = new Map<string, number>();
 
     for (const block of logic) {
       const refs: { kind: string; id: string; ownerId?: string }[] = [];
-      visitNativeReferences({ ...form, blocks: [block] }, (reference) => refs.push(reference));
+      visitNativeReferences(
+        { ...form, steps: [{ ...form.steps[0]!, elements: [block] }] },
+        (reference) => refs.push(reference),
+      );
       expect(refs).toContainEqual(
         expect.objectContaining({ kind: "option", id: yesId, ownerId: outerId }),
       );
@@ -536,20 +539,20 @@ test("native follow-ups consolidate each answer's targets and undo the insertion
     add(yesKey, "Second detail");
 
     const before = nativeRegistryForm(editor),
-      rule = before.blocks.find((block) => block.type === "logic")!;
+      rule = nativeBlocks(before).find((block) => block.type === "logic")!;
 
-    expect(before.blocks.filter((block) => block.type === "logic")).toHaveLength(1);
+    expect(nativeBlocks(before).filter((block) => block.type === "logic")).toHaveLength(1);
     expect(rule.type === "logic" && rule.rules[0]!.actions[0]).toMatchObject({
       type: "setVisible",
       targets: expect.arrayContaining(
-        before.blocks
+        nativeBlocks(before)
           .filter((block) => block.type === "question" && block.visible === false)
           .map((block) => block.id),
       ),
     });
     add(noKey, "Alternative detail");
     const after = nativeRegistryForm(editor);
-    expect(after.blocks.filter((block) => block.type === "logic")).toHaveLength(2);
+    expect(nativeBlocks(after).filter((block) => block.type === "logic")).toHaveLength(2);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     await Promise.resolve();
     expect(nativeRegistryForm(editor)).toEqual(before);
@@ -595,11 +598,11 @@ test("nested native follow-ups include every ancestor option", () => {
     editor.update(() => followUp(optionNode(inner), question("Nested detail")), { discrete: true });
 
     const form = nativeRegistryForm(editor),
-      detail = form.blocks.find(
+      detail = nativeBlocks(form).find(
         (block) => block.type === "question" && block.label === "Nested detail",
       )!;
 
-    const logic = form.blocks.find(
+    const logic = nativeBlocks(form).find(
       (block) =>
         block.type === "logic" &&
         block.rules.some((rule) =>

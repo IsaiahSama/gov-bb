@@ -30,7 +30,7 @@ The [page fixtures](../tests/fixtures/pages/README.md) pin 16 frozen originals w
 
 ## Native contract
 
-A definition has `schemaVersion: 2`, stable identity, title, mode, locale, time zone, settings and an ordered `blocks` array. Blocks are pages, questions, content, calculations or conditional logic. Page roles are questions, review, declaration, confirmation and result. Question IDs address logic; question keys name submitted answers. Option IDs address choices while their values remain typed strings, numbers or booleans. Repeating scopes have local keys.
+A definition has `schemaVersion: 2`, stable identity, title, mode, locale, time zone, settings and an ordered `steps` array. Each step is a page holding its ordered `elements`: questions, content, calculations or conditional logic. The editor still edits a form as one flat run of blocks, with a page boundary before each page's elements; only import and export group them into steps. Page roles are questions, review, declaration, confirmation and result. Question IDs address logic; question keys name submitted answers. Option IDs address choices while their values remain typed strings, numbers or booleans. Keys follow the v2 contract's scopes: a page's key is unique in the form, a question's on its page, and a calculated value's on its repeating page or else in the form.
 
 All answer-dependent behavior belongs in visible logic blocks. Expressions, ordered rules/actions and inline answer/calculation references are structured data. Editor previews are authoring aids: this repository does not implement respondent submission, notification delivery or calculator deployment.
 

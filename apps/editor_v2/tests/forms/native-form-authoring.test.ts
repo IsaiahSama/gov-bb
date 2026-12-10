@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { nativeDefinition } from "../helpers/native-definition";
+import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 import {
   $createParagraphNode,
   $createTextNode,
@@ -30,7 +32,11 @@ import { groupedCheckboxesInsertion } from "../../src/forms/fields/grouped-check
 import { openingHoursEntry } from "../../src/forms/fields/opening-hours";
 import { $settings } from "../../src/forms/canvas/block-state";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
-import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema";
+import {
+  nativeBlocks,
+  type AnyFormDefinition,
+  type QuestionBase,
+} from "../../src/forms/formats/native/schema";
 
 const form: AnyFormDefinition = {
   schemaVersion: 2,
@@ -40,16 +46,23 @@ const form: AnyFormDefinition = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "page", type: "page", role: "questions", title: "First page" },
-    { id: "original", type: "question", kind: "text", key: "name", label: "Name" },
+  steps: [
     {
-      id: "score",
-      type: "calculated",
-      valueType: "number",
-      key: "amount",
-      submit: true,
-      expression: 0,
+      id: "page",
+      type: "page",
+      role: "questions",
+      title: "First page",
+      elements: [
+        { id: "original", type: "question", kind: "text", key: "name", label: "Name" },
+        {
+          id: "score",
+          type: "calculated",
+          valueType: "number",
+          key: "amount",
+          submit: true,
+          expression: 0,
+        },
+      ],
     },
   ],
 };
@@ -72,7 +85,7 @@ function exported(editor: ReturnType<typeof setup>) {
 }
 
 const questions = (value: AnyFormDefinition) =>
-  value.blocks.filter((block): block is QuestionBase => block.type === "question");
+  nativeBlocks(value).filter((block): block is QuestionBase => block.type === "question");
 
 test("new native questions take a readable id unique across the form, kept after label edits (#41)", () => {
   const editor = setup();
@@ -120,10 +133,7 @@ test("new native questions take a readable id unique across the form, kept after
 test("a new page takes a readable id from its title, in one namespace with questions, kept after retitling (#41)", () => {
   const editor = setup();
 
-  const pageIds = () =>
-    exported(editor)
-      .blocks.filter((block) => block.type === "page")
-      .map((block) => block.id);
+  const pageIds = () => exported(editor).steps.map((step) => step.id);
 
   try {
     editor.update(
@@ -155,6 +165,45 @@ test("a new page takes a readable id from its title, in one namespace with quest
   } finally {
     editor.dispose();
   }
+});
+
+test("a new page's id, its submitted key too, avoids the form-level keys as well as ids (#42)", () => {
+  const pageNamed = (value: AnyFormDefinition, title: string, before?: string) => {
+    const editor = setup(value);
+
+    try {
+      editor.update(
+        () => {
+          const nodes = [
+              $createWidgetNode("page-break"),
+              $createPageTitleNode().append($createTextNode(title)),
+            ],
+            next = $getRoot()
+              .getChildren()
+              .find((node) => before && $native(node).page?.id === before);
+
+          if (next) for (const node of nodes) next.insertBefore(node);
+          else $getRoot().append(...nodes);
+        },
+        { discrete: true },
+      );
+
+      return exported(editor).steps.map((step) => step.id);
+    } finally {
+      editor.dispose();
+    }
+  };
+
+  // The calculated value "score" submits under the key "amount"
+  expect(pageNamed(form, "Amount")).toEqual(["page", "amount-2"]);
+  // The household page repeats under the key "members"
+  expect(pageNamed(nativeDefinition(repeat), "Members", "review-page")).toEqual([
+    "requester-page",
+    "household-members-page",
+    "members-2",
+    "review-page",
+    "confirmation-page",
+  ]);
 });
 
 // A page made with "---": a page break and an empty title, with the caret in the title
@@ -218,6 +267,44 @@ test("a page made with --- is named from its title once the author leaves it, th
   }
 });
 
+test("a --- page named from its title, and a new calculated value, avoid the form-level keys (#42)", () => {
+  // The household page repeats under the key "members"
+  const editor = setup(nativeDefinition(repeat));
+
+  try {
+    dashPage(editor);
+    typeTitle(editor, "Members");
+    editElsewhere(editor);
+    expect(pageIds(editor).at(-1)).toBe("members-2");
+  } finally {
+    editor.dispose();
+  }
+
+  // The calculated value "score" submits under the key "calculated", the id a new one starts from
+  const keyed = structuredClone(form);
+  Object.assign(
+    nativeBlocks(keyed).find((block) => block.id === "score")!,
+    { key: "calculated" },
+  );
+  const calculated = setup(keyed);
+
+  try {
+    calculated.update(() => $getRoot().append($createWidgetNode("calculated-fields")), {
+      discrete: true,
+    });
+    expect(
+      nativeBlocks(exported(calculated)).flatMap((block) =>
+        block.type === "calculated" ? [[block.id, block.key]] : [],
+      ),
+    ).toEqual([
+      ["score", "calculated"],
+      ["calculated-2", undefined],
+    ]);
+  } finally {
+    calculated.dispose();
+  }
+});
+
 test("a --- page keeps a Page ID set before its title, and is named again after an undo (#41)", async () => {
   const editor = setup(),
     unregister = registerEditorHistory(editor);
@@ -271,7 +358,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
     );
 
     const value = exported(editor),
-      page = value.blocks.find((block) => block.type === "page" && block.repeat);
+      page = value.steps.find((step) => step.repeat);
 
     expect(page).toMatchObject({
       repeat: { min: 0, max: 3, addLabel: "Add member", itemLabel: "Member" },
@@ -289,7 +376,7 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
 
 test("new options allocate stable values and changing presentation updates the same question", () => {
   const value: AnyFormDefinition = structuredClone(form);
-  value.blocks.push({
+  value.steps[0]!.elements.push({
     id: "choice",
     type: "question",
     kind: "choice",

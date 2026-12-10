@@ -2,7 +2,7 @@ import { authenticatedPage } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "./playwright.mjs";
-import { openDemoForm, reloadEditorFromSource } from "./form-fixture.mjs";
+import { openDemoForm, reloadEditorFromSource, nativeBlocks } from "./form-fixture.mjs";
 
 const browser = await chromium.launch();
 
@@ -67,16 +67,16 @@ try {
   await openDemoForm(page, url);
   await root.waitFor();
   const baseline = await exported();
-  const original = baseline.blocks.find((block) => block.type === "logic");
+  const original = nativeBlocks(baseline).find((block) => block.type === "logic");
   assert.ok(original);
   assert.equal(original.rules.length, 1);
   assert.equal(original.rules[0].when.op, "selected");
-  const current = (document) => document.blocks.find((block) => block.id === original.id);
+  const current = (document) => nativeBlocks(document).find((block) => block.id === original.id);
   const expected = structuredClone(original);
   const rule = expected.rules[0];
-  const question = baseline.blocks.find((block) => block.id === rule.when.question);
+  const question = nativeBlocks(baseline).find((block) => block.id === rule.when.question);
 
-  const other = baseline.blocks.find(
+  const other = nativeBlocks(baseline).find(
     (block) => block.type === "question" && block.id !== question.id && block.options?.length,
   );
 
@@ -224,38 +224,46 @@ try {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "details", type: "page", role: "questions", title: "Details" },
-      { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
+    steps: [
       {
-        id: "rate",
-        type: "calculated",
-        valueType: "number",
-        expression: {
-          op: "lookup",
-          args: [{ answer: "amount" }],
-          entries: [{ key: 0, value: 1 }],
-          fallback: 0,
-        },
-      },
-      {
-        id: "rules",
-        type: "logic",
-        rules: [
+        id: "details",
+        type: "page",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "amount", type: "question", kind: "number", key: "amount", label: "Amount" },
           {
-            id: "limit",
-            when: { op: "eq", left: { answer: "amount", scope: "form" }, right: 100 },
-            actions: [{ type: "setCompletionEnabled", value: false }],
+            id: "rate",
+            type: "calculated",
+            valueType: "number",
+            expression: {
+              op: "lookup",
+              args: [{ answer: "amount" }],
+              entries: [{ key: 0, value: 1 }],
+              fallback: 0,
+            },
+          },
+          {
+            id: "rules",
+            type: "logic",
+            rules: [
+              {
+                id: "limit",
+                when: { op: "eq", left: { answer: "amount", scope: "form" }, right: 100 },
+                actions: [{ type: "setCompletionEnabled", value: false }],
+              },
+            ],
           },
         ],
       },
     ],
   });
 
-  const when = (document) => document.blocks.find((block) => block.id === "rules").rules[0].when;
+  const when = (document) =>
+    nativeBlocks(document).find((block) => block.id === "rules").rules[0].when;
 
   const lookupKey = (document) =>
-    document.blocks.find((block) => block.id === "rate").expression.entries[0].key;
+    nativeBlocks(document).find((block) => block.id === "rate").expression.entries[0].key;
 
   const number = logic.getByRole("textbox", { name: "With", exact: true });
   const calculation = page.locator("[data-native-calculated]");
@@ -363,7 +371,7 @@ try {
   await more("Condition options", "Wrap in group");
   const afterWrap = await exported();
   const expectedWrapped = structuredClone(beforeWrap);
-  expectedWrapped.blocks.find((block) => block.id === "rules").rules[0].when = {
+  nativeBlocks(expectedWrapped).find((block) => block.id === "rules").rules[0].when = {
     op: "all",
     conditions: [comparison],
   };
@@ -407,7 +415,7 @@ try {
 
   const grouped = await exported();
   const children = [comparison, { op: "empty", value: { answer: "amount" } }];
-  grouped.blocks.find((block) => block.id === "rules").rules[0].when = {
+  nativeBlocks(grouped).find((block) => block.id === "rules").rules[0].when = {
     op: "all",
     conditions: children,
   };

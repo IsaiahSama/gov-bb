@@ -42,8 +42,9 @@ try {
       (n) =>
         window.registryInsertionFixture
           .schema()
-          .blocks.filter((block) => block.type === "question" && block.id.startsWith("country"))
-          .length === n,
+          .steps.flatMap((step) => step.elements)
+          .filter((block) => block.type === "question" && block.id.startsWith("country")).length ===
+        n,
       n,
     );
 
@@ -76,7 +77,11 @@ try {
     saved = await source();
 
   const output = await page.evaluate(() => window.registryInsertionFixture.schema());
-  const questions = output.blocks.filter((block) => block.type === "question");
+
+  const questions = output.steps
+    .flatMap((step) => step.elements)
+    .filter((block) => block.type === "question");
+
   const countries = questions.filter((question) => question.id.startsWith("country"));
   assert.deepEqual(
     countries.map((question) => question.id),
@@ -99,7 +104,11 @@ try {
         option = country.options.find((option) => option.value === "barbados");
 
       assert.deepEqual(parish.layout, { under: { question: country.id, option: option.id } });
-      const logic = output.blocks.filter((block) => block.type === "logic")[index];
+
+      const logic = output.steps
+        .flatMap((step) => step.elements)
+        .filter((block) => block.type === "logic")[index];
+
       assert.deepEqual(logic.rules[0].when, {
         op: "selected",
         question: country.id,

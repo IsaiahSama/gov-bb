@@ -19,6 +19,7 @@ import { NoticeFormModule } from "./notice-form";
 import { ReferenceFieldModule, referenceField } from "./reference-field";
 import { applicantEntry, applicantRegistry } from "./applicant-preset";
 import { nativeHost, nativeOutput } from "../helpers/native-form";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const formModules = [...govbbFormModules, NoticeFormModule(), ReferenceFieldModule()];
 
@@ -87,11 +88,13 @@ test("native-only public field, content and registry compose with independent st
       ).toBe(true);
 
     const output = nativeOutput(editor, definition),
-      names = output.blocks.filter((block) => block.type === "question" && block.kind === "text"),
-      refs = output.blocks.filter(
+      names = nativeBlocks(output).filter(
+        (block) => block.type === "question" && block.kind === "text",
+      ),
+      refs = nativeBlocks(output).filter(
         (block) => block.type === "question" && block.kind === "reference-code",
       ),
-      notices = output.blocks.filter(
+      notices = nativeBlocks(output).filter(
         (block) => block.type === "content" && block.kind === "example-notice",
       );
 
@@ -123,7 +126,7 @@ test("native-only public field, content and registry compose with independent st
       { discrete: true },
     );
     expect(
-      nativeOutput(editor, definition).blocks.find(
+      nativeBlocks(nativeOutput(editor, definition)).find(
         (block) => block.type === "question" && block.kind === "reference-code",
       ),
     ).toMatchObject({ config: { code: "NEW" } });
@@ -212,14 +215,21 @@ test("custom configuration references can explicitly bind to the native destinat
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "page", type: "page", role: "questions", title: "Page" },
+    steps: [
       {
-        id: "existing-name",
-        type: "question",
-        key: "existing-name",
-        kind: "text",
-        label: "Existing name",
+        id: "page",
+        type: "page",
+        role: "questions",
+        title: "Page",
+        elements: [
+          {
+            id: "existing-name",
+            type: "question",
+            key: "existing-name",
+            kind: "text",
+            label: "Existing name",
+          },
+        ],
       },
     ],
   });
@@ -230,7 +240,7 @@ test("custom configuration references can explicitly bind to the native destinat
         targetKey: editor.read(() => $getRoot().getLastChild()!.getKey()),
       }).executed,
     ).toBe(true);
-    expect(nativeOutput(editor, registry).blocks.at(-1)).toMatchObject({
+    expect(nativeBlocks(nativeOutput(editor, registry)).at(-1)).toMatchObject({
       kind: "reference-code",
       config: { peer: "existing-name" },
     });

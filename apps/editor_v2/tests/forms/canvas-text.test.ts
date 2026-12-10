@@ -21,7 +21,7 @@ afterEach(() => {
 /** The form's canvas DOM, as Lexical draws it, with block states projected. */
 function canvas(questions: QuestionBase[]) {
   const imported = formSchemaToLexical(
-    { ...emptyNativeForm, blocks: [...emptyNativeForm.blocks, ...questions] },
+    { ...emptyNativeForm, steps: [{ ...emptyNativeForm.steps[0]!, elements: questions }] },
     govbbFormEditor,
   );
 

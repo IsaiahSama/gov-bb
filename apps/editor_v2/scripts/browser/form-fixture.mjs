@@ -74,3 +74,7 @@ export async function reloadEditorFromSource(page) {
   await seedEditorSource(page, source, kind);
   await page.reload();
 }
+
+/** A native definition's pages, each followed by its elements: the flat run the canvas edits (#42). */
+export const nativeBlocks = (form) =>
+  form.steps.flatMap(({ elements, ...page }) => [page, ...elements]);

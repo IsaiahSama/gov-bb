@@ -79,7 +79,7 @@ function initial(kind: "content" | "form") {
         locale: "en-BB",
         timeZone: "America/Barbados",
         settings: { visibility: "draft", hiddenAnswers: "retain" },
-        blocks: [{ id: "details", type: "page", role: "questions", title: "Details" }],
+        steps: [{ id: "details", type: "page", role: "questions", title: "Details", elements: [] }],
       },
       formDefinition,
     );

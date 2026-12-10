@@ -74,16 +74,22 @@ function parse(question: Question, raw: RawAnswer): Result {
 }
 
 export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10-04") {
-  const blocks = new Map(form.blocks.map((block) => [block.id, block]));
-  assert.equal(blocks.size, form.blocks.length, `${form.id}: duplicate block ID`);
-  const questions = form.blocks.filter((block): block is Question => block.type === "question");
-  assert.equal(
-    new Set(questions.map((question) => question.key ?? question.id)).size,
-    questions.length,
-    `${form.id}: duplicate answer key`,
-  );
+  // Each page, then the elements it holds
+  const all = form.steps.flatMap((step) => [step, ...step.elements]);
+  const blocks = new Map(all.map((block) => [block.id, block]));
+  assert.equal(blocks.size, all.length, `${form.id}: duplicate block ID`);
+  const questions = all.filter((block): block is Question => block.type === "question");
 
-  const rules = form.blocks.flatMap((block) =>
+  // Answer keys are unique per page, as the validator holds them (#42)
+  for (const step of form.steps) {
+    const keys = step.elements.flatMap((block) =>
+      block.type === "question" ? [block.key ?? block.id] : [],
+    );
+
+    assert.equal(new Set(keys).size, keys.length, `${form.id}: duplicate answer key on ${step.id}`);
+  }
+
+  const rules = all.flatMap((block) =>
     block.type === "logic" ? block.rules.filter((rule) => rule.enabled !== false) : [],
   );
 
@@ -339,13 +345,13 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
     return Unknown;
   };
 
-  let parent: string | undefined;
+  // A page's elements show only while it does
+  const pageOf = new Map(
+    form.steps.flatMap((step) => step.elements.map((block) => [block.id, step.id] as const)),
+  );
 
-  for (const block of form.blocks) {
-    const ancestor = block.type === "page" ? undefined : parent;
-
-    if (block.type === "page") parent = block.id;
-    else assert(parent, "First block must be a page");
+  for (const block of all) {
+    const ancestor = pageOf.get(block.id);
     const visibility = assignments("setVisible", block.id);
     graph.set(`visible:${block.id}`, {
       dependencies: [
@@ -450,13 +456,13 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   }
 
   const values = Object.fromEntries(
-    form.blocks
+    all
       .filter((block) => block.type === "calculated")
       .map((block) => [block.id, read(`value:${block.id}`)]),
   );
 
   const visible = Object.fromEntries(
-    form.blocks.map((block) => [block.id, read(`visible:${block.id}`) === true]),
+    all.map((block) => [block.id, read(`visible:${block.id}`) === true]),
   );
 
   const answers = Object.fromEntries(
@@ -468,7 +474,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   );
 
   const titles: Record<string, RichText> = Object.fromEntries(
-    form.blocks.flatMap((block) => (block.type === "page" ? [[block.id, block.title]] : [])),
+    form.steps.map((step) => [step.id, step.title]),
   );
 
   for (const rule of rules)
@@ -568,9 +574,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   if (form.settings.hiddenAnswers === "clear")
     for (const question of questions) if (!visible[question.id]) delete rawAfter[question.id];
 
-  const route = form.blocks
-    .filter((block) => block.type === "page" && visible[block.id])
-    .map((block) => block.id);
+  const route = form.steps.filter((step) => visible[step.id]).map((step) => step.id);
 
   const review = questions
     .filter(

@@ -32,6 +32,7 @@ import { $mentionField, $mentionsIn } from "../../src/forms/mentions/mention-nod
 import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import {
+  nativeBlocks,
   remapNativeForm,
   type AnyFormDefinition,
   type QuestionBase,
@@ -47,19 +48,26 @@ function example(): AnyFormDefinition {
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [
-      { id: "page", type: "page", role: "questions", title: "Details" },
+    steps: [
       {
-        id: "choice",
-        type: "question",
-        kind: "choice",
-        key: "choice",
-        label: "Choice",
-        hint: [{ id: "hint", type: "content", kind: "paragraph", content: "Helpful text" }],
-        config: { selection: "single" },
-        options: [
-          { id: "first", value: 0, label: "Zero" },
-          { id: "second", value: 5, label: "Five" },
+        id: "page",
+        type: "page",
+        role: "questions",
+        title: "Details",
+        elements: [
+          {
+            id: "choice",
+            type: "question",
+            kind: "choice",
+            key: "choice",
+            label: "Choice",
+            hint: [{ id: "hint", type: "content", kind: "paragraph", content: "Helpful text" }],
+            config: { selection: "single" },
+            options: [
+              { id: "first", value: 0, label: "Zero" },
+              { id: "second", value: 5, label: "Five" },
+            ],
+          },
         ],
       },
     ],
@@ -85,7 +93,7 @@ function exported(editor: ReturnType<typeof setup>) {
 }
 
 const questions = (form: AnyFormDefinition) =>
-  form.blocks.filter((block): block is QuestionBase => block.type === "question");
+  nativeBlocks(form).filter((block): block is QuestionBase => block.type === "question");
 
 test("native whole-question copies preserve typed values and hints, with one undo and stable Markdown reload", async () => {
   const editor = setup(),
@@ -136,7 +144,7 @@ test("native whole-question copies preserve typed values and hints, with one und
 
 test("renaming ids rewrites logic, mentions, calculated references and layout, and undoes in one step (#41)", async () => {
   const form = example();
-  form.blocks.push(
+  form.steps[0]!.elements.push(
     {
       id: "detail",
       type: "question",
@@ -168,8 +176,8 @@ test("renaming ids rewrites logic, mentions, calculated references and layout, a
       ],
     },
     { id: "email", type: "question", kind: "email", label: "Email" },
-    { id: "next", type: "page", role: "questions", title: "Next" },
   );
+  form.steps.push({ id: "next", type: "page", role: "questions", title: "Next", elements: [] });
   form.settings.notifications = { applicant: { enabled: true, recipient: { answer: "email" } } };
 
   const renamed = new Map([
@@ -271,6 +279,95 @@ test("a copy pasted above its original takes the next id, and a cut question pas
   }
 });
 
+test("a question pasted onto another page keeps its submitted key; a copy on its own page takes the next (#42)", () => {
+  const form = example();
+  form.steps.push({
+    id: "other",
+    type: "page",
+    role: "questions",
+    title: "Other",
+    elements: [{ id: "email", type: "question", kind: "email", label: "Email" }],
+  });
+
+  // Pastes a copy of the choice question before its label, or after the other page's email question
+  const paste = (onOtherPage: boolean) => {
+    const editor = setup(form);
+
+    try {
+      editor.update(
+        () => {
+          const nodes = $getRoot().getChildren(),
+            label = nodes.find(
+              (node) => $isQuestionNode(node) && $native(node).owner === "choice",
+            )!,
+            pairs = $blockGroup(label).map((node): [LexicalNode, LexicalNode] => [
+              node,
+              $deepCopy(node),
+            ]);
+
+          let at = nodes.find((node) => $native(node).question?.id === "email")!;
+
+          for (const [, copy] of pairs)
+            if (onOtherPage) at = at.insertAfter(copy);
+            else label.insertBefore(copy);
+          $restoreCopiedOptionValues(pairs);
+          $remapCopies(pairs);
+        },
+        { discrete: true },
+      );
+
+      return questions(exported(editor)).map((question) => [question.id, question.key]);
+    } finally {
+      editor.dispose();
+    }
+  };
+
+  // Keys are unique per page, so another page can submit the same name
+  expect(paste(true)).toEqual([
+    ["choice", undefined],
+    ["email", undefined],
+    ["choice-2", "choice"],
+  ]);
+  // On its own page the key moves on with the id
+  expect(paste(false)).toEqual([
+    ["choice-2", undefined],
+    ["choice", undefined],
+    ["email", undefined],
+  ]);
+});
+
+test("a copied keyless calculated value's id, its submitted key too, avoids other values' keys (#42)", () => {
+  const form = example();
+  form.steps[0]!.elements.push(
+    { id: "total", type: "calculated", valueType: "number", expression: 1 },
+    { id: "other", type: "calculated", valueType: "number", key: "total-2", expression: 2 },
+  );
+  const editor = setup(form);
+
+  try {
+    editor.update(
+      () =>
+        $duplicateBlocks([
+          $getRoot()
+            .getChildren()
+            .find((node) => $native(node).calculated?.id === "total")!,
+        ]),
+      { discrete: true },
+    );
+    expect(
+      nativeBlocks(exported(editor)).flatMap((block) =>
+        block.type === "calculated" ? [[block.id, block.key]] : [],
+      ),
+    ).toEqual([
+      ["total", undefined],
+      ["total-3", undefined],
+      ["other", "total-2"],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("a single copied option stays in its question and allocates a distinct value of the same type", () => {
   const editor = setup();
 
@@ -300,7 +397,7 @@ test("a single copied option stays in its question and allocates a distinct valu
 
 test("pasting an option into another question adopts its identity and allocates a value against its options", async () => {
   const form = example();
-  form.blocks.push({
+  form.steps[0]!.elements.push({
     id: "destination",
     type: "question",
     kind: "choice",
@@ -409,20 +506,21 @@ test("repeated page copies keep local answer keys while remapping local and pres
     );
 
     const form = exported(editor),
-      pages = form.blocks.filter((block) => block.type === "page" && block.repeat);
+      blocks = nativeBlocks(form),
+      pages = blocks.filter((block) => block.type === "page" && block.repeat);
 
     expect(pages).toHaveLength(2);
     expect(pages[1]).toMatchObject({ repeat: { key: "members-2" } });
 
-    const originalIndex = form.blocks.indexOf(pages[0]!),
-      copiedIndex = form.blocks.indexOf(pages[1]!);
+    const originalIndex = blocks.indexOf(pages[0]!),
+      copiedIndex = blocks.indexOf(pages[1]!);
 
-    const originalNames = form.blocks
+    const originalNames = blocks
       .slice(originalIndex + 1, copiedIndex)
       .filter((block): block is QuestionBase => block.type === "question")
       .map((block) => block.key);
 
-    const copiedQuestions = form.blocks
+    const copiedQuestions = blocks
       .slice(copiedIndex + 1)
       .filter((block): block is QuestionBase => block.type === "question");
 
@@ -435,7 +533,7 @@ test("repeated page copies keep local answer keys while remapping local and pres
           ),
       ),
     ).toBe(true);
-    const copiedLogic = form.blocks.slice(copiedIndex + 1).find((block) => block.type === "logic");
+    const copiedLogic = blocks.slice(copiedIndex + 1).find((block) => block.type === "logic");
     expect(JSON.stringify(copiedLogic)).toContain(
       '"answer":"include-phone-numbers","scope":"form"',
     );

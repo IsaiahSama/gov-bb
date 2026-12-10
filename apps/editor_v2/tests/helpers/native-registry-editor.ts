@@ -5,7 +5,11 @@ import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
-import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema";
+import {
+  nativeBlocks,
+  type AnyFormDefinition,
+  type QuestionBase,
+} from "../../src/forms/formats/native/schema";
 
 export function nativeRegistryEditor() {
   const imported = formSchemaToLexical(
@@ -17,7 +21,9 @@ export function nativeRegistryEditor() {
       locale: "en-BB",
       timeZone: "America/Barbados",
       settings: { visibility: "preview", hiddenAnswers: "retain" },
-      blocks: [{ id: "first-page", type: "page", role: "questions", title: "Your details" }],
+      steps: [
+        { id: "first-page", type: "page", role: "questions", title: "Your details", elements: [] },
+      ],
     },
     govbbFormEditor,
   );
@@ -39,7 +45,7 @@ export function nativeRegistryForm(editor: NativeRegistryEditor) {
 }
 
 export const nativeQuestions = (form: AnyFormDefinition) =>
-  form.blocks.filter((block): block is QuestionBase => block.type === "question");
+  nativeBlocks(form).filter((block): block is QuestionBase => block.type === "question");
 
 export function reloadNativeRegistryEditor(editor: NativeRegistryEditor) {
   const source = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor);

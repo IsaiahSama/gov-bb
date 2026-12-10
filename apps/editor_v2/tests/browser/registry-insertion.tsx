@@ -164,7 +164,9 @@ const prepared = formSchemaToLexical(
     locale: "en-BB",
     timeZone: "America/Barbados",
     settings: { visibility: "draft", hiddenAnswers: "retain" },
-    blocks: [{ id: "details", type: "page", role: "questions", title: "Your details" }],
+    steps: [
+      { id: "details", type: "page", role: "questions", title: "Your details", elements: [] },
+    ],
   },
   definition,
 );

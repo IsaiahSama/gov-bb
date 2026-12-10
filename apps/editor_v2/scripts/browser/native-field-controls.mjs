@@ -2,7 +2,7 @@ import { authenticatedContext } from "./auth-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "./playwright.mjs";
-import { openDemoForm, reloadEditorFromSource } from "./form-fixture.mjs";
+import { openDemoForm, reloadEditorFromSource, nativeBlocks } from "./form-fixture.mjs";
 
 const browser = await chromium.launch();
 
@@ -30,92 +30,104 @@ const form = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "draft", hiddenAnswers: "retain" },
-  blocks: [
-    { id: "page", type: "page", role: "questions", title: "Details" },
+  steps: [
     {
-      id: "amount",
-      type: "question",
-      kind: "number",
-      key: "amount",
-      label: "Amount",
-      required: { value: true, message: "Give the amount" },
-      validation: [
+      id: "page",
+      type: "page",
+      role: "questions",
+      title: "Details",
+      elements: [
         {
-          id: "ten",
-          type: "minimum",
-          value: 10,
-          inclusive: true,
-          message: "Original minimum message",
+          id: "amount",
+          type: "question",
+          kind: "number",
+          key: "amount",
+          label: "Amount",
+          required: { value: true, message: "Give the amount" },
+          validation: [
+            {
+              id: "ten",
+              type: "minimum",
+              value: 10,
+              inclusive: true,
+              message: "Original minimum message",
+            },
+          ],
         },
-      ],
-    },
-    {
-      id: "date",
-      type: "question",
-      kind: "date",
-      key: "date",
-      label: "Date of birth",
-      validation: [
-        { id: "past", type: "dateBefore", value: { context: "today" }, message: "Use a past date" },
         {
-          id: "cutoff",
-          type: "dateBefore",
-          value: "2026-01-01",
-          inclusive: true,
-          message: "Use the cutoff date",
+          id: "date",
+          type: "question",
+          kind: "date",
+          key: "date",
+          label: "Date of birth",
+          validation: [
+            {
+              id: "past",
+              type: "dateBefore",
+              value: { context: "today" },
+              message: "Use a past date",
+            },
+            {
+              id: "cutoff",
+              type: "dateBefore",
+              value: "2026-01-01",
+              inclusive: true,
+              message: "Use the cutoff date",
+            },
+          ],
         },
-      ],
-    },
-    {
-      id: "file",
-      type: "question",
-      kind: "file",
-      key: "file",
-      label: "Evidence",
-      validation: [
         {
-          id: "size",
-          type: "maxFileSize",
-          value: 5,
-          unit: "MB",
-          message: "Use a file under five megabytes",
+          id: "file",
+          type: "question",
+          kind: "file",
+          key: "file",
+          label: "Evidence",
+          validation: [
+            {
+              id: "size",
+              type: "maxFileSize",
+              value: 5,
+              unit: "MB",
+              message: "Use a file under five megabytes",
+            },
+          ],
         },
-      ],
-    },
-    {
-      id: "numeric",
-      type: "question",
-      kind: "choice",
-      key: "numeric",
-      label: "Choose amount",
-      config: { selection: "multiple" },
-      validation: [
-        { id: "pick-two", type: "minSelections", value: 2, message: "Choose two amounts" },
-      ],
-      options: [
-        { id: "zero", value: 0, label: "Zero" },
-        { id: "five", value: 5, label: "Five" },
-      ],
-    },
-    {
-      id: "boolean",
-      type: "question",
-      kind: "choice",
-      key: "boolean",
-      label: "Choose flag",
-      config: { selection: "single" },
-      options: [{ id: "flag", value: false, label: "Flag" }],
-    },
-    {
-      id: "text",
-      type: "question",
-      kind: "choice",
-      key: "text",
-      label: "Choose code",
-      config: { selection: "single" },
-      options: [
-        { id: "first", value: "0", label: "First" },
-        { id: "second", value: "5", label: "Second" },
+        {
+          id: "numeric",
+          type: "question",
+          kind: "choice",
+          key: "numeric",
+          label: "Choose amount",
+          config: { selection: "multiple" },
+          validation: [
+            { id: "pick-two", type: "minSelections", value: 2, message: "Choose two amounts" },
+          ],
+          options: [
+            { id: "zero", value: 0, label: "Zero" },
+            { id: "five", value: 5, label: "Five" },
+          ],
+        },
+        {
+          id: "boolean",
+          type: "question",
+          kind: "choice",
+          key: "boolean",
+          label: "Choose flag",
+          config: { selection: "single" },
+          options: [{ id: "flag", value: false, label: "Flag" }],
+        },
+        {
+          id: "text",
+          type: "question",
+          kind: "choice",
+          key: "text",
+          label: "Choose code",
+          config: { selection: "single" },
+          options: [
+            { id: "first", value: "0", label: "First" },
+            { id: "second", value: "5", label: "Second" },
+          ],
+        },
       ],
     },
   ],
@@ -151,7 +163,7 @@ async function exported() {
   return value;
 }
 
-const question = (value, id) => value.blocks.find((block) => block.id === id);
+const question = (value, id) => nativeBlocks(value).find((block) => block.id === id);
 
 async function undo() {
   await root.getByRole("heading").first().click();

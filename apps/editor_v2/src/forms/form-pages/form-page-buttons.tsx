@@ -23,6 +23,7 @@ import {
   $isPageBreak,
   $setSettings,
   $settings,
+  $formKeys,
   $takenIds,
 } from "../canvas/form-nodes";
 import { $ssbIds } from "../canvas/readable-ids";
@@ -98,7 +99,8 @@ export function $pageButtons() {
       ...(native
         ? {
             pageId: { id: native.id, pinned: true },
-            takenIds: [...$takenIds()].filter((id) => id !== native.id),
+            // A page's id is its key too, so it avoids the form-level keys as well as ids (#42)
+            takenIds: [...$takenIds(), ...$formKeys()].filter((id) => id !== native.id),
           }
         : {
             pageId: pages.get(key)!,

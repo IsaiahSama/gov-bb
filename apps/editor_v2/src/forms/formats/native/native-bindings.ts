@@ -5,6 +5,8 @@ import { resolveNativeContent, resolveNativeField, type NativeContentBlock } fro
 import type {
   AnyFormDefinition,
   AnyFormBlock,
+  AnyFormElement,
+  AnyFormStep,
   ContentBase,
   QuestionBase,
   RichText,
@@ -540,8 +542,12 @@ export function nativeFormToSerialized(
   form: AnyFormDefinition,
   definition: FormEditorDefinition,
 ): SerializedEditorState {
-  const { title: formTitle, blocks, ...formMetadata } = form;
-  const [firstPage, ...body] = nativeBlocksToSerialized(blocks, definition);
+  const { title: formTitle, steps, ...formMetadata } = form;
+
+  // Each page lowers to a page boundary followed by its elements, so the editing document stays flat (#42)
+  const [firstPage, ...body] = steps.flatMap(({ elements, ...page }) =>
+    nativeBlocksToSerialized([page, ...elements], definition),
+  );
 
   if (!firstPage || !rawNative(firstPage).page)
     return fail("The first native block must be a page");
@@ -576,8 +582,17 @@ export function serializedToNativeForm(
   if (!first || first.type !== "form-title" || !form)
     return fail("This draft needs native form bindings before JSON export");
   const consumed = new Set<NativeRawNode>();
-  const blocks: AnyFormBlock[] = [];
+  const steps: AnyFormStep[] = [];
   const containers = new Map<NativeRawNode, string>();
+
+  // A block belongs to the page boundary before it
+  const addElement = (element: AnyFormElement) => {
+    const step = steps.at(-1);
+
+    if (!step) return fail("Every block must belong to a page.", element.id);
+    step.elements.push(element);
+  };
+
   const ancestors: { id: string; depth: number }[] = [];
 
   for (const node of nodes) {
@@ -811,7 +826,7 @@ export function serializedToNativeForm(
           consumed.add(description);
         }
 
-        blocks.push(page);
+        steps.push({ ...page, elements: [] });
       } else if (native.hintOwner) {
         continue;
       } else if (native.question) {
@@ -819,7 +834,7 @@ export function serializedToNativeForm(
         const field = resolveNativeField(question, definition);
 
         if (!field?.native) return fail(`No installed field handles ${question.kind}`, question.id);
-        blocks.push(
+        addElement(
           field.native.export({
             nodes: nodes.filter(
               (member) =>
@@ -842,7 +857,7 @@ export function serializedToNativeForm(
         const content = resolveNativeContent(block, definition);
 
         if (!content?.native) return fail(`No installed content handles ${block.type}`, block.id);
-        blocks.push(
+        addElement(
           content.native.export({
             nodes: nodes.filter(
               (member) =>
@@ -901,7 +916,7 @@ export function serializedToNativeForm(
       "title",
     ]);
 
-  return { ...structuredClone(form), title: serviceName, blocks };
+  return { ...structuredClone(form), title: serviceName, steps };
 }
 
 /** A label's words as the canvas shows them: a line break is a space, an answer reference its fallback. */
@@ -933,15 +948,18 @@ export function $withDefaultFormMessages(
 ): AnyFormDefinition {
   return {
     ...form,
-    blocks: form.blocks.map((block) => {
-      if (block.type !== "question") return block;
-      const { key, ...keyless } = block;
+    steps: form.steps.map((step) => ({
+      ...step,
+      elements: step.elements.map((block) => {
+        if (block.type !== "question") return block;
+        const { key, ...keyless } = block;
 
-      return $withDefaultMessages(key === block.id ? keyless : block, {
-        kind: resolveNativeField(block, definition)?.kind ?? block.kind,
-        label: labelText(block.label),
-        optionCount: block.options?.length ?? 0,
-      });
-    }),
+        return $withDefaultMessages(key === block.id ? keyless : block, {
+          kind: resolveNativeField(block, definition)?.kind ?? block.kind,
+          label: labelText(block.label),
+          optionCount: block.options?.length ?? 0,
+        });
+      }),
+    })),
   };
 }

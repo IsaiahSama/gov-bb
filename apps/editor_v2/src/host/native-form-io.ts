@@ -93,8 +93,10 @@ export function prepareNativeImport(
         diagnostics: imported.diagnostics,
         summary: {
           title: result.schema.title,
-          pages: result.schema.blocks.filter((block) => block.type === "page").length,
-          questions: result.schema.blocks.filter((block) => block.type === "question").length,
+          pages: result.schema.steps.length,
+          questions: result.schema.steps
+            .flatMap((step) => step.elements)
+            .filter((block) => block.type === "question").length,
         },
       };
     } finally {

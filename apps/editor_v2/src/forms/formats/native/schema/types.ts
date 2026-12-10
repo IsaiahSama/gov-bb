@@ -243,10 +243,23 @@ export type CalculatedBlock = {
 
 export type LogicBlock = { id: string; type: "logic"; rules: LogicRule[]; visible?: boolean };
 
+/** What a page holds. Logic and calculated values sit on their page until #43 moves them to form level. */
+export type FormElement<
+  Q extends QuestionBase = QuestionBlock,
+  C extends ContentBase = ContentBlock,
+> = Q | C | CalculatedBlock | LogicBlock;
+
+/** A page and its elements: v2's nested step (#42). The editor still edits pages as one flat run of blocks. */
+export type FormStep<
+  Q extends QuestionBase = QuestionBlock,
+  C extends ContentBase = ContentBlock,
+> = PageBlock & { elements: FormElement<Q, C>[] };
+
+/** A page or an element, the flat run the canvas edits and registry fragments hold. */
 export type FormBlock<
   Q extends QuestionBase = QuestionBlock,
   C extends ContentBase = ContentBlock,
-> = PageBlock | Q | C | CalculatedBlock | LogicBlock;
+> = PageBlock | FormElement<Q, C>;
 
 export type FormSettingsV2 = {
   visibility: "draft" | "preview" | "public" | "maintenance";
@@ -280,10 +293,14 @@ export type FormDefinitionV2<
   locale: string;
   timeZone: string;
   settings: FormSettingsV2;
-  blocks: FormBlock<Q, C>[];
+  steps: FormStep<Q, C>[];
 };
 
 /** Installed extensions keep their own typed config; these erased envelopes are the dispatch boundary. */
 export type AnyFormBlock = FormBlock<QuestionBase, ContentBase>;
+
+export type AnyFormElement = FormElement<QuestionBase, ContentBase>;
+
+export type AnyFormStep = FormStep<QuestionBase, ContentBase>;
 
 export type AnyFormDefinition = FormDefinitionV2<QuestionBase, ContentBase>;

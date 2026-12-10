@@ -13,7 +13,7 @@ const form = {
   locale: "en-BB",
   timeZone: "America/Barbados",
   settings: { visibility: "preview", hiddenAnswers: "retain" },
-  blocks: [{ id: "page", type: "page", role: "questions", title: "Your details" }],
+  steps: [{ id: "page", type: "page", role: "questions", title: "Your details", elements: [] }],
 };
 
 test("unsupported service-name styling blocks export without throwing or mutating the draft", () => {

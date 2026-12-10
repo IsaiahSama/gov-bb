@@ -17,6 +17,7 @@ import {
   nativeRegistryForm,
   reloadNativeRegistryEditor,
 } from "../helpers/native-registry-editor";
+import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const congoLabel = "Democratic Republic of the Congo";
 
@@ -87,7 +88,7 @@ test("inserting an address shortcut creates ordinary editable native conditional
     const parish = questions.find((question) => question.id === "parish")!,
       postcode = questions.find((question) => question.id === "postcode")!;
 
-    const logic = schema.blocks.filter((block) => block.type === "logic");
+    const logic = nativeBlocks(schema).filter((block) => block.type === "logic");
     expect(logic).toHaveLength(1);
     expect(logic[0]!.rules[0]).toMatchObject({
       when: {

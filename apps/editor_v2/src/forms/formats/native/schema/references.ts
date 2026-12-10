@@ -2,6 +2,7 @@ import type { NativePath } from "./diagnostics";
 import type {
   AnyFormBlock,
   AnyFormDefinition,
+  AnyFormStep,
   Condition,
   ContentBlock,
   Expression,
@@ -243,13 +244,34 @@ export function visitNativeBlockReferences(
   }
 }
 
+/** Each page, then its elements: the order the canvas edits in, with each block's path in the nested definition. */
+export const nativeFormEntries = (
+  form: Pick<AnyFormDefinition, "steps">,
+): { block: AnyFormBlock; path: (string | number)[] }[] =>
+  form.steps.flatMap((step, index) => [
+    { block: step, path: ["steps", index] },
+    ...step.elements.map((block, at) => ({ block, path: ["steps", index, "elements", at] })),
+  ]);
+
+/** The flat run the canvas edits: each page, without its elements, followed by them (#42). */
+export const nativeBlocks = (form: Pick<AnyFormDefinition, "steps">): AnyFormBlock[] =>
+  form.steps.flatMap(({ elements, ...page }) => [page, ...elements]);
+
+/** Groups a flat run that starts with a page into steps: each page holds the blocks after it (#42). */
+export const nativeSteps = (blocks: readonly AnyFormBlock[]): AnyFormStep[] =>
+  blocks.reduce<AnyFormStep[]>((steps, block) => {
+    if (block.type === "page") steps.push({ ...block, elements: [] });
+    else steps.at(-1)!.elements.push(block);
+
+    return steps;
+  }, []);
+
 export function visitNativeReferences(
   form: AnyFormDefinition,
   visitor: NativeReferenceVisitor,
 ): void {
-  form.blocks.forEach((block, index) =>
-    visitNativeBlockReferences(block, visitor, ["blocks", index]),
-  );
+  for (const { block, path } of nativeFormEntries(form))
+    visitNativeBlockReferences(block, visitor, path);
 
   if (form.description !== undefined)
     visitNativeBlockReferences(
@@ -336,7 +358,7 @@ export function remapNativeForm(
       block.config?.blocks.forEach(own);
   };
 
-  result.blocks.forEach(own);
+  for (const { block } of nativeFormEntries(result)) own(block);
 
   return result;
 }

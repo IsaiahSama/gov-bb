@@ -37,7 +37,7 @@ export function defineFormRegistryEntry<T extends FormRegistryEntry>(entry: T): 
 
   if (!Number.isInteger(entry.version) || entry.version < 1)
     throw new Error(`Invalid Form registry version: ${entry.key}`);
-  const blocks = entry.scope === "form" ? entry.form.blocks : entry.blocks;
+  const blocks: readonly AnyFormBlock[] = entry.scope === "form" ? entry.form.steps : entry.blocks;
 
   if (!blocks.length) throw new Error(`Empty Form registry entry: ${entry.key}`);
 

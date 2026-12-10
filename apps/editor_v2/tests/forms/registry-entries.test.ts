@@ -38,15 +38,18 @@ for (const entry of govbbFormRegistryEntries)
       ).toBe(true);
 
       const actual = nativeOutput(editor),
-        inserted = actual.blocks.filter((block) => block.type !== "page"),
+        inserted = actual.steps.flatMap((step) => step.elements),
         blocks = inserted.slice(0, entry.blocks.length);
 
       for (const extra of inserted.slice(entry.blocks.length))
         expect(extra).toMatchObject({ type: "content", kind: "paragraph", content: "" });
-      const expected = registryDocument(entry);
-      expected.blocks = structuredClone([...entry.blocks]);
-      expect(remapNativeForm({ ...actual, blocks }, identities(blocks)).blocks).toEqual(
-        remapNativeForm(expected, identities(expected.blocks)).blocks,
+
+      // The entry's envelope holds its blocks on one page
+      const expected = registryDocument(entry),
+        page = { ...actual, steps: [{ ...actual.steps[0]!, elements: blocks }] };
+
+      expect(remapNativeForm(page, identities(blocks)).steps[0]!.elements).toEqual(
+        remapNativeForm(expected, identities(expected.steps[0]!.elements)).steps[0]!.elements,
       );
       const previews = registryPreviewQuestions(entry, govbbFormEditor);
       expect(previews.map((preview) => preview.label)).toEqual(
