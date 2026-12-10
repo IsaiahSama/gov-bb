@@ -59,7 +59,8 @@ test("all 22 built-ins prepare detached independent native fragments without edi
     expect(
       first.nodes.some((node) => node.type === "form-title" || node.type === "page-title"),
     ).toBe(false);
-    expect(first.identities.some((id) => second.identities.includes(id))).toBe(false);
+    // A prepared copy keeps the entry's readable ids; insertion makes them unique in the form (#41)
+    expect(first.identities).toEqual(second.identities);
     expect(JSON.stringify(value.blocks)).toBe(before);
     expect(Object.isFrozen(first.nodes)).toBe(true);
   }
@@ -78,17 +79,19 @@ test("two address groups have independent references and submitted keys through 
     const second = insert(editor, addressCountryEntry),
       two = editor.getEditorState().toJSON();
 
-    expect(first.identities.some((id) => second.identities.includes(id))).toBe(false);
+    expect(first.identities).toEqual(second.identities);
 
+    // The second insertion's ids take the next suffix, and its keys follow them (#41)
     const output = nativeOutput(editor),
       countries = output.blocks.filter(
-        (block) => block.type === "question" && block.key.startsWith("country"),
+        (block) => block.type === "question" && block.id.startsWith("country"),
       );
 
-    expect(countries.map((country) => country.type === "question" && country.key)).toEqual([
+    expect(countries.map((country) => country.type === "question" && country.id)).toEqual([
       "country",
-      "country_2",
+      "country-2",
     ]);
+    expect(countries.every((country) => !("key" in country))).toBe(true);
     const rules = output.blocks.filter((block) => block.type === "logic");
     countries.forEach((country, index) => {
       if (country.type !== "question") return;

@@ -1,6 +1,7 @@
 import { nativeDiagnostic, type NativeDiagnostic, type NativePath } from "./diagnostics";
 import { isDateOnly, isTimeOnly } from "./semantics";
 import { visitNativeReferences, type NativeReference } from "./references";
+import { v2 } from "./engine";
 import type {
   AnyFormBlock,
   AnyFormDefinition,
@@ -898,6 +899,12 @@ export function validateFormDefinition(
 
     record(input, path, keys[String(type)] ?? ["id", "type"], ["id", "type"]);
     text(input.id, [...path, "id"], true);
+
+    // Pages, questions, content and calculated values share v2's one id namespace (#41). Logic blocks
+    // are the canvas's own until #43 moves their rules to form level.
+    const id = type !== "logic" && typeof input.id === "string" && v2.idSchema.safeParse(input.id);
+
+    if (id && id.error) issue("id", id.error.issues[0]!.message, [...path, "id"]);
     enumeration(type, [...path, "type"], nested ? ["content"] : Object.keys(keys));
     optional(input, "visible", path, bool);
     optional(input, "layout", path, layout);
@@ -953,7 +960,7 @@ export function validateFormDefinition(
       }
     } else if (type === "question") {
       text(input.kind, [...path, "kind"], true);
-      text(input.key, [...path, "key"], true);
+      optional(input, "key", path, (key, at) => text(key, at, true));
       richText(input.label, [...path, "label"]);
 
       if (own(input, "hint")) {
@@ -1589,9 +1596,11 @@ function validateReferencesAndSemantics(
     const key =
       block.type === "page"
         ? block.repeat?.key
-        : block.type === "question" || block.type === "calculated"
-          ? block.key
-          : undefined;
+        : block.type === "question"
+          ? v2.effectiveKey(block)
+          : block.type === "calculated"
+            ? block.key
+            : undefined;
 
     if (key !== undefined) {
       const keyScope = block.type === "page" ? "form" : scope,

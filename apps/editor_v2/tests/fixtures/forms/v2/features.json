@@ -19,28 +19,24 @@
     {
       "id": "name",
       "type": "question",
-      "key": "name",
       "kind": "text",
       "label": "name"
     },
     {
       "id": "amount",
       "type": "question",
-      "key": "amount",
       "kind": "number",
       "label": "amount"
     },
     {
       "id": "enabled",
       "type": "question",
-      "key": "enabled",
       "kind": "boolean",
       "label": "enabled"
     },
     {
       "id": "choice",
       "type": "question",
-      "key": "choice",
       "kind": "choice",
       "label": "choice",
       "config": {

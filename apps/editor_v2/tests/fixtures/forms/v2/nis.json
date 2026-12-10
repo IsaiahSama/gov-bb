@@ -23,10 +23,9 @@
       "content": "UNVERIFIED PROTOTYPE. Every rate, ceiling, minimum and grant is a placeholder from the existing GovBB prototype. Do not use this reference as verified entitlement guidance."
     },
     {
-      "id": "earningsVary",
+      "id": "earnings-vary",
       "type": "question",
       "kind": "boolean",
-      "key": "earningsVary",
       "label": "Do your earnings change during the year?",
       "required": {
         "value": true,
@@ -34,10 +33,9 @@
       }
     },
     {
-      "id": "usualMonth",
+      "id": "usual-month",
       "type": "question",
       "kind": "number",
-      "key": "usualMonth",
       "label": "How much do you usually earn each month?",
       "required": {
         "value": true,
@@ -55,10 +53,9 @@
       "visible": false
     },
     {
-      "id": "goodMonth",
+      "id": "good-month",
       "type": "question",
       "kind": "number",
-      "key": "goodMonth",
       "label": "What does a busy month look like?",
       "required": {
         "value": true,
@@ -76,10 +73,9 @@
       "visible": false
     },
     {
-      "id": "slowMonth",
+      "id": "slow-month",
       "type": "question",
       "kind": "number",
-      "key": "slowMonth",
       "label": "And a slow month?",
       "required": {
         "value": true,
@@ -97,10 +93,9 @@
       "visible": false
     },
     {
-      "id": "goodMonths",
+      "id": "good-months",
       "type": "question",
       "kind": "number",
-      "key": "goodMonths",
       "label": "How many busy months do you usually have in a year?",
       "required": {
         "value": true,
@@ -136,19 +131,19 @@
       "visible": false
     },
     {
-      "id": "annualIncome",
+      "id": "annual-income",
       "type": "calculated",
       "valueType": "number"
     },
     {
-      "id": "monthlyAverage",
+      "id": "monthly-average",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "divide",
         "args": [
           {
-            "value": "annualIncome"
+            "value": "annual-income"
           },
           12
         ]
@@ -178,7 +173,7 @@
                     "op": "min",
                     "args": [
                       {
-                        "value": "monthlyAverage"
+                        "value": "monthly-average"
                       },
                       5360
                     ]
@@ -218,7 +213,7 @@
                     "op": "multiply",
                     "args": [
                       {
-                        "value": "monthlyAverage"
+                        "value": "monthly-average"
                       },
                       0.15
                     ]
@@ -249,7 +244,6 @@
       "id": "tier",
       "type": "question",
       "kind": "choice",
-      "key": "tier",
       "label": "Which monthly amount would you like to compare?",
       "required": {
         "value": true,
@@ -307,40 +301,40 @@
       ]
     },
     {
-      "id": "monthlyContribution",
+      "id": "monthly-contribution",
       "type": "calculated",
       "valueType": "number"
     },
     {
-      "id": "annualContribution",
+      "id": "annual-contribution",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "monthlyContribution"
+            "value": "monthly-contribution"
           },
           12
         ]
       }
     },
     {
-      "id": "weeklyContribution",
+      "id": "weekly-contribution",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "divide",
         "args": [
           {
-            "value": "annualContribution"
+            "value": "annual-contribution"
           },
           52
         ]
       }
     },
     {
-      "id": "monthlyInsurable",
+      "id": "monthly-insurable",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -351,7 +345,7 @@
             "op": "divide",
             "args": [
               {
-                "value": "annualContribution"
+                "value": "annual-contribution"
               },
               0.1725,
               12
@@ -361,7 +355,7 @@
       }
     },
     {
-      "id": "weeklyInsurable",
+      "id": "weekly-insurable",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -371,7 +365,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "monthlyInsurable"
+                "value": "monthly-insurable"
               },
               12
             ]
@@ -381,14 +375,14 @@
       }
     },
     {
-      "id": "sicknessWeekly",
+      "id": "sickness-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "weeklyInsurable"
+            "value": "weekly-insurable"
           },
           {
             "op": "divide",
@@ -401,23 +395,23 @@
       }
     },
     {
-      "id": "maternityWeekly",
+      "id": "maternity-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
-        "value": "weeklyInsurable"
+        "value": "weekly-insurable"
       }
     },
     {
-      "id": "paternityWeekly",
+      "id": "paternity-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
-        "value": "weeklyInsurable"
+        "value": "weekly-insurable"
       }
     },
     {
-      "id": "invalidityWeekly",
+      "id": "invalidity-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -428,7 +422,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "weeklyInsurable"
+                "value": "weekly-insurable"
               },
               0.4
             ]
@@ -437,47 +431,47 @@
       }
     },
     {
-      "id": "pensionWeekly",
+      "id": "pension-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "weeklyInsurable"
+            "value": "weekly-insurable"
           },
           0.4
         ]
       }
     },
     {
-      "id": "survivorsWeekly",
+      "id": "survivors-weekly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "weeklyInsurable"
+            "value": "weekly-insurable"
           },
           0.4
         ]
       }
     },
     {
-      "id": "funeralGrant",
+      "id": "funeral-grant",
       "type": "calculated",
       "valueType": "number",
       "expression": 2220
     },
     {
-      "id": "childGrant",
+      "id": "child-grant",
       "type": "calculated",
       "valueType": "number",
       "expression": 1280
     },
     {
-      "id": "sicknessWeeklyMonthly",
+      "id": "sickness-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -487,7 +481,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "sicknessWeekly"
+                "value": "sickness-weekly"
               },
               52
             ]
@@ -497,7 +491,7 @@
       }
     },
     {
-      "id": "maternityWeeklyMonthly",
+      "id": "maternity-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -507,7 +501,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "maternityWeekly"
+                "value": "maternity-weekly"
               },
               52
             ]
@@ -517,7 +511,7 @@
       }
     },
     {
-      "id": "paternityWeeklyMonthly",
+      "id": "paternity-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -527,7 +521,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "paternityWeekly"
+                "value": "paternity-weekly"
               },
               52
             ]
@@ -537,7 +531,7 @@
       }
     },
     {
-      "id": "invalidityWeeklyMonthly",
+      "id": "invalidity-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -547,7 +541,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "invalidityWeekly"
+                "value": "invalidity-weekly"
               },
               52
             ]
@@ -557,7 +551,7 @@
       }
     },
     {
-      "id": "survivorsWeeklyMonthly",
+      "id": "survivors-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -567,7 +561,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "survivorsWeekly"
+                "value": "survivors-weekly"
               },
               52
             ]
@@ -577,7 +571,7 @@
       }
     },
     {
-      "id": "pensionWeeklyMonthly",
+      "id": "pension-weekly-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -587,7 +581,7 @@
             "op": "multiply",
             "args": [
               {
-                "value": "pensionWeekly"
+                "value": "pension-weekly"
               },
               52
             ]
@@ -605,7 +599,7 @@
           "when": {
             "op": "eq",
             "left": {
-              "answer": "earningsVary"
+              "answer": "earnings-vary"
             },
             "right": false
           },
@@ -613,18 +607,18 @@
             {
               "type": "setVisible",
               "targets": [
-                "usualMonth"
+                "usual-month"
               ],
               "value": true
             },
             {
               "type": "setValue",
-              "target": "annualIncome",
+              "target": "annual-income",
               "value": {
                 "op": "multiply",
                 "args": [
                   {
-                    "answer": "usualMonth"
+                    "answer": "usual-month"
                   },
                   12
                 ]
@@ -637,7 +631,7 @@
           "when": {
             "op": "eq",
             "left": {
-              "answer": "earningsVary"
+              "answer": "earnings-vary"
             },
             "right": true
           },
@@ -645,15 +639,15 @@
             {
               "type": "setVisible",
               "targets": [
-                "goodMonth",
-                "slowMonth",
-                "goodMonths"
+                "good-month",
+                "slow-month",
+                "good-months"
               ],
               "value": true
             },
             {
               "type": "setValue",
-              "target": "annualIncome",
+              "target": "annual-income",
               "value": {
                 "op": "add",
                 "args": [
@@ -661,10 +655,10 @@
                     "op": "multiply",
                     "args": [
                       {
-                        "answer": "goodMonth"
+                        "answer": "good-month"
                       },
                       {
-                        "answer": "goodMonths"
+                        "answer": "good-months"
                       }
                     ]
                   },
@@ -672,14 +666,14 @@
                     "op": "multiply",
                     "args": [
                       {
-                        "answer": "slowMonth"
+                        "answer": "slow-month"
                       },
                       {
                         "op": "subtract",
                         "args": [
                           12,
                           {
-                            "answer": "goodMonths"
+                            "answer": "good-months"
                           }
                         ]
                       }
@@ -698,14 +692,14 @@
               {
                 "op": "eq",
                 "left": {
-                  "answer": "earningsVary"
+                  "answer": "earnings-vary"
                 },
                 "right": false
               },
               {
                 "op": "gt",
                 "left": {
-                  "answer": "usualMonth"
+                  "answer": "usual-month"
                 },
                 "right": 5360
               }
@@ -729,7 +723,7 @@
               "op": "multiply",
               "args": [
                 {
-                  "value": "monthlyAverage"
+                  "value": "monthly-average"
                 },
                 0.1725
               ]
@@ -756,7 +750,7 @@
           "actions": [
             {
               "type": "setValue",
-              "target": "monthlyContribution",
+              "target": "monthly-contribution",
               "value": {
                 "value": "minimum"
               }
@@ -773,7 +767,7 @@
           "actions": [
             {
               "type": "setValue",
-              "target": "monthlyContribution",
+              "target": "monthly-contribution",
               "value": {
                 "value": "moderate"
               }
@@ -790,7 +784,7 @@
           "actions": [
             {
               "type": "setValue",
-              "target": "monthlyContribution",
+              "target": "monthly-contribution",
               "value": {
                 "value": "stronger"
               }
@@ -818,7 +812,7 @@
       "content": [
         "Your selected contribution is ",
         {
-          "value": "monthlyContribution",
+          "value": "monthly-contribution",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -827,7 +821,7 @@
         },
         " per month, ",
         {
-          "value": "weeklyContribution",
+          "value": "weekly-contribution",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -836,7 +830,7 @@
         },
         " per week, or ",
         {
-          "value": "annualContribution",
+          "value": "annual-contribution",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -847,14 +841,14 @@
       ]
     },
     {
-      "id": "sicknessWeekly-result",
+      "id": "sickness-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Sickness",
         ": ",
         {
-          "value": "sicknessWeekly",
+          "value": "sickness-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -863,7 +857,7 @@
         },
         " per week (approximately ",
         {
-          "value": "sicknessWeeklyMonthly",
+          "value": "sickness-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -874,14 +868,14 @@
       ]
     },
     {
-      "id": "maternityWeekly-result",
+      "id": "maternity-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Maternity",
         ": ",
         {
-          "value": "maternityWeekly",
+          "value": "maternity-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -890,7 +884,7 @@
         },
         " per week (approximately ",
         {
-          "value": "maternityWeeklyMonthly",
+          "value": "maternity-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -901,14 +895,14 @@
       ]
     },
     {
-      "id": "paternityWeekly-result",
+      "id": "paternity-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Paternity",
         ": ",
         {
-          "value": "paternityWeekly",
+          "value": "paternity-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -917,7 +911,7 @@
         },
         " per week (approximately ",
         {
-          "value": "paternityWeeklyMonthly",
+          "value": "paternity-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -928,14 +922,14 @@
       ]
     },
     {
-      "id": "invalidityWeekly-result",
+      "id": "invalidity-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Invalidity",
         ": ",
         {
-          "value": "invalidityWeekly",
+          "value": "invalidity-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -944,7 +938,7 @@
         },
         " per week (approximately ",
         {
-          "value": "invalidityWeeklyMonthly",
+          "value": "invalidity-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -955,14 +949,14 @@
       ]
     },
     {
-      "id": "survivorsWeekly-result",
+      "id": "survivors-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Survivors",
         ": ",
         {
-          "value": "survivorsWeekly",
+          "value": "survivors-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -971,7 +965,7 @@
         },
         " per week (approximately ",
         {
-          "value": "survivorsWeeklyMonthly",
+          "value": "survivors-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -982,14 +976,14 @@
       ]
     },
     {
-      "id": "pensionWeekly-result",
+      "id": "pension-weekly-result",
       "type": "content",
       "kind": "paragraph",
       "content": [
         "Old-Age Contributory Pension",
         ": ",
         {
-          "value": "pensionWeekly",
+          "value": "pension-weekly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -998,7 +992,7 @@
         },
         " per week (approximately ",
         {
-          "value": "pensionWeeklyMonthly",
+          "value": "pension-weekly-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -1015,7 +1009,7 @@
       "content": [
         "Funeral Grant: ",
         {
-          "value": "funeralGrant",
+          "value": "funeral-grant",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -1032,7 +1026,7 @@
       "content": [
         "Survivors' child grant: ",
         {
-          "value": "childGrant",
+          "value": "child-grant",
           "format": {
             "type": "currency",
             "currency": "BBD",

@@ -24,63 +24,54 @@
       "id": "text",
       "type": "question",
       "kind": "text",
-      "key": "text",
       "label": "text"
     },
     {
       "id": "long-text",
       "type": "question",
       "kind": "long-text",
-      "key": "long-text",
       "label": "long-text"
     },
     {
       "id": "email",
       "type": "question",
       "kind": "email",
-      "key": "email",
       "label": "email"
     },
     {
       "id": "phone",
       "type": "question",
       "kind": "phone",
-      "key": "phone",
       "label": "phone"
     },
     {
       "id": "number",
       "type": "question",
       "kind": "number",
-      "key": "number",
       "label": "number"
     },
     {
       "id": "time",
       "type": "question",
       "kind": "time",
-      "key": "time",
       "label": "time"
     },
     {
       "id": "address-lookup",
       "type": "question",
       "kind": "address-lookup",
-      "key": "address-lookup",
       "label": "address-lookup"
     },
     {
       "id": "opening-hours",
       "type": "question",
       "kind": "opening-hours",
-      "key": "opening-hours",
       "label": "opening-hours"
     },
     {
       "id": "boolean",
       "type": "question",
       "kind": "boolean",
-      "key": "boolean",
       "label": "boolean",
       "default": false
     },
@@ -88,7 +79,6 @@
       "id": "date",
       "type": "question",
       "kind": "date",
-      "key": "date",
       "label": "Date",
       "default": {
         "context": "today"
@@ -117,7 +107,6 @@
       "id": "file",
       "type": "question",
       "kind": "file",
-      "key": "file",
       "label": "Files",
       "config": {
         "multiple": true
@@ -144,7 +133,6 @@
       "id": "radio",
       "type": "question",
       "kind": "choice",
-      "key": "radio",
       "label": "radio",
       "config": {
         "selection": "single",
@@ -175,7 +163,6 @@
       "id": "nested",
       "type": "question",
       "kind": "text",
-      "key": "nested",
       "label": "Under zero",
       "layout": {
         "under": {
@@ -189,7 +176,6 @@
       "id": "checkboxes",
       "type": "question",
       "kind": "choice",
-      "key": "checkboxes",
       "label": "checkboxes",
       "config": {
         "selection": "multiple",
@@ -220,7 +206,6 @@
       "id": "dropdown",
       "type": "question",
       "kind": "choice",
-      "key": "dropdown",
       "label": "dropdown",
       "config": {
         "selection": "single",
@@ -251,7 +236,6 @@
       "id": "accordion",
       "type": "question",
       "kind": "choice",
-      "key": "accordion",
       "label": "Activities",
       "config": {
         "selection": "multiple",

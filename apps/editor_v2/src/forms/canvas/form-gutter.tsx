@@ -104,6 +104,7 @@ import { kindIcon } from "../conditional-logic/logic-icons";
 import { $fieldArrayMenu } from "../repetition/repetition-queries";
 import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
+import { $renameQuestion, $takenFieldIds } from "../formats/native/native-copy";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's
@@ -494,7 +495,7 @@ export function Gutter({ anchor }: { anchor: HTMLElement }) {
 
   const actions: BlockMenuActions = {
     onSettings: (patch) => onBlock((node) => $updateSettings(node, patch))(),
-    onFieldId: (fieldId) => onBlock((node) => $updateSettings(node, { fieldId }))(),
+    onFieldId: (fieldId) => onBlock((node) => $setFieldId(node, fieldId))(),
     onErrorMessage: (error, text) =>
       onBlock((node) => {
         if ("native" in error) {
@@ -657,6 +658,15 @@ export function Gutter({ anchor }: { anchor: HTMLElement }) {
   );
 }
 
+/** The block menu's Field ID: a native question's id is renamed, a legacy block's SSB id is a setting. */
+export function $setFieldId(node: LexicalNode, fieldId: string | undefined) {
+  const question = $native($settingsHolder(node)).question;
+
+  // A native id has no automatic value to go back to
+  if (!question) $updateSettings(node, { fieldId });
+  else if (fieldId) $renameQuestion(question.id, fieldId);
+}
+
 /** What the gutter and menu need to know about a block, or null if it's gone. */
 export function $describe(key: NodeKey) {
   const node = $getNodeByKey(key);
@@ -706,10 +716,17 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    fieldId: fieldId && {
-      ...fieldId,
-      taken: [...ids.fields].flatMap(([key, value]) => (key !== fieldKey ? [value.id] : [])),
-    },
+    fieldId: question
+      ? {
+          id: question.id,
+          pinned: true,
+          ...(question.key !== undefined && { key: question.key }),
+          taken: $takenFieldIds(question),
+        }
+      : fieldId && {
+          ...fieldId,
+          taken: [...ids.fields].flatMap(([key, value]) => (key !== fieldKey ? [value.id] : [])),
+        },
     fieldArray: $isInput(holder) ? $fieldArrayMenu(holder) : undefined,
     errors: question
       ? nativeErrorMessages(question, {

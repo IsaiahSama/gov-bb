@@ -49,7 +49,11 @@ test("team copies retain submitted values and keys when labels or registry defin
       { discrete: true },
     );
     const before = nativeQuestions(nativeRegistryForm(editor));
-    expect(before.map((question) => question.key)).toEqual(["country", "country-2"]);
+    // The copy's readable id takes the next suffix; both keys follow their ids (#41)
+    expect(before.map((question) => [question.id, question.key])).toEqual([
+      ["country", undefined],
+      ["country-2", undefined],
+    ]);
     expect(
       before.map(
         (question) => question.options?.find((option) => option.label === "Congo (DRC)")?.value,
@@ -78,10 +82,10 @@ test("inserting an address shortcut creates ordinary editable native conditional
 
     const schema = nativeRegistryForm(editor),
       questions = nativeQuestions(schema),
-      country = questions.find((question) => question.key === "country")!;
+      country = questions.find((question) => question.id === "country")!;
 
-    const parish = questions.find((question) => question.key === "parish")!,
-      postcode = questions.find((question) => question.key === "postcode")!;
+    const parish = questions.find((question) => question.id === "parish")!,
+      postcode = questions.find((question) => question.id === "postcode")!;
 
     const logic = schema.blocks.filter((block) => block.type === "logic");
     expect(logic).toHaveLength(1);
@@ -133,7 +137,6 @@ test("copied Team option values survive choice-type changes and Markdown", () =>
       expect(changed).toMatchObject({
         id: original.id,
         kind: "choice",
-        key: "country",
         config: { selection, presentation },
       });
       expect(changed.options).toEqual(original.options);

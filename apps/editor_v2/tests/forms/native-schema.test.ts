@@ -314,6 +314,28 @@ describe("native reference, type and dependency validation", () => {
     });
     expect(validateFormDefinition(value).status).toBe("ready");
   });
+  test("ids are kebab-case and unique across the form, pages included; a key is optional (#41)", () => {
+    for (const id of ["firstName", "first_name", "3f2a1b9c-0000-4000-8000-000000000000", "Page"])
+      for (const index of [0, 1, 4, 5])
+        rejects((value) => {
+          value.blocks[index]!.id = id;
+        }, "id");
+
+    for (const index of [0, 4, 5])
+      rejects((value) => {
+        value.blocks[index]!.id = "name";
+      }, "duplicate-id");
+
+    const value = form();
+    delete question(value, "name").key;
+    value.blocks[6]!.id = "3f2a1b9c-0000-4000-8000-000000000000";
+    // A key defaults to the id, and a logic block's id is the canvas's own until #43
+    expect(validateFormDefinition(value)).toMatchObject({ status: "ready", diagnostics: [] });
+    rejects((value) => {
+      delete question(value, "name").key;
+      question(value, "amount").key = "name";
+    }, "duplicate-key");
+  });
   test("validates references in disabled rules", () => {
     rejects((value) => {
       const logic = value.blocks.find((block) => block.type === "logic")!;

@@ -366,7 +366,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "event-name",
-              "key": "event-name",
               "kind": "text",
               "required": {
                 "value": true,
@@ -409,7 +408,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "event-date",
-              "key": "event-date",
               "kind": "date",
               "required": {
                 "value": true,
@@ -469,8 +467,7 @@ We will email you within 5 working days.
                 }
               ],
               "id": "national-id-number",
-              "type": "question",
-              "key": "national-id-number"
+              "type": "question"
             },
             "owner": "national-id-number",
             "part": "input"
@@ -512,7 +509,6 @@ We will email you within 5 working days.
               ],
               "id": "passport-number",
               "type": "question",
-              "key": "passport-number",
               "layout": {
                 "under": {
                   "block": "passport-help"
@@ -542,7 +538,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "closure-duration",
-              "key": "closure-duration",
               "kind": "text",
               "required": {
                 "value": true,
@@ -592,7 +587,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "roads",
-              "key": "roads",
               "kind": "long-text",
               "required": {
                 "value": false,
@@ -623,7 +617,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "site-plan",
-              "key": "site-plan",
               "kind": "file",
               "required": {
                 "value": true,
@@ -654,7 +647,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "sound-type",
-              "key": "sound-type",
               "kind": "text",
               "required": {
                 "value": true,
@@ -685,7 +677,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "speakers",
-              "key": "speakers",
               "kind": "number",
               "required": {
                 "value": true,
@@ -723,7 +714,6 @@ We will email you within 5 working days.
           "native": {
             "question": {
               "id": "speaker-brand",
-              "key": "speaker-brand",
               "kind": "text",
               "required": {
                 "value": true,
@@ -843,7 +833,6 @@ We will email you within 5 working days.
         "native": {
           "question": {
             "id": "event-parish",
-            "key": "event-parish",
             "kind": "choice",
             "required": {
               "value": true,
@@ -870,7 +859,6 @@ We will email you within 5 working days.
         "native": {
           "question": {
             "id": "event-parish",
-            "key": "event-parish",
             "kind": "choice",
             "required": {
               "value": true,
@@ -968,7 +956,6 @@ We will email you within 5 working days.
         "native": {
           "question": {
             "id": "close-road",
-            "key": "close-road",
             "kind": "choice",
             "required": {
               "value": true,
@@ -995,7 +982,6 @@ We will email you within 5 working days.
         "native": {
           "question": {
             "id": "close-road",
-            "key": "close-road",
             "kind": "choice",
             "required": {
               "value": true,
@@ -1053,7 +1039,6 @@ We will email you within 5 working days.
         "native": {
           "question": {
             "id": "declaration-confirmation",
-            "key": "declaration-confirmation",
             "kind": "choice",
             "required": {
               "value": true,

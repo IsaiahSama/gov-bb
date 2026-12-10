@@ -18,6 +18,7 @@ import { $native } from "../../src/forms/formats/native/native-state";
 import { $isQuestionNode } from "../../src/forms/canvas/form-nodes";
 import { evaluate, Invalid, Missing, type RawAnswers } from "../helpers/native-fixture-interpreter";
 import manifest from "../fixtures/forms/v2/manifest.json";
+import { v2 } from "@govtech-bb/form-types";
 
 const read = (path: string): any =>
   JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
@@ -115,14 +116,57 @@ describe("seven full native form fixtures", () => {
         );
         const edited = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
         expect(edited.diagnostics).toEqual([]);
-        expect(edited.schema?.blocks.find((block) => block.id === first.id)).toMatchObject({
-          label: "Edited fixture question",
-          key: first.key,
-        });
+        const question = edited.schema?.blocks.find((block) => block.id === first.id);
+        expect(question).toMatchObject({ label: "Edited fixture question" });
+        expect(question && "key" in question ? question.key : undefined).toBe(first.key);
       } finally {
         editor.dispose();
       }
     });
+
+  test("every v2 fixture exports ids the v2 contract accepts (#41)", () => {
+    for (const name of [
+      ...allForms,
+      "examples/identity-registry-example",
+      "examples/passport-example",
+      "examples/repeat-example",
+    ]) {
+      const imported = formSchemaToLexical(fixture(name), govbbFormEditor);
+
+      if (imported.status !== "ready") throw Error(`${name}: import failed`);
+      const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+      try {
+        const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+        if (exported.status !== "ready") throw Error(`${name}: export failed`);
+        // v2 groups a page's blocks under its step (#42) and lifts calculated values to form level (#43)
+        const form: Required<v2.FormIds> = { steps: [], calculated: [] };
+
+        for (const block of exported.schema.blocks)
+          if (block.type === "page") form.steps.push({ id: block.id, elements: [] });
+          else if (block.type === "calculated") form.calculated.push(block);
+          else if (block.type !== "logic") {
+            // The check reads a config only for the content blocks it nests, so it takes an object (#84)
+            const { config, ...element } = block;
+
+            form.steps
+              .at(-1)!
+              .elements.push({ ...element, ...(config instanceof Object && { config }) });
+          }
+
+        expect(v2.checkIdsAndKeys(form), name).toEqual([]);
+
+        for (const { id } of [...form.steps, ...form.steps.flatMap((step) => step.elements)])
+          expect(v2.idSchema.safeParse(id).success, `${name}: ${id}`).toBe(true);
+
+        for (const { id } of form.calculated)
+          expect(v2.idSchema.safeParse(id).success, `${name}: ${id}`).toBe(true);
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
 
   test("foreign block documents are rejected without discarding the original input", () => {
     const documents = [
@@ -418,13 +462,34 @@ const employment = (years: number, year = 2025, simpleAvg = 1000, period = "week
   period,
 });
 
+// The vectors keep the source's camelCase names; the calculators' ids are kebab-case (#41)
+const recase = <T>(record: Record<string, T>, name: (key: string) => string) =>
+  Object.fromEntries(Object.entries(record).map(([key, value]) => [name(key), value]));
+
+function calculate(form: FormDefinitionV2, raw: RawAnswers) {
+  const result = evaluate(
+    form,
+    recase(raw, (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)),
+  );
+
+  const camel = (id: string) =>
+    id.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+  return {
+    ...result,
+    answers: recase(result.answers, camel),
+    values: recase(result.values, camel),
+    rawAfter: recase(result.rawAfter, camel),
+  };
+}
+
 describe("independent native calculator proof against saved source vectors", () => {
   test("pension: every frozen vector and missing, zero, invalid, equal/reversed-date cases", () => {
     const form = fixture("pension"),
       vectors = read("tests/fixtures/forms/source/pension-nis-vectors.json");
 
     for (const vector of vectors.pension) {
-      const result = evaluate(form, vector.input);
+      const result = calculate(form, vector.input);
 
       for (const key of [
         "months",
@@ -439,19 +504,19 @@ describe("independent native calculator proof against saved source vectors", () 
     }
 
     const base = { startYear: 2000, startMonth: 1, endYear: 2020, endMonth: 1, salary: 60000 };
-    expect(evaluate(form, base).values.fullAnnual).toBe(24000);
-    expect(evaluate(form, { ...base, nopayMonths: 0 }).values.fullAnnual).toBe(24000);
-    expect(evaluate(form, { ...base, nopayMonths: "invalid" }).values.fullAnnual).toBe(Invalid);
-    expect(evaluate(form, { ...base, endYear: 2000 }).canEnterResult).toBe(false);
-    expect(evaluate(form, { ...base, endYear: 1999 }).canEnterResult).toBe(false);
-    expect(evaluate(form, { ...base, nopayMonths: 240 }).canEnterResult).toBe(false);
+    expect(calculate(form, base).values.fullAnnual).toBe(24000);
+    expect(calculate(form, { ...base, nopayMonths: 0 }).values.fullAnnual).toBe(24000);
+    expect(calculate(form, { ...base, nopayMonths: "invalid" }).values.fullAnnual).toBe(Invalid);
+    expect(calculate(form, { ...base, endYear: 2000 }).canEnterResult).toBe(false);
+    expect(calculate(form, { ...base, endYear: 1999 }).canEnterResult).toBe(false);
+    expect(calculate(form, { ...base, nopayMonths: 240 }).canEnterResult).toBe(false);
   });
   test("severance: service-year/pay/ceiling vectors and corrected Barbados calendar boundaries", () => {
     const form = fixture("severance"),
       vectors = read("tests/fixtures/forms/source/severance-vectors-utc.json");
 
     for (const vector of vectors.serviceYears) {
-      const result = evaluate(form, employment(vector.years));
+      const result = calculate(form, employment(vector.years));
 
       if (vector.years === 0) {
         expect(result.canEnterResult).toBe(false);
@@ -465,7 +530,7 @@ describe("independent native calculator proof against saved source vectors", () 
     }
 
     for (const vector of vectors.pay) {
-      const result = evaluate(
+      const result = calculate(
         form,
         employment(vector.years, vector.year, vector.amount, vector.period),
       );
@@ -481,13 +546,13 @@ describe("independent native calculator proof against saved source vectors", () 
     }
 
     for (const vector of vectors.ceilingEdges) {
-      const result = evaluate(form, employment(10, vector.year, vector.amount));
+      const result = calculate(form, employment(10, vector.year, vector.amount));
       close(result.values.avgWeekly, vector.weekly);
       expect(result.values.ceilingApplied).toBe(vector.ceilingApplied);
     }
 
     for (const vector of vectors.dates) {
-      const result = evaluate(form, {
+      const result = calculate(form, {
         ...employment(10),
         startIso: vector.startIso,
         endIso: vector.endIso,
@@ -499,20 +564,20 @@ describe("independent native calculator proof against saved source vectors", () 
     }
 
     expect(
-      evaluate(form, { ...employment(2), startIso: "2020-03-01", endIso: "2022-03-01" }).values
+      calculate(form, { ...employment(2), startIso: "2020-03-01", endIso: "2022-03-01" }).values
         .years,
     ).toBe(2);
     expect(
-      evaluate(form, { ...employment(2), startIso: "2020-02-29", endIso: "2022-02-28" }).values
+      calculate(form, { ...employment(2), startIso: "2020-02-29", endIso: "2022-02-28" }).values
         .years,
     ).toBe(1);
     expect(
-      evaluate(form, { ...employment(2), startIso: "2020-02-29", endIso: "2022-03-01" }).values
+      calculate(form, { ...employment(2), startIso: "2020-02-29", endIso: "2022-03-01" }).values
         .years,
     ).toBe(2);
-    expect(evaluate(form, employment(10, 2035, 5000)).values.avgWeekly).toBe(5000);
-    expect(evaluate(form, { employment: true }).canEnterResult).toBe(true);
-    expect(evaluate(form, { employment: false, reason: "other" }).canEnterResult).toBe(true);
+    expect(calculate(form, employment(10, 2035, 5000)).values.avgWeekly).toBe(5000);
+    expect(calculate(form, { employment: true }).canEnterResult).toBe(true);
+    expect(calculate(form, { employment: false, reason: "other" }).canEnterResult).toBe(true);
   });
   test("NIS: both branches/all tiers, clear policy, rounding, cap ordering and invalidity floor", () => {
     const form = fixture("nis"),
@@ -522,7 +587,7 @@ describe("independent native calculator proof against saved source vectors", () 
       const tiers: Record<string, { expected: Record<string, number> }> = vector.tiers;
 
       for (const [tier, data] of Object.entries(tiers)) {
-        const result = evaluate(form, {
+        const result = calculate(form, {
           earningsVary: true,
           goodMonth: vector.input.goodMonth,
           slowMonth: vector.input.slowMonth,
@@ -545,7 +610,7 @@ describe("independent native calculator proof against saved source vectors", () 
       }
     }
 
-    const steady = evaluate(form, {
+    const steady = calculate(form, {
       earningsVary: false,
       usualMonth: 1500,
       goodMonth: 9000,
@@ -558,13 +623,13 @@ describe("independent native calculator proof against saved source vectors", () 
     expect(steady.values.stronger).toBe(230);
     expect(steady.answers.goodMonth).toBe(Missing);
     expect(Object.hasOwn(steady.rawAfter, "goodMonth")).toBe(false);
-    expect(evaluate(form, { ...steady.rawAfter, usualMonth: 1550 }).values.moderate).toBe(160);
-    expect(evaluate(form, { ...steady.rawAfter, usualMonth: 6170 }).values.stronger).toBe(
+    expect(calculate(form, { ...steady.rawAfter, usualMonth: 1550 }).values.moderate).toBe(160);
+    expect(calculate(form, { ...steady.rawAfter, usualMonth: 6170 }).values.stronger).toBe(
       5360 * 0.1725,
     );
-    expect(evaluate(form, { ...steady.rawAfter, usualMonth: 0 }).canEnterResult).toBe(false);
+    expect(calculate(form, { ...steady.rawAfter, usualMonth: 0 }).canEnterResult).toBe(false);
     expect(
-      evaluate(form, {
+      calculate(form, {
         earningsVary: true,
         goodMonth: 4000,
         slowMonth: 2000,

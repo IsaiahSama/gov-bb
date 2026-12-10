@@ -11,7 +11,7 @@ const field = (
   kind: string,
   label: string,
   extra: Partial<QuestionBase> = {},
-): QuestionBase => question({ id, key: id, kind, label, required, ...extra });
+): QuestionBase => question({ id, kind, label, required, ...extra });
 
 /** The fresh draft and complete-form registry entry share this native definition. */
 export const demoForm: AnyFormDefinition = {

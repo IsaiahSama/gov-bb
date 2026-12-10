@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { $getRoot, UNDO_COMMAND, REDO_COMMAND } from "lexical";
+import {
+  $createTextNode,
+  $getRoot,
+  RootNode,
+  UNDO_COMMAND,
+  REDO_COMMAND,
+  type LexicalNode,
+} from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
@@ -14,10 +21,21 @@ import {
   $restoreCopiedOptionValues,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { $deepCopy, $isQuestionNode, $setSettings } from "../../src/forms/canvas/form-nodes";
-import { $remapCopies } from "../../src/forms/mentions/mention-editor";
+import {
+  $blockGroup,
+  $deepCopy,
+  $isQuestionNode,
+  $setSettings,
+} from "../../src/forms/canvas/form-nodes";
+import { $remapCopies, $updateMentions } from "../../src/forms/mentions/mention-editor";
+import { $mentionField, $mentionsIn } from "../../src/forms/mentions/mention-node";
 import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
-import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema";
+import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
+import {
+  remapNativeForm,
+  type AnyFormDefinition,
+  type QuestionBase,
+} from "../../src/forms/formats/native/schema";
 import repeat from "../fixtures/forms/v2/examples/repeat-example.json";
 
 function example(): AnyFormDefinition {
@@ -81,15 +99,17 @@ test("native whole-question copies preserve typed values and hints, with one und
     const form = exported(editor),
       [original, copy] = questions(form);
 
-    expect(copy?.id).not.toBe(original?.id);
-    expect(copy?.key).toBe("choice-2");
+    // A copy takes its original's id with the next free suffix; its key follows that id (#41)
+    expect(original?.id).toBe("choice");
+    expect(copy?.id).toBe("choice-2");
+    expect(copy).not.toHaveProperty("key");
     expect(copy?.options?.map((option) => option.value)).toEqual([0, 5]);
     expect(copy?.hint).toMatchObject([{ content: "Helpful text" }]);
     const hint = copy?.hint;
 
     if (!Array.isArray(hint) || !hint[0] || typeof hint[0] === "string" || !("id" in hint[0]))
       throw Error("Expected copied block hint");
-    expect(hint[0].id).not.toBe("hint");
+    expect(hint[0].id).toBe("hint-2");
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     await Promise.resolve();
     expect(questions(exported(editor))).toHaveLength(1);
@@ -114,6 +134,143 @@ test("native whole-question copies preserve typed values and hints, with one und
   }
 });
 
+test("renaming ids rewrites logic, mentions, calculated references and layout, and undoes in one step (#41)", async () => {
+  const form = example();
+  form.blocks.push(
+    {
+      id: "detail",
+      type: "question",
+      kind: "text",
+      label: "Detail",
+      visible: false,
+      layout: { under: { question: "choice", option: "second" } },
+    },
+    { id: "name", type: "question", kind: "text", label: "Name" },
+    { id: "greeting", type: "content", kind: "paragraph", content: ["Hello ", { answer: "name" }] },
+    {
+      id: "shout",
+      type: "calculated",
+      valueType: "string",
+      expression: { op: "concat", args: [{ answer: "name" }, "!"] },
+    },
+    {
+      id: "rules",
+      type: "logic",
+      rules: [
+        {
+          id: "show",
+          when: { op: "eq", left: { answer: "name" }, right: { value: "shout" } },
+          actions: [
+            { type: "setVisible", targets: ["detail", "greeting"], value: true },
+            { type: "goTo", target: "next" },
+          ],
+        },
+      ],
+    },
+    { id: "email", type: "question", kind: "email", label: "Email" },
+    { id: "next", type: "page", role: "questions", title: "Next" },
+  );
+  form.settings.notifications = { applicant: { enabled: true, recipient: { answer: "email" } } };
+
+  const renamed = new Map([
+    ["choice", "colour"],
+    ["name", "full-name"],
+    ["greeting", "hello"],
+    ["shout", "loud-name"],
+    ["email", "contact-email"],
+    ["next", "more"],
+  ]);
+
+  const editor = setup(form),
+    unregister = registerEditorHistory(editor),
+    before = exported(editor);
+
+  try {
+    editor.update(() => $renameNativeIds(renamed), { discrete: true });
+    const after = exported(editor);
+    expect(after).not.toEqual(before);
+    expect(after).toEqual(remapNativeForm(before, { blocks: renamed }));
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(exported(editor)).toEqual(before);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(exported(editor)).toEqual(after);
+
+    const markdown = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
+      reloaded = createHeadlessEditor(
+        govbbFormEditor,
+        formMarkdownToLexical(markdown, govbbFormEditor).state!,
+      );
+
+    try {
+      expect(exported(reloaded)).toEqual(after);
+    } finally {
+      reloaded.dispose();
+    }
+
+    // A mention keeps its text in step with its question's label, found by its field
+    editor.registerNodeTransform(RootNode, (root) => $updateMentions(root, new Set()));
+    editor.update(
+      () => {
+        const label = $getRoot()
+          .getChildren()
+          .find((node) => $isQuestionNode(node) && $native(node).owner === "full-name")!;
+
+        if ($isQuestionNode(label)) label.clear().append($createTextNode("Your full name"));
+      },
+      { discrete: true },
+    );
+    editor.read(() => {
+      const [mention] = $mentionsIn($getRoot());
+      expect($mentionField(mention!)).toBe("full-name");
+      expect(mention!.getTextContent()).toContain("Your full name");
+    });
+  } finally {
+    unregister();
+    editor.dispose();
+  }
+});
+
+test("a copy pasted above its original takes the next id, and a cut question pasted back keeps its own (#41)", () => {
+  const editor = setup();
+
+  const paste = (cut: boolean) =>
+    editor.update(
+      () => {
+        const label = $getRoot()
+          .getChildren()
+          .find((node) => $isQuestionNode(node) && $native(node).owner === "choice")!;
+
+        const group = $blockGroup(label),
+          pairs = group.map((node): [LexicalNode, LexicalNode] => [node, $deepCopy(node)]);
+
+        for (const [, copy] of pairs) label.insertBefore(copy);
+
+        if (cut) for (const node of group) node.remove();
+        $restoreCopiedOptionValues(pairs);
+        $remapCopies(pairs);
+      },
+      { discrete: true },
+    );
+
+  try {
+    paste(false);
+    expect(questions(exported(editor)).map((question) => question.id)).toEqual([
+      "choice-2",
+      "choice",
+    ]);
+    paste(true);
+    expect(questions(exported(editor)).map((question) => question.id)).toEqual([
+      "choice-2",
+      "choice",
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("a single copied option stays in its question and allocates a distinct value of the same type", () => {
   const editor = setup();
 
@@ -133,7 +290,7 @@ test("a single copied option stays in its question and allocates a distinct valu
 
     expect(questions(form)).toHaveLength(1);
     expect(question?.id).toBe("choice");
-    expect(question?.key).toBe("choice");
+    expect(question).not.toHaveProperty("key");
     expect(question?.options?.map((option) => option.value)).toEqual([0, 1, 5]);
     expect(new Set(question?.options?.map((option) => option.id)).size).toBe(3);
   } finally {
@@ -172,7 +329,7 @@ test("pasting an option into another question adopts its identity and allocates 
         $restoreCopiedOptionValues([[original, copy]]);
         $remapCopies([[original, copy]]);
         expect($native(copy).question?.id).toBe("destination");
-        expect($native(copy).question?.key).toBe("destination");
+        expect($native(copy).question).not.toHaveProperty("key");
         expect($native(copy).owner).toBe("destination");
         expect($native(copy).option?.id).not.toBe("first");
         expect($native(copy).option?.value).toBe(2);
@@ -186,7 +343,7 @@ test("pasting an option into another question adopts its identity and allocates 
     expect(questions(after)).toHaveLength(2);
     expect(original).toEqual(questions(before)[0]);
     expect(destination?.id).toBe("destination");
-    expect(destination?.key).toBe("destination");
+    expect(destination).not.toHaveProperty("key");
     expect(destination?.options?.map((option) => option.value)).toEqual([0, 1, 2]);
     expect(destination?.options?.slice(0, 2)).toEqual(questions(before)[1]?.options);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
@@ -228,7 +385,6 @@ test("deleting the first option keeps logical question identity and metadata on 
     );
     expect(questions(exported(editor))[0]).toMatchObject({
       id: "choice",
-      key: "choice",
       options: [{ id: "second", value: 5 }],
     });
   } finally {

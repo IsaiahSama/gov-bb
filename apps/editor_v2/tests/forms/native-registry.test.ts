@@ -246,15 +246,21 @@ test("page entries insert at page boundaries and permit matching submitted keys 
       editor.update(() => $getRoot().append($createParagraphNode()), { discrete: true });
     }
 
+    // Ids are unique across the form; the second page's own scope keeps the key "name" (#41)
     const output = nativeOutput(editor, definition);
     expect(
-      output.blocks.filter((block) => block.type === "question").map((block) => block.key),
-    ).toEqual(["name", "name"]);
+      output.blocks
+        .filter((block) => block.type === "question")
+        .map((block) => [block.id, block.type === "question" && block.key]),
+    ).toEqual([
+      ["name", undefined],
+      ["name-2", "name"],
+    ]);
     expect(
       output.blocks
         .filter((block) => block.type === "page" && block.repeat)
         .map((block) => (block.type === "page" ? block.repeat?.key : undefined)),
-    ).toEqual(["members", "members_2"]);
+    ).toEqual(["members", "members-2"]);
     editor.read(() => {
       const targetKey = $getRoot()
         .getChildren()
@@ -272,15 +278,14 @@ test("page entries insert at page boundaries and permit matching submitted keys 
   }
 });
 
-test("native complete-form registry creation remaps identities while ordinary JSON import preserves them", () => {
+test("native complete-form registry creation keeps the entry's readable block ids while ordinary JSON import preserves them", () => {
   const first = createRegistryForm(demoFormEntry, govbbFormEditor),
     second = createRegistryForm(demoFormEntry, govbbFormEditor);
 
   expect(first.id).not.toBe(demoForm.id);
   expect(first.id).not.toBe(second.id);
-  expect(first.blocks.some((block) => second.blocks.some((other) => other.id === block.id))).toBe(
-    false,
-  );
+  // A new form has nothing to clash with, so its blocks keep the entry's ids (#41)
+  expect(first.blocks.map((block) => block.id)).toEqual(demoForm.blocks.map((block) => block.id));
   expect(validateFormDefinition(first, govbbFormEditor.nativeCapabilities).status).toBe("ready");
   expect(govbbFormEditor.actions.some((action) => action.id === demoFormEntry.key)).toBe(false);
   const loaded = formSchemaToLexical(demoForm, govbbFormEditor);
@@ -315,8 +320,11 @@ test("multiple copies created in one editor update allocate keys from pending li
     expect(
       nativeOutput(editor)
         .blocks.filter((block) => block.type === "question")
-        .map((block) => block.key),
-    ).toEqual(["name", "name_2"]);
+        .map((block) => [block.id, block.type === "question" && block.key]),
+    ).toEqual([
+      ["name", undefined],
+      ["name-2", undefined],
+    ]);
   } finally {
     editor.dispose();
   }

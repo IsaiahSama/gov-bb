@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { $createTextNode, $getRoot } from "lexical";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $isElementNode,
+  HISTORY_PUSH_TAG,
+  UNDO_COMMAND,
+} from "lexical";
+import { registerEditorHistory } from "../../src/editor/core/history";
+import { $setPageId } from "../../src/forms/form-pages/form-page-buttons";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -8,6 +17,8 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { $native } from "../../src/forms/formats/native/native-state";
 import {
+  $isPageBreak,
+  $isPageTitleNode,
   $createQuestionNode,
   $createPageTitleNode,
   $isQuestionNode,
@@ -63,7 +74,7 @@ function exported(editor: ReturnType<typeof setup>) {
 const questions = (value: AnyFormDefinition) =>
   value.blocks.filter((block): block is QuestionBase => block.type === "question");
 
-test("new native questions use unique submitted keys including calculated keys, then retain identities after label edits", () => {
+test("new native questions take a readable id unique across the form, kept after label edits (#41)", () => {
   const editor = setup();
 
   try {
@@ -77,6 +88,9 @@ test("new native questions use unique submitted keys including calculated keys, 
       { discrete: true },
     );
     const before = questions(exported(editor)).at(-1)!;
+    // "amount" is the calculated value's submitted key, not an id, so the id takes it; the key
+    // must avoid it in this scope, so it differs from the id and is written
+    expect(before.id).toBe("amount");
     expect(before.key).toBe("amount-2");
     expect(before.kind).toBe("number");
     editor.update(
@@ -99,6 +113,139 @@ test("new native questions use unique submitted keys including calculated keys, 
     exported(editor);
     expect(editor.getEditorState().toJSON()).toEqual(snapshot);
   } finally {
+    editor.dispose();
+  }
+});
+
+test("a new page takes a readable id from its title, in one namespace with questions, kept after retitling (#41)", () => {
+  const editor = setup();
+
+  const pageIds = () =>
+    exported(editor)
+      .blocks.filter((block) => block.type === "page")
+      .map((block) => block.id);
+
+  try {
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createWidgetNode("page-break"),
+          $createPageTitleNode().append($createTextNode("Score")),
+          $createQuestionNode().append($createTextNode("Page")),
+          $createDrawnInput("text"),
+        );
+      },
+      { discrete: true },
+    );
+    // "score" is the calculated value's id and "page" the first page's
+    expect(pageIds()).toEqual(["page", "score-2"]);
+    expect(questions(exported(editor)).at(-1)?.id).toBe("page-2");
+
+    editor.update(
+      () => {
+        const title = $getRoot()
+          .getChildren()
+          .find((node) => $native(node).owner === "score-2")!;
+
+        if ($isElementNode(title)) title.clear().append($createTextNode("Renamed"));
+      },
+      { discrete: true },
+    );
+    expect(pageIds()).toEqual(["page", "score-2"]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+// A page made with "---": a page break and an empty title, with the caret in the title
+const dashPage = (editor: ReturnType<typeof setup>) =>
+  editor.update(
+    () => {
+      const title = $createPageTitleNode();
+      $getRoot().append($createWidgetNode("page-break"), title);
+      title.select();
+    },
+    { discrete: true },
+  );
+
+const $lastTitle = () => $getRoot().getChildren().filter($isPageTitleNode).at(-1)!;
+
+const typeTitle = (editor: ReturnType<typeof setup>, text: string) =>
+  editor.update(
+    () => {
+      $lastTitle().clear().append($createTextNode(text));
+      $lastTitle().selectEnd();
+    },
+    { discrete: true },
+  );
+
+// Its own undo step, as an edit after leaving the title is
+const editElsewhere = (editor: ReturnType<typeof setup>) =>
+  editor.update(() => $getRoot().append($createParagraphNode()).selectEnd(), {
+    discrete: true,
+    tag: HISTORY_PUSH_TAG,
+  });
+
+const pageIds = (editor: ReturnType<typeof setup>) =>
+  editor.read(() =>
+    $getRoot()
+      .getChildren()
+      .flatMap((node) =>
+        $isPageBreak(node) && $native(node).page ? [$native(node).page!.id] : [],
+      ),
+  );
+
+test("a page made with --- is named from its title once the author leaves it, then keeps it (#41)", () => {
+  const editor = setup();
+
+  try {
+    dashPage(editor);
+    expect(pageIds(editor)).toEqual(["page-2"]);
+
+    for (const text of ["C", "Contact details"]) typeTitle(editor, text);
+    // Still typing it
+    expect(pageIds(editor)).toEqual(["page-2"]);
+
+    // The next edit outside the title names the page
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["contact-details"]);
+
+    typeTitle(editor, "Your contact details");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["contact-details"]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a --- page keeps a Page ID set before its title, and is named again after an undo (#41)", async () => {
+  const editor = setup(),
+    unregister = registerEditorHistory(editor);
+
+  try {
+    dashPage(editor);
+    editor.update(
+      () => $setPageId($getRoot().getChildren().filter($isPageBreak).at(-1)!, "pinned"),
+      {
+        discrete: true,
+      },
+    );
+    typeTitle(editor, "Contact details");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned"]);
+
+    dashPage(editor);
+    typeTitle(editor, "Address");
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned", "address"]);
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(pageIds(editor)).toEqual(["pinned", "page-2"]);
+    editElsewhere(editor);
+    expect(pageIds(editor)).toEqual(["pinned", "address"]);
+  } finally {
+    unregister();
     editor.dispose();
   }
 });
@@ -130,7 +277,11 @@ test("new repeat pages own local submitted keys and preserve navigation and repe
       repeat: { min: 0, max: 3, addLabel: "Add member", itemLabel: "Member" },
       navigation: { nextLabel: "Next member", backLabel: "Back" },
     });
-    expect(questions(value).map((question) => question.key)).toEqual(["name", "name"]);
+    // The repeated page's own key "name" equals its new id, so it is not written (#41)
+    expect(questions(value).map((question) => [question.id, question.key])).toEqual([
+      ["original", "name"],
+      ["name", undefined],
+    ]);
   } finally {
     editor.dispose();
   }
@@ -142,7 +293,6 @@ test("new options allocate stable values and changing presentation updates the s
     id: "choice",
     type: "question",
     kind: "choice",
-    key: "choice",
     label: "Choice",
     config: { selection: "single" },
     default: 3,
@@ -176,7 +326,6 @@ test("new options allocate stable values and changing presentation updates the s
     const after = questions(exported(editor)).at(-1)!;
     expect(after).toMatchObject({
       id: "choice",
-      key: "choice",
       config: { selection: "multiple", presentation: "checkboxes" },
       default: [3],
     });
@@ -216,7 +365,7 @@ test("unfinished native logic remains visible and Markdown-saveable while runnab
   }
 });
 
-test("new decorator questions project stable keys and accordion defaults before Markdown persistence", () => {
+test("new decorator questions take readable ids and accordion defaults before Markdown persistence", () => {
   const editor = setup();
 
   try {
@@ -237,9 +386,9 @@ test("new decorator questions project stable keys and accordion defaults before 
     const before = exported(editor),
       added = questions(before).slice(-2);
 
-    expect(added.map((question) => question.key)).toEqual([
-      "office-opening-hours",
-      "services-offered",
+    expect(added.map((question) => [question.id, question.key])).toEqual([
+      ["office-opening-hours", undefined],
+      ["services-offered", undefined],
     ]);
     expect(added[1]!.options?.map((option) => option.label)).toEqual(["Option 1", "Option 2"]);
     expect(added[1]!.options?.map((option) => option.value)).toEqual(["option-1", "option-2"]);
@@ -251,7 +400,7 @@ test("new decorator questions project stable keys and accordion defaults before 
     editor.read(() => {
       for (const node of $getRoot().getChildren())
         if (added.some((question) => question.id === $native(node).question?.id))
-          expect($settings(node).fieldId).toBe($native(node).question!.key);
+          expect($settings(node).fieldId).toBe($native(node).question!.id);
     });
 
     const source = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),

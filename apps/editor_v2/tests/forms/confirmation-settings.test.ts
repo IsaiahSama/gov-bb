@@ -27,7 +27,7 @@ const form: AnyFormDefinition = {
   settings: { visibility: "draft", hiddenAnswers: "retain" },
   blocks: [
     { id: "details", type: "page", role: "questions", title: "Details" },
-    { id: "name", type: "question", kind: "text", key: "name", label: "Your name" },
+    { id: "name", type: "question", kind: "text", label: "Your name" },
     { id: "confirmation", type: "page", role: "confirmation", title: "Application submitted" },
   ],
 };

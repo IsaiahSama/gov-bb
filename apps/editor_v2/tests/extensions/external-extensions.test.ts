@@ -76,9 +76,8 @@ test("native-only public field, content and registry compose with independent st
       prepareRegistryEntry(applicantEntry, definition),
     ];
 
-    expect(instances[0]!.identities.some((id) => instances[1]!.identities.includes(id))).toBe(
-      false,
-    );
+    // Each prepared copy keeps the entry's readable ids; each insertion makes them unique (#41)
+    expect(instances[0]!.identities).toEqual(instances[1]!.identities);
 
     for (let copy = 0; copy < 2; copy++)
       expect(

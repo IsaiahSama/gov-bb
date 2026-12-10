@@ -9,6 +9,8 @@ import {
 import { createHeadlessEditor, type EditorDefinition } from "@/editor";
 import { $migrateLegacyConditions } from "../conditional-logic/logic-migration";
 import { prepareNativeBindings } from "../formats/native/native-preparation";
+import { $renameRefusedIds, refusedId } from "../formats/native/native-copy";
+import { rawNative, type NativeRawNode } from "../formats/native/native-state";
 import { autoId } from "../model/identities";
 import {
   $blockKind,
@@ -24,8 +26,18 @@ export function createFormRuntime(definition: EditorDefinition) {
   const runtime = {
     definition,
     validate: definition.validateDocument,
-    prepareNative: (state: SerializedEditorState) =>
-      prepareNativeBindings(state, formDefinition(definition)),
+    /** After the loader's own check, so a renamed id reads as a migration and the original is kept (#41). */
+    prepareNative(state: SerializedEditorState) {
+      const native = prepareNativeBindings(state, formDefinition(definition));
+
+      // SAFETY: a prepared editor state's children are serialized nodes that may carry native NodeState.
+      if (
+        !(native.state.root.children as NativeRawNode[]).some((node) => refusedId(rawNative(node)))
+      )
+        return native;
+
+      return { ...native, state: runtime.prepare(native.state, $renameRefusedIds), migrated: true };
+    },
     hydrate(state: SerializedEditorState) {
       const editor = createHeadlessEditor(definition, state, { prepare: false });
 

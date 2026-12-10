@@ -48,7 +48,6 @@ export const basicNativeForm: AnyFormDefinition = {
       id: "choice",
       type: "question",
       kind: "choice",
-      key: "choice",
       label: "Pick a number",
       config: { selection: "single" },
       options: [

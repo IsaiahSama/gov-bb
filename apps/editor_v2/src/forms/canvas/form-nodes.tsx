@@ -14,6 +14,7 @@ import {
   $setState,
   ElementNode,
   type LexicalNode,
+  type NodeKey,
   type RangeSelection,
 } from "lexical";
 import { cn } from "../../cn";
@@ -28,11 +29,12 @@ import {
   settingsState,
 } from "./block-state";
 import { $setFormSettings as $setSettings } from "../formats/native/native-settings";
-import { $native, $setNative } from "../formats/native/native-state";
+import { $native, $setNative, nativeBlockId } from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
 import { $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
 import type { Setting } from "../model/settings";
+import { claimId } from "../model/identities";
 import { sourceFieldForNode } from "../formats/markdown/field";
 import { $logicMount, $optional } from "./answer-dom";
 import {
@@ -547,29 +549,37 @@ export function $questionKey(answer: LexicalNode) {
 /**
  * Every question gets its field id: its first answer block's id, the key logic and mentions already use. A copy
  * arrives with the original's; the question whose first answer that id came from keeps it, the copy gets its own.
- * Runs after $ensureBlockIds.
- * ponytail: once the original's first option is gone, the first of the two in the form keeps the id, so a copy
- * pasted above that original takes it. Comparing against the previous editor state would settle it.
+ * When the caller knows which blocks are copies (`copies`, their keys), every other question owns its field, so a
+ * copy never keeps one wherever it lands. Runs after $ensureBlockIds.
+ * ponytail: without `copies` (the transform), once the original's first option is gone the first of the two in the
+ * form keeps the id. Copy and paste pass `copies`; comparing against the previous editor state would settle the rest.
  */
-export function $ensureQuestionFields(root: ElementNode) {
+export function $ensureQuestionFields(root: ElementNode, copies: ReadonlySet<NodeKey> = new Set()) {
   const runs = $formBlocks(root)
     .filter((block) => $isInput(block) && $run(block)[0]!.is(block))
     .map($run);
 
   const field = (run: LexicalNode[]) => $settings(run[0]!).field;
 
+  const owns = (run: LexicalNode[]) =>
+    typeof field(run) === "string" &&
+    (field(run) === $blockId(run[0]!) || (copies.size > 0 && !copies.has(run[0]!.getKey())));
+
   // Owners first, so a copy pasted above its original doesn't take the original's id
-  const taken = new Set(
-    runs.flatMap((run) => (field(run) === $blockId(run[0]!) ? [String(field(run))] : [])),
-  );
+  const taken = new Set(runs.flatMap((run) => (owns(run) ? [String(field(run))] : [])));
 
   const kept = new Set<string>();
 
+  // What a copy's new id must avoid: every question's field and every native id
+  const claimed = new Set([
+    ...runs.flatMap((run) => (typeof field(run) === "string" ? [String(field(run))] : [])),
+    ...$takenIds(),
+  ]);
+
   for (const run of runs) {
     const current = field(run);
-    const owner = typeof current === "string" && current === $blockId(run[0]!);
 
-    if (typeof current === "string" && (owner || (!taken.has(current) && !kept.has(current)))) {
+    if (typeof current === "string" && (owns(run) || (!taken.has(current) && !kept.has(current)))) {
       kept.add(current);
 
       if (run.some((b) => $settings(b).field !== current))
@@ -577,10 +587,14 @@ export function $ensureQuestionFields(root: ElementNode) {
       continue;
     }
 
+    // A native copy takes its original's id with the next free suffix, before any reference to it is remapped
+    // (#41). A new question, or a legacy one whose option references are its blocks' ids, takes its first block's.
     const next =
-      taken.has($blockId(run[0]!)) || kept.has($blockId(run[0]!))
-        ? crypto.randomUUID()
-        : $blockId(run[0]!);
+      typeof current === "string" && $native(run[0]!).question
+        ? claimId(current, claimed)
+        : taken.has($blockId(run[0]!)) || kept.has($blockId(run[0]!))
+          ? crypto.randomUUID()
+          : $blockId(run[0]!);
 
     kept.add(next);
 
@@ -873,6 +887,10 @@ export function $deepCopy<T extends LexicalNode>(node: T): T {
 
 /** Form blocks are the root children in reading order. */
 export const $formBlocks = (root: ElementNode = $getRoot()): LexicalNode[] => root.getChildren();
+
+/** The form's native ids: pages, questions and every other block share one namespace (#41). */
+export const $takenIds = () =>
+  new Set($formBlocks().flatMap((node) => nativeBlockId($native(node)) ?? []));
 
 /** Blocks other blocks can sit under: an option (its follow-ups) and a show/hide (its content). */
 export const $isHost = (node: LexicalNode | null | undefined) =>

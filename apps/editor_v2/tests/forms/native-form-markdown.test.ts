@@ -7,6 +7,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/semantics";
+import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import pension from "../fixtures/forms/v2/pension.json";
 import identity from "../fixtures/forms/v2/examples/passport-example.json";
 
@@ -57,10 +58,11 @@ test("existing Markdown v2 upgrades once with stable bindings and retains the ex
     expect(reloaded.migrationOriginal).toBeUndefined();
     expect(reloaded.source).toBe(prepared.source);
     expect(reloaded.state).toEqual(prepared.state);
+    // The key equals the id, so export leaves it out (#41)
     expect(exported.schema?.blocks.find((block) => block.id === "name")).toMatchObject({
-      key: "name",
       label: "Name",
     });
+    expect(exported.schema?.blocks.find((block) => block.id === "name")).not.toHaveProperty("key");
     expect(JSON.stringify(exported.schema)).toContain('"op":"add"');
   } finally {
     editor.dispose();
@@ -98,6 +100,94 @@ test("legacy accumulator and unknown authoring properties remain editable withou
     expect(prepared.source).toContain(
       source.includes('"ADDITION"') ? '"ADDITION"' : '"opaque": false',
     );
+  }
+});
+
+test("a saved draft holding ids v2 refuses opens with readable ids, as a migration that keeps the original (#41)", async () => {
+  const { govbbFormCodec } = await import("../../src/presets/govbb-form");
+
+  const imported = formSchemaToLexical(
+    {
+      schemaVersion: 2,
+      id: "saved-draft",
+      title: "Saved draft",
+      mode: "application",
+      locale: "en-BB",
+      timeZone: "America/Barbados",
+      settings: { visibility: "draft", hiddenAnswers: "retain" },
+      blocks: [
+        { id: "details", type: "page", role: "questions", title: "Details" },
+        { id: "first", type: "question", kind: "number", key: "staff", label: "Staff" },
+        {
+          id: "total",
+          type: "calculated",
+          valueType: "number",
+          expression: { op: "add", args: [{ answer: "first" }, 1] },
+        },
+        {
+          id: "rules",
+          type: "logic",
+          rules: [
+            {
+              id: "require",
+              when: { op: "gt", left: { value: "total" }, right: 5 },
+              actions: [{ type: "setRequired", target: "first", value: true }],
+            },
+          ],
+        },
+      ],
+    },
+    govbbFormEditor,
+  );
+
+  if (imported.status !== "ready") throw new Error("Draft did not import");
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    // Before #41 a canvas question's id was a UUID, and the legacy upgrade wrote calculated ids like "total:staff"
+    editor.update(
+      () =>
+        $renameNativeIds(
+          new Map([
+            ["details", "61a55826-df3a-4f24-984e-c5b76e501821"],
+            ["first", "3f2a1b9c-0000-4000-8000-000000000000"],
+            ["total", "total:staff"],
+          ]),
+        ),
+      { discrete: true },
+    );
+    const saved = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor);
+    expect(saved).toContain('"id": "total:staff"');
+
+    const prepared = govbbFormCodec.prepare(saved);
+    expect(prepared.migrated).toBe(true);
+    expect(prepared.migrationOriginal).toBe(saved);
+    const opened = createHeadlessEditor(govbbFormEditor, prepared.state);
+
+    try {
+      const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
+      expect(exported.diagnostics).toEqual([]);
+      // The page takes its title; the question its submitted key, so the key it submits doesn't change
+      expect(exported.schema?.blocks[0]).toMatchObject({ id: "details", type: "page" });
+      expect(exported.schema?.blocks.slice(1, 4)).toMatchObject([
+        { id: "staff", type: "question" },
+        { id: "total-staff", expression: { args: [{ answer: "staff" }, 1] } },
+        {
+          rules: [
+            {
+              when: { left: { value: "total-staff" } },
+              actions: [{ target: "staff" }],
+            },
+          ],
+        },
+      ]);
+      expect(exported.schema?.blocks[1]).not.toHaveProperty("key");
+      expect(govbbFormCodec.prepare(prepared.source).migrated).toBeUndefined();
+    } finally {
+      opened.dispose();
+    }
+  } finally {
+    editor.dispose();
   }
 });
 

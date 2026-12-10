@@ -23,10 +23,9 @@
       "content": "This is an estimate of your government pension. Confirm your entitlement with the relevant pension office."
     },
     {
-      "id": "startMonth",
+      "id": "start-month",
       "type": "question",
       "kind": "choice",
-      "key": "startMonth",
       "label": "Month you started pensionable service",
       "required": {
         "value": true,
@@ -99,10 +98,9 @@
       ]
     },
     {
-      "id": "startYear",
+      "id": "start-year",
       "type": "question",
       "kind": "number",
-      "key": "startYear",
       "label": "Year you started pensionable service",
       "required": {
         "value": true,
@@ -130,10 +128,9 @@
       ]
     },
     {
-      "id": "endMonth",
+      "id": "end-month",
       "type": "question",
       "kind": "choice",
-      "key": "endMonth",
       "label": "Month you stopped or will retire",
       "required": {
         "value": true,
@@ -206,10 +203,9 @@
       ]
     },
     {
-      "id": "endYear",
+      "id": "end-year",
       "type": "question",
       "kind": "number",
-      "key": "endYear",
       "label": "Year you stopped or will retire",
       "required": {
         "value": true,
@@ -237,10 +233,9 @@
       ]
     },
     {
-      "id": "nopayMonths",
+      "id": "nopay-months",
       "type": "question",
       "kind": "number",
-      "key": "nopayMonths",
       "label": "Months of no-pay leave (optional)",
       "required": {
         "value": false,
@@ -265,7 +260,6 @@
       "id": "salary",
       "type": "question",
       "kind": "number",
-      "key": "salary",
       "label": "Last annual salary (BDS$)",
       "required": {
         "value": true,
@@ -295,13 +289,13 @@
                 "op": "multiply",
                 "args": [
                   {
-                    "answer": "endYear"
+                    "answer": "end-year"
                   },
                   12
                 ]
               },
               {
-                "answer": "endMonth"
+                "answer": "end-month"
               }
             ]
           },
@@ -312,13 +306,13 @@
                 "op": "multiply",
                 "args": [
                   {
-                    "answer": "startYear"
+                    "answer": "start-year"
                   },
                   12
                 ]
               },
               {
-                "answer": "startMonth"
+                "answer": "start-month"
               }
             ]
           }
@@ -326,21 +320,21 @@
       }
     },
     {
-      "id": "noPay",
+      "id": "no-pay",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "coalesce",
         "args": [
           {
-            "answer": "nopayMonths"
+            "answer": "nopay-months"
           },
           0
         ]
       }
     },
     {
-      "id": "netService",
+      "id": "net-service",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -350,7 +344,7 @@
             "value": "elapsed"
           },
           {
-            "value": "noPay"
+            "value": "no-pay"
           }
         ]
       }
@@ -367,7 +361,7 @@
             "op": "min",
             "args": [
               {
-                "value": "netService"
+                "value": "net-service"
               },
               600
             ]
@@ -376,7 +370,7 @@
       }
     },
     {
-      "id": "fullAnnual",
+      "id": "full-annual",
       "type": "calculated",
       "valueType": "number",
       "expression": {
@@ -398,42 +392,42 @@
       }
     },
     {
-      "id": "fullMonthly",
+      "id": "full-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "divide",
         "args": [
           {
-            "value": "fullAnnual"
+            "value": "full-annual"
           },
           12
         ]
       }
     },
     {
-      "id": "reducedAnnual",
+      "id": "reduced-annual",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "multiply",
         "args": [
           {
-            "value": "fullAnnual"
+            "value": "full-annual"
           },
           0.75
         ]
       }
     },
     {
-      "id": "reducedMonthly",
+      "id": "reduced-monthly",
       "type": "calculated",
       "valueType": "number",
       "expression": {
         "op": "divide",
         "args": [
           {
-            "value": "reducedAnnual"
+            "value": "reduced-annual"
           },
           12
         ]
@@ -450,7 +444,7 @@
             "op": "divide",
             "args": [
               {
-                "value": "fullAnnual"
+                "value": "full-annual"
               },
               4
             ]
@@ -475,7 +469,7 @@
           "actions": [
             {
               "type": "error",
-              "target": "endYear",
+              "target": "end-year",
               "message": "The date you stopped must be after the date you started"
             }
           ]
@@ -485,7 +479,7 @@
           "when": {
             "op": "gte",
             "left": {
-              "value": "noPay"
+              "value": "no-pay"
             },
             "right": {
               "value": "elapsed"
@@ -494,7 +488,7 @@
           "actions": [
             {
               "type": "error",
-              "target": "nopayMonths",
+              "target": "nopay-months",
               "message": "Your no-pay leave must be less than your total months of service"
             }
           ]
@@ -523,7 +517,7 @@
           "when": {
             "op": "gt",
             "left": {
-              "value": "netService"
+              "value": "net-service"
             },
             "right": 600
           },
@@ -566,7 +560,7 @@
       "content": [
         "Full pension: ",
         {
-          "value": "fullAnnual",
+          "value": "full-annual",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -575,7 +569,7 @@
         },
         " a year, or ",
         {
-          "value": "fullMonthly",
+          "value": "full-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -592,7 +586,7 @@
       "content": [
         "Reduced pension: ",
         {
-          "value": "reducedAnnual",
+          "value": "reduced-annual",
           "format": {
             "type": "currency",
             "currency": "BBD",
@@ -601,7 +595,7 @@
         },
         " a year, or ",
         {
-          "value": "reducedMonthly",
+          "value": "reduced-monthly",
           "format": {
             "type": "currency",
             "currency": "BBD",

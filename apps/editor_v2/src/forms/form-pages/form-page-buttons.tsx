@@ -18,8 +18,15 @@ import { Input } from "../../ui/input";
 import { Popover } from "../../ui/popover";
 import { Tip } from "../../ui/tooltip";
 import { SsbField } from "../canvas/settings-controls";
-import { $pageBlocks, $isPageBreak, $setSettings, $settings } from "../canvas/form-nodes";
+import {
+  $pageBlocks,
+  $isPageBreak,
+  $setSettings,
+  $settings,
+  $takenIds,
+} from "../canvas/form-nodes";
 import { $ssbIds } from "../canvas/readable-ids";
+import { $renameNativeIds } from "../formats/native/native-copy";
 import { $native } from "../formats/native/native-state";
 import { checkId, RESERVED_PAGE_IDS, type Resolved } from "../model/identities";
 import { $pageRepeat, $repeatEnd } from "../repetition/repetition-queries";
@@ -43,6 +50,15 @@ type PageButtonAt = {
   /** Px from the editor's top, for buttons above a page break; undefined for the last page's, under the editor. */
   top?: number;
 };
+
+/** The page button's Page ID: a native page's id is renamed with every reference to it (#41), a legacy one's is a setting. */
+export function $setPageId(start: LexicalNode, pageId: string | undefined) {
+  const page = $native(start).page;
+
+  // A native id has no automatic value to go back to
+  if (!page) $setSettings(start, { pageId });
+  else if (pageId) $renameNativeIds(new Map([[page.id, pageId]]));
+}
 
 /**
  * Button text belongs to each page's first node: the form title on page 1, otherwise its page break.
@@ -72,14 +88,22 @@ export function $pageButtons() {
     const fallback = !before || $settings(before).confirmation ? "Submit" : "Continue";
     const label = typeof button === "string" && button.trim() ? button : fallback;
     const key = start.getKey();
-    const backLabel = $native(start).page?.navigation?.backLabel ?? "Back";
+    const native = $native(start).page;
+    const backLabel = native?.navigation?.backLabel ?? "Back";
     buttons.push({
       key,
       label,
       previous: start !== title,
       backLabel,
-      pageId: pages.get(key)!,
-      takenIds: [...pages].flatMap(([other, page]) => (other !== key ? [page.id] : [])),
+      ...(native
+        ? {
+            pageId: { id: native.id, pinned: true },
+            takenIds: [...$takenIds()].filter((id) => id !== native.id),
+          }
+        : {
+            pageId: pages.get(key)!,
+            takenIds: [...pages].flatMap(([other, page]) => (other !== key ? [page.id] : [])),
+          }),
       repeat: $pageRepeat(start),
       repeatEnd: $repeatEnd(start) ?? undefined,
       fallback,
@@ -197,7 +221,7 @@ function PageButton({ editor, button }: { editor: LexicalEditor; button: PageBut
         if (!editor.isEditable()) return;
         const node = $getNodeByKey(button.key);
 
-        if (node) $setSettings(node, { pageId });
+        if (node) $setPageId(node, pageId);
       },
       { tag: SKIP_DOM_SELECTION_TAG },
     );

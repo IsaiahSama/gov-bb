@@ -31,6 +31,16 @@ export function autoId(text: string, fallback: string, prefix: string) {
   return /^[0-9]/.test(value) ? prefix + value : value;
 }
 
+/** The first of base, base-2, base-3… not taken, which it then takes: the one suffix rule for every new id (#41). */
+export function claimId(base: string, taken: Set<string>) {
+  let id = base;
+
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  taken.add(id);
+
+  return id;
+}
+
 /** Fixed IDs claim first, then pins, so changing a title can never take an authored ID away. */
 export function resolveIds(
   items: IdItem[],
@@ -54,11 +64,8 @@ export function resolveIds(
 
   for (const { key, pinned, auto } of items) {
     if (resolved.has(key)) continue;
-    const base = pinned ?? auto;
-    let id = base;
+    const id = claimId(pinned ?? auto, taken);
 
-    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-    taken.add(id);
     resolved.set(key, {
       id,
       pinned: pinned !== undefined,

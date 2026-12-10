@@ -19,7 +19,8 @@ export type BlockMenuModel = {
   nested?: { host: string };
   /** Inputs only: the visible question label (or an unlabelled fallback) and type icon. */
   header?: { name: string; icon: ReactNode };
-  fieldId?: Resolved & { taken: string[] };
+  /** A native question's key, when it submits under another name than its id (#41). */
+  fieldId?: Resolved & { taken: string[]; key?: string };
   fieldArray?: { value?: FieldArray; auto: string };
   errors: BlockErrorMessage[];
   optionValues: {

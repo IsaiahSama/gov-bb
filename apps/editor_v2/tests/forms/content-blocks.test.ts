@@ -623,14 +623,14 @@ test("Address with country places Parish and Postcode after Barbados and owns th
   });
   editor.getEditorState().read(() => {
     const native = $getRoot().getChildren().map($native);
-    const country = native.find((value) => value.question?.key === "country")!.question!;
+    const country = native.find((value) => value.question?.id === "country")!.question!;
 
     const barbados = native.find(
       (value) => value.question?.id === country.id && value.option?.value === "barbados",
     )!.option!;
 
     const targets = ["parish", "postcode"].map(
-      (key) => native.find((value) => value.question?.key === key)!.question!,
+      (id) => native.find((value) => value.question?.id === id)!.question!,
     );
 
     expect(targets.every((question) => question.visible === false)).toBe(true);
