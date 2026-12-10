@@ -233,11 +233,18 @@ export function refusedId(native: NativeNodeData) {
  */
 export function $renameRefusedIds() {
   const taken = $takenIds(),
+    formKeys = $formKeys(),
     renamed = new Map<string, string>();
 
   for (const node of $getRoot().getChildren()) {
     const native = $native(node),
       id = refusedId(native);
+
+    // A page's or calculated value's id is its key too, so it avoids the form-level keys, bar its own (#42)
+    const own = native.page?.repeat?.key ?? native.calculated?.key,
+      keys = native.page || native.calculated ? new Set(formKeys) : undefined;
+
+    if (own) keys?.delete(own);
 
     if (id && !renamed.has(id))
       renamed.set(
@@ -251,6 +258,7 @@ export function $renameRefusedIds() {
             "block-",
           ),
           taken,
+          keys,
         ),
       );
   }

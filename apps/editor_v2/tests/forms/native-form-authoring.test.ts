@@ -267,6 +267,44 @@ test("a page made with --- is named from its title once the author leaves it, th
   }
 });
 
+test("a --- page named from its title, and a new calculated value, avoid the form-level keys (#42)", () => {
+  // The household page repeats under the key "members"
+  const editor = setup(nativeDefinition(repeat));
+
+  try {
+    dashPage(editor);
+    typeTitle(editor, "Members");
+    editElsewhere(editor);
+    expect(pageIds(editor).at(-1)).toBe("members-2");
+  } finally {
+    editor.dispose();
+  }
+
+  // The calculated value "score" submits under the key "calculated", the id a new one starts from
+  const keyed = structuredClone(form);
+  Object.assign(
+    nativeBlocks(keyed).find((block) => block.id === "score")!,
+    { key: "calculated" },
+  );
+  const calculated = setup(keyed);
+
+  try {
+    calculated.update(() => $getRoot().append($createWidgetNode("calculated-fields")), {
+      discrete: true,
+    });
+    expect(
+      nativeBlocks(exported(calculated)).flatMap((block) =>
+        block.type === "calculated" ? [[block.id, block.key]] : [],
+      ),
+    ).toEqual([
+      ["score", "calculated"],
+      ["calculated-2", undefined],
+    ]);
+  } finally {
+    calculated.dispose();
+  }
+});
+
 test("a --- page keeps a Page ID set before its title, and is named again after an undo (#41)", async () => {
   const editor = setup(),
     unregister = registerEditorHistory(editor);

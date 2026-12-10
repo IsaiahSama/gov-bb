@@ -352,6 +352,49 @@ test("a fragment inserted on another plain page keeps a key an earlier page subm
   }
 });
 
+test("an inserted keyless calculated value's id, its key too, avoids the form-level keys (#42)", () => {
+  const destination = {
+    ...structuredClone(emptyNativeForm),
+    steps: [
+      {
+        ...emptyNativeForm.steps[0]!,
+        elements: [
+          {
+            id: "score",
+            type: "calculated" as const,
+            valueType: "number" as const,
+            key: "total",
+            expression: 0,
+          },
+        ],
+      },
+    ],
+  };
+
+  const editor = nativeHost(govbbFormEditor, destination),
+    entry = fragment([{ id: "total", type: "calculated", valueType: "number", expression: 1 }]);
+
+  try {
+    editor.update(
+      () =>
+        $getRoot().append(
+          ...$instantiateRegistryEntry(prepareRegistryEntry(entry, govbbFormEditor)),
+        ),
+      { discrete: true },
+    );
+    expect(
+      nativeBlocks(nativeOutput(editor)).flatMap((block) =>
+        block.type === "calculated" ? [[block.id, block.key]] : [],
+      ),
+    ).toEqual([
+      ["score", "total"],
+      ["total-2", undefined],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("multiple copies created in one editor update allocate keys from pending live insertions", () => {
   const editor = nativeHost(),
     entry = fragment([question({ id: "name", key: "name", kind: "text", label: "Name" })]);

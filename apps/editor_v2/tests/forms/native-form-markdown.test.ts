@@ -201,6 +201,93 @@ test("a saved draft holding ids v2 refuses opens with readable ids, as a migrati
   }
 });
 
+test("a refused page id renamed from its title avoids the form-level keys, a calculated one bar its own (#42)", async () => {
+  const { govbbFormCodec } = await import("../../src/presets/govbb-form");
+
+  const imported = formSchemaToLexical(
+    {
+      schemaVersion: 2,
+      id: "saved-draft",
+      title: "Saved draft",
+      mode: "application",
+      locale: "en-BB",
+      timeZone: "America/Barbados",
+      settings: { visibility: "draft", hiddenAnswers: "retain" },
+      steps: [
+        {
+          id: "details",
+          type: "page",
+          role: "questions",
+          title: "Details",
+          elements: [
+            {
+              id: "total",
+              type: "calculated",
+              valueType: "number",
+              key: "total-staff",
+              submit: true,
+              expression: 1,
+            },
+          ],
+        },
+        {
+          id: "household",
+          type: "page",
+          role: "questions",
+          title: "Household",
+          repeat: { key: "members", min: 1, addLabel: "Add another member" },
+          elements: [{ id: "member", type: "question", kind: "text", label: "Member" }],
+        },
+        { id: "extra", type: "page", role: "questions", title: "Members", elements: [] },
+      ],
+    },
+    govbbFormEditor,
+  );
+
+  if (imported.status !== "ready") throw new Error("Draft did not import");
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    // Ids from before #41: the page titled "Members" and the calculated value get readable ones on opening
+    editor.update(
+      () =>
+        $renameNativeIds(
+          new Map([
+            ["extra", "61a55826-df3a-4f24-984e-c5b76e501821"],
+            ["total", "total:staff"],
+          ]),
+        ),
+      { discrete: true },
+    );
+
+    const prepared = govbbFormCodec.prepare(
+      lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
+    );
+
+    expect(prepared.migrated).toBe(true);
+    const opened = createHeadlessEditor(govbbFormEditor, prepared.state);
+
+    try {
+      const exported = lexicalToFormSchema(opened.getEditorState(), govbbFormEditor, opened);
+      expect(exported.diagnostics).toEqual([]);
+      // "members" is the household page's key; "total-staff" is the calculated value's own
+      expect(exported.schema!.steps.map((step) => step.id)).toEqual([
+        "details",
+        "household",
+        "members-2",
+      ]);
+      expect(exported.schema!.steps[0]!.elements[0]).toMatchObject({
+        id: "total-staff",
+        key: "total-staff",
+      });
+    } finally {
+      opened.dispose();
+    }
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("native confirmation Markdown retains the form IDs and content", () => {
   const imported = formSchemaToLexical(identity, govbbFormEditor);
 
