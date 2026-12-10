@@ -59,8 +59,8 @@ Drafts have a **7-day inactivity TTL**. A daily cron job (`@Cron(EVERY_DAY_AT_MI
 
 Submission semantics:
 
-- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key returns the original submission (`200`) or `202` if it is still being processed.
-- **Optimistic concurrency.** The insert is protected by a `SELECT … FOR UPDATE` transaction so two in-flight retries cannot create duplicate rows.
+- **Idempotency.** The `Idempotency-Key` header is mandatory and stored uniquely. A retry with the same key for the same form returns the original submission (`200`) or `202` if it is still being processed; a key already used by another form gets `409` (#182).
+- **Optimistic concurrency.** The insert is a plain insert backed by the unique constraint on the key, so two in-flight retries cannot create duplicate rows: the loser replays the winner's row and runs no side effects.
 - **Validation.** The submission pipeline runs in this order:
   1. **Shape expansion** — `expandSubmission` walks the contract and the payload to produce instance lists for repeatable steps, surfacing shape errors (e.g. instance count > step `max`).
   2. **Condition evaluation** — `evaluateFormConditions` (from `@govtech-bb/form-conditions`) computes the set of active vs hidden steps and fields, including per-instance visibility for repeatable steps.
