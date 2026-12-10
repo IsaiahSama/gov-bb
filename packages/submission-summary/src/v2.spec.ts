@@ -188,14 +188,23 @@ describe("buildSubmissionSectionsV2", () => {
           question("large", { kind: "number", config: { step: 1e-7 } }),
           // toFixed throws past 100 places.
           question("tiny", { kind: "number", config: { step: 1e-101 } }),
+          // String() writes an exponent, which takes no padding.
+          question("huge", { kind: "number", config: { step: 0.01 } }),
         ]),
       ],
-      { money: { large: "1234567890.1", tiny: "2400" } },
+      {
+        money: {
+          large: "1234567890.1",
+          tiny: "2400",
+          huge: "1000000000000000000000",
+        },
+      },
     );
 
     expect(section.fields.map((f) => f.value)).toEqual([
       "1234567890.1000000",
       `2400.${"0".repeat(101)}`,
+      "1e+21",
     ]);
   });
 
