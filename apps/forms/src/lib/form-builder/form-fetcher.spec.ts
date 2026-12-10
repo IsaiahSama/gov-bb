@@ -19,6 +19,7 @@ vi.mock("@forms/form-api", () => ({
 import { fetchContract } from "./form-fetcher";
 import { fetchFormDefinition } from "@forms/form-api";
 import type { ClientServiceContract } from "@forms/types";
+import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
 
 const mockFetchFormDefinition = fetchFormDefinition as Mock;
 
@@ -134,5 +135,10 @@ describe("fetchContract(<real-id>)", () => {
       name: "FormFetchError",
       status: 404,
     });
+  });
+
+  it("returns a v2 contract as served, without v1's locale mapping (#46)", async () => {
+    mockFetchFormDefinition.mockResolvedValue(v2MinimalContract);
+    await expect(fetchContract("v2-minimal")).resolves.toBe(v2MinimalContract);
   });
 });

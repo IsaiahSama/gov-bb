@@ -35,6 +35,7 @@ import type {
   FormMeta,
 } from "@forms/types";
 import { getJourneyId } from "../analytics";
+import v2MinimalContract from "../../../contracts/v2-minimal-contract.json";
 
 // No journey ID unless a test sets one.
 vi.mock("../analytics", () => ({ getJourneyId: vi.fn() }));
@@ -237,6 +238,39 @@ describe("fetchFormDefinition", () => {
       expect(fetchOptions.cache).toBe("no-cache");
     },
   );
+});
+
+describe("fetchFormDefinition by schemaVersion (#46)", () => {
+  it("reads a contract with no schemaVersion as v1, untagged", async () => {
+    mockFetch.mockResolvedValue(makeOkResponse(minimalServiceContract));
+    const result = await fetchFormDefinition("test-form");
+    expect(result).not.toHaveProperty("schemaVersion");
+  });
+
+  it("parses the minimal v2 fixture with the served v2 schema, tagged schemaVersion 2", async () => {
+    mockFetch.mockResolvedValue(makeOkResponse(v2MinimalContract));
+    const result = await fetchFormDefinition("v2-minimal");
+    expect(result).toEqual(v2MinimalContract);
+    expect(result).toHaveProperty("schemaVersion", 2);
+  });
+
+  it.each([
+    ["an unknown schemaVersion", { ...v2MinimalContract, schemaVersion: 3 }],
+    ["schemaVersion 1", { ...minimalServiceContract, schemaVersion: 1 }],
+    [
+      "a v2 definition's server-only settings.visibility",
+      {
+        ...v2MinimalContract,
+        settings: { ...v2MinimalContract.settings, visibility: "public" },
+      },
+    ],
+  ])("throws FormFetchError (the error page) for %s", async (_case, data) => {
+    mockFetch.mockResolvedValue(makeOkResponse(data));
+    await expect(fetchFormDefinition("test-form")).rejects.toMatchObject({
+      name: "FormFetchError",
+      status: 400,
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -645,6 +645,25 @@ describe("Route.loader", () => {
       "s3cret",
     );
   });
+
+  it("shows the error page for a v2 contract and never reads or builds a FormMeta (#46)", async () => {
+    const { formMetaQueryOptions } = vi.mocked(formsLibMock);
+    formMetaQueryOptions.mockClear();
+    const mockQueryClient = {
+      ensureQueryData: vi
+        .fn()
+        .mockResolvedValue({ schemaVersion: 2, id: "test-form" }),
+    };
+    await expect(
+      Route.loader({
+        params: { formId: "test-form" },
+        context: { queryClient: mockQueryClient },
+        deps: { preview: undefined },
+      } as any),
+    ).rejects.toBeInstanceOf(FormFetchError);
+    expect(mockQueryClient.ensureQueryData).toHaveBeenCalledTimes(1);
+    expect(formMetaQueryOptions).not.toHaveBeenCalled();
+  });
 });
 
 describe("Route.loader on a feedback form", () => {

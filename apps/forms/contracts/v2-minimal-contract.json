@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 2,
+  "id": "v2-minimal",
+  "title": "Minimal v2 form",
+  "mode": "application",
+  "locale": "en-GB",
+  "timeZone": "America/Barbados",
+  "settings": { "hiddenAnswers": "retain" },
+  "steps": [
+    {
+      "id": "your-details",
+      "role": "questions",
+      "title": "Your details",
+      "elements": [
+        {
+          "type": "question",
+          "id": "full-name",
+          "kind": "text",
+          "label": "Full name"
+        }
+      ]
+    },
+    {
+      "id": "check-your-answers",
+      "role": "review",
+      "title": "Check your answers",
+      "elements": []
+    },
+    {
+      "id": "submission-confirmation",
+      "role": "confirmation",
+      "title": "Application submitted",
+      "elements": []
+    }
+  ],
+  "requiresPayment": false
+}

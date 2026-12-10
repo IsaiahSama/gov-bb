@@ -88,6 +88,11 @@ export const Route = createFileRoute("/forms/$formId/")({
     const clientContract = await queryClient.ensureQueryData(
       contractQueryOptions(params.formId, deps.preview),
     );
+    // A v2 contract shows the error page until the v2 renderer lands (#50),
+    // so nothing half-renders. It never reaches the FormMeta tier (#46).
+    if ("schemaVersion" in clientContract) {
+      throw new FormFetchError("This form can't be shown yet.", 501);
+    }
     // Analytics events tag the form with the category the API sends (#3250).
     rememberFormCategory(clientContract.formId, clientContract.category);
 

@@ -27,6 +27,7 @@
 
 import { queryOptions } from "@tanstack/react-query";
 import type { ClientServiceContract, FormMeta } from "@forms/types";
+import type { v2 } from "@govtech-bb/form-types";
 import { fetchContract } from "./form-fetcher";
 
 // ---------------------------------------------------------------------------
@@ -102,9 +103,19 @@ export const contractQueryOptions = (formId: string, preview?: string) => {
   // Treat an empty/blank ?preview= the same as absent, so the cache key and the
   // header guard can never disagree.
   const previewToken = normalizePreviewToken(preview);
-  return queryOptions<ClientServiceContract>({
+  return queryOptions<ClientServiceContract | v2.ServedForm>({
     queryKey: [CONTRACT_CACHE_KEY, formId, previewToken ?? null] as const,
-    queryFn: () => fetchContract(formId, previewToken),
+    queryFn: async ({ client }) => {
+      const contract = await fetchContract(formId, previewToken);
+      // A FormMeta is built only from a v1 contract. Drop it when the form
+      // turns v2, so a later v1 contract gets a fresh one (#46).
+      if ("schemaVersion" in contract) {
+        client.removeQueries({
+          queryKey: formSchemaCacheKey(formId, previewToken),
+        });
+      }
+      return contract;
+    },
     staleTime: 60_000,
     gcTime: 10 * 60_000,
   });

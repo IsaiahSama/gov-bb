@@ -3,6 +3,7 @@ import {
   assembleStepKeyedValues,
   isSubmittableValue,
   serviceContractSchema,
+  v2,
   type StepFieldEntry,
 } from "@govtech-bb/form-types";
 import { stepFieldIdConcactenator } from "../form-builder/field-mapper";
@@ -139,10 +140,15 @@ const makeFetch = async <T extends ApiResponse>(
   return { body, response };
 };
 
+/**
+ * A served contract, tagged by its own `schemaVersion` (#46): a v1 contract
+ * has none, a v2 one carries `schemaVersion: 2`. Each is parsed with its own
+ * schema, and any other `schemaVersion` fails v2's parse.
+ */
 export const fetchFormDefinition = async (
   contractId: string,
   preview?: string,
-): Promise<ServiceContract> => {
+): Promise<ServiceContract | v2.ServedForm> => {
   // `?preview=` → X-Recipe-Preview (visibility bypass, published recipe),
   // validated server-side against RECIPE_PREVIEW_TOKEN (#1682).
   const headers: Record<string, string> = {};
@@ -160,8 +166,9 @@ export const fetchFormDefinition = async (
   );
 
   try {
-    const contract: ServiceContract = serviceContractSchema.parse(body.data);
-    return contract;
+    return v2.formSchemaVersion(body.data) === 2
+      ? v2.servedFormSchema.parse(body.data)
+      : serviceContractSchema.parse(body.data);
   } catch {
     throw new FormFetchError(
       "The form fetched is of an incorrect format and can not be parsed.",
