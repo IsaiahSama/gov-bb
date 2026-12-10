@@ -788,6 +788,9 @@ describe("RecipeFileLoaderService", () => {
       expect(loader.findByFormId({ formId: "passport-renewal" })?.formId).toBe(
         "passport-renewal",
       );
+      expect(loader.findV2ByFormId({ formId: "passport-renewal" })).toBeNull();
+      expect(loader.findV2ByFormId({ formId: V2_ID })?.id).toBe(V2_ID);
+      expect(loader.findV2ByFormId({ formId: "ghost" })).toBeNull();
     });
 
     it.each<

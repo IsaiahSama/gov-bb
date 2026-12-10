@@ -20,7 +20,7 @@ import type { FormReferencePrefix } from "./reference-prefix-audit";
 @Injectable()
 export class ReferencePrefixAuditService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ReferencePrefixAuditService.name);
-  /** Populated at boot; surfaced for the monitoring endpoint and tests. */
+  /** Populated by each audit; surfaced for the monitoring endpoint and tests. */
   issues: string[] = [];
 
   constructor(
@@ -34,7 +34,7 @@ export class ReferencePrefixAuditService implements OnApplicationBootstrap {
       ministryKeys = await this.formConfig.listMinistryKeysByForm();
     } catch (err) {
       this.logger.warn(
-        `[reference-prefix] audit skipped — could not read mda_contact at boot: ${
+        `[reference-prefix] audit skipped — could not read mda_contact: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );

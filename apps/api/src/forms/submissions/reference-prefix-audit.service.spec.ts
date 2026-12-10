@@ -86,10 +86,12 @@ describe("ReferencePrefixAuditService", () => {
 
     /**
      * A set of a v1 recipe and #5's worked example (#88), a v2 form whose
-     * CAMS connector declares `mdaCode`, as the loader serves it.
+     * CAMS connector declares `mdaCode`, with `first` ahead of its
+     * processors, as the loader serves it.
      */
     async function formSet(
       mdaCode: string,
+      first: unknown[] = [],
     ): Promise<Map<string, LoadedDefinition>> {
       const recipe = JSON.parse(
         fs.readFileSync(
@@ -101,6 +103,7 @@ describe("ReferencePrefixAuditService", () => {
       definition.processors.find(
         (p: { type: string }) => p.type === "cams",
       ).config.mdaCode = mdaCode;
+      definition.processors.unshift(...first);
       return new Map([
         [V1_ID, parseDefinition(recipe, V1_ID)],
         [V2_ID, parseDefinition(definition, V2_ID)],
@@ -122,6 +125,25 @@ describe("ReferencePrefixAuditService", () => {
     it("reads a v2 form's MDA code off its CAMS connector", async () => {
       const loader = emptyLoader();
       loader.replaceAll(await formSet("MHO"));
+      const service = new ReferencePrefixAuditService(loader, formConfig);
+
+      await service.onApplicationBootstrap();
+
+      expect(service.issues).toEqual([
+        `ministry "health" has conflicting mdaCodes: MOH (${V1_ID}) vs MHO (${V2_ID})`,
+      ]);
+    });
+
+    it("reads the connector's MDA code past a generic webhook ahead of it", async () => {
+      const loader = emptyLoader();
+      loader.replaceAll(
+        await formSet("MHO", [
+          {
+            type: "webhook",
+            config: { url: "https://hooks.example.com/x" },
+          },
+        ]),
+      );
       const service = new ReferencePrefixAuditService(loader, formConfig);
 
       await service.onApplicationBootstrap();
