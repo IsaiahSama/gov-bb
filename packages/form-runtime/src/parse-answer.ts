@@ -66,7 +66,7 @@ const blank = (raw: unknown) =>
   (typeof raw === "string" && raw.trim() === "");
 
 // The day must survive the round trip: 31 February would come back as March.
-const isDate = (raw: unknown): raw is string => {
+export const isDate = (raw: unknown): raw is string => {
   if (typeof raw !== "string" || !DATE.test(raw)) return false;
   const date = new Date(`${raw}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(raw);
