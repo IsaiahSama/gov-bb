@@ -1,0 +1,414 @@
+import {
+  serializeRecipe,
+  v2,
+  type ServiceContractRecipe,
+} from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import {
+  convertRecipe,
+  InvalidConversionError,
+  UnsupportedConstructError,
+} from "./index";
+
+// No recipe in the repo uses only S1's constructs (every one has processors,
+// a named component ref or behaviours), so this minimal fixture stands in.
+const recipe = (rest: Partial<ServiceContractRecipe> = {}) =>
+  ({
+    formId: "apply-for-a-thing",
+    title: "Apply for a thing",
+    description: "Use this form to\n apply.",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-02T00:00:00.000Z",
+    steps: [
+      {
+        stepId: "bedrooms",
+        title: "Bedrooms",
+        description: "Tell us about the house.",
+        elements: [
+          {
+            ref: "components/generic-radio",
+            overrides: {
+              fieldId: "bedrooms",
+              label: "How many bedrooms?",
+              options: [
+                { label: "2 bedroom", value: "2-bedroom" },
+                { label: "Other", value: "other" },
+              ],
+              validations: {
+                required: { value: true, error: "Select how many bedrooms" },
+              },
+            },
+          },
+          {
+            ref: "components/generic-text",
+            overrides: {
+              fieldId: "notes",
+              label: "Notes",
+              validations: { required: { value: false } },
+            },
+          },
+        ],
+      },
+      {
+        stepId: "declaration",
+        title: "Declaration",
+        elements: [
+          {
+            ref: "components/generic-checkbox",
+            overrides: {
+              fieldId: "confirm",
+              label: "Declaration",
+              options: [{ label: "I confirm", value: "confirmed" }],
+              validations: {
+                required: { value: true, error: "Confirm the declaration" },
+              },
+            },
+          },
+        ],
+      },
+      { stepId: "submission-confirmation", title: "Sent", elements: [] },
+    ],
+    ...rest,
+  }) as ServiceContractRecipe;
+
+const expected: v2.FormDefinition = {
+  schemaVersion: 2,
+  id: "apply-for-a-thing",
+  title: "Apply for a thing",
+  description: "Use this form to apply.",
+  mode: "application",
+  locale: "en-GB",
+  timeZone: "America/Barbados",
+  settings: { visibility: "preview", hiddenAnswers: "retain" },
+  steps: [
+    {
+      id: "bedrooms",
+      title: "Bedrooms",
+      description: "Tell us about the house.",
+      role: "questions",
+      elements: [
+        {
+          type: "question",
+          id: "bedrooms-question",
+          key: "bedrooms",
+          kind: "choice",
+          label: "How many bedrooms?",
+          required: { value: true, message: "Select how many bedrooms" },
+          options: [
+            { id: "bedroom-2", label: "2 bedroom", value: "2-bedroom" },
+            { id: "other", label: "Other", value: "other" },
+          ],
+          config: { selection: "single", presentation: "radio" },
+        },
+        { type: "question", id: "notes", kind: "text", label: "Notes" },
+      ],
+    },
+    {
+      id: "check-your-answers",
+      title: "Check your answers",
+      description:
+        "Review all the information you have provided before submitting your application.",
+      role: "review",
+      elements: [],
+    },
+    {
+      id: "declaration",
+      title: "Declaration",
+      role: "declaration",
+      elements: [
+        {
+          type: "question",
+          id: "confirm",
+          kind: "choice",
+          label: "Declaration",
+          required: { value: true, message: "Confirm the declaration" },
+          options: [
+            { id: "confirmed", label: "I confirm", value: "confirmed" },
+          ],
+          config: { selection: "single", presentation: "checkboxes" },
+        },
+      ],
+    },
+    {
+      id: "submission-confirmation",
+      title: "Sent",
+      role: "confirmation",
+      elements: [],
+    },
+  ],
+};
+
+const stepIds = (r: ServiceContractRecipe) =>
+  convertRecipe(r).definition.steps.map(({ id }) => id);
+
+describe("convertRecipe", () => {
+  it("converts the form, its pages and inline questions", () => {
+    expect(convertRecipe(recipe()).definition).toEqual(expected);
+  });
+
+  it("passes the gate: the schema and the definition validator", () => {
+    const { definition } = convertRecipe(recipe());
+    expect(v2.formDefinitionSchema.safeParse(definition).success).toBe(true);
+    expect(v2.validateDefinition(definition, REGISTRY_COMPONENTS_V2)).toEqual(
+      [],
+    );
+  });
+
+  it("gives the same bytes twice, already in canonical form", () => {
+    const bytes = serializeRecipe(convertRecipe(recipe()).definition);
+    expect(serializeRecipe(convertRecipe(recipe()).definition)).toBe(bytes);
+    expect(
+      JSON.stringify(convertRecipe(recipe()).definition, null, 2) + "\n",
+    ).toBe(bytes);
+  });
+
+  it("reports the id map and the renames", () => {
+    const { ids, renames } = convertRecipe(recipe());
+    expect(ids).toEqual([
+      { stepId: "bedrooms", id: "bedrooms", key: "bedrooms" },
+      {
+        stepId: "bedrooms",
+        fieldId: "bedrooms",
+        id: "bedrooms-question",
+        key: "bedrooms",
+      },
+      { stepId: "bedrooms", fieldId: "notes", id: "notes", key: "notes" },
+      { stepId: "declaration", id: "declaration", key: "declaration" },
+      {
+        stepId: "declaration",
+        fieldId: "confirm",
+        id: "confirm",
+        key: "confirm",
+      },
+      {
+        stepId: "submission-confirmation",
+        id: "submission-confirmation",
+        key: "submission-confirmation",
+      },
+    ]);
+    expect(renames).toEqual([
+      {
+        what: "question",
+        stepId: "bedrooms",
+        fieldId: "bedrooms",
+        id: "bedrooms-question",
+      },
+      {
+        what: "option",
+        stepId: "bedrooms",
+        fieldId: "bedrooms",
+        value: "2-bedroom",
+        id: "bedroom-2",
+      },
+    ]);
+  });
+
+  describe("settings", () => {
+    it.each([
+      ["no meta", undefined, "preview"],
+      ["meta with no visibility", {}, "preview"],
+      ["meta.visibility", { visibility: "maintenance" }, "maintenance"],
+    ] as const)("%s → %s", (_, meta, visibility) => {
+      const r = recipe(meta && { meta: meta as ServiceContractRecipe["meta"] });
+      expect(convertRecipe(r).definition.settings.visibility).toBe(visibility);
+    });
+
+    it("carries the closing date and the contact", () => {
+      const contactDetails = { title: "Ministry", email: "help@gov.bb" };
+      const { settings } = convertRecipe(
+        recipe({
+          meta: {
+            visibility: "public",
+            closingDateTime: "2027-01-01T00:00:00-04:00",
+          },
+          contactDetails,
+        }),
+      ).definition;
+      expect(settings).toEqual({
+        visibility: "public",
+        hiddenAnswers: "retain",
+        closingDateTime: "2027-01-01T00:00:00-04:00",
+        contact: contactDetails,
+      });
+    });
+  });
+
+  describe("the review page", () => {
+    const [questions, declaration, confirmation] = recipe().steps;
+
+    it("is added before the confirmation page when there is no declaration", () => {
+      expect(stepIds(recipe({ steps: [questions!, confirmation!] }))).toEqual([
+        "bedrooms",
+        "check-your-answers",
+        "submission-confirmation",
+      ]);
+    });
+
+    it("keeps an authored check-your-answers, and adds none", () => {
+      const review = {
+        stepId: "check-your-answers",
+        title: "Check it",
+        elements: [],
+      };
+      const { steps } = convertRecipe(
+        recipe({ steps: [questions!, review, declaration!, confirmation!] }),
+      ).definition;
+      expect(steps.map(({ id, role }) => [id, role])).toEqual([
+        ["bedrooms", "questions"],
+        ["check-your-answers", "review"],
+        ["declaration", "declaration"],
+        ["submission-confirmation", "confirmation"],
+      ]);
+      expect(steps[1]!.title).toBe("Check it");
+    });
+
+    it("carries the confirmation page's hideReferenceNumber", () => {
+      const steps = [
+        questions!,
+        { ...confirmation!, hideReferenceNumber: true },
+      ];
+      expect(convertRecipe(recipe({ steps })).definition.steps[2]).toEqual({
+        id: "submission-confirmation",
+        title: "Sent",
+        role: "confirmation",
+        hideReferenceNumber: true,
+        elements: [],
+      });
+    });
+  });
+
+  describe("refuses a later slice's construct at its path", () => {
+    const [questions, declaration, confirmation] = recipe().steps;
+    const withStep = (step: object) =>
+      recipe({
+        steps: [
+          step as ServiceContractRecipe["steps"][number],
+          declaration!,
+          confirmation!,
+        ],
+      });
+    const withElement = (element: object) =>
+      withStep({ ...questions!, elements: [element] });
+
+    it.each<[string, ServiceContractRecipe, string, (string | number)[]]>([
+      [
+        "processors (#263)",
+        recipe({ processors: [{ type: "email" } as never] }),
+        "processors",
+        ["processors"],
+      ],
+      [
+        "catchment routing (#263)",
+        recipe({
+          catchmentRouting: { coordinatesField: "a.b", parishField: "a.c" },
+        }),
+        "catchmentRouting",
+        ["catchmentRouting"],
+      ],
+      [
+        "a named component ref (#262)",
+        withElement({ ref: "components/confirmation" }),
+        "components/confirmation",
+        ["steps", 0, "elements", 0, "ref"],
+      ],
+      [
+        "a block ref (#267)",
+        withElement({ ref: "blocks/personal-information" }),
+        "blocks/personal-information",
+        ["steps", 0, "elements", 0, "ref"],
+      ],
+      [
+        "markdownContent (#262)",
+        withStep({ ...questions!, markdownContent: "# Hi" }),
+        "markdownContent",
+        ["steps", 0, "markdownContent"],
+      ],
+      [
+        "step behaviours (#264, #265)",
+        withStep({ ...questions!, behaviours: [] }),
+        "behaviours",
+        ["steps", 0, "behaviours"],
+      ],
+      [
+        "field behaviours (#264)",
+        withElement({
+          ref: "components/generic-text",
+          overrides: { fieldId: "x", behaviours: [] },
+        }),
+        "behaviours",
+        ["steps", 0, "elements", 0, "overrides", "behaviours"],
+      ],
+      [
+        "a cross-field rule (#266)",
+        withElement({
+          ref: "components/generic-number",
+          overrides: {
+            fieldId: "x",
+            validations: { min: { referenceFieldId: "y" } },
+          },
+        }),
+        "min.referenceFieldId",
+        [
+          "steps",
+          0,
+          "elements",
+          0,
+          "overrides",
+          "validations",
+          "min",
+          "referenceFieldId",
+        ],
+      ],
+      [
+        "a field id on two steps (#267)",
+        recipe({
+          steps: [
+            questions!,
+            {
+              stepId: "more",
+              title: "More",
+              elements: [
+                {
+                  ref: "components/generic-text",
+                  overrides: { fieldId: "notes" },
+                },
+              ],
+            },
+            declaration!,
+            confirmation!,
+          ],
+        }),
+        "field id on two steps",
+        ["steps", 1, "elements", 0, "overrides", "fieldId"],
+      ],
+    ])("%s", (_, r, construct, path) => {
+      expect(() => convertRecipe(r)).toThrow(
+        expect.objectContaining({
+          name: "UnsupportedConstructError",
+          construct,
+          path,
+        }),
+      );
+    });
+
+    it("throws an UnsupportedConstructError", () => {
+      expect(() =>
+        convertRecipe(recipe({ processors: [{} as never] })),
+      ).toThrow(UnsupportedConstructError);
+    });
+  });
+
+  it("refuses a definition the validator rejects", () => {
+    const bad = recipe({
+      steps: [
+        {
+          stepId: "a",
+          title: "A",
+          elements: [{ ref: "components/generic-radio" }],
+        },
+        recipe().steps[2]!,
+      ],
+    });
+    expect(() => convertRecipe(bad)).toThrow(InvalidConversionError);
+  });
+});

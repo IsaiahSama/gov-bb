@@ -28,6 +28,9 @@
       ],
       "@govtech-bb/form-runtime": ["../../packages/form-runtime/src/index.ts"],
       "@govtech-bb/registry": ["../../packages/registry/src/index.ts"],
+      "@govtech-bb/recipe-converter": [
+        "../../packages/recipe-converter/src/index.ts"
+      ],
       "@govtech-bb/submission-summary": [
         "../../packages/submission-summary/src/index.ts"
       ],
@@ -55,6 +58,10 @@
     },
     {
       "path": "../../packages/registry"
+    },
+    // Specs only, for now (#261).
+    {
+      "path": "../../packages/recipe-converter"
     },
     {
       "path": "../../packages/submission-summary"

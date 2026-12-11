@@ -1,0 +1,24 @@
+{
+  // The build and the projects that reference this one. The specs are
+  // type-checked by tsconfig.spec.json.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "outDir": "./dist",
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "verbatimModuleSyntax": false,
+    // editor_v2 type-checks workspace source under this flag (#37, #268).
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "src/**/*.spec.ts"],
+  "references": [
+    {
+      "path": "../form-types"
+    },
+    {
+      "path": "../registry"
+    }
+  ]
+}

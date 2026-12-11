@@ -1,0 +1,18 @@
+{
+  "name": "recipe-converter",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/recipe-converter/src",
+  "projectType": "library",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "packages/recipe-converter/dist",
+        "tsConfig": "packages/recipe-converter/tsconfig.json",
+        "main": "packages/recipe-converter/src/index.ts"
+      }
+    }
+  },
+  "tags": []
+}

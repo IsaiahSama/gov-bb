@@ -1,0 +1,17 @@
+{
+  "name": "@govtech-bb/recipe-converter",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "scripts": {
+    "test": "vitest run",
+    "lint:fix": "oxlint --fix",
+    "test:oxlint": "oxlint",
+    "test:types": "tsc -p tsconfig.spec.json"
+  },
+  "dependencies": {
+    "@govtech-bb/form-types": "workspace:*",
+    "@govtech-bb/registry": "workspace:*"
+  }
+}

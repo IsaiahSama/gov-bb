@@ -27,6 +27,7 @@ COPY --chown=app:app packages/form-conditions/package.json packages/form-conditi
 COPY --chown=app:app packages/form-runtime/package.json packages/form-runtime/
 COPY --chown=app:app packages/form-types/package.json packages/form-types/
 COPY --chown=app:app packages/form-validation/package.json packages/form-validation/
+COPY --chown=app:app packages/recipe-converter/package.json packages/recipe-converter/
 COPY --chown=app:app packages/registry/package.json packages/registry/
 COPY --chown=app:app packages/submission-summary/package.json packages/submission-summary/
 COPY --chown=app:app packages/umami-analytics/package.json packages/umami-analytics/
