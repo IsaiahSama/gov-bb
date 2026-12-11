@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
+  $createParagraphNode,
   $createTextNode,
   $getRoot,
   $getSelection,
@@ -23,7 +24,13 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual, remapNativeForm } from "../../src/forms/formats/native/schema";
 import { $native, $setNative } from "../../src/forms/formats/native/native-state";
-import { $canHide, $createBulletNode, $depth, $setDepth } from "../../src/forms/canvas/form-nodes";
+import {
+  $canHide,
+  $createBulletNode,
+  $depth,
+  $setDepth,
+  $turnInto,
+} from "../../src/forms/canvas/form-nodes";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
 import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { polyclinicContactNote } from "../../src/forms/content/list-nodes";
@@ -114,21 +121,26 @@ function throughMarkdown(form: v2.FormDefinition) {
   const editor = open(form);
 
   try {
-    const restored = formMarkdownToLexical(
-      lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
-      govbbFormEditor,
-    );
-
-    expect(restored.diagnostics.filter(({ severity }) => severity === "fatal")).toEqual([]);
-    const reloaded = createHeadlessEditor(govbbFormEditor, restored.state!);
-
-    try {
-      return save(reloaded);
-    } finally {
-      reloaded.dispose();
-    }
+    return markdownOf(editor);
   } finally {
     editor.dispose();
+  }
+}
+
+/** The canvas's form after a trip through its Markdown. */
+function markdownOf(editor: ReturnType<typeof open>) {
+  const restored = formMarkdownToLexical(
+    lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor),
+    govbbFormEditor,
+  );
+
+  expect(restored.diagnostics.filter(({ severity }) => severity === "fatal")).toEqual([]);
+  const reloaded = createHeadlessEditor(govbbFormEditor, restored.state!);
+
+  try {
+    return save(reloaded);
+  } finally {
+    reloaded.dispose();
   }
 }
 
@@ -301,11 +313,81 @@ test("text on a context's line that gets past the canvas is refused at the list 
   }
 });
 
+// A context's line holds its list alone, so a line beside it starts a list of its own, and keeps its text
 test.each([
   [
-    "an item added after it",
-    () => contextLine().insertAfter($createBulletNode().append($createTextNode("Call us"))),
+    "a paragraph after the contact list turned into a bullet",
+    [
+      () =>
+        contextLine().insertAfter(
+          $createParagraphNode().append($createTextNode("Call the office")),
+        ),
+      () => $turnInto(contextLine().getNextSibling()!, "bullet"),
+    ],
   ],
+  [
+    "a bullet pasted after the contact list",
+    [
+      () =>
+        contextLine().insertAfter($createBulletNode().append($createTextNode("Call the office"))),
+    ],
+  ],
+  [
+    "a bullet pasted between the contact list's lead-in and its line",
+    [
+      () =>
+        contextLine().insertBefore($createBulletNode().append($createTextNode("Call the office"))),
+    ],
+  ],
+  [
+    "a bullet added after the contact list, then typed in",
+    [
+      () => contextLine().insertAfter($createBulletNode()),
+      // SAFETY: the line just added is a bullet, an element.
+      () => (contextLine().getNextSibling() as ElementNode).append($createTextNode("Call ")),
+      // SAFETY: as above.
+      () => (contextLine().getNextSibling() as ElementNode).append($createTextNode("the office")),
+    ],
+  ],
+])("%s keeps its text, as a list of its own (#271)", (_, changes) => {
+  const editor = open(worked());
+
+  try {
+    for (const change of changes) editor.update(change, { discrete: true });
+
+    editor.read(() => {
+      expect(lines("polyclinic-contact")).toHaveLength(1);
+      expect(
+        $getRoot()
+          .getChildren()
+          .filter((node) => node.getTextContent() === "Call the office"),
+      ).toHaveLength(1);
+    });
+
+    const exported = save(editor),
+      elements = exported.schema!.steps.flatMap(({ elements }) => elements),
+      at = elements.findIndex((element) => "id" in element && element.id === "polyclinic-contact");
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(listOf(exported.schema, "polyclinic-contact").config.items).toEqual({
+      context: "polyclinicContact",
+    });
+    expect(elements[at + 1]).toMatchObject({
+      type: "content",
+      kind: "list",
+      config: { items: [expect.objectContaining({ content: "Call the office" })] },
+    });
+
+    const markdown = markdownOf(editor);
+
+    expect(markdown.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(markdown.schema, exported.schema)).toBe(true);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test.each([
   // As a paste of the line makes: a second one, with no item of its own
   [
     "a copy of its line",

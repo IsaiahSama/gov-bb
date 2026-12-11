@@ -33,6 +33,7 @@ import {
   $typedPageTitle,
 } from "../../canvas/form-nodes";
 import { autoId, claimId } from "../../model/identities";
+import { $isContextLine } from "../../content/list-nodes";
 import { $installedContent } from "../../canvas/field-context";
 import { $formDefinition } from "../../canvas/form-context";
 import { sourceSlug } from "../markdown/identifiers";
@@ -358,7 +359,12 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     });
 
     if (metadata.kind === "list") {
-      const lines = $listRun(node),
+      const run = $listRun(node),
+        at = run.findIndex((line) => line.is(node)),
+        // A context's line holds its list alone: lines either side of it make a list of their own (#271)
+        start = run.findLastIndex((line, index) => index < at && $isContextLine(line)) + 1,
+        end = run.findIndex((line, index) => index > at && $isContextLine(line)),
+        lines = run.slice(start, end < 0 ? undefined : end),
         owner = lines.find((line) => $native(line).content)?.getLatest(),
         shared = owner ? $native(owner).content! : own();
 
