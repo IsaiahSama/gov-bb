@@ -16,6 +16,7 @@ import {
   nativeRefElement,
   nativeRefFits,
   nativeRefKnown,
+  nativeRefParses,
   nativeRefQuestion,
 } from "./schema/component-refs";
 import type { NativeDiagnostic } from "./schema/diagnostics";
@@ -1002,7 +1003,9 @@ export function $withDefaultFormMessages(
       ...(pageKey !== undefined && pageKey !== id && { key: pageKey }),
       ...step,
       elements: step.elements.map((element) => {
-        if (element.type !== "question") return element;
+        // A ref whose merge isn't a question is left for the contract to report where it is
+        if (element.type !== "question" || ("ref" in element && !nativeRefParses(element)))
+          return element;
         // A ref is worded as the question it places, then written back as a ref with what that changed (#74)
         const block = "ref" in element ? nativeRefQuestion(element) : element;
         const { key, ...keyless } = block;

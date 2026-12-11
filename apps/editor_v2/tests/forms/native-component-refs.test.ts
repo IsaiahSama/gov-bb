@@ -14,6 +14,10 @@ import { prepareNativeImport } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
 import { $deepCopy, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
+import {
+  $duplicateBlocks,
+  $duplicateQuestion,
+} from "../../src/forms/canvas/structure/structure-blocks";
 
 /*
  * Component refs in the canvas (#74). The #88 worked example places 18 refs with overrides. The canvas shows each as
@@ -396,6 +400,69 @@ test("a copied ref keeps its component's option ids, and exports the same overri
 
     expect(exported.diagnostics).toEqual([]);
     expect(copied).toEqual([{ ...refOf(form(), "applicant-parish"), id: expect.any(String) }]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a copied ref writes no key that only the original wrote", () => {
+  const definition = form();
+
+  refOf(definition, "applicant-email").key = "applicant-email";
+  const editor = imported(definition);
+
+  try {
+    editor.update(
+      () =>
+        $duplicateQuestion(
+          $getRoot()
+            .getChildren()
+            .find((node) => $native(node).owner === "applicant-email")!,
+        ),
+      { discrete: true },
+    );
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    const emails = refs(exported.schema).filter(
+      (element) => "ref" in element && element.ref === "components/email",
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(emails).toEqual([
+      refOf(definition, "applicant-email"),
+      expect.not.objectContaining({ key: expect.anything() }),
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("an edit whose merge isn't a question blocks export at the ref's overrides", () => {
+  const editor = imported();
+
+  try {
+    editor.update(
+      () =>
+        $duplicateBlocks([
+          $getRoot()
+            .getChildren()
+            .find(
+              (node) => $native(node).owner === "declaration-confirmed" && $native(node).option,
+            )!,
+        ]),
+      { discrete: true },
+    );
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "invalid-override",
+        path: ["steps", 7, "elements", 0, "overrides"],
+      }),
+    );
   } finally {
     editor.dispose();
   }

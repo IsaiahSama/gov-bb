@@ -155,6 +155,11 @@ function overridesFor(question: QuestionBase): Fields {
 /** Whether the registry has this component: a Markdown draft or saved state may name one it doesn't. */
 export const nativeRefKnown = (ref: string): boolean => Object.hasOwn(registry, ref);
 
+/** Whether a ref places a question: the contract reports one that doesn't at its overrides (`invalid-override`). */
+export const nativeRefParses = (ref: v2.ComponentRef): boolean =>
+  nativeRefKnown(ref.ref) &&
+  v2.questionSchema.safeParse(v2.mergeOverrides(registry[ref.ref]!, ref)).success;
+
 /** The ref export writes for a question that places a component: the ref, and its overrides. */
 export const nativeRefElement = (question: QuestionBase): v2.ComponentRef =>
   refElement(question, overridesFor(question));

@@ -407,6 +407,12 @@ function $rewriteNative(
         // A key equal to the id is no key (#41)
         if (metadata.key === metadata.id) delete next.question.key;
 
+        // A copy of a ref writes no id or key that only the original wrote (#74)
+        if (metadata.component) {
+          const { writesId: _id, writesKey: _key, ...component } = metadata.component;
+          next.question.component = component;
+        }
+
         if (nativeOptions) next.options = nativeOptions;
       }
     }
