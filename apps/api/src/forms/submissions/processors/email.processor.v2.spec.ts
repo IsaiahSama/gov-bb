@@ -7,6 +7,7 @@ import {
   type Processor,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
+import { convertProcessors } from "@govtech-bb/recipe-converter";
 import {
   REGISTRY_COMPONENTS_V2,
   SCHOOL_EMAILS,
@@ -327,6 +328,26 @@ describe("a v2 email sends what its v1 recipe sends", () => {
         values["personal-and-contact-details"] as Record<string, unknown>
       )["applicant-email"];
     const withSubject = subject ? { subject } : {};
+    // The recipe converter writes the v2 entry for the v1 one (#263).
+    const [converted] = convertProcessors(
+      {
+        processors: [
+          { type: "email", config: { recipientField, ...withSubject } },
+        ],
+      } as never,
+      [
+        {
+          stepId: "personal-and-contact-details",
+          fieldId: "applicant-email",
+          id: "applicant-email",
+          key: "applicant-email",
+        },
+      ],
+    );
+    expect(converted).toEqual({
+      type: "email",
+      config: { recipient, ...withSubject },
+    });
 
     const v1 = await run(
       both,
@@ -342,14 +363,7 @@ describe("a v2 email sends what its v1 recipe sends", () => {
     );
     const v2 = await run(
       both,
-      event(
-        2,
-        [
-          { type: "email", config: { recipient, ...withSubject } },
-          both.cams.v2,
-        ],
-        values,
-      ),
+      event(2, [converted, both.cams.v2], values),
       options,
     );
 
@@ -482,27 +496,20 @@ describe("the textbook grant's emails go where v1 sends them", () => {
     ),
   ) as ServiceContractRecipe;
   const v1Processors = recipe.processors as Processor[];
-  // Its three emails as #9's table converts them (v2-processors.spec.ts).
-  const [receipt, school, mda] = v1Processors.map((p) => {
-    const { subject, label } = p.config as { subject: string; label: string };
-    return { subject, label };
-  });
-  const processors = [
-    { recipient: { answer: "applicant-email" }, ...receipt },
-    {
-      recipient: {
-        op: "lookup",
-        args: [{ answer: "child-school" }],
-        entries: Object.entries(SCHOOL_EMAILS).map(([key, value]) => ({
-          key,
-          value,
-        })),
-        fallback: SCHOOL_EMAIL_FALLBACK,
-      },
-      ...school,
-    },
-    { recipient: { context: "departmentEmail" }, ...mda },
-  ].map((config) => ({ type: "email", config }));
+  // Its three emails as the recipe converter writes them (#263), reading
+  // the two questions below.
+  const processors = convertProcessors(
+    recipe,
+    [
+      ["applicant-details", "applicant-email"],
+      ["school-details", "child-school"],
+    ].map(([stepId, fieldId]) => ({
+      stepId: stepId!,
+      fieldId,
+      id: fieldId!,
+      key: fieldId!,
+    })),
+  );
   // The pages those emails read, as the recipe asks them.
   const source = {
     schemaVersion: 2,

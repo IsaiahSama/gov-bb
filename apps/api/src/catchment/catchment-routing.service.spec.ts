@@ -3,8 +3,13 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it, beforeAll, vi } from "vitest";
 import { Logger } from "@nestjs/common";
 import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
-import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
-import { convertCams } from "@/forms/form-definitions/__fixtures__/convert-recipe-v2";
+import type { PlacedForm } from "@govtech-bb/form-runtime";
+import {
+  serviceContractRecipeSchema,
+  type ServiceContractRecipe,
+} from "@govtech-bb/form-types";
+import { convertProcessors, questionId } from "@govtech-bb/recipe-converter";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { writeAnswer } from "@/forms/submissions/answers";
 import {
   catchmentRoutingOf,
@@ -308,6 +313,30 @@ describe("CatchmentRoutingService", () => {
 // The recipe programme codes are read from the real recipe files rather than
 // restated, so editing a recipe's `mapping.programmeCode` without a
 // corresponding CMS rename fails here too.
+// A routed recipe's processors as the recipe converter writes them (#263),
+// on its pages and questions. Not every routed recipe converts whole yet
+// (#264-#266), so the questions are the v1 form's, with the converter's ids.
+function convertCams(recipe: ServiceContractRecipe): PlacedForm {
+  const ids = hydrateForm(recipe).steps.flatMap(({ stepId, elements }) =>
+    elements.map(({ fieldId }) => ({
+      stepId,
+      fieldId,
+      id: questionId(stepId, fieldId),
+      key: fieldId,
+    })),
+  );
+  return {
+    schemaVersion: 2,
+    steps: recipe.steps.map(({ stepId }) => ({
+      id: stepId,
+      elements: ids
+        .filter((entry) => entry.stepId === stepId)
+        .map(({ id, key }) => ({ type: "question", id, key })),
+    })),
+    processors: convertProcessors(recipe, ids),
+  } as unknown as PlacedForm;
+}
+
 describe("programme codes are unchanged by composition (golden)", () => {
   const RECIPES_ROOT = path.resolve(
     __dirname,
