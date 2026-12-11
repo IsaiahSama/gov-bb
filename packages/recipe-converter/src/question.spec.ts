@@ -118,6 +118,11 @@ describe("convertField: the questions.ts field table", () => {
       }),
     ],
     [
+      "empty behaviours → none",
+      field("text", { behaviours: [] }),
+      question("text"),
+    ],
+    [
       "ui.hidden → hidden",
       field("text", { ui: { hidden: true }, validations: {} }),
       { type: "question", id: "q", kind: "hidden", label: "Q" },
@@ -303,21 +308,62 @@ describe("convertField: the questions.ts field table", () => {
         ],
       }),
     ],
+    // The named components' rows (#262).
+    [
+      "show-hide → boolean, disclosure, no review row",
+      field("show-hide", { hint: "More" }),
+      question("boolean", {
+        hint: "More",
+        config: { presentation: "disclosure" },
+        review: false,
+      }),
+    ],
+    [
+      "address-lookup, geocodeTargets → address-lookup, config.targets",
+      field("address-lookup", {
+        ui: { width: "long" },
+        geocodeTargets: {
+          line2FieldId: "line-2",
+          parishFieldId: "parish",
+          coordinatesFieldId: "coordinates",
+        },
+      }),
+      question("address-lookup", {
+        config: {
+          width: "long",
+          targets: {
+            line2: "line-2",
+            parish: "parish",
+            coordinates: "coordinates",
+          },
+        },
+      }),
+    ],
+    [
+      "opening-hours → opening-hours",
+      field("opening-hours"),
+      question("opening-hours"),
+    ],
+    [
+      "ui.prefix → config.prefix",
+      field("number", { ui: { prefix: "BDS $" } }),
+      question("number", { config: { prefix: "BDS $" } }),
+    ],
   ])("%s", (_, v1, expected) => {
     expect(convertField(v1)).toEqual(expected);
   });
 
-  // Rows a later slice converts (#262-#267), refused at the construct.
+  // Rows a later slice converts (#263-#267), or content.ts converts, refused
+  // at the construct.
   it.each<[string, Primitive, string, (string | number)[]]>([
     [
-      "show-hide (#262)",
-      field("show-hide"),
-      "htmlType show-hide",
+      "content (content.ts)",
+      field("content"),
+      "htmlType content",
       ["htmlType"],
     ],
-    ["content (#262)", field("content"), "htmlType content", ["htmlType"]],
     [
-      "content, variant, summary (#262)",
+      "content, variant, summary (content.ts)",
       field("text", { content: "x" }),
       "content",
       ["content"],
@@ -329,14 +375,29 @@ describe("convertField: the questions.ts field table", () => {
       ["options", 0, "label"],
     ],
     [
-      "geocodeTargets (#262)",
-      field("text", { geocodeTargets: {} }),
-      "geocodeTargets",
-      ["geocodeTargets"],
+      "a geocode target nothing converts",
+      field("address-lookup", { geocodeTargets: { townFieldId: "t" } }),
+      "geocodeTargets.townFieldId",
+      ["geocodeTargets", "townFieldId"],
     ],
     [
       "behaviours fieldConditionalOn, optionalIf (#264), fieldArray (#265)",
-      field("text", { behaviours: [] }),
+      field("text", {
+        behaviours: [
+          {
+            type: "optionalIf",
+            targetFieldId: "a",
+            operator: "equals",
+            value: "x",
+          },
+        ],
+      }),
+      "behaviours",
+      ["behaviours"],
+    ],
+    [
+      "behaviours that aren't a list",
+      field("text", { behaviours: {} }),
       "behaviours",
       ["behaviours"],
     ],
@@ -351,12 +412,6 @@ describe("convertField: the questions.ts field table", () => {
       field("text", { conditionalLabel: [] }),
       "conditionalLabel",
       ["conditionalLabel"],
-    ],
-    [
-      "ui.prefix (#267)",
-      field("number", { ui: { prefix: "$" } }),
-      "ui.prefix",
-      ["ui", "prefix"],
     ],
     [
       "a checkbox with no options other than jobstart's",
@@ -457,12 +512,12 @@ describe("convertField: the questions.ts field table", () => {
 });
 
 // The rule rows of form-runtime's parity table (#116). S1 converts the
-// literal-bound ones; the rest read another answer, a transform or a number
-// pattern, which #266 and #267 convert, so S1 refuses them.
+// literal-bound ones, and S2 money-bds's two-decimals pattern (#262); the
+// rest read another answer, a transform or a number pattern, which #266 and
+// #267 convert, so they are refused.
 const LATER = new Set([
   'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
   'pattern "^\\d{4}$" on a number → integer, minimum 1000 and maximum 9999, each with its message (temp-teacher-application-barbados)',
-  'pattern "^-?\\d+(\\.\\d{1,2})?$" on a number → maxDecimalPlaces 2 (components/money-bds)',
   'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)',
   "referenceFieldId on min, max → the bound is f",
   "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",

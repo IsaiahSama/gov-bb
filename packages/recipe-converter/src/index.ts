@@ -5,4 +5,10 @@ export {
   type IdMapEntry,
   type Rename,
 } from "./convert";
-export { optionId, UnsupportedConstructError, type Path } from "./question";
+export { markdownBlocks } from "./content";
+export {
+  convertField,
+  optionId,
+  UnsupportedConstructError,
+  type Path,
+} from "./question";
