@@ -21,6 +21,7 @@ import {
   resolveFieldLabel,
   resolveStepTitle,
 } from "@govtech-bb/form-conditions";
+import { validateField } from "@govtech-bb/form-validation";
 import {
   dayIn,
   evaluateLogic,
@@ -272,9 +273,11 @@ function nesting(
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct after slice S5 (#265): a cross-field or
-    // transformed rule (#266), a block, an email to a field that isn't on
-    // the step named (#267), or a list in a one-option checkbox's label.
+    // The rest use a construct after slice S6 (#266): a pattern on the text
+    // of a number (question.ts), a block, a rule bounded by an answer on
+    // another page or scaled, an email to a field that isn't on the step
+    // named (#267), conditional markdown (#284), or a list in a one-option
+    // checkbox's label.
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -308,6 +311,7 @@ describe("recipe converter over the recipe files", () => {
       "home-care-programme-services",
       "homeschooling-application-2024",
       "mission-barbados",
+      "mohlm-application-use-state-land",
       "multiple-birth-benefit-application",
       "national-assistance-grant-application",
       "national-summer-camp-2025-registration",
@@ -316,10 +320,14 @@ describe("recipe converter over the recipe files", () => {
       "nhs-tenants-notice-intention-purchase-freehold",
       "non-nationals-secondary-entry",
       "pathways-employability-programme-application-2026",
+      "post-office-redirection-business",
+      "post-office-redirection-deceased",
+      "post-office-redirection-individual",
       "project-protege-mentor",
       "referral-student-support-services",
       "request-a-fire-service-inspection",
       "request-a-presidential-visit-for-a-centenarian",
+      "request-an-environmental-health-officer",
       "reserve-society-name",
       "school-registration-fee",
       "school-uniform-grant-barbados",
@@ -329,6 +337,7 @@ describe("recipe converter over the recipe files", () => {
       "smart-stream-vendor-registration",
       "sports-training-programme-form-schema",
       "statement-of-travelling-form",
+      "term-leave-application",
       "web-design-entrepreneurs",
       "yar",
       "ydp",
@@ -469,7 +478,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 80, cams: 19, "routed cams": 11 });
+    expect(kinds).toEqual({ email: 89, cams: 19, "routed cams": 12 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
@@ -608,9 +617,10 @@ describe("recipe converter over the recipe files", () => {
     }
     expect(differences).toEqual([]);
     // The rest have a condition or conditional text on a question that
-    // isn't alone with them, a list in a one-option checkbox's label, an
-    // age bound (#266), or a lookup target that doesn't convert.
-    expect(counts).toEqual({ placed: 1525, refused: 98 });
+    // isn't alone with them, a rule bounded by an answer that isn't, a list
+    // in a one-option checkbox's label, or a lookup target that doesn't
+    // convert.
+    expect(counts).toEqual({ placed: 1527, refused: 96 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -676,7 +686,7 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 2212, opt: 278, sh: 16, indent: 3 });
+    expect(counts).toEqual({ page: 2291, opt: 284, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -945,12 +955,260 @@ describe("recipe converter over the recipe files", () => {
     }
     expect(differences.slice(0, 5)).toEqual([]);
     expect(counts).toEqual({
-      parts: 50,
-      rules: 387,
-      runs: 10000,
-      entries: 13262,
-      texts: 884,
-      limits: 979,
+      parts: 51,
+      rules: 405,
+      runs: 10200,
+      entries: 13307,
+      texts: 1898,
+      limits: 985,
+    });
+  });
+
+  // v1 and v2 on each rule bounded by another answer or a date's age or
+  // lead time (#266), in each converted part: the messages each shows for
+  // the rule's question. Answers sit at and around each bound, at month
+  // ends and on Feb 29, or are blank or absent, on three days, each at
+  // another clock in America/Barbados. A choice on the page is answered with its
+  // first option, which shows term-leave-application's dates.
+  it("judges each rule bounded by another answer as v1 does", () => {
+    const shift = (iso: string, days: number, years = 0, months = 0) => {
+      const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+      // A month's last day where it has no such day, as both clamp.
+      const last = new Date(Date.UTC(y + years, m + months, 0)).getUTCDate();
+      const date = new Date(
+        Date.UTC(y + years, m - 1 + months, Math.min(d, last)),
+      );
+      date.setUTCDate(date.getUTCDate() + days);
+      return date.toISOString().slice(0, 10);
+    };
+    const around = (iso: string, years = 0, months = 0) =>
+      [-1, 0, 1].map((days) => shift(iso, days, years, months));
+    const CLOCKS = [
+      ["2026-10-04", "00:00:01"],
+      ["2028-02-29", "12:00:00"],
+      ["2026-08-31", "23:59:59"],
+    ] as const;
+    const BOUNDS = ["2024-02-29", "2026-01-31", "2026-08-31", "2026-12-31"];
+    // v1's browser holds a date as its boxes, a blank one as blank boxes.
+    const boxes = (value: string) => {
+      const [year = "", month = "", day = ""] = value ? value.split("-") : [];
+      return { day, month, year };
+    };
+    const differences: string[] = [];
+    const counts = { runs: 0, failed: 0, blank: 0 };
+    const judged: string[] = [];
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const part of recipes.map(convertibleSteps)) {
+        if (part.steps.length < 2) continue;
+        const { definition, ids } = convertRecipe(part);
+        const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
+        const questions = new Map(
+          placedForm.steps.flatMap(({ elements }) =>
+            elements.flatMap((e) =>
+              e.type === "question" ? [[e.id, e] as const] : [],
+            ),
+          ),
+        );
+        const hydrated = hydrateForm(part);
+        const idOf = (stepId: string, fieldId: string) =>
+          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
+          fieldId;
+        for (const step of hydrated.steps)
+          for (const field of step.elements) {
+            const rules = Object.values(field.validations ?? {});
+            const reference = rules.find(
+              (c) => c?.referenceFieldId,
+            )?.referenceFieldId;
+            if (!reference && !rules.some((c) => c?.transform)) continue;
+            const page = step.stepId;
+            judged.push(`${part.formId} ${page}.${field.fieldId}`);
+            const q = questions.get(idOf(page, field.fieldId))!;
+            const key = v2.effectiveKey(q);
+            const fixed: Loose = {};
+            for (const other of step.elements) {
+              const o = questions.get(idOf(page, other.fieldId));
+              if (o?.kind === "choice")
+                fixed[other.fieldId] =
+                  o.config.selection === "multiple"
+                    ? [o.options[0]!.value]
+                    : o.options[0]!.value;
+            }
+            for (const [today, clock] of CLOCKS) {
+              vi.setSystemTime(new Date(`${today}T${clock}-04:00`));
+              const bounds = reference ? [...BOUNDS, today] : [today];
+              const own = new Set<string | undefined>([undefined, ""]);
+              for (const bound of bounds) {
+                for (const date of around(bound)) own.add(date);
+                for (const c of rules) {
+                  if (c?.offsetMonths)
+                    for (const date of around(bound, 0, c.offsetMonths))
+                      own.add(date);
+                  if (c?.transform === "yearsSince")
+                    for (const years of [-1, 0, 1])
+                      for (const date of around(
+                        bound,
+                        -Number(c.value) + years,
+                      ))
+                        own.add(date);
+                }
+              }
+              const theirs = reference
+                ? [undefined, "", ...bounds.flatMap((b) => around(b))]
+                : [undefined];
+              for (const bound of theirs)
+                for (const value of own) {
+                  counts.runs++;
+                  const ours: Loose = { ...fixed };
+                  const v1Step: Loose = { ...fixed };
+                  for (const [id, answer] of [
+                    [field.fieldId, value],
+                    [reference, bound],
+                  ] as const)
+                    if (id && answer !== undefined) {
+                      ours[id] = answer;
+                      v1Step[id] = boxes(answer);
+                    }
+                  const v1 = { [page]: v1Step };
+                  const shown =
+                    !field.behaviours?.length ||
+                    !evaluateFormConditions(hydrated, v1 as never)
+                      .hiddenFieldsByInstance.get(page)?.[0]
+                      ?.has(field.fieldId);
+                  const was = shown
+                    ? validateField(field, v1Step[field.fieldId], v1, v1Step)
+                    : [];
+                  const errors = evaluateSubmission(
+                    placedForm,
+                    { [page]: ours },
+                    { today: dayIn(placedForm.timeZone, Date.now()) },
+                  ).errors[page] as Record<string, string[]> | undefined;
+                  const is = errors?.[key] ?? [];
+                  if (was.length) counts.failed++;
+                  if (JSON.stringify(was) === JSON.stringify(is)) continue;
+                  // A blank answer to the required question a rule reads:
+                  // v1 compares it, and shows the rule's message or its
+                  // sentence ending in junk, where v2 skips the rule and
+                  // shows the next failure, if any. The reference shows
+                  // its required message, so the page fails either way
+                  // (validation.ts note 3).
+                  if (bound === "") {
+                    counts.blank++;
+                    continue;
+                  }
+                  differences.push(
+                    `${part.formId} ${page}.${field.fieldId} at ${today}T${clock} ${JSON.stringify(ours)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+                  );
+                }
+            }
+          }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(differences.slice(0, 5)).toEqual([]);
+    expect(judged).toEqual([
+      "apply-for-national-summer-camp-programme child-age-check.child-date-of-birth",
+      "apply-for-temporary-restaurant-permit event-details.event-from",
+      "apply-for-temporary-restaurant-permit event-details.event-to",
+      "duties-performed-exam-claim applicant-info.claim-period-to",
+      "jobstart-plus-programme applicant-details.applicant-dob",
+      "mohlm-application-use-state-land how-do-you-want-to-use-the-land.end-date",
+      "post-office-redirection-business new-address.redirection-end-date",
+      "post-office-redirection-deceased new-address.redirection-end-date",
+      "post-office-redirection-individual new-address.new-redirection-end-date",
+      "request-an-environmental-health-officer event-details.event-from",
+      "request-an-environmental-health-officer event-details.event-to",
+      "term-leave-application leave-details.leave-end-date",
+      "term-leave-application leave-details.previous-leave-end-date",
+    ]);
+    expect(counts).toEqual({ runs: 9654, failed: 6951, blank: 495 });
+  });
+
+  // No converted recipe bounds a number by another answer, so a made-up one:
+  // a required b, and an optional a and a required c with each bound on b,
+  // typed in each way, blank, whitespace or absent.
+  it("judges a number bounded by another answer as v1 does", () => {
+    const rules = Object.fromEntries(
+      ["min", "max", "gt", "lt"].map((type) => [
+        type,
+        { referenceFieldId: "b", error: type },
+      ]),
+    );
+    const number = (fieldId: string, validations: object = {}) => ({
+      ref: "components/generic-number",
+      overrides: { fieldId, label: fieldId, validations },
+    });
+    const recipe = {
+      formId: "bounds",
+      title: "Bounds",
+      steps: [
+        {
+          stepId: "page",
+          title: "Page",
+          elements: [
+            number("b"),
+            number("a", { required: { value: false }, ...rules }),
+            number("c", rules),
+          ],
+        },
+        CONFIRMATION,
+      ],
+    } as unknown as ServiceContractRecipe;
+    const placedForm = placeRefs(
+      convertRecipe(recipe).definition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const fields = hydrateForm(recipe).steps[0]!.elements;
+    const TYPED = [
+      undefined,
+      "",
+      " ",
+      "4",
+      "5",
+      "5.0",
+      "5.50",
+      "01",
+      " 5",
+      "6",
+    ];
+    const differences: string[] = [];
+    const counts = { runs: 0, failed: 0, blank: 0, whitespace: 0 };
+    for (const b of TYPED)
+      for (const typed of TYPED) {
+        const page: Loose = { b, a: typed, c: typed };
+        for (const key of Object.keys(page))
+          if (page[key] === undefined) delete page[key];
+        const errors = (evaluateSubmission(
+          placedForm,
+          { page },
+          { today: "2026-10-04" },
+        ).errors.page ?? {}) as Record<string, string[]>;
+        for (const id of ["a", "c"]) {
+          counts.runs++;
+          const field = fields.find((f) => f.fieldId === id)!;
+          const was = validateField(field, page[id], { page }, page);
+          const is = errors[id] ?? [];
+          if (was.length) counts.failed++;
+          if (JSON.stringify(was) === JSON.stringify(is)) continue;
+          // v1 compares a blank b as 0, where v2 skips the rules; b shows
+          // its required message, so the page fails either way (note 3).
+          if (b !== undefined && b.trim() === "") counts.blank++;
+          // v1 runs an optional question's rules on whitespace, as 0; v2
+          // reads it as unanswered (B5), as for a literal bound.
+          else if (id === "a" && typed === " ") counts.whitespace++;
+          else
+            differences.push(
+              `${id} ${JSON.stringify(page)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+            );
+        }
+      }
+    expect(differences).toEqual([]);
+    expect(counts).toEqual({
+      runs: 200,
+      failed: 165,
+      blank: 30,
+      whitespace: 7,
     });
   });
 
