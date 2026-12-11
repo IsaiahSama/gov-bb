@@ -113,3 +113,49 @@ test("a failed form import looks different from one that worked", async () => {
   expect(imported?.className).toContain("bg-green-10");
   expect(outcome("Correct its errors")).toBeUndefined();
 });
+
+test("an opened v1 recipe says it was converted, and names the ids that changed (#268)", async () => {
+  const store = new DraftStore(
+    readFileSync(resolve("tests/fixtures/forms/demo.canonical.md"), "utf8"),
+    govbbFormCodec,
+  );
+
+  const recipe = readFileSync(
+    resolve(
+      "../api/src/forms/form-definitions/recipes/request-an-environmental-health-officer.json",
+    ),
+    "utf8",
+  );
+
+  await act(async () =>
+    root.render(
+      <FormComposer definition={govbbFormEditor} store={store}>
+        <FormJsonDialog />
+      </FormComposer>,
+    ),
+  );
+  await act(async () => button("JSON")!.click());
+  await choose("Open form JSON file", new File([recipe], "recipe.json"));
+
+  expect(outcome("Ready to review and apply")).toBeDefined();
+
+  const notice = outcome("Converted from a v1 recipe")?.textContent;
+
+  expect(notice).toContain("Apply it to edit it here.");
+  expect(notice).toContain(
+    "Question operating-restaurant on page operating-restaurant is now operating-restaurant-question",
+  );
+
+  // Converted, but the canvas can't hold it: the applicant's receipt goes to a text question
+  await choose(
+    "Open form JSON file",
+    new File(
+      [recipe.replace('"applicant-details.email"', '"event-details.event-name"')],
+      "recipe.json",
+    ),
+  );
+
+  expect(outcome("Converted from a v1 recipe")?.textContent).toContain(
+    "The canvas can't open the converted form yet.",
+  );
+});

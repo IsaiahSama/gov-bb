@@ -22,6 +22,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@govtech-bb/form-types": ["../../packages/form-types/src/index.ts"],
+      "@govtech-bb/recipe-converter": ["../../packages/recipe-converter/src/index.ts"],
       "@govtech-bb/registry": ["../../packages/registry/src/index.ts"]
     }
   },

@@ -1,9 +1,21 @@
+import {
+  serviceContractRecipeSchema,
+  v2,
+  type ServiceContractRecipe,
+} from "@govtech-bb/form-types";
+import {
+  convertRecipe,
+  InvalidConversionError,
+  UnsupportedConstructError,
+  type Rename,
+} from "@govtech-bb/recipe-converter";
 import type { LexicalEditor } from "lexical";
 import { createHeadlessEditor } from "@/editor";
 import type { FormEditorDefinition } from "../forms/definition";
 import { formSchemaToLexical } from "../converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../converters/lexical-to-form-schema";
 import {
+  nativeDiagnostic,
   nativeRoundTripDifference,
   type AnyFormDefinition,
   type NativeDiagnostic,
@@ -25,6 +37,8 @@ export type PendingNativeImport = {
   status: "ready" | "blocked";
   prepared?: VisualPreparedSource;
   summary?: { title: string; pages: number; questions: number };
+  /** The file was a v1 recipe, opened as the converter's v2 definition (#268): the ids it changed. */
+  converted?: { renames: Rename[] };
 };
 
 const issue = (message: string, code = "native-import"): NativeDiagnostic => ({
@@ -36,6 +50,26 @@ const issue = (message: string, code = "native-import"): NativeDiagnostic => ({
 
 /** Preparation owns no live editor; exact uploaded bytes stay available after failure. */
 export function prepareNativeImport(
+  source: string,
+  definition: FormEditorDefinition,
+  codec: DraftCodec<VisualPreparedSource>,
+): PendingNativeImport {
+  const pending = prepare(source, definition, codec);
+
+  // A converted form's places are in the converted definition, not the opened file, so the message names them (#268)
+  return pending.converted
+    ? {
+        ...pending,
+        diagnostics: pending.diagnostics.map(({ path, message, ...diagnostic }) => ({
+          ...diagnostic,
+          path: [],
+          message: `In the converted form${path.length ? ` at ${path.join(".")}` : ""}: ${message}`,
+        })),
+      }
+    : pending;
+}
+
+function prepare(
   source: string,
   definition: FormEditorDefinition,
   codec: DraftCodec<VisualPreparedSource>,
@@ -57,6 +91,30 @@ export function prepareNativeImport(
   }
 
   try {
+    // A v1 recipe, an object with `steps` and no `schemaVersion` (I1), opens as its conversion; a refusal keeps the
+    // file (#268). Anything else reads as v2. `Object()` boxes a primitive, which owns no `steps`.
+    if (Object.hasOwn(Object(value), "steps") && v2.formSchemaVersion(value) === 1) {
+      const recipe = serviceContractRecipeSchema.safeParse(value);
+
+      if (!recipe.success)
+        return {
+          ...original,
+          diagnostics: recipe.error.issues.map(({ message, path }) =>
+            nativeDiagnostic(
+              "invalid-recipe",
+              `This v1 recipe is invalid: ${message}`,
+              path.map(String),
+            ),
+          ),
+        };
+
+      // The file as written, not the schema's parse, which adds defaults the recipe doesn't hold.
+      // SAFETY: the recipe schema accepted this value just above.
+      const conversion = convertRecipe(value as ServiceContractRecipe);
+      value = conversion.definition;
+      original.converted = { renames: conversion.renames };
+    }
+
     const imported = formSchemaToLexical(value, definition);
 
     if (imported.status === "blocked") return { ...original, diagnostics: imported.diagnostics };
@@ -108,6 +166,30 @@ export function prepareNativeImport(
       editor.dispose();
     }
   } catch (error) {
+    if (error instanceof UnsupportedConstructError)
+      return {
+        ...original,
+        diagnostics: [
+          nativeDiagnostic(
+            "unsupported-construct",
+            `The v1 recipe can't be converted yet: it uses "${error.construct}"`,
+            error.path,
+          ),
+        ],
+      };
+
+    // Its paths are in the converted definition, not the file, so the message names them
+    if (error instanceof InvalidConversionError)
+      return {
+        ...original,
+        diagnostics: error.issues.map(({ message, path }) =>
+          issue(
+            `The v1 recipe converts to an invalid form at ${path.join(".")}: ${message}`,
+            "invalid-conversion",
+          ),
+        ),
+      };
+
     return {
       ...original,
       diagnostics: [issue(error instanceof Error ? error.message : String(error))],

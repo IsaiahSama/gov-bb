@@ -22,6 +22,7 @@
     "@govtech-bb/frontend": "1.0.0-alpha.29",
     "@govtech-bb/govbbmarkd": "workspace:*",
     "@govtech-bb/react": "1.0.0-alpha.29",
+    "@govtech-bb/recipe-converter": "workspace:*",
     "@govtech-bb/registry": "workspace:*",
     "@lexical/clipboard": "0.51.0",
     "@lexical/extension": "0.51.0",
@@ -95,7 +96,8 @@
           "default",
           "^production",
           "{workspaceRoot}/apps/api_v2/openapi.json",
-          "{workspaceRoot}/apps/api_v2/src/seed-data/estate.json"
+          "{workspaceRoot}/apps/api_v2/src/seed-data/estate.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/request-an-environmental-health-officer.json"
         ]
       },
       "test:types": {

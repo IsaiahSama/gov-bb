@@ -521,6 +521,9 @@ importers:
       '@govtech-bb/react':
         specifier: 1.0.0-alpha.29
         version: 1.0.0-alpha.29(react@19.3.1)
+      '@govtech-bb/recipe-converter':
+        specifier: workspace:*
+        version: link:../../packages/recipe-converter
       '@govtech-bb/registry':
         specifier: workspace:*
         version: link:../../packages/registry

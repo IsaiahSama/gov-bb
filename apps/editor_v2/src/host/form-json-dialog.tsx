@@ -63,8 +63,8 @@ export function FormJsonDialog() {
         <Dialog.Header>
           <Dialog.Title>Form JSON</Dialog.Title>
           <Dialog.Description>
-            Download this form or open a v2 form definition. Review an opened file before applying
-            it.
+            Download this form, or open a v2 form definition or v1 recipe. Review an opened file
+            before applying it.
           </Dialog.Description>
         </Dialog.Header>
         {/* Child sections own their spacing. */}
@@ -161,6 +161,26 @@ export function FormJsonDialog() {
               {pending.summary.title} · {pending.summary.pages} pages · {pending.summary.questions}{" "}
               questions
             </p>
+          )}
+          {pending?.converted && (
+            <Banner tone="info" title="Converted from a v1 recipe" className="mb-3">
+              <p>
+                {pending.status === "ready"
+                  ? "Apply it to edit it here. Download JSON then writes it as a v2 form definition."
+                  : "The canvas can't open the converted form yet. The places below are in the converted form."}
+              </p>
+              {pending.converted.renames.length > 0 && (
+                <ul aria-label="Changed ids" className="mt-1 list-disc pl-5">
+                  {pending.converted.renames.map((rename, index) => (
+                    <li key={index}>
+                      {rename.what === "question"
+                        ? `Question ${rename.fieldId} on page ${rename.stepId} is now ${rename.id}`
+                        : `Option ${rename.value} of ${rename.fieldId} on page ${rename.stepId} has the id ${rename.id}`}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Banner>
           )}
           {pending && (
             <Field label="Opened form JSON" className="flex-1">
