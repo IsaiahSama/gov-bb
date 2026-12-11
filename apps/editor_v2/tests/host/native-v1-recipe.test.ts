@@ -5,6 +5,7 @@ import { convertRecipe } from "@govtech-bb/recipe-converter";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
@@ -53,6 +54,38 @@ test("a live v1 recipe opens as its conversion, and exports the converter's v2 d
     expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
   } finally {
     disconnect();
+    editor.dispose();
+  }
+});
+
+test("the offensive waste licence recipe opens, with a question under its choice question itself kept (#296)", () => {
+  const waste = readFileSync(
+      resolve("../api/src/forms/form-definitions/recipes/apply-for-offensive-waste-licence.json"),
+      "utf8",
+    ),
+    converted = convertRecipe(JSON.parse(waste)).definition,
+    pending = open(waste);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor),
+      relationship = (form: { steps: readonly { elements: readonly object[] }[] } | null) =>
+        form!.steps[2]!.elements.find(
+          (e) => "id" in e && e.id === "relationship-to-licence-holder",
+        );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(relationship(exported.schema)).toEqual(relationship(converted));
+    expect(relationship(converted)).toMatchObject({
+      layout: { under: { block: "applying-for-question" } },
+    });
+    expect(exported.schema!.logic).toEqual(converted.logic);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+  } finally {
     editor.dispose();
   }
 });

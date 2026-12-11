@@ -157,6 +157,7 @@ function assertOwnedRaw(node: NativeRawNode, settings: ReadonlySet<string>, bloc
         "hintOwner",
         "listItem",
         "container",
+        "under",
       ].includes(key)
     )
       fail(`This block's native ${key} state has no form representation`, blockId, ["native", key]);
@@ -504,16 +505,28 @@ export function nativeBlocksToSerialized(
           });
 
     if (!host || !own.length) continue;
-    const shift = Number(host.$?.depth ?? 0) + 1 - Number(own[0]?.$?.depth ?? 0);
+
+    const shift = Number(host.$?.depth ?? 0) + 1 - Number(own[0]?.$?.depth ?? 0),
+      // A choice's last option shows what sits under the question itself, after that option's own blocks (#296)
+      itself = "block" in under && rawNative(host).option ? under.block : undefined;
 
     for (const node of own) {
       nodes.splice(nodes.indexOf(node), 1);
       node.$ = { ...node.$, depth: Number(node.$?.depth ?? 0) + shift };
     }
 
+    if (itself) own[0]!.$ = { ...own[0]!.$, native: { ...rawNative(own[0]!), under: itself } };
+
     let at = nodes.indexOf(host) + 1;
 
-    while (nodes[at] && Number(nodes[at]?.$?.depth ?? 0) > Number(host.$?.depth ?? 0)) at++;
+    const depth = Number(host.$?.depth ?? 0),
+      // An option's own block comes before those under its question itself
+      before = (node: NativeRawNode) =>
+        !itself &&
+        !!rawNative(node).under &&
+        rawNative(node).under === rawNative(host).question?.id;
+
+    while (nodes[at] && Number(nodes[at]!.$?.depth ?? 0) > depth && !before(nodes[at]!)) at++;
     nodes.splice(at, 0, ...own);
   }
 
@@ -731,6 +744,22 @@ export function serializedToNativeForm(
     );
   }
 
+  /**
+   * Under a choice's last option, a block sits under the question itself from the first one imported there onwards
+   * (#296), so a line the author adds after it is there too, and one added before it is under the option.
+   */
+  function underItself(host: number, at: number, question: string) {
+    const depth = Number(nodes[at]!.$?.depth ?? 0);
+
+    return (
+      nodes.findLast((n) => rawNative(n).option && rawNative(n).question?.id === question) ===
+        nodes[host] &&
+      nodes
+        .slice(host + 1, at + 1)
+        .some((n) => Number(n.$?.depth ?? 0) === depth && rawNative(n).under === question)
+    );
+  }
+
   function readLayout(node: NativeRawNode, result: QuestionBase | ContentBase) {
     if (containers.has(node) || rawNative(node).hintOwner) return;
     const depth = Number(node.$?.depth ?? 0);
@@ -746,7 +775,11 @@ export function serializedToNativeForm(
       const native = rawNative(previous);
 
       if (native.question && native.option)
-        result.layout = { under: { question: native.question.id, option: native.option.id } };
+        result.layout = {
+          under: underItself(index, at, native.question.id)
+            ? { block: native.question.id }
+            : { question: native.question.id, option: native.option.id },
+        };
       else if (native.question) result.layout = { under: { block: native.question.id } };
       else if (native.content) result.layout = { under: { block: native.content.id } };
       break;

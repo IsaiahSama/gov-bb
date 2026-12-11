@@ -474,7 +474,7 @@ function $rewriteNative(
       next.form = form;
     }
 
-    for (const key of ["owner", "container", "hintOwner"] as const)
+    for (const key of ["owner", "container", "hintOwner", "under"] as const)
       if (state[key]) next[key] = blocks.get(state[key]!) ?? state[key];
 
     if (destination) next.owner = destination.id;

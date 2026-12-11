@@ -98,7 +98,8 @@
           "{workspaceRoot}/apps/api_v2/openapi.json",
           "{workspaceRoot}/apps/api_v2/src/seed-data/estate.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/request-an-environmental-health-officer.json",
-          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/school-uniform-grant-barbados.json"
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/school-uniform-grant-barbados.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-offensive-waste-licence.json"
         ]
       },
       "test:types": {

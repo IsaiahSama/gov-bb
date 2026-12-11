@@ -28,6 +28,8 @@ export type NativeNodeData = {
   hintOwner?: string;
   listItem?: { id: string; visible?: boolean };
   container?: string;
+  // The choice question a block sits under itself, not its last option, which it shows nested under (#296)
+  under?: string;
 };
 
 export const nativeState = createState("native", {

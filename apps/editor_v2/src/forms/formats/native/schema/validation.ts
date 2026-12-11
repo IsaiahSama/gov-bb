@@ -835,22 +835,6 @@ function validateSemantics(
           [...path, "layout", "under"],
           block.id,
         );
-
-      // A block nests under a question's input (#280), but a choice's options are its lines, so a block under the
-      // question itself would read back as under its last option. An accordion draws its options in one input.
-      if (
-        target &&
-        "block" in under &&
-        target.block.type === "question" &&
-        target.block.kind === "choice" &&
-        effectiveConfig("choice", target.block.config).presentation !== "accordion"
-      )
-        issue(
-          "layout-kind",
-          "The canvas can't place a block under a choice question itself; place it under one of its options.",
-          [...path, "layout", "under"],
-          block.id,
-        );
     }
   }
 
