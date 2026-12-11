@@ -547,13 +547,91 @@ describe("convertRecipe", () => {
         ["steps", 0, "markdownContent"],
       ],
       [
-        "a step behaviour other than stepConditionalOn (#265)",
+        "a field's behaviour on a step",
         withStep({
           ...questions!,
-          behaviours: [{ type: "repeatable", min: 1, max: 2 }],
+          behaviours: [{ type: "fieldArray", min: 1, max: 2 }],
         }),
-        "behaviour repeatable",
+        "behaviour fieldArray",
         ["steps", 0, "behaviours", 0],
+      ],
+      [
+        "a second repeatable",
+        withStep({
+          ...questions!,
+          behaviours: [
+            { type: "repeatable", min: 1, max: 2 },
+            { type: "repeatable", min: 1, max: 3 },
+          ],
+        }),
+        "a second repeatable",
+        ["steps", 0, "behaviours", 1],
+      ],
+      [
+        "a repeatable min below 1, which v1 reads as 1",
+        withStep({
+          ...questions!,
+          behaviours: [{ type: "repeatable", min: 0, max: 2 }],
+        }),
+        "repeatable min 0 max 2",
+        ["steps", 0, "behaviours", 0],
+      ],
+      [
+        "a repeatable with no max, which v1 caps at 10",
+        withStep({
+          ...questions!,
+          behaviours: [{ type: "repeatable", min: 1 }],
+        }),
+        "repeatable min 1 max undefined",
+        ["steps", 0, "behaviours", 0],
+      ],
+      [
+        "a repeatable key nothing converts",
+        withStep({
+          ...questions!,
+          behaviours: [{ type: "repeatable", min: 1, max: 2, foo: 1 }],
+        }),
+        "foo",
+        ["steps", 0, "behaviours", 0, "foo"],
+      ],
+      [
+        "a conditionalTitle on the declaration page",
+        recipe({
+          steps: [
+            questions!,
+            {
+              ...declaration!,
+              conditionalTitle: [
+                {
+                  targetFieldId: "notes",
+                  operator: "exists",
+                  value: "x",
+                  title: "T",
+                },
+              ],
+            } as never,
+            confirmation!,
+          ],
+        }),
+        "conditionalTitle on declaration",
+        ["steps", 1, "conditionalTitle"],
+      ],
+      [
+        "a conditionalTitle that isn't a list",
+        withStep({ ...questions!, conditionalTitle: {} }),
+        "conditionalTitle",
+        ["steps", 0, "conditionalTitle"],
+      ],
+      [
+        "a conditionalTitle entry with no title",
+        withStep({
+          ...questions!,
+          conditionalTitle: [
+            { targetFieldId: "notes", operator: "exists", value: "x" },
+          ],
+        }),
+        "conditionalTitle with no title",
+        ["steps", 0, "conditionalTitle", 0],
       ],
       [
         "step behaviours that aren't a list",
@@ -908,5 +986,307 @@ describe("convertRecipe: behaviours", () => {
         actions: [{ type: "setVisible", targets: ["second"], value: true }],
       },
     ]);
+  });
+});
+
+// Repeats and conditional text (#265): pages.ts's and questions.ts's
+// repeat, and v2/logic.ts's scope, setTitle, setLabel and setHint.
+describe("convertRecipe: repeats and conditional text", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const field =
+    (ref: string) =>
+    (fieldId: string, rest: object = {}) => ({
+      ref: `components/generic-${ref}`,
+      overrides: {
+        fieldId,
+        label: fieldId,
+        ...(ref === "radio" && {
+          options: [
+            { label: "Yes", value: "yes" },
+            { label: "No", value: "no" },
+          ],
+        }),
+        validations: { required: { value: true, error: "Answer it" } },
+        ...rest,
+      },
+    });
+  const radio = field("radio");
+  const text = field("text");
+  const is = (targetFieldId: string, value: string, rest: object = {}) => ({
+    targetFieldId,
+    operator: "equal",
+    value,
+    ...rest,
+  });
+  const repeatable = { type: "repeatable", min: 1, max: 3 };
+  const who = {
+    stepId: "who",
+    title: "About them",
+    conditionalTitle: [{ ...is("self", "yes"), title: "About you" }],
+    elements: [
+      radio("self"),
+      text("name", {
+        conditionalLabel: [
+          { ...is("self", "yes"), label: "Your name" },
+          { ...is("self", "no"), label: "Their name" },
+        ],
+        conditionalHint: [{ ...is("self", "no"), hint: "As on their ID" }],
+      }),
+      text("phones", {
+        behaviours: [
+          { type: "fieldArray", min: 1, max: 4, addAnotherLabel: "Add one" },
+        ],
+      }),
+    ],
+  } as Step;
+  const places = {
+    stepId: "places",
+    title: "Places",
+    behaviours: [
+      { type: "stepConditionalOn", targetStepId: "who", ...is("self", "no") },
+      {
+        ...repeatable,
+        addAnotherLabel: "Add another place?",
+        instanceLabel: "Place",
+      },
+    ],
+    elements: [
+      radio("kind"),
+      text("detail", {
+        behaviours: [{ type: "fieldConditionalOn", ...is("kind", "yes") }],
+      }),
+      text("why", {
+        behaviours: [
+          { type: "optionalIf", targetStepId: "who", ...is("self", "yes") },
+        ],
+      }),
+    ],
+  } as Step;
+  // The repeat on its own: no condition, label or reading outside it.
+  const alone = {
+    ...places,
+    behaviours: [repeatable],
+    elements: places.elements.slice(0, 2),
+  } as Step;
+  const [, declaration, confirmation] = recipe().steps;
+  const form = (...steps: Step[]) =>
+    recipe({ steps: [...steps, declaration!, confirmation!] });
+  const { definition } = convertRecipe(form(who, places));
+  const [first, second] = definition.steps as (v2.Page & {
+    repeat?: v2.PageRepeat;
+  })[];
+  const rules = (pattern: RegExp) =>
+    definition.logic!.filter(({ id }) => pattern.test(id));
+  const selected = (question: string, option: string, rest: object = {}) => ({
+    op: "selected",
+    question,
+    option,
+    ...rest,
+  });
+
+  it("writes repeatable as the page's repeat, and fieldArray as the question's", () => {
+    expect(second!.repeat).toEqual({
+      min: 1,
+      max: 3,
+      addLabel: "Add another place?",
+      itemLabel: "Place",
+    });
+    expect(first!.repeat).toBeUndefined();
+    expect(first!.elements[2]).toEqual({
+      type: "question",
+      id: "phones",
+      kind: "text",
+      label: "phones",
+      required: { value: true, message: "Answer it" },
+      repeat: { min: 1, max: 4, addLabel: "Add one" },
+    });
+  });
+
+  it("gives a repeat with no addAnotherLabel the label v1 shows", () => {
+    expect(convertRecipe(form(alone)).definition.steps[0]).toMatchObject({
+      repeat: { min: 1, max: 3, addLabel: "Add another?" },
+    });
+  });
+
+  it("scopes a repeat's rules to it, reading outside it with scope form; the page's own condition stays unscoped", () => {
+    expect(rules(/^(show|optional)-/)).toEqual([
+      {
+        id: "show-places",
+        when: selected("self", "no"),
+        actions: [{ type: "setVisible", targets: ["places"], value: true }],
+      },
+      {
+        id: "show-detail",
+        scope: "places",
+        when: selected("kind", "yes"),
+        actions: [{ type: "setVisible", targets: ["detail"], value: true }],
+      },
+      {
+        id: "optional-why",
+        scope: "places",
+        when: selected("self", "yes", { scope: "form" }),
+        actions: [{ type: "setRequired", target: "why", value: false }],
+      },
+    ]);
+  });
+
+  it("writes conditional text in reverse, so v2's last match is v1's first, over the static text", () => {
+    expect([first!.title, first!.elements[1]]).toMatchObject([
+      "About them",
+      { label: "name" },
+    ]);
+    expect(rules(/^(title|label|hint)-/)).toEqual([
+      {
+        id: "label-name-2",
+        when: selected("self", "no"),
+        actions: [{ type: "setLabel", target: "name", value: "Their name" }],
+      },
+      {
+        id: "label-name-1",
+        when: selected("self", "yes"),
+        actions: [{ type: "setLabel", target: "name", value: "Your name" }],
+      },
+      {
+        id: "hint-name-1",
+        when: selected("self", "no"),
+        actions: [{ type: "setHint", target: "name", value: "As on their ID" }],
+      },
+      {
+        id: "title-who-1",
+        when: selected("self", "yes"),
+        actions: [{ type: "setTitle", target: "who", value: "About you" }],
+      },
+    ]);
+  });
+
+  const behaviour = ["elements", 0, "overrides", "behaviours", 0];
+  it.each<[string, Step[], string, (string | number)[]]>([
+    [
+      "a condition naming a repeating step, which v1 reads in its first entry",
+      [
+        alone,
+        {
+          stepId: "after",
+          title: "After",
+          elements: [
+            text("x", {
+              behaviours: [
+                {
+                  type: "fieldConditionalOn",
+                  ...is("kind", "yes", { targetStepId: "places" }),
+                },
+              ],
+            }),
+          ],
+        },
+      ],
+      "targetStepId of a repeating step",
+      ["steps", 1, ...behaviour, "targetStepId"],
+    ],
+    [
+      "a condition reading a repeat's question from outside it, where v1 reads nothing",
+      [
+        alone,
+        {
+          stepId: "after",
+          title: "After",
+          elements: [
+            text("x", {
+              behaviours: [
+                { type: "fieldConditionalOn", ...is("kind", "yes") },
+              ],
+            }),
+          ],
+        },
+      ],
+      "a condition on a repeat's question from outside it",
+      ["steps", 1, ...behaviour, "targetFieldId"],
+    ],
+    [
+      "conditional text reading a later question, which v1 reads once the form is judged",
+      [
+        {
+          stepId: "who",
+          title: "Who",
+          elements: [
+            text("x", {
+              conditionalLabel: [{ ...is("self", "yes"), label: "L" }],
+            }),
+            radio("self"),
+          ],
+        },
+      ],
+      "conditional text on a question after it",
+      [
+        ...["steps", 0, "elements", 0, "overrides", "conditionalLabel", 0],
+        "targetFieldId",
+      ],
+    ],
+    [
+      "a conditionalLabel in a repeat, which v1 judges on no entry's answers",
+      [
+        {
+          ...places,
+          elements: [
+            radio("kind"),
+            text("x", {
+              conditionalLabel: [{ ...is("kind", "yes"), label: "L" }],
+            }),
+          ],
+        } as Step,
+      ],
+      "conditionalLabel in a repeat",
+      ["steps", 0, "elements", 1, "overrides", "conditionalLabel"],
+    ],
+    [
+      "a conditionalTitle on a repeating page",
+      [
+        {
+          ...places,
+          conditionalTitle: [{ ...is("kind", "yes"), title: "T" }],
+        } as Step,
+      ],
+      "conditionalTitle in a repeat",
+      ["steps", 0, "conditionalTitle"],
+    ],
+    [
+      "a conditionalTitle reading a later page's question, which v1 reads even when that page is hidden",
+      [
+        {
+          stepId: "a",
+          title: "Static",
+          conditionalTitle: [{ ...is("later", "yes"), title: "Switched" }],
+          elements: [radio("gate")],
+        },
+        {
+          stepId: "b",
+          title: "B",
+          behaviours: [
+            {
+              type: "stepConditionalOn",
+              targetStepId: "a",
+              ...is("gate", "yes"),
+            },
+          ],
+          elements: [radio("later")],
+        },
+      ] as Step[],
+      "conditional text on a question after it",
+      ["steps", 0, "conditionalTitle", 0, "targetFieldId"],
+    ],
+    [
+      "a repeatable max below its min",
+      [{ ...alone, behaviours: [{ type: "repeatable", min: 2, max: 1 }] }],
+      "repeatable min 2 max 1",
+      ["steps", 0, "behaviours", 0],
+    ],
+  ])("refuses %s", (_, steps, construct, path) => {
+    expect(() => convertRecipe(form(...steps))).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path,
+      }),
+    );
   });
 });

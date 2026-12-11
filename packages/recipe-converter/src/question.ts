@@ -123,7 +123,14 @@ const FIELD_KEYS = [
   "step",
   "ui",
   "geocodeTargets",
+  // Form logic, which convertRecipe writes (#265).
+  "conditionalLabel",
+  "conditionalHint",
 ];
+
+// The kinds v1 renders a fieldArray for (repeatable-field.tsx), but number:
+// none repeats today.
+const REPEATS: Primitive["htmlType"][] = ["text", "textarea", "tel", "email"];
 
 const MB = 1_048_576;
 const today = { context: "today" } as const;
@@ -261,11 +268,11 @@ function convertRule(
 export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(field, FIELD_KEYS, at);
   // Conditions become form logic, which convertRecipe writes (#264); a
-  // fieldArray is #265's.
+  // fieldArray becomes the question's repeat (#265).
   const { behaviours = [] } = field;
   if (!Array.isArray(behaviours)) refuse("behaviours", [...at, "behaviours"]);
   behaviours.forEach(({ type }, i) => {
-    if (type !== "fieldConditionalOn" && type !== "optionalIf")
+    if (!["fieldConditionalOn", "optionalIf", "fieldArray"].includes(type))
       refuse(`behaviour ${type}`, [...at, "behaviours", i]);
   });
   // A field a condition shows (convertRecipe starts it hidden).
@@ -361,6 +368,30 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
   if (field.multiple && htmlType !== "file")
     refuse(`multiple on ${htmlType}`, [...at, "multiple"]);
 
+  behaviours.forEach((b, i) => {
+    if (b.type !== "fieldArray") return;
+    const path = [...at, "behaviours", i];
+    const { min, max, addAnotherLabel } = b;
+    only(b, ["type", "min", "max", "addAnotherLabel"], path);
+    if (q.repeat) refuse("a second fieldArray", path);
+    if (!REPEATS.includes(htmlType)) refuse(`fieldArray on ${htmlType}`, path);
+    // v1 starts its inputs with the default; v2 has no default per input.
+    if (field.defaultValue !== undefined)
+      refuse("fieldArray with a default", path);
+    // v1 floors min at 1 and max at min; no recipe needs either.
+    if (
+      !Number.isInteger(min) ||
+      min < 1 ||
+      !Number.isInteger(max) ||
+      max < min
+    )
+      refuse(`fieldArray min ${min} max ${max}`, path);
+    q.repeat = {
+      min,
+      max,
+      ...(addAnotherLabel && { addLabel: addAnotherLabel }),
+    };
+  });
   if (field.hint) q.hint = text(field.hint);
   if (field.isHidden) q.visible = false;
   if (field.isDisabled) q.disabled = true;

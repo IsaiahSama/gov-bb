@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  isSubmittableValue,
   serializeRecipe,
   type Behaviour,
   v2,
@@ -14,7 +15,12 @@ import {
   optionId,
   UnsupportedConstructError,
 } from "@govtech-bb/recipe-converter";
-import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateFormConditions,
+  resolveFieldHint,
+  resolveFieldLabel,
+  resolveStepTitle,
+} from "@govtech-bb/form-conditions";
 import {
   dayIn,
   evaluateLogic,
@@ -65,8 +71,8 @@ const converts = (recipe: ServiceContractRecipe) => {
 };
 
 // The recipe, if it converts whole, with its processors and catchment
-// routing (#263). Else the recipe with neither, only its steps that convert
-// on their own, and a bare confirmation page.
+// routing (#263). Else the recipe with neither, each step that converts
+// with the steps kept before it, and a bare confirmation page.
 function convertibleSteps(whole: ServiceContractRecipe) {
   if (converts(whole)) return whole;
   const { steps, ...recipe } = whole;
@@ -76,12 +82,14 @@ function convertibleSteps(whole: ServiceContractRecipe) {
     ...recipe,
     steps: [...some, CONFIRMATION],
   });
-  return withSteps(
-    steps.filter(
-      (step) =>
-        step.stepId !== CONFIRMATION.stepId && converts(withSteps([step])),
-    ),
-  );
+  const kept: ServiceContractRecipe["steps"] = [];
+  for (const step of steps)
+    if (
+      step.stepId !== CONFIRMATION.stepId &&
+      converts(withSteps([...kept, step]))
+    )
+      kept.push(step);
+  return withSteps(kept);
 }
 
 type Loose = Record<string, unknown>;
@@ -264,30 +272,47 @@ function nesting(
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct after slice S4 (#264): a repeat or a
-    // conditional label (#265), a cross-field rule (#266), a block, or an
-    // email to a field that isn't on the step named (#267).
+    // The rest use a construct after slice S5 (#265): a cross-field or
+    // transformed rule (#266), a block, an email to a field that isn't on
+    // the step named (#267), or a list in a one-option checkbox's label.
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
+      "apply-for-conductor-licence",
+      "apply-for-food-business-licence",
       "apply-for-funeral-director-licence",
       "apply-for-funeral-embalmer-licence",
       "apply-for-funeral-establishment-licence",
       "apply-for-hair-salon-licence",
       "apply-for-hairdresser-licence",
+      "apply-for-hotel-licence",
+      "apply-for-offensive-matter-licence",
+      "apply-for-offensive-waste-licence",
+      "apply-for-restaurant-licence",
+      "apply-for-swimming-pool-licence",
+      "apply-to-use-a-public-area",
       "barbados-secondary-entrance-exam-choice",
       "bssee-form-a-pupil-under-11-request",
+      "camp-director-application",
+      "cape-exam-registration-2024",
       "chat-feedback",
+      "csec-private-candidate-registration",
       "cyber-security-training",
       "digital-media-training-programme-application",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
       "exit-survey",
+      "get-a-primary-school-textbook-grant",
+      "get-birth-certificate",
       "get-death-certificate",
       "get-marriage-certificate",
+      "home-care-programme-services",
+      "homeschooling-application-2024",
       "mission-barbados",
+      "multiple-birth-benefit-application",
       "national-assistance-grant-application",
       "national-summer-camp-2025-registration",
       "national-summer-camp",
+      "nhc-land-property-application",
       "nhs-tenants-notice-intention-purchase-freehold",
       "non-nationals-secondary-entry",
       "pathways-employability-programme-application-2026",
@@ -303,6 +328,7 @@ describe("recipe converter over the recipe files", () => {
       "simple-three-step-form",
       "smart-stream-vendor-registration",
       "sports-training-programme-form-schema",
+      "statement-of-travelling-form",
       "web-design-entrepreneurs",
       "yar",
       "ydp",
@@ -443,7 +469,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 55, cams: 19, "routed cams": 5 });
+    expect(kinds).toEqual({ email: 80, cams: 19, "routed cams": 11 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
@@ -456,10 +482,18 @@ describe("recipe converter over the recipe files", () => {
       "apply-for-hotel-licence: application-type-question",
       "apply-for-hotel-licence: applying-for-question",
       "apply-for-lodging-barracks-licence: application-type-question",
+      "apply-for-lodging-barracks-licence: owner-type-question",
       "apply-for-lodging-barracks-licence: room-size-unit-question",
+      "apply-for-lodging-barracks-licence: swimming-pool-licence-applied-question",
+      "apply-for-lodging-barracks-licence: food-business-licence-applied-question",
+      "apply-for-lodging-barracks-licence: restaurant-licence-applied-question",
+      "apply-for-lodging-barracks-licence: hair-salon-registration-applied-question",
+      "apply-for-lodging-barracks-licence: spa-registration-applied-question",
+      "apply-for-lodging-barracks-licence: nail-salon-registration-applied-question",
       "apply-for-national-summer-camp-programme: emergency-medical-care-question",
       "apply-for-offensive-matter-licence: applying-for-question",
       "apply-for-offensive-waste-licence: application-type-question",
+      "apply-for-offensive-waste-licence: applying-for-question",
       "apply-for-offensive-waste-licence: business-activities-question",
       "apply-for-restaurant-licence: opening-hours-question",
       "apply-for-swimming-pool-licence: applying-for-question",
@@ -475,6 +509,7 @@ describe("recipe converter over the recipe files", () => {
       "exit-survey: technical-problems-question",
       "exit-survey: areas-for-improvement-question",
       "get-birth-certificate: applying-for-yourself-question",
+      "get-birth-certificate: relationship-to-person-question",
       "get-death-certificate: reason-for-certificate-question",
       "get-marriage-certificate: applying-for-yourself-question",
       "jobstart-plus-programme: short-term-goals-question",
@@ -572,11 +607,10 @@ describe("recipe converter over the recipe files", () => {
       });
     }
     expect(differences).toEqual([]);
-    // The rest have a repeat or a conditional label (#265), a condition on
-    // a question that isn't alone with them, a list in a one-option
-    // checkbox's label, an age bound (#266), or a lookup target that
-    // doesn't convert.
-    expect(counts).toEqual({ placed: 1518, refused: 105 });
+    // The rest have a condition or conditional text on a question that
+    // isn't alone with them, a list in a one-option checkbox's label, an
+    // age bound (#266), or a lookup target that doesn't convert.
+    expect(counts).toEqual({ placed: 1525, refused: 98 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -642,14 +676,16 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 1731, opt: 216, sh: 13, indent: 1 });
+    expect(counts).toEqual({ page: 2212, opt: 278, sh: 16, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
-  // elements each shows, the questions each requires, and the answers each
-  // keeps on submit (v1 drops a hidden one: evaluateFormConditions'
-  // visibleValues). Answers are drawn from each question's options, blank,
-  // and dates around the transforms' bounds, with a fixed seed. Both read
+  // elements each shows, the questions each requires, the title, label
+  // and hint each shows, and the answers each keeps on submit (v1 drops a
+  // hidden one: evaluateFormConditions' visibleValues), in each entry of a
+  // repeat. Answers are drawn from each question's options, blank, and
+  // dates around the transforms' bounds, a repeat's entries from none to
+  // its max, with a fixed seed. Both read
   // the clock, in America/Barbados: just after midnight there, noon, and
   // just before midnight, when it is already tomorrow in UTC.
   it("shows, requires and submits what v1 does", () => {
@@ -677,6 +713,17 @@ describe("recipe converter over the recipe files", () => {
     const pick = <T>(values: T[]) =>
       values[Math.floor(random() * values.length)];
     const answer = (q: v2.Question): unknown => {
+      // A fieldArray's inputs: none, blank, part blank, and full (#265).
+      if ("repeat" in q && q.repeat)
+        return pick([
+          undefined,
+          [],
+          [""],
+          ["", " "],
+          ["x"],
+          ["", "x"],
+          Array<string>(q.repeat.max ?? 1).fill("x"),
+        ]);
       switch (q.kind) {
         case "choice": {
           const values = q.options.map(({ value }) => value);
@@ -707,7 +754,14 @@ describe("recipe converter over the recipe files", () => {
       }
     };
     const differences: string[] = [];
-    const counts = { parts: 0, runs: 0, rules: 0 };
+    const counts = {
+      parts: 0,
+      runs: 0,
+      rules: 0,
+      entries: 0,
+      texts: 0,
+      limits: 0,
+    };
     try {
       for (const part of recipes.map(convertibleSteps)) {
         if (part.steps.length < 2) continue;
@@ -727,32 +781,66 @@ describe("recipe converter over the recipe files", () => {
         const idOf = (stepId: string, fieldId: string) =>
           ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
           fieldId;
+        const repeats = new Map(
+          placedForm.steps.flatMap((page) =>
+            page.role === "questions" && page.repeat
+              ? [[page.id, page.repeat] as const]
+              : [],
+          ),
+        );
+        // A page's title, a question's label or hint, as each shows it.
+        const shows = (value: unknown) =>
+          typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value;
         for (let run = 0; run < 200; run++) {
           counts.runs++;
           vi.setSystemTime(CLOCKS[run % CLOCKS.length]!);
-          const v1: Record<string, Record<string, unknown>> = {};
-          const raw: Record<string, Record<string, unknown>> = {};
+          const v1: Record<string, unknown> = {};
+          const raw: Record<string, unknown> = {};
           for (const step of hydrated.steps) {
-            v1[step.stepId] = {};
-            raw[step.stepId] = {};
-            for (const field of step.elements) {
-              const q = question.get(idOf(step.stepId, field.fieldId));
-              if (!q) continue;
-              const value = answer(q);
-              if (value === undefined) continue;
-              raw[step.stepId]![field.fieldId] = value;
-              // v1's browser stores a date as its boxes (parity.spec.ts).
-              const [year, month, day] =
-                q.kind === "date" ? String(value).split("-") : [];
-              v1[step.stepId]![field.fieldId] =
-                q.kind === "date" ? { day, month, year } : value;
+            const entry = () => {
+              const theirs: Loose = {};
+              const ours: Loose = {};
+              for (const field of step.elements) {
+                const q = question.get(idOf(step.stepId, field.fieldId));
+                if (!q) continue;
+                const value = answer(q);
+                if (value === undefined) continue;
+                ours[field.fieldId] = value;
+                // v1's browser stores a date as its boxes (parity.spec.ts).
+                const [year, month, day] =
+                  q.kind === "date" ? String(value).split("-") : [];
+                theirs[field.fieldId] =
+                  q.kind === "date" ? { day, month, year } : value;
+              }
+              return [theirs, ours] as const;
+            };
+            const repeat = repeats.get(step.stepId);
+            if (!repeat) {
+              [v1[step.stepId], raw[step.stepId]] = entry();
+              continue;
             }
+            // A repeat's entries: none sent, an empty list, one, two, its
+            // max, and one more. A max past 10 is drawn as 10, which keeps
+            // a 5000-entry repeat inside the test's time (#265).
+            const max = Math.min(repeat.max ?? 3, 10);
+            const count = pick([
+              undefined,
+              0,
+              1,
+              2,
+              max,
+              ...(max < 10 ? [max + 1] : []),
+            ]);
+            if (count === undefined) continue;
+            const entries = Array.from({ length: count }, entry);
+            v1[step.stepId] = entries.map(([theirs]) => theirs);
+            raw[step.stepId] = entries.map(([, ours]) => ours);
           }
           const was = evaluateFormConditions(hydrated, v1 as never);
-          const logic = evaluateLogic(placedForm, raw);
-          const kept = evaluateSubmission(placedForm, raw, {
+          const logic = evaluateLogic(placedForm, raw as never);
+          const kept = evaluateSubmission(placedForm, raw as never, {
             today: dayIn(placedForm.timeZone, Date.now()),
-          }).answers as Record<string, Record<string, unknown>>;
+          }).answers as Loose;
           const theirs: string[] = [];
           const ours: string[] = [];
           for (const step of hydrated.steps) {
@@ -760,31 +848,90 @@ describe("recipe converter over the recipe files", () => {
             const shown = was.activeStepIds.has(page);
             theirs.push(`${page} ${shown}`);
             ours.push(`${page} ${logic.visible[page]}`);
-            const hidden = was.hiddenFieldsByInstance.get(page)?.[0];
-            const optional = was.optionalFieldsByInstance.get(page)?.[0];
-            for (const field of step.elements) {
-              const id = idOf(page, field.fieldId);
-              const at = `${page}.${field.fieldId}`;
-              const show = shown && !hidden?.has(field.fieldId);
-              theirs.push(`${at} ${show}`);
-              ours.push(`${at} ${logic.visible[page] && logic.visible[id]}`);
-              if (!question.has(id)) continue;
-              if (show) {
-                theirs.push(
-                  `${at} required ${field.validations?.required?.value === true && !optional?.has(field.fieldId)}`,
-                );
-                ours.push(`${at} required ${logic.required[id]}`);
-              }
-              // A hidden answer is dropped. An empty one ("", or no box
-              // ticked) is none in v2.
-              const value = was.visibleValues[page]?.[
-                field.fieldId as never
-              ] as unknown;
+            if (step.conditionalTitle) {
               theirs.push(
-                `${at} kept ${value !== undefined && value !== "" && String(value) !== ""}`,
+                `${page} title ${shows(resolveStepTitle(step, was.visibleValues))}`,
               );
-              ours.push(`${at} kept ${field.fieldId in (kept[page] ?? {})}`);
+              ours.push(`${page} title ${shows(logic.titles[page])}`);
+              counts.texts++;
             }
+            // A repeat's entries, each judged on its own; else the page as
+            // the one entry. A hidden page keeps none.
+            const bounds = repeats.get(page);
+            const repeat = bounds !== undefined;
+            const entries = repeat ? (logic.entries[page] ?? []) : [logic];
+            const keptOf = (i: number) =>
+              ((repeat
+                ? (kept[page] as Loose[] | undefined)?.[i]
+                : kept[page]) ?? {}) as Loose;
+            if (repeat) {
+              const length = (list: unknown) =>
+                Array.isArray(list) ? list.length : 0;
+              theirs.push(`${page} entries ${length(was.visibleValues[page])}`);
+              ours.push(`${page} entries ${length(kept[page])}`);
+              counts.entries += entries.length;
+              // v1's API checks min on a shown page whose key was sent, and
+              // max past min(max, 500) on any page; v2 checks both on a
+              // shown page (evaluate-submission.ts).
+              const sent = raw[page];
+              if (shown && Array.isArray(sent)) {
+                const n = sent.length;
+                theirs.push(
+                  `${page} count ${n < bounds.min ? "below-min" : n > Math.min(bounds.max ?? Infinity, 500) ? "above-max" : "ok"}`,
+                );
+                ours.push(`${page} count ${logic.counts[page] ?? "ok"}`);
+                if (logic.counts[page]) counts.limits++;
+              }
+            }
+            entries.forEach((state, i) => {
+              const hidden = was.hiddenFieldsByInstance.get(page)?.[i];
+              const optional = was.optionalFieldsByInstance.get(page)?.[i];
+              const values = (
+                repeat
+                  ? (was.visibleValues[page] as Loose[] | undefined)?.[i]
+                  : was.visibleValues[page]
+              ) as Loose | undefined;
+              for (const field of step.elements) {
+                const id = idOf(page, field.fieldId);
+                const at = `${page}${repeat ? `#${i}` : ""}.${field.fieldId}`;
+                const show = shown && !hidden?.has(field.fieldId);
+                theirs.push(`${at} ${show}`);
+                ours.push(`${at} ${logic.visible[page] && state.visible[id]}`);
+                const q = question.get(id);
+                if (!q) continue;
+                if (show) {
+                  theirs.push(
+                    `${at} required ${field.validations?.required?.value === true && !optional?.has(field.fieldId)}`,
+                  );
+                  ours.push(`${at} required ${state.required[id]}`);
+                  if ("conditionalLabel" in field && field.conditionalLabel) {
+                    theirs.push(
+                      `${at} label ${shows(resolveFieldLabel(field, was.visibleValues))}`,
+                    );
+                    ours.push(`${at} label ${shows(state.labels[id])}`);
+                    counts.texts++;
+                  }
+                  if ("conditionalHint" in field && field.conditionalHint) {
+                    theirs.push(
+                      `${at} hint ${shows(resolveFieldHint(field, was.visibleValues))}`,
+                    );
+                    ours.push(`${at} hint ${shows(state.hints[id])}`);
+                    counts.texts++;
+                  }
+                }
+                // A hidden answer is dropped, as is an empty one ("", no
+                // box ticked, or a fieldArray's blank inputs). Of a
+                // fieldArray's inputs, v2 keeps only those not blank (#106).
+                const value = values?.[field.fieldId];
+                const many = "repeat" in q && q.repeat !== undefined;
+                theirs.push(
+                  `${at} kept ${isSubmittableValue(value) && (!many || JSON.stringify((value as string[]).filter((item) => item.trim())))}`,
+                );
+                ours.push(
+                  `${at} kept ${field.fieldId in keptOf(i) && (!many || JSON.stringify(keptOf(i)[field.fieldId]))}`,
+                );
+              }
+            });
           }
           const diff = theirs.filter((line, i) => line !== ours[i]);
           if (diff.length)
@@ -797,7 +944,14 @@ describe("recipe converter over the recipe files", () => {
       vi.useRealTimers();
     }
     expect(differences.slice(0, 5)).toEqual([]);
-    expect(counts).toEqual({ parts: 48, rules: 239, runs: 9600 });
+    expect(counts).toEqual({
+      parts: 50,
+      rules: 387,
+      runs: 10000,
+      entries: 13262,
+      texts: 884,
+      limits: 979,
+    });
   });
 
   // The dev check on the hand-written markdown subset (#262): every body
@@ -926,10 +1080,9 @@ describe("recipe converter over the recipe files", () => {
     expect(counts).toEqual({ converted: 10700, refused: 28570 });
   });
 
-  // The #88 fixture, hand-converted, is what the converter writes for the
-  // parts S1 to S4 convert: each page's title, role and visibility, each
-  // element but those #265 repeats, by what it asks or shows and where, and
-  // the logic.
+  // The #88 fixture, hand-converted, is what the converter writes: each
+  // page's title, role, visibility and repeat, each element by what it asks
+  // or shows and where, and the logic.
   it("matches the #88 fixture where it converts", () => {
     const recipe = recipes.find(
       ({ formId }) => formId === "apply-for-offensive-matter-licence",
@@ -943,24 +1096,7 @@ describe("recipe converter over the recipe files", () => {
         "utf8",
       ),
     ) as v2.FormDefinition;
-    const { processors, catchmentRouting, ...rest } = recipe;
-    const { definition } = convertRecipe({
-      ...rest,
-      steps: recipe.steps.map(({ behaviours, ...step }) => ({
-        ...step,
-        behaviours: behaviours?.filter(
-          ({ type }) => type === "stepConditionalOn",
-        ),
-        elements: step.elements.filter(
-          (element) =>
-            !(
-              (element.overrides as Loose | undefined)?.behaviours as
-                | Behaviour[]
-                | undefined
-            )?.some(({ type }) => type === "fieldArray"),
-        ),
-      })),
-    });
+    const { definition } = convertRecipe(recipe);
     const asks = (element: v2.Element) => {
       const question = ("ref" in element ? placed(element) : element) as Loose;
       return [asked(question), question.layout];
@@ -996,8 +1132,8 @@ describe("recipe converter over the recipe files", () => {
         expect(match, `${page.id} ${keyOf(element)}`).toBeDefined();
         expect(asks(element)).toEqual(asks(match!));
       }
-      expect(page.role === "questions" && page.visible).toEqual(
-        theirs.role === "questions" && theirs.visible,
+      expect(page.role === "questions" && [page.visible, page.repeat]).toEqual(
+        theirs.role === "questions" && [theirs.visible, theirs.repeat],
       );
     });
     // The fixture names its rules by meaning, and the question its page's

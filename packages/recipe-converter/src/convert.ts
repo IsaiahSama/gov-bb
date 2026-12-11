@@ -30,14 +30,27 @@ import { componentRef } from "./ref";
  * #261); named component refs, content and markdown (S2, #262, see ref.ts
  * and content.ts); processors and catchment routing (S3, #263, see
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
- * see logic.ts). Every other construct is refused at its path, so a recipe
- * is converted whole or not at all; later slices (#265-#267) take the rest.
+ * see logic.ts); repeats and conditional text (S5, #265). Every other
+ * construct is refused at its path, so a recipe is converted whole or not
+ * at all; later slices (#266, #267) take the rest.
  *
  * - Behaviours: v2/logic.ts table. What a `stepConditionalOn` or
  *   `fieldConditionalOn` shows starts `visible: false`, and one rule,
  *   `show-<first target>`, shows the targets on a page that share its
  *   conditions, ANDed (`all`) when there are several. An `optionalIf` is a
  *   rule `optional-<id>` setting `required: false`.
+ * - Repeats: `repeatable` is the page's `repeat`, its `addAnotherLabel`
+ *   `addLabel` ("Add another?" when it has none, as v1 shows) and its
+ *   `instanceLabel` `itemLabel`; `fieldArray` is the question's (question.ts).
+ *   A repeating page's own rules run per entry (`scope`), reading a
+ *   question outside it with `scope: "form"`. Refused: a condition naming a
+ *   repeating step (v1 reads its first entry), or reading a repeat's
+ *   question from outside it (v1 reads nothing there).
+ * - Conditional text: each `conditionalTitle`, `conditionalLabel` and
+ *   `conditionalHint` entry is a rule `<title|label|hint>-<target>-<n>`,
+ *   written last entry first, so v2's last match is v1's first match. The
+ *   static text is the fallback. Refused: one in a repeat, or reading a
+ *   question v2 judges after its target. `conditionalMarkdown` is refused.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -82,13 +95,31 @@ export type Conversion = {
 };
 
 // A rule to write once every question is known: its conditions with their
-// paths, and the page and elements it changes.
+// paths, the page and elements it changes, and the repeating page it runs
+// per entry of. Conditional text reads only the first `before` questions.
 type Pending = {
   page: string;
+  scope?: string;
   conditions: [Condition, Path][];
-  action: "setVisible" | "setRequired";
-  targets: string[];
-};
+  before?: number;
+} & (
+  | { action: "setVisible" | "setRequired"; targets: string[] }
+  | {
+      action: "setTitle" | "setLabel" | "setHint";
+      id: string;
+      target: string;
+      value: string;
+    }
+);
+
+// Conditional text (#72): one rule per entry, written in reverse, as v1's
+// first match is v2's last. Its fallback is the starting title, label or
+// hint.
+const TEXT = {
+  conditionalTitle: ["setTitle", "title"],
+  conditionalLabel: ["setLabel", "label"],
+  conditionalHint: ["setHint", "hint"],
+} as const;
 
 /** The converted definition fails the definition validator. */
 export class InvalidConversionError extends Error {
@@ -151,8 +182,42 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   const fieldSteps = new Map<string, string>();
   // The questions conditions read, by v1 field id, and the rules to write
   // once every question is known: a condition may read a later one.
-  const targets = new Map<string, Target>();
+  // Each with its place in document order.
+  const targets = new Map<string, Target & { order: number }>();
   const pending: Pending[] = [];
+  const repeats = new Set<string>();
+
+  // A conditional* list on `target`, as rules reading the questions before
+  // the first `before`.
+  const conditionalText = (
+    key: keyof typeof TEXT,
+    entries: unknown,
+    page: string,
+    target: string,
+    before: number,
+    at: Path,
+  ) => {
+    if (entries === undefined) return;
+    if (!Array.isArray(entries)) return refuse(key, at);
+    // v1 reads no entry's answers there (firstMatch); no recipe has one.
+    if (repeats.has(page)) refuse(`${key} in a repeat`, at);
+    const [action, name] = TEXT[key];
+    const rules = entries.map((entry: Record<string, unknown>, i): Pending => {
+      const { [name]: value, ...condition } = entry;
+      if (typeof value !== "string")
+        refuse(`${key} with no ${name}`, [...at, i]);
+      return {
+        page,
+        conditions: [[condition as Condition, [...at, i]]],
+        before,
+        action,
+        id: `${name}-${target}-${i + 1}`,
+        target,
+        value: text(value as string),
+      };
+    });
+    pending.push(...rules.reverse());
+  };
 
   // One v1 element: its field as placement reads it, what it became, and
   // where its behaviours sit.
@@ -217,7 +282,13 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             value: String(value),
             id,
           });
-    targets.set(fieldId, { stepId, question });
+    const order = targets.size;
+    targets.set(fieldId, { stepId, question, order });
+    for (const key of ["conditionalLabel", "conditionalHint"] as const)
+      conditionalText(key, field[key], stepId, question.id, order, [
+        ...at2,
+        key,
+      ]);
     return {
       field,
       elements: [
@@ -241,28 +312,51 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         "elements",
         "markdownContent",
         "behaviours",
+        "conditionalTitle",
         ...(stepId === CONFIRMATION ? ["hideReferenceNumber"] : []),
       ],
       at,
     );
     // stepConditionalOn starts the page hidden and a rule shows it
-    // (logic.ts); a repeat is #265's.
+    // (logic.ts); repeatable is the page's repeat (pages.ts).
     const { behaviours = [] } = step;
     if (!Array.isArray(behaviours)) refuse("behaviours", [...at, "behaviours"]);
-    behaviours.forEach(({ type }, j) => {
-      if (type !== "stepConditionalOn")
-        refuse(`behaviour ${type}`, [...at, "behaviours", j]);
-    });
-    const hidden = behaviours.length > 0;
-    if (hidden && [REVIEW, DECLARATION, CONFIRMATION].includes(stepId))
+    const roles = [REVIEW, DECLARATION, CONFIRMATION];
+    if (behaviours.length && roles.includes(stepId))
       refuse(`behaviours on ${stepId}`, [...at, "behaviours"]);
+    if (step.conditionalTitle && roles.includes(stepId))
+      refuse(`conditionalTitle on ${stepId}`, [...at, "conditionalTitle"]);
+    const shows: [Condition, Path][] = [];
+    let repeat: v2.PageRepeat | undefined;
+    behaviours.forEach((b, j) => {
+      const path = [...at, "behaviours", j];
+      if (b.type === "stepConditionalOn") return shows.push([b, path]);
+      if (b.type !== "repeatable") return refuse(`behaviour ${b.type}`, path);
+      if (repeat) refuse("a second repeatable", path);
+      only(b, ["type", "min", "max", "addAnotherLabel", "instanceLabel"], path);
+      const { min, max, addAnotherLabel, instanceLabel } = b;
+      // v1 floors min at 1 and reads a max below it as none; no recipe
+      // needs either.
+      if (
+        !Number.isInteger(min) ||
+        min < 1 ||
+        !Number.isInteger(max) ||
+        max < min
+      )
+        refuse(`repeatable min ${min} max ${max}`, path);
+      repeat = {
+        min,
+        max,
+        addLabel: addAnotherLabel ?? "Add another?",
+        ...(instanceLabel && { itemLabel: instanceLabel }),
+      };
+      repeats.add(stepId);
+    });
+    const hidden = shows.length > 0;
     if (hidden)
       pending.push({
         page: stepId,
-        conditions: behaviours.map((b, j) => [
-          b as Condition,
-          [...at, "behaviours", j],
-        ]),
+        conditions: shows,
         action: "setVisible",
         targets: [stepId],
       });
@@ -322,7 +416,14 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
           [optional, "setRequired"],
         ] as const)
           if (conditions.length)
-            pending.push({ page: stepId, conditions, action, targets });
+            pending.push({
+              page: stepId,
+              // In a repeat, a rule runs per entry (#72).
+              ...(repeat && { scope: stepId }),
+              conditions,
+              action,
+              targets,
+            });
         const under = layout(
           placement(field, fields, [...at, "behaviours"]),
           (fieldId) => questionId(stepId, fieldId),
@@ -335,12 +436,22 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         })) as v2.Element[];
       }),
     ];
+    // A page's title is judged after its elements (logic.ts).
+    conditionalText(
+      "conditionalTitle",
+      step.conditionalTitle,
+      stepId,
+      stepId,
+      targets.size,
+      [...at, "conditionalTitle"],
+    );
     return stepId === DECLARATION
       ? { ...page, role: "declaration", elements }
       : {
           ...page,
           role: "questions",
           ...(hidden && { visible: false }),
+          ...(repeat && { repeat }),
           elements,
         };
   });
@@ -364,21 +475,51 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   // as a content body's blocks do.
   const logic: v2.LogicRule[] = [];
   const shared = new Map<string, string[]>();
-  for (const { page, conditions, action, targets: ids } of pending) {
+  for (const rule of pending) {
+    const { page, scope = "", conditions, before = Infinity } = rule;
     const [first, ...more] = conditions.map(([c, path]) => {
       const target = targets.get(c.targetFieldId);
       // v1 reads nothing there, so the condition is false; or, with no
       // targetStepId, an answer this conversion doesn't hold.
       if (!target || (c.targetStepId ?? target.stepId) !== target.stepId)
         return refuse("a condition on no question", [...path, "targetFieldId"]);
-      return convertCondition(c, target, path);
+      const home = repeats.has(target.stepId) ? target.stepId : "";
+      // v1 reads a repeat's first entry through targetStepId, and from
+      // outside the repeat nothing in it; v2 reads it only per entry.
+      if (home && c.targetStepId)
+        refuse("targetStepId of a repeating step", [...path, "targetStepId"]);
+      if (home !== scope && home)
+        refuse("a condition on a repeat's question from outside it", [
+          ...path,
+          "targetFieldId",
+        ]);
+      // v1 resolves conditional text from the answers it keeps once the
+      // whole form is judged; v2 judges it in document order (#72).
+      if (target.order >= before)
+        refuse("conditional text on a question after it", [
+          ...path,
+          "targetFieldId",
+        ]);
+      return convertCondition(
+        c,
+        target,
+        path,
+        home !== scope ? "form" : undefined,
+      );
     });
     const when: v2.Condition = more.length
       ? { op: "all", conditions: [first!, ...more] }
       : first!;
+    if ("value" in rule) {
+      const { id, action, target, value } = rule;
+      logic.push({ id, when, actions: [{ type: action, target, value }] });
+      continue;
+    }
+    const { action, targets: ids } = rule;
     if (action === "setRequired") {
       logic.push({
         id: `optional-${ids[0]}`,
+        ...(scope && { scope }),
         when,
         actions: [{ type: action, target: ids[0]!, value: false }],
       });
@@ -388,13 +529,14 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     const together = shared.get(key);
     if (together) together.push(...ids);
     else {
-      const rule = {
+      const show = {
         id: `show-${ids[0]}`,
+        ...(scope && { scope }),
         when,
         actions: [{ type: action, targets: [...ids], value: true }],
       };
-      shared.set(key, rule.actions[0]!.targets);
-      logic.push(rule);
+      shared.set(key, show.actions[0]!.targets);
+      logic.push(show);
     }
   }
 
