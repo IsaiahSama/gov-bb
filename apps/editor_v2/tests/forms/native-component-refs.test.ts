@@ -25,9 +25,9 @@ import {
  * the question it places, and export writes the ref back with the overrides the question needs, never the copy.
  */
 
-/** The worked example, but its polyclinic contact list, which the canvas can't keep yet (#192). */
-function form(): v2.FormDefinition {
-  const worked: v2.FormDefinition = JSON.parse(
+/** The worked example. */
+const form = (): v2.FormDefinition =>
+  JSON.parse(
     readFileSync(
       new URL(
         "../../../../packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
@@ -36,19 +36,6 @@ function form(): v2.FormDefinition {
       "utf8",
     ),
   );
-
-  for (const step of worked.steps)
-    step.elements = step.elements.filter(
-      (element) =>
-        !(
-          element.type === "content" &&
-          element.kind === "list" &&
-          !Array.isArray(element.config.items)
-        ),
-    );
-
-  return worked;
-}
 
 const refs = (definition: { steps: readonly { elements: readonly object[] }[] } | null) =>
   definition!.steps.flatMap(({ elements }) => elements).filter((element) => "ref" in element);

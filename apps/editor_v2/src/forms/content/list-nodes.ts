@@ -11,9 +11,26 @@ import {
 import { container, placeholder, el, $static } from "@/editor/react";
 import { cn } from "../../cn";
 import { $depth, $setDepth } from "../canvas/block-state";
+import { $native } from "../formats/native/native-state";
+
+/** What the canvas says on the line that stands for a list's items read from a context (#271). */
+export const polyclinicContactNote =
+  "The applicant’s polyclinic contact details go here. The form fills them in, so you can’t edit them.";
+
+/** Whether this is the line that stands for its list's items read from a context, which nobody edits. */
+export function $isContextLine(line: LexicalNode) {
+  const native = $native(line),
+    // SAFETY: a list's config is the one the contract checked on import.
+    items = (native.content?.config as { items?: unknown } | undefined)?.items;
+
+  return native.part === "list-item" && !!items && !Array.isArray(items);
+}
+
+const $sourceNote = (line: LexicalNode) =>
+  $isContextLine(line) ? polyclinicContactNote : undefined;
 
 /** GovBB's list line: one root block per item, so the gutter and selection work per line. */
-function $listLineDOM(kind: "bullet" | "number", index = 0) {
+function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
   const dom = el("div", cn(container, "relative py-1 pl-6 [&:not(:has(+[data-list]))]:pb-2"), {
     "data-list": kind,
   });
@@ -30,9 +47,17 @@ function $listLineDOM(kind: "bullet" | "number", index = 0) {
     marker,
     el("div", cn("min-w-0 leading-[1.5]", placeholder), {
       "data-text": "",
-      "data-placeholder": "List item",
+      "data-placeholder": note ? "" : "List item",
     }),
   );
+
+  // Read out, unlike most drawn text, as it's the only thing on the line
+  if (note)
+    dom.append(
+      Object.assign($static("p", "text-muted leading-[1.5]", { "aria-hidden": "false" }), {
+        textContent: note,
+      }),
+    );
 
   return dom;
 }
@@ -42,7 +67,7 @@ export class BulletNode extends ElementNode {
     return this.config("bullet", { extends: ElementNode });
   }
   override createDOM() {
-    return $listLineDOM("bullet");
+    return $listLineDOM("bullet", 0, $sourceNote(this));
   }
   override updateDOM() {
     return false;
@@ -78,7 +103,7 @@ export class NumberNode extends ElementNode {
     });
   }
   override createDOM() {
-    return $listLineDOM("number", $getState(this, listIndexState));
+    return $listLineDOM("number", $getState(this, listIndexState), $sourceNote(this));
   }
   override updateDOM(prev: this, dom: HTMLElement) {
     if ($getStateChange(this, prev, listIndexState))

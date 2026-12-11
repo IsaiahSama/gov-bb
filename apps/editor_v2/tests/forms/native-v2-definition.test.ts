@@ -35,9 +35,9 @@ import pension from "../fixtures/forms/v2/pension.json";
 
 /*
  * The canvas imports and exports the engine's v2 definition (#65), checked with the contract. The #88 worked example
- * is a real form: the canvas refuses, where it is, the part it can't keep yet (the polyclinic contact list), and keeps
- * the rest unchanged in meaning, its hidden coordinates and processors included (#69, #191). Here each component ref
- * is placed inline, as the question it places; native-component-refs.test.ts keeps the refs (#74).
+ * is a real form: the canvas keeps it whole and unchanged in meaning, its hidden coordinates, processors and polyclinic
+ * contact list included (#69, #191, #271). Here each component ref is placed inline, as the question it places;
+ * native-component-refs.test.ts keeps the refs (#74).
  */
 
 const registry: v2.Registry = REGISTRY_COMPONENTS_V2;
@@ -53,21 +53,16 @@ const worked = (): v2.FormDefinition =>
     ),
   );
 
-/** The worked example without what the canvas can't keep yet, and each ref placed inline as its question. */
+/** The worked example with each ref placed inline as its question. */
 function keepable(): v2.FormDefinition {
   const form = worked();
 
   for (const step of form.steps)
-    step.elements = step.elements.flatMap((element): v2.Element[] => {
-      if (element.type === "question" && "ref" in element)
-        return [v2.applyOverrides(registry[element.ref]!, element)];
-
-      return element.type === "content" &&
-        element.kind === "list" &&
-        !Array.isArray(element.config.items)
-        ? []
-        : [element];
-    });
+    step.elements = step.elements.map((element) =>
+      element.type === "question" && "ref" in element
+        ? v2.applyOverrides(registry[element.ref]!, element)
+        : element,
+    );
 
   return form;
 }
@@ -86,14 +81,11 @@ const roundTrip = (form: v2.FormDefinition) => {
   }
 };
 
-test("the worked example is refused only at the part the canvas can't keep yet, its polyclinic list (#65, #74)", () => {
+test("the whole worked example imports, its polyclinic contact list too, with nothing refused (#65, #74, #271)", () => {
   const imported = formSchemaToLexical(worked(), govbbFormEditor);
 
-  expect(imported.status).toBe("blocked");
-  expect(imported.diagnostics.map(({ code, path }) => `${code} ${path.join(".")}`)).toEqual([
-    "unsupported steps.8.elements.9.config.items",
-  ]);
-  // The contract itself accepts it: each refusal is the canvas's
+  expect(imported.diagnostics).toEqual([]);
+  expect(imported.status).toBe("ready");
   expect(v2.validateDefinition(worked(), REGISTRY_COMPONENTS_V2)).toEqual([]);
 });
 

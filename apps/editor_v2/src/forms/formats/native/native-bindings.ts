@@ -68,6 +68,8 @@ const data = (
   $: { ...node.$, native: structuredClone(native), id, depth },
 });
 
+type ListItem = { id: string; content: RichText; visible?: boolean; items?: ListItem[] };
+
 const rawSettings = (node: NativeRawNode): Record<string, unknown> =>
   // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Lexical NodeState retains raw authored settings; assertOwnedRaw and validateFormDefinition reject unsupported data at export.
   (node.$?.settings ?? {}) as Record<string, unknown>;
@@ -343,12 +345,15 @@ export function nativeBlocksToSerialized(
     const config = (block.config ?? {}) as Record<string, unknown>;
 
     if (block.kind === "list") {
+      // Items read from a context stay in the list's config. The canvas shows one empty line for them, which says
+      // where they come from, and can't change them (#271)
+      const fromContext = !Array.isArray(config.items);
       // SAFETY: Native import validation checked the list item records before the built-in list renderer lowers them.
-      const items = config.items as { id: string; content: RichText; visible?: boolean }[];
+      const items = (fromContext ? [] : config.items) as ListItem[];
 
-      if (!items?.length) fail("A list needs at least one item", block.id);
+      if (!fromContext && !items.length) fail("A list needs at least one item", block.id);
       const { items: _items, ...configuration } = config;
-      const listMetadata = { ...metadata, config: configuration };
+      const listMetadata = { ...metadata, config: fromContext ? config : configuration };
 
       const introduction = data(
         nativeElement("paragraph", nativeTextToNodes(block.content)),
@@ -358,26 +363,43 @@ export function nativeBlocksToSerialized(
 
       if (block.visible !== undefined) introduction.$.settings = { hidden: !block.visible };
 
+      // An item's own items are the lines one deeper beneath it (#271)
+      const line = (item: ListItem | undefined, depth: number) => {
+        const node = data(
+          nativeElement(
+            storage.type,
+            nativeTextToNodes(item?.content ?? ""),
+            properties(storage.type, storage.property, storage.value),
+          ),
+          {
+            content: listMetadata,
+            ...(item && {
+              listItem: {
+                id: item.id,
+                ...(item.visible !== undefined && { visible: item.visible }),
+              },
+            }),
+            owner: block.id,
+            part: "list-item",
+          },
+          item ? `item:${block.id}:${item.id}` : `items:${block.id}`,
+          depth,
+        );
+
+        if (item?.visible !== undefined || block.visible !== undefined)
+          node.$.settings = { hidden: item?.visible === false || block.visible === false };
+
+        return node;
+      };
+
       return [
         introduction,
-        ...items.map((item) => {
-          const { content: text, ...listItem } = item;
-
-          const node = data(
-            nativeElement(
-              storage.type,
-              nativeTextToNodes(text),
-              properties(storage.type, storage.property, storage.value),
-            ),
-            { content: listMetadata, listItem, owner: block.id, part: "list-item" },
-            `item:${block.id}:${item.id}`,
-          );
-
-          if (item.visible !== undefined || block.visible !== undefined)
-            node.$.settings = { hidden: item.visible === false || block.visible === false };
-
-          return node;
-        }),
+        ...(fromContext
+          ? [line(undefined, 0)]
+          : items.flatMap((item) => [
+              line(item, 0),
+              ...(item.items ?? []).map((child) => line(child, 1)),
+            ])),
       ];
     }
 
@@ -717,7 +739,9 @@ export function serializedToNativeForm(
       if (rawNative(hints[0]!).hintShape === "blocks")
         // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
         result.hint = hints
-          .filter((n) => rawNative(n).content && !containers.has(n) && !rawNative(n).listItem)
+          .filter(
+            (n) => rawNative(n).content && !containers.has(n) && rawNative(n).part !== "list-item",
+          )
           // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
           .map((n) => exportContent(n) as ContentBase) as QuestionBase["hint"];
       else
@@ -792,7 +816,9 @@ export function serializedToNativeForm(
     readLayout(node, result);
 
     if (result.kind === "list") {
-      const items = nodes.filter((n) => rawNative(n).owner === result.id && rawNative(n).listItem);
+      const lines = nodes.filter(
+        (n) => rawNative(n).owner === result.id && rawNative(n).part === "list-item",
+      );
 
       const introduction = nodes.find(
         (n) => rawNative(n).owner === result.id && rawNative(n).part === "list-content",
@@ -801,16 +827,35 @@ export function serializedToNativeForm(
       result.content = nodesToNativeText(introduction?.children ?? []);
 
       if (introduction) consumed.add(introduction);
-      result.config = {
-        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- List export combines the retained draft config with live items; validateFormDefinition checks the assembled content block.
-        ...(result.config as object),
-        items: items.map((n) => {
-          assertOwnedRaw(n, new Set([...editorSettings, "hidden"]), result.id);
-          consumed.add(n);
+      // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- List export combines the retained draft config with live items; validateFormDefinition checks the assembled content block.
+      const config = result.config as { items?: unknown };
 
-          return { ...rawNative(n).listItem!, content: nodesToNativeText(n.children ?? []) };
-        }),
-      };
+      for (const n of lines) {
+        assertOwnedRaw(n, new Set([...editorSettings, "hidden"]), result.id);
+        consumed.add(n);
+      }
+
+      // Items read from a context: the list's one line for them stays empty, and nothing is added (#271)
+      if (config.items) {
+        if (lines.some((n) => rawNative(n).listItem || n.children?.length))
+          fail(
+            "The form fills in this list with the applicant's polyclinic contact details, so you can't write in it. Undo your change.",
+            result.id,
+          );
+      } else {
+        const depths = lines.map((n) => Number(n.$?.depth ?? 0)),
+          items: ListItem[] = [];
+
+        lines.forEach((n, index) => {
+          const item = { ...rawNative(n).listItem!, content: nodesToNativeText(n.children ?? []) };
+          const parent = items.at(-1);
+
+          // A line deeper than the list's own is an item of the item above it: v2 has one level of these (#81)
+          if (depths[index]! > Math.min(...depths) && parent) (parent.items ??= []).push(item);
+          else items.push(item);
+        });
+        result.config = { ...config, items };
+      }
     }
 
     if (result.kind === "expandable")
