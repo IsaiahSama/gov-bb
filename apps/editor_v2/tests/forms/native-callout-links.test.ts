@@ -363,29 +363,55 @@ const heldWords = (form: AnyFormDefinition | null, id: string) =>
 const placedIds = (form: AnyFormDefinition | null) =>
   form!.steps[5]!.elements.flatMap((e) => ("layout" in e && e.layout ? [e.id] : []));
 
+/** The kind of each block a callout or an expandable holds, in order. */
+const heldKinds = (form: AnyFormDefinition | null, id: string) =>
+  // SAFETY: every form here passed validateFormDefinition, so the content blocks are the contract's
+  (form as v2.FormDefinition).steps[5]!.elements.flatMap((e) =>
+    e.id === id && e.type === "content" && (e.kind === "callout" || e.kind === "expandable")
+      ? (e.config?.blocks ?? []).map((block) => block.kind)
+      : [],
+  );
+
 test.each([
-  ["callout", "renewal-warning", "renewal-warning-2"],
-  ["expandable", "more", "more-1"],
-])(
-  "a line the author adds between a %s's held blocks is held there, in its place (#273)",
-  (_, holder, first) => {
+  ["a line", "callout", "renewal-warning", "renewal-warning-2", 1, undefined, "paragraph"],
+  ["a line", "expandable", "more", "more-1", 1, undefined, "paragraph"],
+  ["two lines", "callout", "renewal-warning", "renewal-warning-2", 2, undefined, "paragraph"],
+  ["two lines", "expandable", "more", "more-1", 2, undefined, "paragraph"],
+  ["a heading", "expandable", "more", "more-1", 1, "h2", "heading"],
+  ["a list", "expandable", "more", "more-1", 1, "bullet", "list"],
+] as const)(
+  "%s the author adds between a %s's held blocks is held there, in its place (#273)",
+  (_, __, holder, first, lines, turnInto, kind) => {
     const form = withExpandable();
 
-    const exported = edited(
+    const exported = edited(() => {
       enter(() => {
         const block = content(first);
 
         if ($isElementNode(block)) block.selectEnd();
-      }, "Typed"),
-      form,
-    );
+      }, "Typed")();
+
+      if (lines === 2) enter(() => {}, "Typed")();
+
+      if (turnInto) $turnInto(content(first).getNextSibling()!, turnInto);
+    }, form);
 
     expect(exported.diagnostics).toEqual([]);
 
-    const words = heldWords(exported.schema, holder),
-      before = heldWords(form, holder);
+    const before = heldWords(form, holder);
 
-    expect(words).toEqual([before[0], JSON.stringify("Typed"), before[1]]);
+    expect(heldKinds(exported.schema, holder)).toEqual([
+      "paragraph",
+      ...Array<string>(lines).fill(kind),
+      "paragraph",
+    ]);
+    expect(heldWords(exported.schema, holder)[0]).toEqual(before[0]);
+    expect(heldWords(exported.schema, holder).at(-1)).toEqual(before[1]);
+
+    if (!turnInto)
+      expect(heldWords(exported.schema, holder).slice(1, -1)).toEqual(
+        Array<string>(lines).fill(JSON.stringify("Typed")),
+      );
     expect(placedIds(exported.schema)).toEqual(placedIds(form));
   },
 );
@@ -418,19 +444,71 @@ test.each([
   },
 );
 
-test("a show-hide between an expandable's blocks isn't held, since an expandable can't hold one (#273)", () => {
-  const form = withExpandable();
+test.each([
+  ["renewal-warning-2", "h2", "Inset and warning text hold only paragraphs. Move this heading"],
+  ["renewal-warning-2", "bullet", "Inset and warning text hold only paragraphs. Move this list"],
+  [
+    "renewal-warning-2",
+    "warning",
+    "Inset and warning text hold only paragraphs. Move this inset or warning text",
+  ],
+  [
+    "renewal-warning-2",
+    "show-hide",
+    "Inset and warning text hold only paragraphs. Move this details block",
+  ],
+  [
+    "renewal-warning-2",
+    "question",
+    "Inset and warning text hold only paragraphs. Move this question",
+  ],
+  ["more-1", "show-hide", "Details can't hold this details block. Move it below"],
+  ["more-1", "question", "Details can't hold this question. Move it below"],
+])(
+  "a block between %s and the next held block, turned into a %s it can't hold, is refused by name (#273)",
+  (first, turnInto, message) => {
+    const exported = edited(() => {
+      enter(() => {
+        const block = content(first);
 
+        if ($isElementNode(block)) block.selectEnd();
+      }, "Typed")();
+      $turnInto(content(first).getNextSibling()!, turnInto);
+    }, withExpandable());
+
+    expect(exported.schema).toBeNull();
+    // Named, and at the block the author moves
+    expect(exported.diagnostics).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining(message),
+        blockId: expect.stringMatching(/./),
+      }),
+    );
+  },
+);
+
+test("a question dragged between a callout's further paragraphs is refused by name (#273)", () => {
   const exported = edited(() => {
-    enter(() => {
-      const block = content("more-1");
+    const third = content("renewal-warning-3"),
+      depth = $depth(third);
 
-      if ($isElementNode(block)) block.selectEnd();
-    }, "Typed")();
-    $turnInto(content("more-1").getNextSibling()!, "show-hide");
-  }, form);
+    $getRoot()
+      .getChildren()
+      .filter(
+        (node) =>
+          $native(node).owner === "vehicle-registration-number" ||
+          $native(node).question?.id === "vehicle-registration-number",
+      )
+      .forEach((node) => third.insertBefore($setDepth(node, depth)));
+  });
 
-  expect(heldWords(exported.schema, "more")).toEqual(heldWords(form, "more"));
+  expect(exported.diagnostics).toContainEqual(
+    expect.objectContaining({
+      message:
+        "Inset and warning text hold only paragraphs. Move this question below the last one.",
+      blockId: "vehicle-registration-number",
+    }),
+  );
 });
 
 test("a line one level under a further paragraph isn't held, and is refused as under it (#273)", () => {
@@ -445,14 +523,14 @@ test("a line one level under a further paragraph isn't held, and is refused as u
   expect(exported.diagnostics.map(({ code }) => code)).toContain("layout-order");
 });
 
-test("a heading between a callout's further paragraphs isn't held, since a callout holds only paragraphs (#273)", () => {
+test("a heading after a callout's last further paragraph is placed under the callout, as before (#273)", () => {
   const exported = edited(() => {
     enter(() => {
-      const block = content("renewal-warning-2");
+      const block = content("renewal-warning-3");
 
       if ($isElementNode(block)) block.selectEnd();
     }, "Typed")();
-    $turnInto(content("renewal-warning-2").getNextSibling()!, "h2");
+    $turnInto(content("renewal-warning-3").getNextSibling()!, "h2");
   });
 
   expect(exported.diagnostics).toEqual([]);

@@ -665,29 +665,70 @@ export function serializedToNativeForm(
     blocks.push(element);
   };
 
-  const ancestors: { id: string; depth: number; kind: string; free: NativeRawNode[] }[] = [];
+  const ancestors: {
+    id: string;
+    depth: number;
+    kind: string;
+    free: NativeRawNode[];
+    foreign: NativeRawNode[];
+  }[] = [];
+
+  // A block between two held ones that its container can't hold, which a save would move below them (#273)
+  const misplaced = new Map<NativeRawNode, string>();
 
   for (const node of nodes) {
     const depth = Number(node.$?.depth ?? 0),
-      content = rawNative(node).content;
+      { content, part, container } = rawNative(node),
+      // A question starts at its label line
+      label = part === "label";
 
     while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
     const holder = ancestors.at(-1);
 
-    if (holder && rawNative(node).container) {
+    if (holder && container) {
       containers.set(node, holder.id);
       // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
       holder.free.forEach((line) => containers.set(line, holder.id));
-    } else if (
-      holder &&
-      content &&
-      depth === holder.depth + 1 &&
-      (holder.kind === "callout" ? content.kind === "paragraph" : content.kind !== "expandable")
-    )
-      holder.free.push(node);
+      holder.foreign.forEach((block) => misplaced.set(block, holder.kind));
+    } else if (holder && depth === holder.depth + 1 && (content || label)) {
+      if (
+        !label &&
+        (holder.kind === "callout"
+          ? ["paragraph"]
+          : ["paragraph", "heading", "list", "callout"]
+        ).includes(content!.kind)
+      )
+        holder.free.push(node);
+      else holder.foreign.push(node);
+    }
 
     if (content?.kind === "expandable" || content?.kind === "callout")
-      ancestors.push({ id: content.id, depth, kind: content.kind, free: [] });
+      ancestors.push({ id: content.id, depth, kind: content.kind, free: [], foreign: [] });
+  }
+
+  const blockNames = new Map([
+    ["heading", "heading"],
+    ["list", "list"],
+    ["callout", "inset or warning text"],
+    ["expandable", "details block"],
+    // A question with no answer yet
+    ["question-label", "question"],
+  ]);
+
+  function refuseMisplaced(node: NativeRawNode) {
+    const holder = misplaced.get(node);
+
+    if (!holder) return;
+
+    const { content, part, owner } = rawNative(node),
+      name = part === "label" ? "question" : (blockNames.get(content!.kind) ?? "block");
+
+    fail(
+      holder === "callout"
+        ? `Inset and warning text hold only paragraphs. Move this ${name} below the last one.`
+        : `Details can't hold this ${name}. Move it below the details' last block.`,
+      part === "label" ? owner : content!.id,
+    );
   }
 
   function readLayout(node: NativeRawNode, result: QuestionBase | ContentBase) {
@@ -912,6 +953,8 @@ export function serializedToNativeForm(
 
     try {
       const native = rawNative(node);
+
+      refuseMisplaced(node);
 
       if (native.page) {
         const error = validatePageSettings(node.$?.settings);
