@@ -35,9 +35,9 @@ import pension from "../fixtures/forms/v2/pension.json";
 
 /*
  * The canvas imports and exports the engine's v2 definition (#65), checked with the contract. The #88 worked example
- * is a real form: the canvas refuses, where they are, the parts it can't keep yet (component refs, #74, and the
- * polyclinic contact list), and keeps the rest unchanged in meaning, its hidden coordinates and processors included
- * (#69, #191).
+ * is a real form: the canvas refuses, where it is, the part it can't keep yet (the polyclinic contact list), and keeps
+ * the rest unchanged in meaning, its hidden coordinates and processors included (#69, #191). Here each component ref
+ * is placed inline, as the question it places; native-component-refs.test.ts keeps the refs (#74).
  */
 
 const registry: v2.Registry = REGISTRY_COMPONENTS_V2;
@@ -53,7 +53,7 @@ const worked = (): v2.FormDefinition =>
     ),
   );
 
-/** The worked example without what the canvas can't keep yet: each ref placed as the question #74 will show. */
+/** The worked example without what the canvas can't keep yet, and each ref placed inline as its question. */
 function keepable(): v2.FormDefinition {
   const form = worked();
 
@@ -86,35 +86,13 @@ const roundTrip = (form: v2.FormDefinition) => {
   }
 };
 
-test("the worked example is refused at each part the canvas can't keep yet, and only there (#65)", () => {
+test("the worked example is refused only at the part the canvas can't keep yet, its polyclinic list (#65, #74)", () => {
   const imported = formSchemaToLexical(worked(), govbbFormEditor);
 
   expect(imported.status).toBe("blocked");
-  expect(imported.diagnostics.map(({ code, path }) => `${code} ${path.join(".")}`).sort()).toEqual(
-    [
-      ...[
-        "1.elements.0",
-        "1.elements.1",
-        "1.elements.2",
-        "1.elements.3",
-        "1.elements.4",
-        "1.elements.6",
-        "1.elements.7",
-        "1.elements.8",
-        "2.elements.0",
-        "2.elements.1",
-        "2.elements.2",
-        "2.elements.4",
-        "2.elements.5",
-        "2.elements.6",
-        "4.elements.0",
-        "4.elements.1",
-        "4.elements.2",
-        "7.elements.0",
-      ].map((at) => `unsupported steps.${at}`),
-      "unsupported steps.8.elements.9.config.items",
-    ].sort(),
-  );
+  expect(imported.diagnostics.map(({ code, path }) => `${code} ${path.join(".")}`)).toEqual([
+    "unsupported steps.8.elements.9.config.items",
+  ]);
   // The contract itself accepts it: each refusal is the canvas's
   expect(v2.validateDefinition(worked(), REGISTRY_COMPONENTS_V2)).toEqual([]);
 });

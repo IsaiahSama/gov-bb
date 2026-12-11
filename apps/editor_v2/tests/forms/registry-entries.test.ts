@@ -9,6 +9,7 @@ import {
   nativeFormFromBlocks,
   remapNativeForm,
   type AnyFormBlock,
+  type AnyFormElement,
 } from "../../src/forms/formats/native/schema";
 import { registryDocument } from "../../src/forms/form-registry/validation";
 import { nativeHost, nativeOutput } from "../helpers/native-form";
@@ -46,7 +47,8 @@ for (const entry of govbbFormRegistryEntries)
       const document = registryDocument(entry),
         expected = nativeFormFromBlocks(document, nativeBlocks(document)),
         actual = nativeOutput(editor),
-        inserted = actual.steps.flatMap((step) => step.elements),
+        // SAFETY: no registry entry places a component ref yet (#28).
+        inserted = actual.steps.flatMap((step) => step.elements) as AnyFormElement[],
         blocks = inserted.slice(0, expected.steps[0]!.elements.length);
 
       for (const extra of inserted.slice(blocks.length))
@@ -56,7 +58,11 @@ for (const entry of govbbFormRegistryEntries)
           { ...actual, steps: [{ ...actual.steps[0]!, elements: blocks }] },
           identities(blocks),
         ),
-        envelope = remapNativeForm(expected, identities(expected.steps[0]!.elements));
+        envelope = remapNativeForm(
+          expected,
+          // SAFETY: as above.
+          identities(expected.steps[0]!.elements as AnyFormElement[]),
+        );
 
       expect(page.steps[0]!.elements).toEqual(envelope.steps[0]!.elements);
       expect(page.logic).toEqual(envelope.logic);

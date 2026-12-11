@@ -12,6 +12,7 @@ import type {
 } from "./schema/types";
 import { nativeSemanticEqual } from "./schema/semantics";
 import { nativeFormFromBlocks, nativePlacedForm, nativePlacedSteps } from "./schema/references";
+import { nativeRefFits } from "./schema/component-refs";
 import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
   nativeMetadata,
@@ -613,6 +614,12 @@ export function serializedToNativeForm(
   // A block belongs to the page boundary before it
   const addElement = (element: Exclude<AnyFormBlock, PageBlock>) => {
     if (!blocks.length) return fail("Every block must belong to a page.", element.id);
+
+    if (element.type === "question" && element.component && !nativeRefFits(element))
+      fail(
+        `This question uses ${element.component.ref}, and overrides can't say this change. Undo it to save the form.`,
+        element.id,
+      );
     blocks.push(element);
   };
 
@@ -981,7 +988,8 @@ export function $withDefaultFormMessages(
       ...(pageKey !== undefined && pageKey !== id && { key: pageKey }),
       ...step,
       elements: step.elements.map((block) => {
-        if (block.type !== "question") return block;
+        // A ref's messages are its component's or its overrides' (#74)
+        if (block.type !== "question" || "ref" in block) return block;
         const { key, ...keyless } = block;
 
         return $withDefaultMessages(key === block.id ? keyless : block, {

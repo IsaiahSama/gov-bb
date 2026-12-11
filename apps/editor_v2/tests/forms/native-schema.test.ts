@@ -103,7 +103,8 @@ function form(): AnyFormDefinition {
 
 /** The form's pages and elements in document order, the objects themselves, so a test can change one. */
 const blocks = (value: AnyFormDefinition): (AnyFormStep | AnyFormElement)[] =>
-  value.steps.flatMap((step) => [step, ...step.elements]);
+  // SAFETY: these fixtures place no component refs.
+  value.steps.flatMap((step) => [step, ...(step.elements as AnyFormElement[])]);
 
 // The form's first rule and calculated value, at form level (#43)
 const rule = (value: AnyFormDefinition) => value.logic![0]!;
@@ -355,16 +356,12 @@ describe("native definition structural validation", () => {
         ];
       }),
     ).toEqual([]);
+    // The canvas shows a component ref as the question it places (#74)
     expect(
       at((value) => {
-        // SAFETY: a component ref is the contract's element, which the canvas's types leave out until #74
-        value.steps[0]!.elements.push({
-          type: "question",
-          ref: "components/email",
-          id: "email",
-        } as never);
+        value.steps[0]!.elements.push({ type: "question", ref: "components/email", id: "email" });
       }),
-    ).toEqual([["steps", 0, "elements", 4]]);
+    ).toEqual([]);
     expect(
       at((value) => {
         // SAFETY: rich text in a message is the contract's, which the canvas's types leave out

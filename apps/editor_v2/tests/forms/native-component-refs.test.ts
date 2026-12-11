@@ -1,0 +1,307 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { $createTextNode, $getRoot, $isElementNode, UNDO_COMMAND, type LexicalNode } from "lexical";
+import { v2 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { registerEditorHistory } from "../../src/editor/core/history";
+import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
+import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
+import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
+import { prepareNativeImport } from "../../src/host/native-form-io";
+import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
+import { $updateSettings } from "../../src/forms/canvas/form-nodes";
+
+/*
+ * Component refs in the canvas (#74). The #88 worked example places 18 refs with overrides. The canvas shows each as
+ * the question it places, and export writes the ref back with the overrides the question needs, never the copy.
+ */
+
+/** The worked example, but its polyclinic contact list, which the canvas can't keep yet (#192). */
+function form(): v2.FormDefinition {
+  const worked: v2.FormDefinition = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+
+  for (const step of worked.steps)
+    step.elements = step.elements.filter(
+      (element) =>
+        !(
+          element.type === "content" &&
+          element.kind === "list" &&
+          !Array.isArray(element.config.items)
+        ),
+    );
+
+  return worked;
+}
+
+const refs = (definition: { steps: readonly { elements: readonly object[] }[] } | null) =>
+  definition!.steps.flatMap(({ elements }) => elements).filter((element) => "ref" in element);
+
+/** The ref with this id. */
+const refOf = (definition: Parameters<typeof refs>[0], id: string) =>
+  // SAFETY: every ref in the worked example has an explicit id (#88).
+  refs(definition).find((element) => "id" in element && element.id === id) as v2.ComponentRef;
+
+function imported(definition: v2.FormDefinition = form()) {
+  const result = formSchemaToLexical(definition, govbbFormEditor);
+
+  if (result.status !== "ready") throw Error(JSON.stringify(result.diagnostics));
+
+  return createHeadlessEditor(govbbFormEditor, result.state);
+}
+
+/** Import the worked example, change the question with this id as the canvas would, and export it. */
+function edited(id: string, change: (node: LexicalNode, native: NativeNodeData) => void) {
+  const editor = imported();
+
+  try {
+    editor.update(
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).owner === id) change(node, $native(node));
+      },
+      { discrete: true },
+    );
+
+    return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  } finally {
+    editor.dispose();
+  }
+}
+
+const text = (value: string) => (node: LexicalNode) => {
+  if ($isElementNode(node)) node.clear().append($createTextNode(value));
+};
+
+test("the worked example's refs import, show the questions they place, and export as the same refs and overrides", () => {
+  const editor = imported();
+
+  try {
+    editor.read(() => {
+      const label = $getRoot()
+        .getChildren()
+        .find((node) => $native(node).owner === "applicant-middle-name");
+
+      // The component's label, as the ref's override changes it
+      expect(label?.getTextContent()).toBe("Middle name or names");
+    });
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(refs(exported.schema)).toHaveLength(18);
+    expect(refs(exported.schema)).toEqual(refs(form()));
+    expect(exported.schema).toEqual(form());
+    expect(v2.validateDefinition(exported.schema, REGISTRY_COMPONENTS_V2)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("logic that shows a ref question stays form logic, and its override carries none", () => {
+  const exported = edited("person-address-line-1", () => {});
+
+  expect(exported.schema!.logic).toEqual(form().logic);
+  expect(JSON.stringify(exported.schema!.logic)).toContain("person-address-line-1");
+  expect(refOf(exported.schema, "person-address-line-1")).toEqual(
+    refOf(form(), "person-address-line-1"),
+  );
+});
+
+test("changing a ref question's label writes only that override", () => {
+  const exported = edited("applicant-first-name", (node, native) => {
+    if (native.part === "label") text("Given name")(node);
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-first-name").overrides).toEqual({
+    required: { value: true, message: "Enter your first name." },
+    label: "Given name",
+  });
+});
+
+test("changing a ref question's hint writes only that override", () => {
+  const exported = edited("applicant-middle-name", (node, native) => {
+    if (native.part === "hint") text("List every middle name.")(node);
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-middle-name").overrides).toEqual({
+    label: "Middle name or names",
+    hint: "List every middle name.",
+  });
+});
+
+test("changing a ref question's required message keeps the value written beside it", () => {
+  const exported = edited("applicant-first-name", (node, native) => {
+    if (native.part === "input")
+      $updateSettings(node, { errors: { required: "Tell us your first name" } });
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-first-name").overrides).toEqual({
+    required: { value: true, message: "Tell us your first name" },
+  });
+});
+
+test("changing one validation rule patches only that rule, by its id", () => {
+  const exported = edited("applicant-last-name", (node, native) => {
+    if (native.part === "input")
+      $updateSettings(node, {
+        minCharacters: 3,
+        errors: { minLength: "Last name must be at least 3 characters" },
+      });
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-last-name").overrides).toEqual({
+    required: { value: true, message: "Enter your last name." },
+    validation: {
+      minLength: { value: 3, message: "Last name must be at least 3 characters" },
+    },
+  });
+});
+
+test("removing an inherited validation rule writes null for its id", () => {
+  const exported = edited("applicant-last-name", (node, native) => {
+    if (native.part === "input") $updateSettings(node, { hasMinCharacters: false });
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-last-name").overrides).toEqual({
+    required: { value: true, message: "Enter your last name." },
+    validation: { minLength: null },
+  });
+  // The component's other rule stays inherited
+  expect(
+    v2.applyOverrides(
+      REGISTRY_COMPONENTS_V2["components/last-name"]!,
+      refOf(exported.schema, "applicant-last-name"),
+    ),
+  ).toMatchObject({ validation: [{ id: "pattern" }] });
+});
+
+test("an edit that matches the component removes its override", () => {
+  const exported = edited("applicant-middle-name", (node, native) => {
+    if (native.part === "label") text("Middle name")(node);
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-middle-name").overrides).toEqual({
+    hint: "Enter all middle names in order.",
+  });
+});
+
+test("an edit back to the component removes an override the canvas added", () => {
+  const exported = edited("applicant-first-name", (node, native) => {
+    if (native.part === "label") {
+      text("Given name")(node);
+      text("First name")(node);
+    }
+  });
+
+  expect(refOf(exported.schema, "applicant-first-name").overrides).toEqual({
+    required: { value: true, message: "Enter your first name." },
+  });
+});
+
+test("undoing an edit removes the override it added", async () => {
+  const editor = imported(),
+    stopHistory = registerEditorHistory(editor);
+
+  try {
+    editor.update(
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).owner === "applicant-first-name" && $native(node).part === "label")
+            text("Given name")(node);
+      },
+      { discrete: true },
+    );
+    expect(
+      refOf(
+        lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).schema,
+        "applicant-first-name",
+      ).overrides,
+    ).toHaveProperty("label", "Given name");
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+
+    expect(
+      refOf(
+        lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).schema,
+        "applicant-first-name",
+      ).overrides,
+    ).toEqual({ required: { value: true, message: "Enter your first name." } });
+  } finally {
+    stopHistory();
+    editor.dispose();
+  }
+});
+
+test("removing a component's own hint, which no override can say, blocks export at the question", () => {
+  const exported = edited("applicant-telephone", (node, native) => {
+    if (native.part === "hint") node.remove();
+  });
+
+  expect(exported.status).toBe("blocked");
+  expect(exported.diagnostics).toContainEqual(
+    expect.objectContaining({ code: "native-binding", blockId: "applicant-telephone" }),
+  );
+});
+
+test("an unknown ref blocks import where it is, and keeps the original JSON", () => {
+  const definition = form();
+  Object.assign(refOf(definition, "applicant-first-name"), { ref: "components/given-name" });
+
+  const result = formSchemaToLexical(definition, govbbFormEditor);
+
+  expect(result.status).toBe("blocked");
+  expect(result.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "unknown-component",
+      path: ["steps", 1, "elements", 0, "ref"],
+    }),
+  ]);
+  expect(result.status === "blocked" && result.recovery.original).toBe(definition);
+  // The JSON dialog refuses it too
+  expect(
+    prepareNativeImport(JSON.stringify(definition), govbbFormEditor, govbbFormCodec).status,
+  ).toBe("blocked");
+});
+
+test("ref questions round-trip through Markdown", () => {
+  const editor = imported();
+  let markdown: string;
+
+  try {
+    markdown = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor);
+  } finally {
+    editor.dispose();
+  }
+
+  const parsed = formMarkdownToLexical(markdown, govbbFormEditor);
+  expect(parsed.diagnostics.filter((issue) => issue.severity === "fatal")).toEqual([]);
+
+  const reopened = createHeadlessEditor(govbbFormEditor, parsed.state!);
+
+  try {
+    const exported = lexicalToFormSchema(reopened.getEditorState(), govbbFormEditor, reopened);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema).toEqual(form());
+  } finally {
+    reopened.dispose();
+  }
+});
