@@ -725,8 +725,8 @@ export function serializedToNativeForm(
 
     fail(
       holder === "callout"
-        ? `Inset and warning text hold only paragraphs. Move this ${name} below the last one.`
-        : `Details can't hold this ${name}. Move it below the details' last block.`,
+        ? `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`
+        : `Details can't hold ${name === "details block" ? "another" : "this"} ${name}. Move it below the details' last block.`,
       part === "label" ? owner : content!.id,
     );
   }

@@ -417,6 +417,58 @@ test.each([
 );
 
 test.each([
+  ["callout", "renewal-warning"],
+  ["expandable", "more"],
+])(
+  "a line the author adds with Enter at the end of a %s's own text is held first (#273)",
+  (_, holder) => {
+    const form = withExpandable();
+
+    const exported = edited(
+      enter(() => {
+        const block = content(holder);
+
+        if ($isElementNode(block)) block.selectEnd();
+      }, "Typed"),
+      form,
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(heldWords(exported.schema, holder)).toEqual([
+      JSON.stringify("Typed"),
+      ...heldWords(form, holder),
+    ]);
+    expect(placedIds(exported.schema)).toEqual(placedIds(form));
+  },
+);
+
+test("a line added with Enter at the end of a callout with nothing under it stays on the page (#273)", () => {
+  const form = withCallouts();
+
+  form.steps[5]!.elements.push({
+    id: "plain-note",
+    type: "content",
+    kind: "callout",
+    content: "Plain.",
+  });
+
+  const exported = edited(
+    enter(() => {
+      const block = content("plain-note");
+
+      if ($isElementNode(block)) block.selectEnd();
+    }, "Typed"),
+    form,
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema!.steps[5]!.elements.slice(-2)).toEqual([
+    element(form, "plain-note"),
+    { id: "paragraph", type: "content", kind: "paragraph", content: "Typed" },
+  ]);
+});
+
+test.each([
   ["callout", "renewal-warning", "renewal-warning-2", ['"Se"', '["e ",{"link"']],
   ["expandable", "more", "more-1", ['"Fi"', '"rst."']],
 ])(
@@ -462,7 +514,7 @@ test.each([
     "question",
     "Inset and warning text hold only paragraphs. Move this question",
   ],
-  ["more-1", "show-hide", "Details can't hold this details block. Move it below"],
+  ["more-1", "show-hide", "Details can't hold another details block. Move it below"],
   ["more-1", "question", "Details can't hold this question. Move it below"],
 ])(
   "a block between %s and the next held block, turned into a %s it can't hold, is refused by name (#273)",
@@ -505,7 +557,7 @@ test("a question dragged between a callout's further paragraphs is refused by na
   expect(exported.diagnostics).toContainEqual(
     expect.objectContaining({
       message:
-        "Inset and warning text hold only paragraphs. Move this question below the last one.",
+        "Inset and warning text hold only paragraphs. Move this question below the last paragraph.",
       blockId: "vehicle-registration-number",
     }),
   );
