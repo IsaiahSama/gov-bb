@@ -524,6 +524,14 @@
       }
     },
     {
+      "files": ["src/forms/formats/native/schema/component-refs.ts"],
+      "rules": {
+        "anti-slop/no-known-value-widening": "off",
+        "anti-slop/no-unknown-parameters": "off",
+        "anti-slop/no-unsafe-dictionary-type": "off"
+      }
+    },
+    {
       "files": ["src/forms/formats/native/schema/references.ts"],
       "rules": {
         "anti-slop/no-runtime-typeof": "off",

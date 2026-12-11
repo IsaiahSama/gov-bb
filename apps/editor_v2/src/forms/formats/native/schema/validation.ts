@@ -2,6 +2,7 @@ import { nativeDiagnostic, type NativeDiagnostic, type NativePath } from "./diag
 import { isDateOnly } from "./semantics";
 import { nativeFormEntries, visitNativeReferences, type NativeReference } from "./references";
 import { REGISTRY_COMPONENTS_V2, v2 } from "./engine";
+import { nativeHydrated } from "./component-refs";
 import type {
   AnyFormBlock,
   AnyFormDefinition,
@@ -238,7 +239,9 @@ export function validateFormDefinition(
 
   if (diagnostics.length) return blocked();
   // SAFETY: the contract parsed this value as a v2 definition just above.
-  const schema = value as AnyFormDefinition;
+  const original = value as AnyFormDefinition;
+  // The canvas checks each component ref as the question it shows (#74), where the ref is
+  const schema = nativeHydrated(original);
 
   diagnostics.push(...unsupported(schema));
 
@@ -296,8 +299,7 @@ export function validateFormDefinition(
       nestedBlocks(entry).forEach((child) => check(child.block, [...path, ...child.path]));
     };
 
-    for (const { block, path } of nativeFormEntries(schema))
-      if (!("ref" in block)) check(block, path);
+    for (const { block, path } of nativeFormEntries(schema)) check(block, path);
 
     for (const type of ["logic", "calculated"] as const)
       if (
@@ -314,14 +316,14 @@ export function validateFormDefinition(
 
   return diagnostics.some((item) => item.severity === "error")
     ? blocked()
-    : { status: "ready", schema, diagnostics };
+    : { status: "ready", schema: original, diagnostics };
 }
 
 /**
- * What the contract accepts but the canvas can't keep yet, each where it is: component refs (#74), rich-text
- * validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum, maximum or
- * equals, list items read from a context or nested in another item, a callout's further paragraphs, and a link to a
- * context.
+ * What the contract accepts but the canvas can't keep yet, each where it is (in a ref, the question it places):
+ * rich-text validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum,
+ * maximum or equals, list items read from a context or nested in another item, a callout's further paragraphs, and a
+ * link to a context.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];
@@ -336,9 +338,6 @@ function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
 
     if (object(item.link))
       issue("The canvas can't keep a link to a context yet.", [...path, "link"]);
-
-    if (item.type === "question" && "ref" in item)
-      issue("The canvas can't show a component ref yet (#74).", path);
 
     // The canvas's field modules edit plain-text messages, their own rule types and literal number bounds
     if (
@@ -734,8 +733,7 @@ function validateSemantics(
           ? entries.get(recipient.answer)?.block
           : undefined;
 
-    // A component ref (#74) has its kind in the registry
-    if (target?.type === "question" && !("ref" in target) && target.kind !== "email")
+    if (target?.type === "question" && target.kind !== "email")
       issue("notification-recipient", "Applicant notifications must reference an email question.", [
         "processors",
         index,

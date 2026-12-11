@@ -79,10 +79,21 @@ type CanvasRule<T extends v2.ValidationRule["type"]> = T extends
 
 export type ValidationRule = CanvasRule<v2.ValidationRule["type"]>;
 
+/**
+ * The component a question places, kept in the editing document while the canvas shows the question hydrated (#74):
+ * its ref, the overrides it was imported with, and whether it wrote an id or key that matched the default. Export
+ * writes the ref and the overrides the question now needs, and an id or key the ref wrote.
+ */
+export type QuestionComponent = Pick<v2.ComponentRef, "ref" | "overrides"> & {
+  writesId?: true;
+  writesKey?: true;
+};
+
 type CanvasQuestion<Q> = Q extends unknown
   ? Omit<Q, "required" | "validation"> & {
       required?: { value: boolean; message: string };
       validation?: ValidationRule[];
+      component?: QuestionComponent;
     }
   : never;
 
@@ -202,10 +213,10 @@ export type AnyFormBlock = FormBlock<QuestionBase, ContentBase>;
 
 export type AnyFormElement = FormElement<QuestionBase, ContentBase>;
 
-/** A v2 page whose elements are any installed module's (#42). */
+/** A v2 page whose elements are any installed module's (#42), or component refs (#74). */
 export type AnyFormStep = Omit<PageBlock, "type" | "repeat"> & {
   repeat?: v2.PageRepeat;
-  elements: AnyFormElement[];
+  elements: (AnyFormElement | v2.ComponentRef)[];
 };
 
 /** A v2 definition whose elements are any installed module's. */

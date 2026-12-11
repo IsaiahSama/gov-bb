@@ -1,3 +1,4 @@
+import { nativeRefElement, nativeRefQuestion } from "./component-refs";
 import type { NativePath } from "./diagnostics";
 import type { v2 } from "./engine";
 import type {
@@ -306,6 +307,10 @@ function placedStep<S extends AnyStep>(step: S): S & AnyPlacedStep {
   } as S & AnyPlacedStep;
 }
 
+// A page's elements as the editing document holds them: a component ref as the question it places (#74)
+const placedElements = (step: AnyStep): AnyPlacedStep["elements"] =>
+  step.elements.map((element) => ("ref" in element ? nativeRefQuestion(element) : element));
+
 /**
  * A definition as the canvas copies and inserts it: its pages placed, and its notification emails as settings. Its
  * processors stay as they are, the notification emails among them, so export writes each back where it was (#69).
@@ -319,7 +324,7 @@ export function nativePlacedForm({ steps, settings, ...form }: AnyFormDefinition
       ...settings,
       ...(Object.keys(notifications).length > 0 && { notifications }),
     },
-    steps: steps.map((step) => ({ ...placedStep(step), elements: [...step.elements] })),
+    steps: steps.map((step) => ({ ...placedStep(step), elements: placedElements(step) })),
   };
 }
 
@@ -329,7 +334,7 @@ export const nativeFormEntries = (form: {
 }): { block: AnyFormBlock; path: (string | number)[] }[] =>
   form.steps.flatMap((step, index) => [
     { block: placedStep(step), path: ["steps", index] },
-    ...step.elements.map((block, at) => ({ block, path: ["steps", index, "elements", at] })),
+    ...placedElements(step).map((block, at) => ({ block, path: ["steps", index, "elements", at] })),
   ]);
 
 // The first of base, base-2, base-3… not taken, which it then takes: model/identities' claimId, which the schema
@@ -367,7 +372,7 @@ export function nativePlacedSteps(
 ): AnyPlacedStep[] {
   const steps: AnyPlacedStep[] = form.steps.map((step) => ({
       ...placedStep(step),
-      elements: [...step.elements],
+      elements: placedElements(step),
     })),
     index = (id: string | undefined) => steps.findIndex((step) => step.id === id);
 
@@ -648,7 +653,9 @@ export function nativeFormFromBlocks(
         ...block,
         config: { ...block.config, presentation: multiple ? "checkboxes" : "radio" },
       });
-    } else page.elements.push(block);
+    } else if (block.type === "question" && block.component)
+      page.elements.push(nativeRefElement(block));
+    else page.elements.push(block);
   }
 
   return {

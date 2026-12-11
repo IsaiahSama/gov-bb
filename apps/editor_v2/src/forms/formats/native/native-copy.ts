@@ -125,9 +125,14 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
           : claimId(id, taken, state.page || state.calculated ? formKeys : undefined),
       );
 
-    if (state.question && state.option) allocateLocal(options, id, state.option.id);
+    // Option ids are scoped to their question, so a whole ref question keeps its component's (#74)
+    const keepsOptions = state.question?.component && !partialQuestions.has(id);
 
-    if (state.question) state.options?.forEach((option) => allocateLocal(options, id, option.id));
+    if (state.question && state.option && !keepsOptions)
+      allocateLocal(options, id, state.option.id);
+
+    if (state.question && !keepsOptions)
+      state.options?.forEach((option) => allocateLocal(options, id, option.id));
 
     if (state.content && state.listItem) allocateLocal(listItems, id, state.listItem.id);
   }
@@ -401,6 +406,12 @@ function $rewriteNative(
 
         // A key equal to the id is no key (#41)
         if (metadata.key === metadata.id) delete next.question.key;
+
+        // A copy of a ref writes no id or key that only the original wrote (#74)
+        if (metadata.component && !original.is(copy)) {
+          const { writesId: _id, writesKey: _key, ...component } = metadata.component;
+          next.question.component = component;
+        }
 
         if (nativeOptions) next.options = nativeOptions;
       }

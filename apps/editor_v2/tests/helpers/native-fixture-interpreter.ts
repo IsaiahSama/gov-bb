@@ -74,12 +74,19 @@ function parse(question: Question, raw: RawAnswer): Result {
 }
 
 export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10-04") {
+  // The fixtures write every question inline: none places a component (#74)
+  const steps = form.steps.map(({ elements, ...step }) => ({
+    ...step,
+    elements: elements.map((element) => {
+      assert(!("ref" in element), `${form.id}: unexpected component ref`);
+
+      return element;
+    }),
+  }));
+
   // Each page, then the elements it holds, then the form's calculated values (#43)
   const all = [
-    ...form.steps.flatMap(({ elements, ...step }) => [
-      { ...step, type: "page" as const },
-      ...elements,
-    ]),
+    ...steps.flatMap(({ elements, ...step }) => [{ ...step, type: "page" as const }, ...elements]),
     ...(form.calculated ?? []).map((value) => ({ ...value, type: "calculated" as const })),
   ];
 
@@ -88,7 +95,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
   const questions = all.filter((block): block is Question => block.type === "question");
 
   // Answer keys are unique per page, as the validator holds them (#42)
-  for (const step of form.steps) {
+  for (const step of steps) {
     const keys = step.elements.flatMap((block) =>
       block.type === "question" ? [block.key ?? block.id] : [],
     );
@@ -352,7 +359,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
 
   // A page's elements show only while it does
   const pageOf = new Map(
-    form.steps.flatMap((step) => step.elements.map((block) => [block.id, step.id] as const)),
+    steps.flatMap((step) => step.elements.map((block) => [block.id, step.id] as const)),
   );
 
   for (const block of all) {

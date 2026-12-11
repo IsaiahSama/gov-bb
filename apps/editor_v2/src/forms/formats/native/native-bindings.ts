@@ -12,6 +12,13 @@ import type {
 } from "./schema/types";
 import { nativeSemanticEqual } from "./schema/semantics";
 import { nativeFormFromBlocks, nativePlacedForm, nativePlacedSteps } from "./schema/references";
+import {
+  nativeRefElement,
+  nativeRefFits,
+  nativeRefKnown,
+  nativeRefParses,
+  nativeRefQuestion,
+} from "./schema/component-refs";
 import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
   nativeMetadata,
@@ -613,6 +620,21 @@ export function serializedToNativeForm(
   // A block belongs to the page boundary before it
   const addElement = (element: Exclude<AnyFormBlock, PageBlock>) => {
     if (!blocks.length) return fail("Every block must belong to a page.", element.id);
+
+    if (element.type === "question" && element.component) {
+      if (!nativeRefKnown(element.component.ref))
+        fail(
+          `This question uses ${element.component.ref}, which isn't in the component registry.`,
+          element.id,
+        );
+
+      if (!nativeRefFits(element))
+        fail(
+          `This question uses ${element.component.ref}, and overrides can't say this change. Undo it to save the form.`,
+          element.id,
+        );
+    }
+
     blocks.push(element);
   };
 
@@ -980,15 +1002,24 @@ export function $withDefaultFormMessages(
       id,
       ...(pageKey !== undefined && pageKey !== id && { key: pageKey }),
       ...step,
-      elements: step.elements.map((block) => {
-        if (block.type !== "question") return block;
+      elements: step.elements.map((element) => {
+        // A ref whose merge isn't a question is left for the contract to report where it is
+        if (element.type !== "question" || ("ref" in element && !nativeRefParses(element)))
+          return element;
+        // A ref is worded as the question it places, then written back as a ref with what that changed (#74)
+        const block = "ref" in element ? nativeRefQuestion(element) : element;
         const { key, ...keyless } = block;
 
-        return $withDefaultMessages(key === block.id ? keyless : block, {
-          kind: resolveNativeField(block, definition)?.kind ?? block.kind,
-          label: labelText(block.label),
-          optionCount: block.options?.length ?? 0,
-        });
+        const worded = $withDefaultMessages(
+          key === block.id && !block.component ? keyless : block,
+          {
+            kind: resolveNativeField(block, definition)?.kind ?? block.kind,
+            label: labelText(block.label),
+            optionCount: block.options?.length ?? 0,
+          },
+        );
+
+        return block.component ? nativeRefElement(worded) : worded;
       }),
     })),
   };
