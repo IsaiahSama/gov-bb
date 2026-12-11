@@ -209,15 +209,16 @@ describe.each(recipes.map((recipe) => [recipe.formId, recipe] as const))(
         })),
       ).toEqual(recipe.catchmentRouting ? [recipe.catchmentRouting] : []);
       expect(v2.checkCamsFormData(form.cams, converted)).toEqual([]);
-      // Every fixed address is an email, the textbook grant's lookup
-      // included (#253). In #88's worked example, as this has no whole form.
+      // The processors validate, the textbook grant's lookup of fixed
+      // addresses included (#253). In #88's worked example, as this has no
+      // whole form, so the answers they read aren't there.
       expect(
         v2
           .validateDefinition(
             await v2Definition({ processors: converted }),
             REGISTRY_COMPONENTS_V2,
           )
-          .filter(({ code }) => code === "recipient-not-email"),
+          .filter(({ code }) => code !== "unknown-reference"),
       ).toEqual([]);
     });
   },

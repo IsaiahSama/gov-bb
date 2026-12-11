@@ -2282,6 +2282,33 @@ describe("v2 validateDefinition", () => {
         { ...schoolEmail({ answer: "school" }), fallback: "not-an-email" },
         ["fallback"],
       ],
+      [
+        "a lookup entry of a number",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: 42 }],
+        },
+        ["entries", 0, "value"],
+      ],
+      [
+        "a nested lookup's fallback",
+        {
+          ...schoolEmail({ answer: "school" }),
+          fallback: {
+            ...schoolEmail({ answer: "school" }),
+            fallback: "not-an-email",
+          },
+        },
+        ["fallback", "fallback"],
+      ],
+      [
+        "a coalesce's literal",
+        {
+          op: "coalesce",
+          args: [{ context: "submissionReference" }, "not-an-email"],
+        },
+        ["args", 1],
+      ],
     ])("refuses %s that isn't an email, at it", (_, recipient, at) =>
       expect(emailTo(recipient)).toEqual([
         ["recipient-not-email", config("recipient", ...at)],

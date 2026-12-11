@@ -71,8 +71,10 @@ import { ruleKinds } from "./validation";
  *   calculated values, by their expressions or the setValue rules that set
  *   them (#240). A lookup's key may read one: it only picks
  *   one of the lookup's own entries, as the textbook grant's school does.
- *   Each fixed address of a lookup recipient is an email address, as the
- *   schema checks a fixed recipient: the API sends only to one (#253).
+ *   Each literal a recipient's lookups and coalesces can give as the whole
+ *   address is an email address, as the schema checks a fixed recipient:
+ *   the API sends only to one (#253). A concat's parts aren't addresses,
+ *   so they are deliberately not checked.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -1077,25 +1079,29 @@ export function validateDefinition(
         "An email recipient other than the applicant's own { answer } gets every answer and file, so it can't come from an answer. A lookup on an answer may pick one of its fixed addresses",
       );
     // The API sends only to an email address (#247). The schema checks a
-    // fixed recipient; this checks a lookup's fixed addresses (#253).
-    if (
-      processor.type === "email" &&
-      typeof processor.config.recipient === "object" &&
-      "op" in processor.config.recipient &&
-      processor.config.recipient.op === "lookup"
-    ) {
-      const { entries, fallback } = processor.config.recipient;
-      const check = (value: Expression, at: Path) => {
-        if (typeof value === "string" && !z.email().safeParse(value).success)
+    // fixed recipient; this checks each literal a lookup or coalesce can
+    // give as the whole address, not a concat's parts (#253).
+    const fixed = (value: Expression, at: Path): void => {
+      if (typeof value !== "object") {
+        if (!z.email().safeParse(value).success)
           report(
             "recipient-not-email",
             [...path, "recipient", ...at],
-            "A lookup's fixed recipient must be an email address",
+            "A fixed address an email recipient can give must be an email address",
           );
-      };
-      entries.forEach(({ value }, k) => check(value, ["entries", k, "value"]));
-      check(fallback, ["fallback"]);
-    }
+      } else if ("op" in value && value.op === "lookup") {
+        value.entries.forEach((entry, k) =>
+          fixed(entry.value, [...at, "entries", k, "value"]),
+        );
+        fixed(value.fallback, [...at, "fallback"]);
+      } else if ("op" in value && value.op === "coalesce")
+        value.args.forEach((arg, k) => fixed(arg, [...at, "args", k]));
+    };
+    if (
+      processor.type === "email" &&
+      isExpressionRecipient(processor.config.recipient)
+    )
+      fixed(processor.config.recipient, []);
     if (processor.type === "cams") {
       const {
         applicant,
