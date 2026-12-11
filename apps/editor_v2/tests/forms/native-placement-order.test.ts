@@ -12,6 +12,7 @@ import {
   nativePlacementOrder,
   nativeRoundTripDifference,
   type AnyFormDefinition,
+  type ContentBlock,
   type Layout,
 } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
@@ -332,7 +333,11 @@ const hides = (id: string, target: string, read: v2.Expression): v2.LogicRule =>
 });
 
 /** Listed: status, one, then two under status's option a. Exported: status, two, one. */
-const moved = (logic: v2.LogicRule[], calculated?: v2.Calculated[]) => {
+const moved = (
+  logic: v2.LogicRule[],
+  calculated?: v2.Calculated[],
+  one: AnyFormDefinition["steps"][number]["elements"][number] = text("one"),
+) => {
   const form = (...elements: AnyFormDefinition["steps"][number]["elements"]) => ({
     ...page(...elements),
     logic,
@@ -340,8 +345,8 @@ const moved = (logic: v2.LogicRule[], calculated?: v2.Calculated[]) => {
   });
 
   return nativeRoundTripDifference(
-    form(choice("status"), text("one"), text("two", { question: "status", option: "a" })),
-    form(choice("status"), text("two", { question: "status", option: "a" }), text("one")),
+    form(choice("status"), one, text("two", { question: "status", option: "a" })),
+    form(choice("status"), text("two", { question: "status", option: "a" }), one),
   );
 };
 
@@ -393,6 +398,104 @@ test("a rule that reads what the reorder moves past its target is found, through
       [{ id: "flag", valueType: "string", expression: "no" }],
     ),
   ).toMatchObject({ blockId: "through-set" });
+});
+
+test("a rule that reads whether an option is selected is found", () => {
+  // How v1's fieldConditionalOn converts
+  expect(
+    moved(
+      [
+        {
+          id: "selected",
+          when: { op: "selected", question: "one", option: "a" },
+          actions: [{ type: "setVisible", targets: ["two"], value: false }],
+        },
+      ],
+      undefined,
+      choice("one"),
+    ),
+  ).toMatchObject({ blockId: "selected" });
+});
+
+test("a block held in a hint or an expandable, at any depth, sits where its holder is listed", () => {
+  const paragraph = (id: string): Extract<ContentBlock, { kind: "paragraph" }> => ({
+    id,
+    type: "content",
+    kind: "paragraph",
+    content: id,
+  });
+
+  const expandable = (id: string, ...blocks: ReturnType<typeof paragraph>[]): ContentBlock => ({
+    id,
+    type: "content",
+    kind: "expandable",
+    content: id,
+    config: { blocks },
+  });
+
+  const hinted = {
+    ...text("one"),
+    hint: [paragraph("hint"), expandable("hint-more", paragraph("deep"))],
+  };
+
+  const hidesWhenTwo = (target: string) => [hides(target, target, { answer: "two" })];
+
+  expect(
+    moved(hidesWhenTwo("inner"), undefined, expandable("one", paragraph("inner"))),
+  ).toMatchObject({ blockId: "inner" });
+  expect(moved(hidesWhenTwo("hint"), undefined, hinted)).toMatchObject({ blockId: "hint" });
+  expect(moved(hidesWhenTwo("deep"), undefined, hinted)).toMatchObject({ blockId: "deep" });
+});
+
+test("a rule that hides a block in an expandable listed between the address and its host is refused", () => {
+  const form = worked();
+
+  // first, middle and last name, same-address, then the expandable, then the address under same-address's "no"
+  form.steps[PERSON]!.elements.splice(4, 0, {
+    id: "more",
+    type: "content",
+    kind: "expandable",
+    content: "More",
+    config: {
+      blocks: [{ id: "more-inner", type: "content", kind: "paragraph", content: "Inner" }],
+    },
+  });
+  form.logic = [
+    ...(form.logic ?? []),
+    {
+      ...hideLastName,
+      id: "hide-inner",
+      actions: [{ type: "setVisible", targets: ["more-inner"], value: false }],
+    },
+  ];
+  expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
+  expect(formSchemaToLexical(form, govbbFormEditor).diagnostics).toEqual([
+    expect.objectContaining({ code: "native-preservation", blockId: "hide-inner" }),
+  ]);
+});
+
+test("a list item a rule changes sits at its list", () => {
+  expect(
+    moved(
+      [
+        {
+          id: "item",
+          when: { op: "not", condition: { op: "empty", value: { answer: "two" } } },
+          actions: [
+            { type: "setVisible", targets: [{ list: "one", item: "first" }], value: false },
+          ],
+        },
+      ],
+      undefined,
+      {
+        id: "one",
+        type: "content",
+        kind: "list",
+        content: "",
+        config: { items: [{ id: "first", content: "First" }] },
+      } satisfies ContentBlock,
+    ),
+  ).toMatchObject({ blockId: "item" });
 });
 
 test("a rule whose target and reads keep their order is kept", () => {

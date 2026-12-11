@@ -910,10 +910,23 @@ function logicOrderDifference(
   imported: AnyFormDefinition,
   exported: AnyFormDefinition,
 ): RoundTripDifference | undefined {
+  // The blocks in a hint, callout or expandable, at any depth: logic judges each where its holder is listed
+  const held = (block: AnyFormStep["elements"][number] | AnyFormBlock): string[] => {
+    // SAFETY: only the built-in nesting slots are read, and only the blocks in them
+    const { hint, config } = block as { hint?: unknown; config?: { blocks?: unknown } };
+
+    return [hint, config?.blocks]
+      .flatMap((slot) => (Array.isArray(slot) ? slot : []))
+      .filter((child): child is AnyFormBlock => typeof child === "object" && "type" in child)
+      .flatMap((child) => [child.id, ...held(child)]);
+  };
+
   const positions = (form: AnyFormDefinition) =>
     new Map(
       form.steps.flatMap((step, page) =>
-        step.elements.map((element, at) => [v2.effectiveId(element), { page, at }] as const),
+        step.elements.flatMap((element, at) =>
+          [v2.effectiveId(element), ...held(element)].map((id) => [id, { page, at }] as const),
+        ),
       ),
     );
 
