@@ -677,9 +677,12 @@ describe("convertField: rules bounded by another answer or a transform", () => {
       },
     ],
     [
-      "lt f",
+      "lt f on an optional number, as a literal bound (B5)",
       field("number", {
-        validations: { required, lt: ref({ error: "Too high" }) },
+        validations: {
+          required: { value: false },
+          lt: ref({ error: "Too high" }),
+        },
       }),
       {
         id: "lt",
@@ -800,21 +803,6 @@ describe("convertField: rules bounded by another answer or a transform", () => {
       ["validations", "onOrBefore", "offsetMonths"],
     ],
     [
-      "a number bound on an optional number: v1 compares a blank one as 0",
-      field("number", { validations: { min: ref({ error: "e" }) } }),
-      "min with a reference on an optional number",
-      ["validations", "min"],
-    ],
-    [
-      "a number bound on a number optional under a condition",
-      field("number", {
-        validations: { required, min: ref({ error: "e" }) },
-        behaviours: [{ type: "optionalIf", ...SHOW }],
-      }),
-      "min with a reference on an optional number",
-      ["validations", "min"],
-    ],
-    [
       "offsetMonths on a number bound (v1 ignores it)",
       field("number", {
         validations: { max: ref({ offsetMonths: 1, error: "e" }) },
@@ -860,14 +848,12 @@ describe("convertField: rules bounded by another answer or a transform", () => {
 // The rule rows of form-runtime's parity table (#116). S1 converts the
 // literal-bound ones, S2 money-bds's two-decimals pattern (#262), and S6
 // the rules bounded by another answer or a transform (#266). Refused: the
-// number patterns, which no v2 rules judge as v1 judges the text typed, a
-// number bound on an optional number, which v1 compares as 0 when blank
+// number patterns, which no v2 rules judge as v1 judges the text typed
 // (question.ts), and scaleBy and the number years, which #267 converts.
 const LATER = new Set([
   'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
   'pattern "^\\d{4}$" on a number → integer, minimum 1000 and maximum 9999, each with its message (temp-teacher-application-barbados)',
   'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)',
-  "referenceFieldId on min, max → the bound is f",
   "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",
   "minYear n and maxYear with currentYear on a number → minimum n, maximum year(today), and an integer rule with minYear's message (apply-to-the-barbados-youthadvance-corps)",
 ]);

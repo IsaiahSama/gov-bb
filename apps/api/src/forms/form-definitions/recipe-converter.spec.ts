@@ -1125,6 +1125,93 @@ describe("recipe converter over the recipe files", () => {
     expect(counts).toEqual({ runs: 9654, failed: 6951, blank: 495 });
   });
 
+  // No converted recipe bounds a number by another answer, so a made-up one:
+  // a required b, and an optional a and a required c with each bound on b,
+  // typed in each way, blank, whitespace or absent.
+  it("judges a number bounded by another answer as v1 does", () => {
+    const rules = Object.fromEntries(
+      ["min", "max", "gt", "lt"].map((type) => [
+        type,
+        { referenceFieldId: "b", error: type },
+      ]),
+    );
+    const number = (fieldId: string, validations: object = {}) => ({
+      ref: "components/generic-number",
+      overrides: { fieldId, label: fieldId, validations },
+    });
+    const recipe = {
+      formId: "bounds",
+      title: "Bounds",
+      steps: [
+        {
+          stepId: "page",
+          title: "Page",
+          elements: [
+            number("b"),
+            number("a", { required: { value: false }, ...rules }),
+            number("c", rules),
+          ],
+        },
+        CONFIRMATION,
+      ],
+    } as unknown as ServiceContractRecipe;
+    const placedForm = placeRefs(
+      convertRecipe(recipe).definition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const fields = hydrateForm(recipe).steps[0]!.elements;
+    const TYPED = [
+      undefined,
+      "",
+      " ",
+      "4",
+      "5",
+      "5.0",
+      "5.50",
+      "01",
+      " 5",
+      "6",
+    ];
+    const differences: string[] = [];
+    const counts = { runs: 0, failed: 0, blank: 0, whitespace: 0 };
+    for (const b of TYPED)
+      for (const typed of TYPED) {
+        const page: Loose = { b, a: typed, c: typed };
+        for (const key of Object.keys(page))
+          if (page[key] === undefined) delete page[key];
+        const errors = (evaluateSubmission(
+          placedForm,
+          { page },
+          { today: "2026-10-04" },
+        ).errors.page ?? {}) as Record<string, string[]>;
+        for (const id of ["a", "c"]) {
+          counts.runs++;
+          const field = fields.find((f) => f.fieldId === id)!;
+          const was = validateField(field, page[id], { page }, page);
+          const is = errors[id] ?? [];
+          if (was.length) counts.failed++;
+          if (JSON.stringify(was) === JSON.stringify(is)) continue;
+          // v1 compares a blank b as 0, where v2 skips the rules; b shows
+          // its required message, so the page fails either way (note 3).
+          if (b !== undefined && b.trim() === "") counts.blank++;
+          // v1 runs an optional question's rules on whitespace, as 0; v2
+          // reads it as unanswered (B5), as for a literal bound.
+          else if (id === "a" && typed === " ") counts.whitespace++;
+          else
+            differences.push(
+              `${id} ${JSON.stringify(page)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+            );
+        }
+      }
+    expect(differences).toEqual([]);
+    expect(counts).toEqual({
+      runs: 200,
+      failed: 165,
+      blank: 30,
+      whitespace: 7,
+    });
+  });
+
   // The dev check on the hand-written markdown subset (#262): every body
   // the converter converts reads, block by block, as remark-gfm (v1's
   // renderer) parses it. A body outside the subset is refused.

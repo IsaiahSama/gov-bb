@@ -374,14 +374,8 @@ function referenceRule(
   // read from it: "5.50" would show as 5.5.
   if (config.error === undefined)
     refuse(`${type} with a reference and no error`, path);
-  // v1 compares a blank number as 0, where v2 skips the rule.
-  const { required } = field.validations ?? {};
-  if (
-    !required ||
-    required.value === false ||
-    field.behaviours?.some(({ type }) => type === "optionalIf")
-  )
-    refuse(`${type} with a reference on an optional number`, path);
+  // On an optional question, as with a literal bound: a blank answer skips
+  // the rule in both, and whitespace runs it only in v1 (B5).
   const [ruleType, inclusive] = BOUNDS[type as keyof typeof BOUNDS];
   return [ruleType, { value: answer, ...(!inclusive && { inclusive }) }, ""];
 }
