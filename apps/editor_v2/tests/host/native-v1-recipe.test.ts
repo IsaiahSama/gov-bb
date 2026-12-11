@@ -1,0 +1,169 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { v2 } from "@govtech-bb/form-types";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
+import { expect, test } from "vitest";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { nativeSemanticEqual } from "../../src/forms/formats/native/schema";
+import { DraftStore } from "../../src/persistence/draft-store";
+import { draftEditorConnection } from "../../src/host/draft-editor";
+import {
+  applyNativeImport,
+  beginNativeImport,
+  exportNativeForm,
+  prepareNativeImport,
+} from "../../src/host/native-form-io";
+import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
+import pension from "../fixtures/forms/v2/pension.json";
+
+// A live recipe, as the API serves it today (#268)
+const source = readFileSync(
+  resolve("../api/src/forms/form-definitions/recipes/request-an-environmental-health-officer.json"),
+  "utf8",
+);
+
+const recipe = JSON.parse(source);
+
+const open = (source: string) => prepareNativeImport(source, govbbFormEditor, govbbFormCodec);
+
+test("a live v1 recipe opens as its conversion, and exports the converter's v2 definition (#268)", async () => {
+  const pending = open(source);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+  expect(pending.source).toBe(source);
+  expect(pending.converted).toEqual({ renames: convertRecipe(recipe).renames });
+
+  const start = formSchemaToLexical(pension, govbbFormEditor);
+
+  if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
+
+  const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
+    editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
+    disconnect = store.connect(draftEditorConnection(editor));
+
+  try {
+    const token = beginNativeImport(store, editor).token!;
+    expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
+    await Promise.resolve();
+
+    const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
+    expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
+    expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
+  } finally {
+    disconnect();
+    editor.dispose();
+  }
+});
+
+test("a recipe the converter refuses keeps the file, and names the construct where it is (#268)", () => {
+  const refused = JSON.stringify({ ...recipe, theme: "dark" });
+  const pending = open(refused);
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.source).toBe(refused);
+  expect(pending.prepared).toBeUndefined();
+  expect(pending.diagnostics).toEqual([
+    {
+      code: "unsupported-construct",
+      severity: "error",
+      message: `The v1 recipe can't be converted yet: it uses "theme"`,
+      path: ["theme"],
+    },
+  ]);
+});
+
+test("a recipe whose conversion is invalid is refused, naming where (#268)", () => {
+  // A choice question with no options, in the file's own layout, which the import keeps byte for byte
+  const invalid = JSON.stringify(
+    {
+      ...recipe,
+      steps: [
+        { stepId: "a", title: "A", elements: [{ ref: "components/generic-radio" }] },
+        recipe.steps.at(-1),
+      ],
+      processors: undefined,
+      catchmentRouting: undefined,
+    },
+    null,
+    2,
+  );
+
+  const pending = open(invalid);
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.source).toBe(invalid);
+  expect(pending.prepared).toBeUndefined();
+  // Its path is in the converted definition, not the file, so the message names it
+  expect(pending.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "invalid-conversion",
+      path: [],
+      message: expect.stringMatching(
+        /^The v1 recipe converts to an invalid form at steps\.0\.elements\.0\.options: /,
+      ),
+    }),
+  ]);
+});
+
+test("a converted recipe the canvas can't hold shows the canvas's own diagnostic (#268)", () => {
+  // The applicant's receipt goes to a text question, as school-uniform-grant-barbados's does
+  const [email, ...processors] = recipe.processors;
+
+  const pending = open(
+    JSON.stringify({
+      ...recipe,
+      processors: [
+        { ...email, config: { ...email.config, recipientField: "event-details.event-name" } },
+        ...processors,
+      ],
+    }),
+  );
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.converted).toBeDefined();
+  // Its place is in the converted definition, which has no `recipientField`, so the message names it
+  expect(pending.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "notification-recipient",
+      path: [],
+      message:
+        "In the converted form at processors.0.config.recipient.answer: Applicant notifications must reference an email question.",
+    }),
+  ]);
+});
+
+test("a v1 recipe the recipe schema refuses is refused where it is (#268)", () => {
+  const invalid = JSON.stringify({ ...recipe, title: 7 }, null, 2);
+  const pending = open(invalid);
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.source).toBe(invalid);
+  expect(pending.prepared).toBeUndefined();
+  expect(pending.diagnostics).toEqual([
+    expect.objectContaining({ code: "invalid-recipe", path: ["title"] }),
+  ]);
+});
+
+test("a v2 definition opens as itself (#268)", () => {
+  const pending = open(JSON.stringify(pension));
+
+  expect(pending.status).toBe("ready");
+  expect(pending.converted).toBeUndefined();
+});
+
+test("only an object with steps reads as a v1 recipe; anything else gets the v2 import's message (#268)", () => {
+  for (const source of ["[]", "{}", "null", '"steps"', "7"]) {
+    const pending = open(source);
+
+    expect(pending.converted).toBeUndefined();
+    expect(pending.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "schema-version",
+        message:
+          "This is not a v2 form definition. Import a JSON file exported from this form builder.",
+      }),
+    ]);
+  }
+});

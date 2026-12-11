@@ -339,6 +339,9 @@ function permitted(from: string, to: string, typeOnly: boolean) {
     return (
       within(to, "src/templates") ||
       (from === "src/host/site-preview-renderer.ts" && to === "yaml") ||
+      // Opening a v1 recipe converts it first (#268)
+      (from === "src/host/native-form-io.ts" &&
+        ["@govtech-bb/form-types", "@govtech-bb/recipe-converter"].includes(to)) ||
       within(to, "src/host") ||
       within(to, "src/persistence") ||
       within(to, "src/editor") ||
