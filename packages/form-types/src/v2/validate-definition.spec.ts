@@ -2258,6 +2258,97 @@ describe("v2 validateDefinition", () => {
         ]),
     );
 
+    // #253: the API sends only to an email address (#247), so a literal
+    // address that isn't one fails every submission that picks it.
+    it("refuses a fixed address that isn't an email, once, in the schema", () =>
+      expect(emailTo("not-an-email")).toEqual([
+        ["schema", config("recipient")],
+      ]));
+
+    it.each<[string, unknown, PropertyKey[]]>([
+      [
+        "a lookup entry",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [
+            { key: "no", value: "office@example.invalid" },
+            { key: "yes", value: "not-an-email" },
+          ],
+        },
+        ["entries", 1, "value"],
+      ],
+      [
+        "a lookup fallback",
+        { ...schoolEmail({ answer: "school" }), fallback: "not-an-email" },
+        ["fallback"],
+      ],
+      [
+        "a lookup entry of a number",
+        {
+          ...schoolEmail({ answer: "school" }),
+          entries: [{ key: "yes", value: 42 }],
+        },
+        ["entries", 0, "value"],
+      ],
+      [
+        "a nested lookup's fallback",
+        {
+          ...schoolEmail({ answer: "school" }),
+          fallback: {
+            ...schoolEmail({ answer: "school" }),
+            fallback: "not-an-email",
+          },
+        },
+        ["fallback", "fallback"],
+      ],
+      [
+        "a coalesce's literal",
+        {
+          op: "coalesce",
+          args: [{ context: "submissionReference" }, "not-an-email"],
+        },
+        ["args", 1],
+      ],
+      [
+        "a coalesce in a nested lookup's entry",
+        {
+          ...schoolEmail({ answer: "school" }),
+          fallback: {
+            ...schoolEmail({ answer: "school" }),
+            entries: [
+              {
+                key: "yes",
+                value: {
+                  op: "coalesce",
+                  args: ["not-an-email", { context: "submissionReference" }],
+                },
+              },
+            ],
+          },
+        },
+        ["fallback", "entries", 0, "value", "args", 0],
+      ],
+    ])("refuses %s that isn't an email, at it", (_, recipient, at) =>
+      expect(emailTo(recipient)).toEqual([
+        ["recipient-not-email", config("recipient", ...at)],
+      ]),
+    );
+
+    it("leaves a lookup's other kinds of value alone", () =>
+      expect(
+        emailTo(
+          {
+            ...schoolEmail({ answer: "school" }),
+            entries: [
+              { key: "yes", value: { context: "submissionReference" } },
+              { key: "no", value: { value: "office" } },
+            ],
+            fallback: { op: "concat", args: ["office", "@example.invalid"] },
+          },
+          office,
+        ),
+      ).toEqual([]));
+
     const webhook = (rest: object) =>
       issues(
         form([page("about", [text("name")])], {

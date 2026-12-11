@@ -7,7 +7,10 @@ import {
   type Processor,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
-import { SCHOOL_EMAIL_FALLBACK } from "@govtech-bb/registry";
+import {
+  REGISTRY_COMPONENTS_V2,
+  SCHOOL_EMAIL_FALLBACK,
+} from "@govtech-bb/registry";
 import {
   SCHOOL_ENTRIES,
   convert,
@@ -16,6 +19,7 @@ import {
   type Recipient,
   type RecipientField,
 } from "./__fixtures__/convert-recipe-v2";
+import { v2Definition } from "./__fixtures__/v2-definition";
 
 // #9's acceptance: every processor in today's recipes can be written as a v2
 // processor. Each is converted as the table in form-types'
@@ -182,7 +186,7 @@ describe.each(recipes.map((recipe) => [recipe.formId, recipe] as const))(
       );
     });
 
-    it("has processors v2 expresses, and that convert back unchanged", () => {
+    it("has processors v2 expresses, and that convert back unchanged", async () => {
       const form = convertForm(recipe);
       const expected = expectedProcessors(recipe);
       const converted = expected.map((processor) =>
@@ -205,6 +209,17 @@ describe.each(recipes.map((recipe) => [recipe.formId, recipe] as const))(
         })),
       ).toEqual(recipe.catchmentRouting ? [recipe.catchmentRouting] : []);
       expect(v2.checkCamsFormData(form.cams, converted)).toEqual([]);
+      // The processors validate, the textbook grant's lookup of fixed
+      // addresses included (#253). In #88's worked example, as this has no
+      // whole form, so the answers they read aren't there.
+      expect(
+        v2
+          .validateDefinition(
+            await v2Definition({ processors: converted }),
+            REGISTRY_COMPONENTS_V2,
+          )
+          .filter(({ code }) => code !== "unknown-reference"),
+      ).toEqual([]);
     });
   },
 );
