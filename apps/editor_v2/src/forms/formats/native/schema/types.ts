@@ -81,9 +81,13 @@ export type ValidationRule = CanvasRule<v2.ValidationRule["type"]>;
 
 /**
  * The component a question places, kept in the editing document while the canvas shows the question hydrated (#74):
- * its ref, and the overrides it was imported with. Export writes the ref and the overrides the question now needs.
+ * its ref, the overrides it was imported with, and whether it wrote an id or key that matched the default. Export
+ * writes the ref and the overrides the question now needs, and an id or key the ref wrote.
  */
-export type QuestionComponent = Pick<v2.ComponentRef, "ref" | "overrides">;
+export type QuestionComponent = Pick<v2.ComponentRef, "ref" | "overrides"> & {
+  writesId?: true;
+  writesKey?: true;
+};
 
 type CanvasQuestion<Q> = Q extends unknown
   ? Omit<Q, "required" | "validation"> & {

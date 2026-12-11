@@ -12,7 +12,8 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { prepareNativeImport } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
-import { $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $deepCopy, $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 
 /*
  * Component refs in the canvas (#74). The #88 worked example places 18 refs with overrides. The canvas shows each as
@@ -279,6 +280,196 @@ test("an unknown ref blocks import where it is, and keeps the original JSON", ()
   expect(
     prepareNativeImport(JSON.stringify(definition), govbbFormEditor, govbbFormCodec).status,
   ).toBe("blocked");
+});
+
+test("a rule added to a ref exports with a worded message, never a blank one", () => {
+  const exported = edited("applicant-first-name", (node, native) => {
+    if (native.part === "input")
+      $updateSettings(node, { hasMaxCharacters: true, maxCharacters: 40 });
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  // The canvas names a rule it adds
+  expect(
+    Object.values(refOf(exported.schema, "applicant-first-name").overrides?.validation ?? {}),
+  ).toEqual([{ type: "maxLength", value: 40, message: expect.stringMatching(/\S/) }]);
+});
+
+test("a cleared required message on a ref exports worded, never blank", () => {
+  const exported = edited("applicant-first-name", (node, native) => {
+    if (native.part === "input") $updateSettings(node, { errors: { required: "" } });
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(
+    v2.applyOverrides(
+      REGISTRY_COMPONENTS_V2["components/first-name"]!,
+      refOf(exported.schema, "applicant-first-name"),
+    ),
+  ).toMatchObject({ required: { value: true, message: expect.stringMatching(/\S/) } });
+});
+
+test("a ref that writes its default id or key keeps it", () => {
+  const definition = form();
+
+  const added: v2.ComponentRef[] = [
+    { type: "question", ref: "components/nationality", id: "nationality" },
+    {
+      type: "question",
+      ref: "components/country",
+      id: "country-of-birth",
+      key: "country-of-birth",
+    },
+  ];
+
+  // SAFETY: page 1 asks questions, so it places refs.
+  (definition.steps[1]!.elements as v2.Element[]).push(...added);
+
+  const editor = imported(definition);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema).toEqual(definition);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a Markdown draft naming a component the registry lacks blocks export at the question", () => {
+  const editor = imported();
+  let markdown: string;
+
+  try {
+    markdown = lexicalToFormMarkdown(editor.getEditorState().toJSON(), govbbFormEditor);
+  } finally {
+    editor.dispose();
+  }
+
+  expect(markdown).toContain("components/first-name");
+
+  const parsed = formMarkdownToLexical(
+    markdown.replaceAll("components/first-name", "components/given-name"),
+    govbbFormEditor,
+  );
+
+  const reopened = createHeadlessEditor(govbbFormEditor, parsed.state!);
+
+  try {
+    const exported = lexicalToFormSchema(reopened.getEditorState(), govbbFormEditor, reopened);
+
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "native-binding", blockId: "applicant-first-name" }),
+    );
+  } finally {
+    reopened.dispose();
+  }
+});
+
+test("a copied ref keeps its component's option ids, and exports the same overrides under its new id", () => {
+  const editor = imported();
+
+  try {
+    editor.update(
+      () => {
+        const originals = $getRoot()
+          .getChildren()
+          .filter((node) => $native(node).owner === "applicant-parish");
+
+        const copies = originals.map($deepCopy);
+
+        originals.at(-1)!.insertAfter(copies[0]!);
+        copies.slice(1).forEach((copy, at) => copies[at]!.insertAfter(copy));
+        $remapCopies(originals.map((original, at) => [original, copies[at]!]));
+      },
+      { discrete: true },
+    );
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    const before = new Set(refs(form()).map((element) => "id" in element && element.id));
+
+    const copied = refs(exported.schema).filter(
+      (element) => !before.has("id" in element && element.id),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(copied).toEqual([{ ...refOf(form(), "applicant-parish"), id: expect.any(String) }]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+/** The parish question's option with this id, changed as the canvas would. */
+const parishOption = (id: string, change: (node: LexicalNode) => void) =>
+  edited("applicant-parish", (node, native) => {
+    if (native.option?.id === id) change(node);
+  });
+
+test("relabelling an inherited option patches only it, by its id", () => {
+  const exported = parishOption("st-lucy", text("Saint Lucy"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-parish").overrides?.options).toEqual({
+    "st-lucy": { label: "Saint Lucy" },
+  });
+});
+
+test("removing an inherited option writes null for its id", () => {
+  const exported = parishOption("st-lucy", (node) => node.remove());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "applicant-parish").overrides?.options).toEqual({
+    "st-lucy": null,
+  });
+});
+
+test("moving an option writes the whole list, since a patch can't move one", () => {
+  const exported = parishOption("christ-church", (node) =>
+    $getRoot()
+      .getChildren()
+      .findLast((other) => $native(other).owner === "applicant-parish")!
+      .insertAfter(node),
+  );
+
+  const list = refOf(exported.schema, "applicant-parish").overrides?.options;
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(Array.isArray(list) && list.map(({ id }) => id).at(-1)).toBe("christ-church");
+  expect(Array.isArray(list) && list).toHaveLength(11);
+});
+
+test("an edited message keeps a restated rule's other fields", () => {
+  const definition = form();
+  const lastName = refOf(definition, "applicant-last-name");
+
+  lastName.overrides = {
+    ...lastName.overrides,
+    validation: { minLength: { type: "minLength", value: 2, message: "Too short" } },
+  };
+
+  const editor = imported(definition);
+
+  try {
+    editor.update(
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).owner === "applicant-last-name" && $native(node).part === "input")
+            $updateSettings(node, { errors: { minLength: "Last name is too short" } });
+      },
+      { discrete: true },
+    );
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(refOf(exported.schema, "applicant-last-name").overrides?.validation).toEqual({
+      minLength: { type: "minLength", value: 2, message: "Last name is too short" },
+    });
+  } finally {
+    editor.dispose();
+  }
 });
 
 test("ref questions round-trip through Markdown", () => {

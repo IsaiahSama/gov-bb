@@ -1,6 +1,6 @@
 import { REGISTRY_COMPONENTS_V2, v2 } from "./engine";
 import { nativeSemanticEqual } from "./semantics";
-import type { QuestionBase } from "./types";
+import type { AnyFormDefinition, QuestionBase } from "./types";
 
 /*
  * Component refs in the canvas (#74). Import shows a ref as the question it places, hydrated with the contract's
@@ -51,20 +51,26 @@ export function nativeRefQuestion(ref: v2.ComponentRef): QuestionBase {
   // SAFETY: the canvas refuses, where they are, the parts of a question it can't edit (validateFormDefinition).
   return {
     ...v2.applyOverrides(component, ref),
-    component: { ref: ref.ref, ...(overrides && { overrides: structuredClone(overrides) }) },
+    component: {
+      ref: ref.ref,
+      ...(overrides && { overrides: structuredClone(overrides) }),
+      ...(ref.id !== undefined && { writesId: true }),
+      ...(ref.key !== undefined && { writesKey: true }),
+    },
   } as QuestionBase;
 }
 
 function refElement(question: QuestionBase, overrides: Fields): v2.ComponentRef {
   const { component, id, key, visible, layout } = question;
-  const ref = component!.ref;
+  const { ref, writesId, writesKey } = component!;
 
   // SAFETY: the overrides are what the question changes in its component; the contract checks them on export.
   return {
     type: "question",
     ref,
-    ...(id !== ref.slice("components/".length) && { id }),
-    ...(key !== undefined && key !== id && { key }),
+    // An id or key is left out where it is the default (#8), unless the ref wrote it
+    ...((writesId || id !== ref.slice("components/".length)) && { id }),
+    ...(writesKey ? { key: key ?? id } : key !== undefined && key !== id && { key }),
     ...(visible !== undefined && { visible }),
     ...(layout !== undefined && { layout }),
     ...(Object.keys(overrides).length > 0 && { overrides }),
@@ -73,11 +79,12 @@ function refElement(question: QuestionBase, overrides: Fields): v2.ComponentRef 
 
 // Whether a ref places this question, as the canvas holds it
 function places(question: QuestionBase, overrides: Fields) {
-  const { component, key, ...rest } = question;
+  const { component: _component, key: _key, ...rest } = question;
+  const element = refElement(question, overrides);
 
   return nativeSemanticEqual(
-    v2.mergeOverrides(registry[component!.ref]!, refElement(question, overrides)),
-    key === undefined || key === question.id ? rest : { ...rest, key },
+    v2.mergeOverrides(registry[element.ref]!, element),
+    element.key === undefined ? rest : { ...rest, key: element.key },
   );
 }
 
@@ -115,21 +122,38 @@ function overridesFor(question: QuestionBase): Fields {
   )
     overrides.options = question.options;
 
-  // What was written on import and still means the same is kept as written: a merged or patched override field by
-  // field, so editing a required message keeps a `value: true` written beside it
+  // What was written on import and still means the same is kept as written: a merged override field by field, and a
+  // patched rule or option field by field too, so editing a message keeps a `value` or `type` written beside it
   const keep = (key: string, value: unknown) => {
     if (places(question, { ...overrides, [key]: value })) overrides[key] = value;
   };
 
-  for (const [key, value] of Object.entries(written))
-    if (byField.includes(key) && value && typeof value === "object" && !Array.isArray(value))
-      for (const [field, entry] of Object.entries(value))
-        // SAFETY: a merged or patched override is a record.
-        keep(key, { ...(overrides[key] as Fields | undefined), [field]: entry });
-    else keep(key, value);
+  for (const [key, value] of Object.entries(written)) {
+    if (!byField.includes(key) || Array.isArray(value)) {
+      keep(key, value);
+      continue;
+    }
+
+    // SAFETY: a merged or patched override is a record, and a patched one's entries are records or null.
+    for (const [field, entry] of Object.entries(value as Fields)) {
+      // SAFETY: as above; the override so far is the same record, and its entry the same item.
+      const prior = () => overrides[key] as Fields | undefined;
+      const at = (next: unknown) => keep(key, { ...prior(), [field]: next });
+
+      if ((key === "validation" || key === "options") && entry)
+        // SAFETY: as above.
+        for (const [name, part] of Object.entries(entry as Fields))
+          // SAFETY: as above.
+          at({ ...(prior()?.[field] as Fields | undefined), [name]: part });
+      else at(entry);
+    }
+  }
 
   return overrides;
 }
+
+/** Whether the registry has this component: a Markdown draft or saved state may name one it doesn't. */
+export const nativeRefKnown = (ref: string): boolean => Object.hasOwn(registry, ref);
 
 /** The ref export writes for a question that places a component: the ref, and its overrides. */
 export const nativeRefElement = (question: QuestionBase): v2.ComponentRef =>
@@ -140,14 +164,14 @@ export const nativeRefFits = (question: QuestionBase): boolean =>
   places(question, overridesFor(question));
 
 /** A definition with each ref as the question it places, for the canvas's own checks. */
-export const nativeHydrated = <F extends { steps: { elements: unknown[] }[] }>(form: F): F => ({
+export const nativeHydrated = (form: AnyFormDefinition): AnyFormDefinition => ({
   ...form,
   steps: form.steps.map((step) => ({
     ...step,
     elements: step.elements.map((element) =>
-      typeof element === "object" && element !== null && "ref" in element
-        ? // SAFETY: the contract parsed each element with a ref as a component ref.
-          v2.applyOverrides(registry[(element as v2.ComponentRef).ref]!, element as v2.ComponentRef)
+      // SAFETY: the canvas checks a placed question as it does an inline one, where it may lack a message.
+      "ref" in element
+        ? (v2.applyOverrides(registry[element.ref]!, element) as QuestionBase)
         : element,
     ),
   })),

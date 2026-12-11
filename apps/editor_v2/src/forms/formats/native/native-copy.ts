@@ -125,9 +125,14 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
           : claimId(id, taken, state.page || state.calculated ? formKeys : undefined),
       );
 
-    if (state.question && state.option) allocateLocal(options, id, state.option.id);
+    // Option ids are scoped to their question, so a whole ref question keeps its component's (#74)
+    const keepsOptions = state.question?.component && !partialQuestions.has(id);
 
-    if (state.question) state.options?.forEach((option) => allocateLocal(options, id, option.id));
+    if (state.question && state.option && !keepsOptions)
+      allocateLocal(options, id, state.option.id);
+
+    if (state.question && !keepsOptions)
+      state.options?.forEach((option) => allocateLocal(options, id, option.id));
 
     if (state.content && state.listItem) allocateLocal(listItems, id, state.listItem.id);
   }
