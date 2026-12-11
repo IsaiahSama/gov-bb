@@ -415,7 +415,12 @@ export function nativeBlocksToSerialized(
 
     if (block.visible !== undefined) node.$.settings = { hidden: !block.visible };
 
-    if (block.kind !== "expandable") return [node];
+    // An expandable's blocks, and a callout's further paragraphs (#273), sit one level deeper, right after it
+    if (
+      block.kind !== "expandable" &&
+      !(block.kind === "callout" && Array.isArray(config.blocks) && config.blocks.length)
+    )
+      return [node];
     const { blocks: nested, ...configuration } = config;
     node.$.native = { content: { ...metadata, config: configuration } };
 
@@ -660,17 +665,70 @@ export function serializedToNativeForm(
     blocks.push(element);
   };
 
-  const ancestors: { id: string; depth: number }[] = [];
+  const ancestors: {
+    id: string;
+    depth: number;
+    kind: string;
+    free: NativeRawNode[];
+    foreign: NativeRawNode[];
+  }[] = [];
+
+  // A block between two held ones that its container can't hold, which a save would move below them (#273)
+  const misplaced = new Map<NativeRawNode, string>();
 
   for (const node of nodes) {
-    const depth = Number(node.$?.depth ?? 0);
+    const depth = Number(node.$?.depth ?? 0),
+      { content, part, container } = rawNative(node),
+      // A question starts at its label line
+      label = part === "label";
 
     while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
+    const holder = ancestors.at(-1);
 
-    if (ancestors.length && rawNative(node).container) containers.set(node, ancestors.at(-1)!.id);
+    if (holder && container) {
+      containers.set(node, holder.id);
+      // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
+      holder.free.forEach((line) => containers.set(line, holder.id));
+      holder.foreign.forEach((block) => misplaced.set(block, holder.kind));
+    } else if (holder && depth === holder.depth + 1 && (content || label)) {
+      if (
+        !label &&
+        (holder.kind === "callout"
+          ? ["paragraph"]
+          : ["paragraph", "heading", "list", "callout"]
+        ).includes(content!.kind)
+      )
+        holder.free.push(node);
+      else holder.foreign.push(node);
+    }
 
-    if (rawNative(node).content?.kind === "expandable")
-      ancestors.push({ id: rawNative(node).content!.id, depth });
+    if (content?.kind === "expandable" || content?.kind === "callout")
+      ancestors.push({ id: content.id, depth, kind: content.kind, free: [], foreign: [] });
+  }
+
+  const blockNames = new Map([
+    ["heading", "heading"],
+    ["list", "list"],
+    ["callout", "inset or warning text"],
+    ["expandable", "details block"],
+    // A question with no answer yet
+    ["question-label", "question"],
+  ]);
+
+  function refuseMisplaced(node: NativeRawNode) {
+    const holder = misplaced.get(node);
+
+    if (!holder) return;
+
+    const { content, part, owner } = rawNative(node),
+      name = part === "label" ? "question" : (blockNames.get(content!.kind) ?? "block");
+
+    fail(
+      holder === "callout"
+        ? `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`
+        : `Details can't hold ${name === "details block" ? "another" : "this"} ${name}. Move it below the details' last block.`,
+      part === "label" ? owner : content!.id,
+    );
   }
 
   function readLayout(node: NativeRawNode, result: QuestionBase | ContentBase) {
@@ -871,16 +929,21 @@ export function serializedToNativeForm(
       }
     }
 
-    if (result.kind === "expandable")
-      result.config = {
-        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Expandable export combines retained draft config with live children; validateFormDefinition checks the assembled content block.
-        ...(result.config as object),
-        blocks: nodes.flatMap((n) =>
-          rawNative(n).content && containers.get(n) === result.id && !consumed.has(n)
-            ? [exportContent(n)]
-            : [],
-        ),
-      };
+    if (result.kind === "expandable" || result.kind === "callout") {
+      const held = nodes.flatMap((n) =>
+        rawNative(n).content && containers.get(n) === result.id && !consumed.has(n)
+          ? [exportContent(n)]
+          : [],
+      );
+
+      // A callout without further paragraphs has none to write (#273)
+      if (result.kind === "expandable" || held.length)
+        result.config = {
+          // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Export combines retained draft config with live children; validateFormDefinition checks the assembled content block.
+          ...(result.config as object),
+          blocks: held,
+        };
+    }
 
     return result;
   }
@@ -890,6 +953,8 @@ export function serializedToNativeForm(
 
     try {
       const native = rawNative(node);
+
+      refuseMisplaced(node);
 
       if (native.page) {
         const error = validatePageSettings(node.$?.settings);

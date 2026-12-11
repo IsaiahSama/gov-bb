@@ -231,8 +231,8 @@ export function visitNativeBlockReferences(
           );
         });
 
-      if (block.kind === "expandable")
-        block.config?.blocks.forEach((child, index) =>
+      if (block.kind === "expandable" || block.kind === "callout")
+        block.config?.blocks?.forEach((child, index) =>
           visitNativeBlockReferences(child, visitor, [...path, "config", "blocks", index]),
         );
       break;
@@ -844,8 +844,8 @@ export function remapNativeForm<
     else if (block.type === "content" && block.kind === "list" && Array.isArray(block.config.items))
       for (const item of block.config.items.flatMap((item) => [item, ...(item.items ?? [])]))
         item.id = maps.listItems?.get(old)?.get(item.id) ?? item.id;
-    else if (block.type === "content" && block.kind === "expandable")
-      block.config?.blocks.forEach(own);
+    else if (block.type === "content" && (block.kind === "expandable" || block.kind === "callout"))
+      block.config?.blocks?.forEach(own);
   };
 
   // The pages themselves, placed or not, so their ids change in place

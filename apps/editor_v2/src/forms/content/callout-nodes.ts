@@ -4,6 +4,16 @@ import { container, placeholder, el, $static } from "@/editor/react";
 import { cn } from "../../cn";
 import { $depth, $setDepth } from "../canvas/block-state";
 
+/**
+ * Enter at the end of a callout's text: a text line after it, one level in when blocks already sit under it, such as
+ * its further paragraphs, so the line joins them rather than coming between (#273).
+ */
+function $lineAfter(callout: ElementNode, restoreSelection: boolean) {
+  const inside = $depth(callout.getNextSibling() ?? callout) > $depth(callout);
+
+  return $setDepth($paragraphAfter(callout, restoreSelection), $depth(callout) + (inside ? 1 : 0));
+}
+
 /** One paragraph of SSB's inset text; Enter carries on in a text line. */
 export class InsetNode extends ElementNode {
   override $config() {
@@ -29,7 +39,7 @@ export class InsetNode extends ElementNode {
     return super.getDOMSlot(dom).withElement(dom.querySelector<HTMLElement>("[data-text]")!);
   }
   override insertNewAfter(_: RangeSelection, restoreSelection = true) {
-    return $setDepth($paragraphAfter(this, restoreSelection), $depth(this));
+    return $lineAfter(this, restoreSelection);
   }
 }
 
@@ -69,7 +79,7 @@ export class WarningNode extends ElementNode {
     return super.getDOMSlot(dom).withElement(dom.querySelector<HTMLElement>("[data-text]")!);
   }
   override insertNewAfter(_: RangeSelection, restoreSelection = true) {
-    return $setDepth($paragraphAfter(this, restoreSelection), $depth(this));
+    return $lineAfter(this, restoreSelection);
   }
 }
 

@@ -138,7 +138,7 @@ export function nativeCapabilityMatches(
  * 1. The value must be plain JSON.
  * 2. The contract checks the rest of what it defines: shape, ids and keys, references, repeat scopes, display formats
  *    (`v2.validateDefinition`, #90), with each issue's code and path.
- * 3. The canvas refuses what it can't keep yet, and what no installed module supports.
+ * 3. The canvas refuses what no installed module supports.
  * 4. The canvas's own checks the contract doesn't make: value types, dependency cycles, layout order and a rule's page.
  */
 export function validateFormDefinition(
@@ -243,8 +243,6 @@ export function validateFormDefinition(
   // The canvas checks each component ref as the question it shows (#74), where the ref is
   const schema = nativeHydrated(original);
 
-  diagnostics.push(...unsupported(schema));
-
   const invalidModules = new Set<string>();
 
   if (capabilities) {
@@ -319,40 +317,6 @@ export function validateFormDefinition(
     : { status: "ready", schema: original, diagnostics };
 }
 
-/**
- * What the contract accepts but the canvas can't keep yet, each where it is (in a ref, the question it places): a
- * callout's further paragraphs, and a link to a context.
- */
-function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
-  const diagnostics: NativeDiagnostic[] = [];
-
-  const issue = (message: string, path: NativePath, code = "unsupported") =>
-    diagnostics.push(nativeDiagnostic(code, message, path));
-
-  const walk = (item: unknown, path: NativePath): void => {
-    if (Array.isArray(item)) return item.forEach((child, index) => walk(child, [...path, index]));
-
-    if (!object(item)) return;
-
-    if (object(item.link))
-      issue("The canvas can't keep a link to a context yet.", [...path, "link"]);
-
-    if (item.type === "content" && item.kind === "callout" && object(item.config))
-      if (item.config.blocks !== undefined)
-        issue("The canvas can't keep a callout's further paragraphs yet.", [
-          ...path,
-          "config",
-          "blocks",
-        ]);
-
-    for (const [key, child] of Object.entries(item)) walk(child, [...path, key]);
-  };
-
-  walk(form, []);
-
-  return diagnostics;
-}
-
 type NestedBlock = { block: ContentBlock; path: (string | number)[] };
 
 function nestedBlocks(block: AnyFormBlock): NestedBlock[] {
@@ -363,11 +327,12 @@ function nestedBlocks(block: AnyFormBlock): NestedBlock[] {
         : [],
     );
 
-  if (block.type === "content" && block.kind === "expandable")
-    // SAFETY: the contract checked expandable.config.blocks before semantic traversal began.
-    return ((block as Extract<ContentBlock, { kind: "expandable" }>).config?.blocks ?? []).map(
-      (child, index) => ({ block: child, path: ["config", "blocks", index] }),
-    );
+  // An expandable's blocks, and a callout's further paragraphs (#273)
+  if (block.type === "content" && (block.kind === "expandable" || block.kind === "callout"))
+    // SAFETY: the contract checked config.blocks before semantic traversal began.
+    return (
+      (block as Extract<ContentBlock, { kind: "expandable" | "callout" }>).config?.blocks ?? []
+    ).map((child, index) => ({ block: child, path: ["config", "blocks", index] }));
 
   return [];
 }

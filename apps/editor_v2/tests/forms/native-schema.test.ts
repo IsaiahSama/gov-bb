@@ -331,7 +331,7 @@ describe("native definition structural validation", () => {
       value.settings.closingDateTime = "2026-10-04T14:00";
     }, "schema");
   });
-  test("refuses, where it is, what the contract accepts but the canvas can't keep yet", () => {
+  test("refuses nothing the contract accepts as unsupported", () => {
     const at = (mutate: (value: AnyFormDefinition) => void) => {
       const value = form();
       mutate(value);
@@ -375,6 +375,8 @@ describe("native definition structural validation", () => {
         ];
       }),
     ).toEqual([]);
+    // The canvas keeps list items read from a context, and an item's own items (#271), a callout's further paragraphs
+    // and a link to the landing site (#273)
     expect(
       at((value) => {
         value.steps.at(-1)!.elements.push(
@@ -409,11 +411,7 @@ describe("native definition structural validation", () => {
           },
         );
       }),
-    ).toEqual([
-      // The canvas keeps list items read from a context, and an item's own items (#271)
-      ["steps", 2, "elements", 1, "config", "blocks"],
-      ["steps", 2, "elements", 2, "content", 0, "link"],
-    ]);
+    ).toEqual([]);
   });
 });
 
