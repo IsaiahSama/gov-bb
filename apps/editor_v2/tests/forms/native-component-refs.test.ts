@@ -14,6 +14,7 @@ import { prepareNativeImport } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
 import { $deepCopy, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
+import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import {
   $duplicateBlocks,
   $duplicateQuestion,
@@ -436,6 +437,49 @@ test("a copied ref writes no key that only the original wrote", () => {
   } finally {
     editor.dispose();
   }
+});
+
+/** The worked example with a ref writing its default id, and one writing its default key, renamed and exported. */
+function renamed(from: string, to: string) {
+  const definition = form();
+
+  const nationality: v2.ComponentRef = {
+    type: "question",
+    ref: "components/nationality",
+    id: "nationality",
+  };
+
+  // SAFETY: page 1 asks questions, so it places refs.
+  (definition.steps[1]!.elements as v2.Element[]).push(nationality);
+  refOf(definition, "applicant-email").key = "applicant-email";
+  const editor = imported(definition);
+
+  try {
+    editor.update(() => $renameNativeIds(new Map([[from, to]])), { discrete: true });
+
+    return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  } finally {
+    editor.dispose();
+  }
+}
+
+test("renaming another question keeps the id and key a ref wrote", () => {
+  const exported = renamed("business-name", "company-name");
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "nationality")).toEqual({
+    type: "question",
+    ref: "components/nationality",
+    id: "nationality",
+  });
+  expect(refOf(exported.schema, "applicant-email")).toHaveProperty("key", "applicant-email");
+});
+
+test("renaming a ref moves a written key that matched its id to the new id", () => {
+  const exported = renamed("applicant-email", "contact-email");
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(refOf(exported.schema, "contact-email")).toHaveProperty("key", "contact-email");
 });
 
 test("an edit whose merge isn't a question blocks export at the ref's overrides", () => {
