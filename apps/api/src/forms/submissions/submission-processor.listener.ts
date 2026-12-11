@@ -186,11 +186,13 @@ export class SubmissionProcessorListener {
 
   /**
    * Operator alert for a v2 entry that couldn't be resolved (#252), such as an
-   * MDA email whose recipient or subject is Missing or Invalid. Scoped as the
-   * consumer's terminal-failure alert is: alerted types only, never the
-   * citizen's receipt, never a smoke submission. The recipient kind is read
-   * from the snapshot entry, as an unresolved one has no resolved config: a
-   * bare `{ answer }` is the receipt. The message never holds a value.
+   * MDA email whose recipient is Missing or Invalid, or whose subject is
+   * Invalid or isn't text: a blank subject expression sends with the default
+   * (#239). Scoped as the consumer's terminal-failure alert is: alerted types
+   * only, never the citizen's receipt, never a smoke submission. The
+   * recipient kind is read from the snapshot entry, as an unresolved one has
+   * no resolved config: a bare `{ answer }` is the receipt. The message never
+   * holds a value.
    * `definition`: the whole list failed, as the definition couldn't be
    * loaded (missing, or a database error) or its logic threw.
    */

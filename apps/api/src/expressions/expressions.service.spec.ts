@@ -461,20 +461,65 @@ describe("ExpressionsService", () => {
       expect((result as Error).message).not.toContain("Jane");
     });
 
-    // Pending an owner decision on #218: v1's null dynamic subject failed too.
-    it("fails an email whose optional subject is missing, rather than sending the default", () => {
-      const fixed = { type: "email", config: { recipient: "a@example.com" } };
-      const [kept, failed] = resolve([
-        fixed,
+    // #239, the owner's decision on #218: a blank subject, such as an
+    // optional answer left empty, sends with the handler's default subject.
+    it.each([
+      ["a Missing", { answer: "absent" }],
+      ["an empty", { op: "concat", args: [] }],
+      ["a whitespace-only", { op: "concat", args: [" ", "\t"] }],
+    ])(
+      "drops %s subject, so the email sends with the default",
+      (_, subject) => {
+        const [result] = resolve([
+          { type: "email", config: { recipient: "a@example.com", subject } },
+        ]);
+        expect(result).toEqual({
+          type: "email",
+          config: { recipient: "a@example.com" },
+        });
+      },
+    );
+
+    // Only an expression falls back: v1 sends a literal as typed.
+    it("sends a whitespace-only literal subject as typed", () => {
+      const email = {
+        type: "email",
+        config: { recipient: "a@example.com", subject: "   " },
+      };
+      expect(resolve([email])).toEqual([email]);
+    });
+
+    it("keeps a subject that evaluates to text, as it is", () => {
+      const [result] = resolve([
         {
           type: "email",
-          config: { recipient: "a@example.com", subject: { answer: "absent" } },
+          config: {
+            recipient: "a@example.com",
+            subject: { op: "concat", args: [" From ", { answer: "name" }] },
+          },
         },
       ]);
-      expect(kept).toEqual(fixed);
-      expect(failed).toBeInstanceOf(Error);
-      expect((failed as Error).message).toMatch(
-        /^Processor\[1\] \(email\).*config\.subject/,
+      expect(result).toEqual({
+        type: "email",
+        config: { recipient: "a@example.com", subject: " From Jane" },
+      });
+    });
+
+    it.each([
+      ["Invalid", { answer: "invalid" }],
+      ["not text", { value: "fee" }],
+    ])("still fails an email whose subject is %s", (_, subject) => {
+      const email = {
+        type: "email",
+        config: { recipient: "a@example.com", subject },
+      };
+      const [result] = service.resolveProcessorsV2([email], {
+        ...context,
+        answer: (id) => (id === "invalid" ? Invalid : context.answer(id)),
+      });
+      expect(result).toBeInstanceOf(Error);
+      expect((result as Error).message).toMatch(
+        /^Processor\[0\] \(email\).*config\.subject/,
       );
     });
 

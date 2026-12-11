@@ -137,6 +137,8 @@ const v2Added: v2.Processor[] = [
         entries: [{ key: "christ-church", value: PARISH_INBOX }],
         fallback: OTHER_PARISH_INBOX,
       },
+      // An optional answer left blank: sent with the default subject (#239).
+      subject: { answer: "operator-address-line-2" },
     },
   } as v2.Processor,
   {

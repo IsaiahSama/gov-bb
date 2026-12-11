@@ -6,6 +6,7 @@ import { resolvedProcessorSchema, v2 } from "@govtech-bb/form-types";
 import {
   type ExpressionContext,
   evaluateExpression,
+  Missing,
 } from "@govtech-bb/form-runtime";
 import {
   resolveConfig,
@@ -56,8 +57,9 @@ export class ExpressionsService {
    * which also pairs a webhook's API key with its endpoint (#208). Every
    * entry keeps its index. One that can't be evaluated or fails the check is
    * an Error in its place, so it fails alone (#218); a Missing or Invalid
-   * value fails the check. The listener passes `readBackV2`'s context, which
-   * a submit-time caller such as payment (#21) can build the same way.
+   * value fails the check, except a blank email subject expression (#239).
+   * The listener passes `readBackV2`'s context, which a submit-time caller
+   * such as payment (#21) can build the same way.
    */
   resolveProcessorsV2(
     processors: readonly { type: string }[],
@@ -80,9 +82,12 @@ export class ExpressionsService {
 
 /**
  * Evaluates the fields processors.ts types as expressions. A Missing or
- * Invalid value fails the check, an optional `subject` too. So does a header
- * value HTTP can't carry unchanged: the schema holds the rule a literal is
- * checked against when the definition is saved (#225).
+ * Invalid value fails the check. An email `subject` expression that is
+ * Missing, empty or only whitespace is dropped, so the handler sends its
+ * default subject (#239); a literal is sent as typed, as in v1. An Invalid
+ * subject, or one that isn't text, fails. So does a header value HTTP can't
+ * carry unchanged: the schema holds the rule a literal is checked against
+ * when the definition is saved (#225).
  *
  * An email's expression recipient, such as the textbook grant's lookup on
  * the school, becomes the address it picks, which the handler sends as a
@@ -140,7 +145,13 @@ function evaluateV2(
           );
         config.recipient = address as string;
       }
-      if (subject !== undefined) config.subject = value(subject) as string;
+      if (subject !== undefined) {
+        const text = value(subject);
+        const blank =
+          text === Missing || (typeof text === "string" && !text.trim());
+        if (typeof subject === "object" && blank) delete config.subject;
+        else config.subject = text as string;
+      }
       return { ...p, config };
     }
     default:

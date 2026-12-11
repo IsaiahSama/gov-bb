@@ -1053,13 +1053,40 @@ describe("SubmissionProcessorListener — v2 form", () => {
     );
   });
 
+  // #239: hidden on submit, so Missing. The handler sends its default.
+  it("queues an MDA email whose subject is Missing without one, unalerted", async () => {
+    const { enqueue, repo, slack } = await dispatch(
+      await store([
+        {
+          type: "email",
+          config: {
+            recipient: "mda@example.gov.bb",
+            subject: { answer: "hidden" },
+          },
+        },
+      ]),
+    );
+
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        processors: [
+          { type: "email", config: { recipient: "mda@example.gov.bb" } },
+        ],
+      }),
+      "email",
+      0,
+    );
+    expect(repo.markProcessorsFailed).not.toHaveBeenCalled();
+    expect(slack.notify).not.toHaveBeenCalled();
+  });
+
   describe("alerts an entry that can't be resolved (#252)", () => {
-    // Hidden on submit, so Missing.
+    // The fee, a number: a subject must be text.
     const mdaEmail = {
       type: "email",
       config: {
         recipient: "mda@example.gov.bb",
-        subject: { answer: "hidden" },
+        subject: { value: "fee" },
       },
     };
     // A school lookup that picks "Jane", no email address (#247).
@@ -1069,7 +1096,7 @@ describe("SubmissionProcessorListener — v2 form", () => {
     };
     const receipt = {
       type: "email",
-      config: { recipient: { answer: "name" }, subject: { answer: "hidden" } },
+      config: { recipient: { answer: "name" }, subject: { value: "fee" } },
     };
     const unresolvedCams = {
       type: "cams",
@@ -1094,7 +1121,11 @@ describe("SubmissionProcessorListener — v2 form", () => {
     };
 
     it.each([
-      ["a fixed MDA address with a Missing subject", mdaEmail, "literal"],
+      [
+        "a fixed MDA address with a subject that isn't text",
+        mdaEmail,
+        "literal",
+      ],
       ["a school address that isn't one", schoolEmail, "unknown"],
     ])("alerts an email to %s", async (_, email, kind) => {
       const { enqueue, repo, slack } = await dispatch(await store([email]));
