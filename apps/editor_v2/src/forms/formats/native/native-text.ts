@@ -33,12 +33,13 @@ type NativeLink = string | { context: "landingUrl"; path: string };
 
 /**
  * A link to the landing site (`{ context: "landingUrl", path }`) is its path from the site's root on the canvas, as
- * an author types one: `/business-trade`. Any other address stays as it is (#273).
+ * an author types one: `/business-trade`. Any other address, or a path with a space, stays as it is, for export to
+ * check (#273).
  */
 export const nativeLinkUrl = (link: NativeLink) => (typeof link === "string" ? link : link.path);
 
 export const nativeLink = (url: string): NativeLink =>
-  /^\/(?!\/)/.test(url) ? { context: "landingUrl", path: url } : url;
+  /^\/(?!\/)\S*$/.test(url) ? { context: "landingUrl", path: url } : url;
 
 /** Reference formatting lives on the editable inline node, never on a form-level cache. */
 export function nativeTextToNodes(value: RichText): NativeRawNode[] {

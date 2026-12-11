@@ -1,7 +1,17 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { $createParagraphNode, $createTextNode, $getRoot, $isElementNode } from "lexical";
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  type TextNode,
+} from "lexical";
+import { $enter } from "../../src/forms/canvas/structure/structure-editing";
+import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { $createLinkNode, $isLinkNode } from "@lexical/link";
 import { v2 } from "@govtech-bb/form-types";
 import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
@@ -15,9 +25,10 @@ import {
   nativeSemanticEqual,
   remapNativeForm,
   validateFormDefinition,
+  type AnyFormDefinition,
 } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { $depth } from "../../src/forms/canvas/form-nodes";
+import { $depth, $turnInto } from "../../src/forms/canvas/form-nodes";
 import { $setDepth } from "../../src/forms/canvas/block-state";
 import { $duplicateQuestion } from "../../src/forms/canvas/structure/structure-blocks";
 
@@ -48,6 +59,11 @@ const otherLinks = [
   { link: "mailto:info@gov.bb", content: "email us" },
   " or ",
   { link: "tel:+12465351000", content: "call us" },
+  // Paths kept exactly as written, a trailing slash, a query and a fragment included
+  " or ",
+  landing("/x/", "this section"),
+  " or ",
+  landing("/q?x=1#a", "search"),
 ];
 
 /**
@@ -303,6 +319,148 @@ test("a line the author adds after a further paragraph is placed under the callo
   });
 });
 
+/** The worked example with an expandable of two blocks as well, on the same page as the warning. */
+function withExpandable() {
+  const form = withCallouts();
+
+  form.steps[5]!.elements.push({
+    id: "more",
+    type: "content",
+    kind: "expandable",
+    content: "More about renewals",
+    config: {
+      blocks: [
+        { id: "more-1", type: "content", kind: "paragraph", content: "First." },
+        { id: "more-2", type: "content", kind: "paragraph", content: "Second." },
+      ],
+    },
+  });
+
+  return form;
+}
+
+/** Enter as the canvas runs it: the canvas's own, else Lexical's split at the caret, then depths settle. */
+const enter = (place: () => void, typed?: string) => () => {
+  place();
+  const selection = $getSelection();
+
+  if (!$enter() && $isRangeSelection(selection)) selection.insertParagraph();
+  $normalizeDepths($getRoot());
+
+  if (typed) $getSelection()!.insertText(typed);
+};
+
+/** The words of each block a callout or an expandable holds, in order. */
+const heldWords = (form: AnyFormDefinition | null, id: string) =>
+  // SAFETY: every form here passed validateFormDefinition, so the content blocks are the contract's
+  (form as v2.FormDefinition).steps[5]!.elements.flatMap((e) =>
+    e.id === id && e.type === "content" && (e.kind === "callout" || e.kind === "expandable")
+      ? (e.config?.blocks ?? []).map((block) => JSON.stringify(block.content))
+      : [],
+  );
+
+/** The blocks placed under another on the page: a line the canvas failed to hold would be one more. */
+const placedIds = (form: AnyFormDefinition | null) =>
+  form!.steps[5]!.elements.flatMap((e) => ("layout" in e && e.layout ? [e.id] : []));
+
+test.each([
+  ["callout", "renewal-warning", "renewal-warning-2"],
+  ["expandable", "more", "more-1"],
+])(
+  "a line the author adds between a %s's held blocks is held there, in its place (#273)",
+  (_, holder, first) => {
+    const form = withExpandable();
+
+    const exported = edited(
+      enter(() => {
+        const block = content(first);
+
+        if ($isElementNode(block)) block.selectEnd();
+      }, "Typed"),
+      form,
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+
+    const words = heldWords(exported.schema, holder),
+      before = heldWords(form, holder);
+
+    expect(words).toEqual([before[0], JSON.stringify("Typed"), before[1]]);
+    expect(placedIds(exported.schema)).toEqual(placedIds(form));
+  },
+);
+
+test.each([
+  ["callout", "renewal-warning", "renewal-warning-2", ['"Se"', '["e ",{"link"']],
+  ["expandable", "more", "more-1", ['"Fi"', '"rst."']],
+])(
+  "a %s's held block split with Enter stays held, both halves in its place (#273)",
+  (_, holder, first, halves) => {
+    const form = withExpandable();
+
+    const exported = edited(
+      enter(() => {
+        const block = content(first);
+
+        if ($isElementNode(block)) block.getFirstDescendant<TextNode>()!.select(2, 2);
+      }),
+      form,
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    const words = heldWords(exported.schema, holder);
+
+    expect(words).toHaveLength(3);
+    expect(words[0]).toBe(halves[0]);
+    expect(words[1]!.startsWith(halves[1]!)).toBe(true);
+    expect(words[2]).toEqual(heldWords(form, holder)[1]);
+    expect(placedIds(exported.schema)).toEqual(placedIds(form));
+  },
+);
+
+test("a show-hide between an expandable's blocks isn't held, since an expandable can't hold one (#273)", () => {
+  const form = withExpandable();
+
+  const exported = edited(() => {
+    enter(() => {
+      const block = content("more-1");
+
+      if ($isElementNode(block)) block.selectEnd();
+    }, "Typed")();
+    $turnInto(content("more-1").getNextSibling()!, "show-hide");
+  }, form);
+
+  expect(heldWords(exported.schema, "more")).toEqual(heldWords(form, "more"));
+});
+
+test("a line one level under a further paragraph isn't held, and is refused as under it (#273)", () => {
+  const exported = edited(() => {
+    const second = content("renewal-warning-2");
+
+    second.insertAfter(
+      $setDepth($createParagraphNode().append($createTextNode("Deeper")), $depth(second) + 1),
+    );
+  });
+
+  expect(exported.diagnostics.map(({ code }) => code)).toContain("layout-order");
+});
+
+test("a heading between a callout's further paragraphs isn't held, since a callout holds only paragraphs (#273)", () => {
+  const exported = edited(() => {
+    enter(() => {
+      const block = content("renewal-warning-2");
+
+      if ($isElementNode(block)) block.selectEnd();
+    }, "Typed")();
+    $turnInto(content("renewal-warning-2").getNextSibling()!, "h2");
+  });
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "renewal-warning")).toEqual(
+    element(withCallouts(), "renewal-warning"),
+  );
+});
+
 test("a callout's further paragraphs and landing-site links survive the canvas's Markdown (#273)", () => {
   const editor = open(withCallouts());
 
@@ -347,17 +505,21 @@ test("a callout with an empty list of further paragraphs exports it as it came i
   }
 });
 
-test("a link to another site written without its scheme (//) is not read as a landing-site link (#273)", () => {
-  const exported = edited(() => {
-    const links = content("links");
+test.each(["//www.gov.bb", "/my page"])(
+  "a link to %s is not read as a landing-site link, and export refuses it (#273)",
+  (url) => {
+    const exported = edited(() => {
+      const links = content("links");
 
-    if ($isElementNode(links))
-      links.append($createLinkNode("//www.gov.bb").append($createTextNode("GOV.BB")));
-  });
+      if ($isElementNode(links))
+        links.append($createLinkNode(url).append($createTextNode("GOV.BB")));
+    });
 
-  expect(exported.schema).toBeNull();
-  expect(JSON.stringify(exported.diagnostics)).not.toContain("landingUrl");
-});
+    expect(exported.schema).toBeNull();
+    expect(exported.diagnostics).not.toEqual([]);
+    expect(JSON.stringify(exported.diagnostics)).not.toContain("landingUrl");
+  },
+);
 
 test("a link the author gives a path from the site's root exports as a landing-site link (#273)", () => {
   const exported = edited(() => {

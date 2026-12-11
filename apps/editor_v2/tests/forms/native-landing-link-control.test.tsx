@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NativeRichTextEditor } from "../../src/forms/conditional-logic/logic-native-controls";
@@ -59,6 +59,43 @@ test("a landing-site link shows its path, and typing an address or a path writes
   expect(onChange).toHaveBeenLastCalledWith([{ link: "https://www.gov.bb", content: "Business" }]);
 
   await type(address(), "/help");
+  expect(onChange).toHaveBeenLastCalledWith([
+    { link: { context: "landingUrl", path: "/help" }, content: "Business" },
+  ]);
+});
+
+/** The editor as a rule holds it: each change comes back as its value. */
+function Stateful({ initial, onChange }: { initial: RichText; onChange: (v: RichText) => void }) {
+  const [value, setValue] = useState(initial);
+
+  return (
+    <NativeRichTextEditor
+      label="Label"
+      value={value}
+      targets={targets}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+test("a path typed with a trailing space is a landing-site link once the field is left (#273)", async () => {
+  const onChange = vi.fn();
+
+  await act(async () =>
+    root.render(
+      <Stateful
+        initial={[{ link: "https://www.gov.bb", content: "Business" }]}
+        onChange={onChange}
+      />,
+    ),
+  );
+  await type(address(), "/help ");
+  await act(async () => {
+    address().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
   expect(onChange).toHaveBeenLastCalledWith([
     { link: { context: "landingUrl", path: "/help" }, content: "Business" },
   ]);

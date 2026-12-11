@@ -665,17 +665,29 @@ export function serializedToNativeForm(
     blocks.push(element);
   };
 
-  const ancestors: { id: string; depth: number }[] = [];
+  const ancestors: { id: string; depth: number; kind: string; free: NativeRawNode[] }[] = [];
 
   for (const node of nodes) {
-    const depth = Number(node.$?.depth ?? 0);
+    const depth = Number(node.$?.depth ?? 0),
+      content = rawNative(node).content;
 
     while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
+    const holder = ancestors.at(-1);
 
-    if (ancestors.length && rawNative(node).container) containers.set(node, ancestors.at(-1)!.id);
+    if (holder && rawNative(node).container) {
+      containers.set(node, holder.id);
+      // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
+      holder.free.forEach((line) => containers.set(line, holder.id));
+    } else if (
+      holder &&
+      content &&
+      depth === holder.depth + 1 &&
+      (holder.kind === "callout" ? content.kind === "paragraph" : content.kind !== "expandable")
+    )
+      holder.free.push(node);
 
-    if (["expandable", "callout"].includes(rawNative(node).content?.kind ?? ""))
-      ancestors.push({ id: rawNative(node).content!.id, depth });
+    if (content?.kind === "expandable" || content?.kind === "callout")
+      ancestors.push({ id: content.id, depth, kind: content.kind, free: [] });
   }
 
   function readLayout(node: NativeRawNode, result: QuestionBase | ContentBase) {
