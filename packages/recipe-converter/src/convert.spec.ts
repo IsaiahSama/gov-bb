@@ -262,6 +262,18 @@ describe("convertRecipe", () => {
       expect(steps[1]!.title).toBe("Check it");
     });
 
+    it("writes a page's title and description as plain text", () => {
+      const steps = [
+        { ...questions!, title: "Bed\n  rooms", description: "The\thouse " },
+        confirmation!,
+      ];
+      const [page] = convertRecipe(recipe({ steps })).definition.steps;
+      expect([page!.title, page!.description]).toEqual([
+        "Bed rooms",
+        "The house",
+      ]);
+    });
+
     it("carries the confirmation page's hideReferenceNumber", () => {
       const steps = [
         questions!,
@@ -304,6 +316,39 @@ describe("convertRecipe", () => {
         }),
         "catchmentRouting",
         ["catchmentRouting"],
+      ],
+      [
+        "a meta key nothing converts",
+        recipe({ meta: { visibility: "public", foo: 1 } as never }),
+        "meta.foo",
+        ["meta", "foo"],
+      ],
+      [
+        "an element on the confirmation page (#262)",
+        recipe({
+          steps: [
+            questions!,
+            { ...confirmation!, elements: questions!.elements },
+          ],
+        }),
+        "elements on submission-confirmation",
+        ["steps", 1, "elements"],
+      ],
+      [
+        "an element on check-your-answers (#262)",
+        recipe({
+          steps: [
+            questions!,
+            {
+              stepId: "check-your-answers",
+              title: "Check",
+              elements: questions!.elements,
+            },
+            confirmation!,
+          ],
+        }),
+        "elements on check-your-answers",
+        ["steps", 1, "elements"],
       ],
       [
         "a named component ref (#262)",

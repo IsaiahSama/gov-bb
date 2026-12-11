@@ -1,4 +1,5 @@
 import type { Primitive, v2 } from "@govtech-bb/form-types";
+// Relative: the parity table is test-only, outside form-runtime's index.
 import { v1ToV2 } from "../../form-runtime/src/parity/v1-to-v2";
 import { convertField, UnsupportedConstructError } from "./question";
 
@@ -103,9 +104,45 @@ describe("convertField: the questions.ts field table", () => {
       }),
     ],
     [
+      "checkbox-accordion: a group lists a non-kebab value by its option id (A4)",
+      field("checkbox-accordion", {
+        groups: [{ label: "Rooms", options: opts("2-bedroom") }],
+      }),
+      question("choice", {
+        options: [{ id: "bedroom-2", label: "2-bedroom", value: "2-bedroom" }],
+        config: {
+          selection: "multiple",
+          presentation: "accordion",
+          groups: [{ id: "group-1", label: "Rooms", optionIds: ["bedroom-2"] }],
+        },
+      }),
+    ],
+    [
       "ui.hidden → hidden",
       field("text", { ui: { hidden: true }, validations: {} }),
       { type: "question", id: "q", kind: "hidden", label: "Q" },
+    ],
+    [
+      "ui.hidden with required: false → hidden",
+      field("text", {
+        ui: { hidden: true },
+        validations: { required: { value: false } },
+      }),
+      { type: "question", id: "q", kind: "hidden", label: "Q" },
+    ],
+    [
+      "minLength on a select whose every value meets it → dropped",
+      field("select", {
+        options: opts("ab", "abc"),
+        validations: { minLength: { value: 2 } },
+      }),
+      question("choice", {
+        options: [
+          { id: "ab", label: "ab", value: "ab" },
+          { id: "abc", label: "abc", value: "abc" },
+        ],
+        config: { selection: "single", presentation: "dropdown" },
+      }),
     ],
     [
       "label, hint: plain text, whitespace runs as one space",
@@ -326,6 +363,81 @@ describe("convertField: the questions.ts field table", () => {
       field("checkbox", { options: [] }),
       "checkbox with no options",
       ["options"],
+    ],
+    [
+      "a required hidden field (v1 runs its rules)",
+      field("text", {
+        ui: { hidden: true },
+        validations: { required: { value: true } },
+      }),
+      "required on a hidden field",
+      ["validations", "required"],
+    ],
+    [
+      "a rule on a hidden field",
+      field("text", {
+        ui: { hidden: true },
+        validations: { maxLength: { value: 5 } },
+      }),
+      "maxLength",
+      ["validations", "maxLength"],
+    ],
+    [
+      "a hint on a hidden field",
+      field("text", { ui: { hidden: true }, hint: "h" }),
+      "hint",
+      ["hint"],
+    ],
+    [
+      "a default on a hidden field",
+      field("text", { ui: { hidden: true }, defaultValue: "x" }),
+      "defaultValue",
+      ["defaultValue"],
+    ],
+    [
+      "minLength on a select with a shorter value",
+      field("select", {
+        options: opts("a", "abc"),
+        validations: { minLength: { value: 2 } },
+      }),
+      "minLength on select",
+      ["validations", "minLength"],
+    ],
+    [
+      "jobstart's text years (#266)",
+      field("text", { validations: { pattern: { value: "^[0-9]{4}$" } } }),
+      "pattern ^[0-9]{4}$ on text",
+      ["validations", "pattern"],
+    ],
+    [
+      "groups on a radio",
+      field("radio", { options: opts("a", "b"), groups: [] }),
+      "groups on radio",
+      ["groups"],
+    ],
+    [
+      "multiple: true on a select",
+      field("select", { options: opts("a", "b"), multiple: true }),
+      "multiple on select",
+      ["multiple"],
+    ],
+    [
+      "equal on text",
+      field("text", { validations: { equal: { value: "x" } } }),
+      "equal on text",
+      ["validations", "equal"],
+    ],
+    [
+      "minYear on a number (#267)",
+      field("number", { validations: { minYear: { value: 1900 } } }),
+      "minYear on number",
+      ["validations", "minYear"],
+    ],
+    [
+      "maxYear on a number (#267)",
+      field("number", { validations: { maxYear: { value: 2000 } } }),
+      "maxYear on number",
+      ["validations", "maxYear"],
     ],
     [
       "a rule nothing converts",

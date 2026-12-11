@@ -5,4 +5,4 @@ export {
   type IdMapEntry,
   type Rename,
 } from "./convert";
-export { UnsupportedConstructError, type Path } from "./question";
+export { optionId, UnsupportedConstructError, type Path } from "./question";

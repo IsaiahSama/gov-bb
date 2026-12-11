@@ -114,16 +114,23 @@ type Converted = [v2.ValidationRule["type"], object, string] | null;
 function convertRule(
   type: string,
   value: unknown,
-  htmlType: Primitive["htmlType"],
+  field: Primitive,
   label: string,
   path: Path,
 ): Converted {
+  const { htmlType } = field;
   const on = (...types: Primitive["htmlType"][]) => {
     if (!types.includes(htmlType)) refuse(`${type} on ${htmlType}`, path);
   };
   switch (type) {
     case "minLength":
-      if (htmlType === "select") return null;
+      // A select's answer is one of its option values: drop the rule only
+      // when every value meets it, as v1 then never shows it.
+      if (htmlType === "select") {
+        if (field.options?.every((o) => o.value.length >= Number(value)))
+          return null;
+        refuse("minLength on select", path);
+      }
       return ["minLength", { value }, `Must be at least ${value} characters`];
     case "maxLength":
       return ["maxLength", { value }, `Must be at most ${value} characters`];
@@ -233,7 +240,16 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(ui, ["width", "hideLabel", "hidden"], [...at, "ui"], "ui.");
   const { fieldId: id, htmlType } = field;
   const label = text(field.label);
-  if (ui.hidden) return { type: "question", id, kind: "hidden", label };
+  if (ui.hidden) {
+    // v1 still runs a hidden field's rules and sends its default; how those
+    // convert is #262's.
+    only(field, ["fieldId", "htmlType", "label", "validations", "ui"], at);
+    const { required, ...rules } = field.validations ?? {};
+    only(rules, [], [...at, "validations"]);
+    if (required && required.value !== false)
+      refuse("required on a hidden field", [...at, "validations", "required"]);
+    return { type: "question", id, kind: "hidden", label };
+  }
 
   const q: Record<string, unknown> = { type: "question", id, label };
   const config: Record<string, unknown> = {};
@@ -330,7 +346,7 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
     const path = [...at, "validations", type];
     if (!config) return [];
     only(config, ["value", "error"], path, `${type}.`);
-    const converted = convertRule(type, config.value, htmlType, label, path);
+    const converted = convertRule(type, config.value, field, label, path);
     if (!converted) return [];
     const [ruleType, fields, fallback] = converted;
     return [
