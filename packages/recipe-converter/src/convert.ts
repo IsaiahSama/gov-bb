@@ -7,6 +7,7 @@ import {
   type Condition,
   type Primitive,
   type ServiceContractRecipe,
+  type ValidationConfig,
 } from "@govtech-bb/form-types";
 import {
   REGISTRY_COMPONENTS,
@@ -30,9 +31,10 @@ import { componentRef } from "./ref";
  * #261); named component refs, content and markdown (S2, #262, see ref.ts
  * and content.ts); processors and catchment routing (S3, #263, see
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
- * see logic.ts); repeats and conditional text (S5, #265). Every other
- * construct is refused at its path, so a recipe is converted whole or not
- * at all; later slices (#266, #267) take the rest.
+ * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
+ * another answer or a date's age or lead time (S6, #266, see question.ts).
+ * Every other construct is refused at its path, so a recipe is converted
+ * whole or not at all; a later slice (#267) takes the rest.
  *
  * - Behaviours: v2/logic.ts table. What a `stepConditionalOn` or
  *   `fieldConditionalOn` shows starts `visible: false`, and one rule,
@@ -263,7 +265,8 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       refuse("field id on two steps", [...at, "overrides", "fieldId"]);
     fieldSteps.set(fieldId, stepId);
 
-    let question = convertField(field, at2);
+    // A rule's reference reads a question on this page (below).
+    let question = convertField(field, at2, (id) => questionId(stepId, id));
     if (question.kind === "number" && MONEY[recipe.formId]?.includes(fieldId))
       question = { ...question, config: { ...question.config, step: 0.01 } };
     const id = questionId(stepId, fieldId);
@@ -392,6 +395,37 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       element(step, item, [...at, "elements", j]),
     );
     const fields = converted.map(({ field }) => field);
+    // A rule bounded by another answer (#266) reads one of the same kind on
+    // its page, required and shown whenever the rule's question is. v1
+    // compares a blank answer it holds, or a hidden one, where v2 skips the
+    // rule (validation.ts note 3).
+    for (const { field, at } of converted)
+      for (const [type, config] of Object.entries(
+        (field as Primitive).validations ?? {},
+      ) as [string, ValidationConfig | undefined][]) {
+        if (config?.referenceFieldId === undefined) continue;
+        const id = config.referenceFieldId;
+        const path = [...at, "validations", type, "referenceFieldId"];
+        const bound = fields.find((f) => f.fieldId === id) as Primitive;
+        if (!bound || (config.targetStepId ?? stepId) !== stepId)
+          refuse("a reference to no question on its page", path);
+        if (repeat) refuse("a reference in a repeat", path);
+        const required = bound.validations?.required;
+        if (
+          bound.htmlType !== field.htmlType ||
+          (bound.behaviours?.length &&
+            (bound.behaviours.some(
+              ({ type }) => type !== "fieldConditionalOn",
+            ) ||
+              JSON.stringify(bound.behaviours) !==
+                JSON.stringify((field as Primitive).behaviours))) ||
+          bound.isHidden ||
+          // Also refuses a hidden field: convertField refuses it required.
+          !required ||
+          required.value === false
+        )
+          refuse("a reference to an answer that can be blank or hidden", path);
+      }
     const elements = [
       ...body,
       ...converted.flatMap(({ field, elements, at }) => {

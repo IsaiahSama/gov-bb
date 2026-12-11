@@ -755,15 +755,15 @@ describe("convertRecipe", () => {
         ["steps", 1, "behaviours"],
       ],
       [
-        "a cross-field rule (#266)",
+        "a rule bounded by a question that doesn't exist",
         withElement({
           ref: "components/generic-number",
           overrides: {
             fieldId: "x",
-            validations: { min: { referenceFieldId: "y" } },
+            validations: { min: { referenceFieldId: "y", error: "e" } },
           },
         }),
-        "min.referenceFieldId",
+        "a reference to no question on its page",
         [
           "steps",
           0,
@@ -1286,6 +1286,191 @@ describe("convertRecipe: repeats and conditional text", () => {
         name: "UnsupportedConstructError",
         construct,
         path,
+      }),
+    );
+  });
+});
+
+// Rules bounded by another answer (#266): one this page always shows and
+// requires, of the same kind, so v1 never compares a blank or hidden one.
+describe("convertRecipe: rules bounded by another answer", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const required = { value: true, error: "Answer it" };
+  const date = (fieldId: string, rest: object = {}) => ({
+    ref: "components/generic-date",
+    overrides: {
+      fieldId,
+      label: fieldId,
+      validations: { required },
+      ...rest,
+    },
+  });
+  const until = (rule: object = {}) =>
+    date("end", {
+      validations: {
+        required,
+        onOrAfter: { referenceFieldId: "start", error: "Too soon", ...rule },
+      },
+    });
+  const page = (elements: object[], rest: object = {}) =>
+    ({ stepId: "dates", title: "Dates", elements, ...rest }) as Step;
+  const [, declaration, confirmation] = recipe().steps;
+  const form = (...steps: Step[]) =>
+    recipe({ steps: [...steps, declaration!, confirmation!] });
+  const rule = (r: ServiceContractRecipe, stepId: string) =>
+    convertRecipe(r)
+      .definition.steps.find((s) => s.id === stepId)!
+      .elements.flatMap((e) =>
+        e.type === "question" && e.id === "end" && "validation" in e
+          ? e.validation!
+          : [],
+      )
+      .find(({ id }) => id === "onOrAfter");
+
+  it("reads the question on its page, by the id it became", () => {
+    expect(rule(form(page([date("start"), until()])), "dates")).toEqual({
+      id: "onOrAfter",
+      type: "dateAfter",
+      message: "Too soon",
+      value: { answer: "start" },
+    });
+    // A field id that clashes with its page's id is renamed.
+    const start = page([date("start"), until()], { stepId: "start" });
+    expect(rule(form(start), "start")).toMatchObject({
+      value: { answer: "start-question" },
+    });
+  });
+
+  const gate = {
+    ref: "components/generic-radio",
+    overrides: {
+      fieldId: "gate",
+      label: "Gate",
+      options: [
+        { label: "Yes", value: "yes" },
+        { label: "No", value: "no" },
+      ],
+      validations: { required },
+    },
+  };
+  const when = (type: string) => ({
+    behaviours: [
+      { type, targetFieldId: "gate", operator: "equal", value: "yes" },
+    ],
+  });
+  const both = (type: string) => {
+    const end = until();
+    return page([
+      gate,
+      date("start", when(type)),
+      { ...end, overrides: { ...end.overrides, ...when(type) } },
+    ]);
+  };
+
+  it("reads one shown under the same condition (term-leave-application)", () => {
+    expect(rule(form(both("fieldConditionalOn")), "dates")).toMatchObject({
+      value: { answer: "start" },
+    });
+  });
+
+  const path = (i: number) => [
+    "steps",
+    0,
+    "elements",
+    i,
+    "overrides",
+    "validations",
+    "onOrAfter",
+    "referenceFieldId",
+  ];
+  const blank = "a reference to an answer that can be blank or hidden";
+  it.each<[string, Step[], string, (string | number)[]]>([
+    [
+      "a reference to another page, which v1 reads even when it's hidden",
+      [page([date("other"), until()]), page([date("start")], { stepId: "b" })],
+      "a reference to no question on its page",
+      path(1),
+    ],
+    [
+      "a targetStepId naming another page",
+      [page([date("start"), until({ targetStepId: "b" })])],
+      "a reference to no question on its page",
+      path(1),
+    ],
+    [
+      "an optional reference",
+      [
+        page([
+          date("start", { validations: { required: { value: false } } }),
+          until(),
+        ]),
+      ],
+      blank,
+      path(1),
+    ],
+    [
+      "a reference with no required rule (components/date)",
+      [
+        page([
+          { ref: "components/date", overrides: { fieldId: "start" } },
+          until(),
+        ]),
+      ],
+      blank,
+      path(1),
+    ],
+    [
+      "a hidden reference",
+      [page([date("start", { isHidden: true }), until()])],
+      blank,
+      path(1),
+    ],
+    [
+      "a reference a condition shows when the rule's question shows",
+      [page([gate, date("start", when("fieldConditionalOn")), until()])],
+      blank,
+      path(2),
+    ],
+    [
+      "a reference optional when the rule's question is",
+      [both("optionalIf")],
+      blank,
+      path(2),
+    ],
+    [
+      "a reference of another kind",
+      [
+        page([
+          {
+            ref: "components/generic-text",
+            overrides: {
+              fieldId: "start",
+              label: "start",
+              validations: { required },
+            },
+          },
+          until(),
+        ]),
+      ],
+      blank,
+      path(1),
+    ],
+    [
+      "a reference in a repeat",
+      [
+        page([date("start"), until()], {
+          behaviours: [{ type: "repeatable", min: 1, max: 3 }],
+        }),
+      ],
+      "a reference in a repeat",
+      path(1),
+    ],
+  ])("refuses %s", (_, steps, construct, where) => {
+    expect(() => convertRecipe(form(...steps))).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path: where,
       }),
     );
   });

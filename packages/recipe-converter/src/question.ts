@@ -1,11 +1,16 @@
-import { v2, type Primitive } from "@govtech-bb/form-types";
+import {
+  v2,
+  type Primitive,
+  type ValidationConfig,
+} from "@govtech-bb/form-types";
 import { markdownBlocks } from "./content";
 
 /*
  * One v1 field, as `applyFieldOverrides` hydrates a `components/generic-*`
  * ref, to an inline v2 question: form-types' v2/questions.ts field table and
- * v2/validation.ts rule table (#31 slice S1, #261). What a later slice
- * converts (#262-#267), or nothing converts, is refused at its path.
+ * v2/validation.ts rule table (#31 slice S1, #261), and its rules bounded by
+ * another answer or a date's age or lead time (S6, #266). What a later
+ * slice converts (#267), or nothing converts, is refused at its path.
  */
 
 /** A path into the v1 recipe. */
@@ -135,7 +140,7 @@ const REPEATS: Primitive["htmlType"][] = ["text", "textarea", "tel", "email"];
 const MB = 1_048_576;
 const today = { context: "today" } as const;
 
-type Converted = [v2.ValidationRule["type"], object, string] | null;
+type Converted = [v2.ValidationRule["type"], object, v2.RichText] | null;
 
 // A v1 rule with a literal bound (or none) as v2 type, fields and the
 // sentence v1 shows with no `error`; null drops it.
@@ -165,11 +170,14 @@ function convertRule(
     case "pattern":
       if (htmlType === "radio" && (value === "^yes$" || value === "^no$"))
         return ["equals", { value: value.slice(1, -1) }, "Invalid format"];
-      // A number's pattern, and jobstart's text years, become number rules
-      // (#266).
       // A two-decimals check on a number sees the number (money-bds).
       if (htmlType === "number" && value === "^-?\\d+(\\.\\d{1,2})?$")
         return ["maxDecimalPlaces", { value: 2 }, "Invalid format"];
+      // v1 tests the text typed and v2's rules see the number read from it,
+      // so no rules judge every typing alike: v1 takes "0999" as 4 digits and
+      // refuses "2008.0", "42.0" and "-5", which v2 reads as 999, 2008, 42
+      // and -5 (#266). jobstart-plus-programme's text years would become
+      // such number questions to take their gt (validation.ts).
       if (htmlType === "number" || value === "^[0-9]{4}$")
         refuse(`pattern ${String(value)} on ${htmlType}`, path);
       return ["pattern", { pattern: value, flags: "u" }, "Invalid format"];
@@ -260,12 +268,135 @@ function convertRule(
   }
 }
 
+// A min, max, gt or lt on a date's age or lead time (#266): the literal
+// rule's, with the age or the date as its subject. v1 counts both in
+// America/Barbados, as v2's `today` does in a converted form.
+function transformRule(
+  type: string,
+  config: ValidationConfig,
+  field: Primitive,
+  label: string,
+  path: Path,
+): Converted {
+  only(config, ["value", "transform", "error"], path, `${type}.`);
+  const { value: n, transform } = config;
+  const shape = `${type} ${String(n)} with ${transform}`;
+  if (
+    !["min", "max", "gt", "lt"].includes(type) ||
+    field.htmlType !== "date" ||
+    !Number.isInteger(n)
+  )
+    return refuse(`${shape} on ${field.htmlType}`, path);
+  const [ruleType, fields, fallback] = convertRule(
+    type,
+    n,
+    field,
+    label,
+    path,
+  )!;
+  const strict = (fields as { inclusive?: boolean }).inclusive === false;
+  if (transform === "yearsSince") {
+    // Whole years: more than n is at least n + 1, less than n at most n - 1.
+    const age = strict ? (ruleType === "minimum" ? n + 1 : n - 1) : n;
+    if (age < 0) refuse(shape, path);
+    return [
+      ruleType === "minimum" ? "minAge" : "maxAge",
+      { value: age },
+      fallback,
+    ];
+  }
+  // 0 days or more from today: today or later.
+  if (transform === "daysUntil" && type === "min" && n === 0)
+    return ["dateAfter", { value: today }, fallback];
+  return refuse(shape, path);
+}
+
+// v1's date comparisons (rules/date.ts): v2's type, whether the bound itself
+// passes, and the words of v1's sentence when the rule has no `error`
+// (validate-date.ts).
+const COMPARISONS = {
+  after: ["dateAfter", false, "after"],
+  onOrAfter: ["dateAfter", true, "the same as or after"],
+  before: ["dateBefore", false, "before"],
+  onOrBefore: ["dateBefore", true, "the same as or before"],
+} as const;
+const BOUNDS = {
+  min: ["minimum", true],
+  max: ["maximum", true],
+  gt: ["minimum", false],
+  lt: ["maximum", false],
+} as const;
+const REFERENCE = [
+  "referenceFieldId",
+  "targetStepId",
+  "referenceStepId",
+  "error",
+];
+
+// A rule bounded by another answer (#266). v1 resolves the reference by its
+// field id and ignores referenceStepId; convertRecipe checks what it reads.
+function referenceRule(
+  type: string,
+  config: ValidationConfig,
+  field: Primitive,
+  label: string,
+  path: Path,
+  answerId: (fieldId: string) => string,
+): Converted {
+  const answer = { answer: answerId(config.referenceFieldId!) };
+  if (type in COMPARISONS) {
+    only(config, [...REFERENCE, "offsetMonths"], path, `${type}.`);
+    if (field.htmlType !== "date") refuse(`${type} on ${field.htmlType}`, path);
+    const { offsetMonths: months } = config;
+    if (months !== undefined && !Number.isInteger(months))
+      refuse(`offsetMonths ${months}`, [...path, "offsetMonths"]);
+    const [ruleType, inclusive, words] =
+      COMPARISONS[type as keyof typeof COMPARISONS];
+    const value =
+      months === undefined
+        ? answer
+        : { op: "addMonths", args: [answer, months] };
+    return [
+      ruleType,
+      { value, ...(!inclusive && { inclusive }) },
+      // v1 names the date answered, without the months.
+      [
+        `${label} must be ${words} `,
+        { ...answer, format: { type: "date", style: "long" } },
+      ],
+    ];
+  }
+  if (!(type in BOUNDS))
+    return refuse(`${type}.referenceFieldId`, [...path, "referenceFieldId"]);
+  only(config, REFERENCE, path, `${type}.`);
+  if (field.htmlType !== "number") refuse(`${type} on ${field.htmlType}`, path);
+  // With no `error`, v1 shows the reference as typed, and v2 the number
+  // read from it: "5.50" would show as 5.5.
+  if (config.error === undefined)
+    refuse(`${type} with a reference and no error`, path);
+  // v1 compares a blank number as 0, where v2 skips the rule.
+  const { required } = field.validations ?? {};
+  if (
+    !required ||
+    required.value === false ||
+    field.behaviours?.some(({ type }) => type === "optionalIf")
+  )
+    refuse(`${type} with a reference on an optional number`, path);
+  const [ruleType, inclusive] = BOUNDS[type as keyof typeof BOUNDS];
+  return [ruleType, { value: answer, ...(!inclusive && { inclusive }) }, ""];
+}
+
 /**
  * The inline question for a hydrated v1 field. `at` is where the field's
  * properties sit in the recipe, for the refusals' paths. The result isn't
  * parsed here: the recipe's conversion checks the whole definition.
  */
-export function convertField(field: Primitive, at: Path = []): v2.Question {
+export function convertField(
+  field: Primitive,
+  at: Path = [],
+  // The question id a rule's reference to a field id reads (#266).
+  answerId = (fieldId: string) => fieldId,
+): v2.Question {
   only(field, FIELD_KEYS, at);
   // Conditions become form logic, which convertRecipe writes (#264); a
   // fieldArray becomes the question's repeat (#265).
@@ -437,18 +568,22 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
   const validation = Object.entries(rules).flatMap(([type, config]) => {
     const path = [...at, "validations", type];
     if (!config) return [];
-    only(config, ["value", "error"], path, `${type}.`);
-    const converted = convertRule(type, config.value, field, label, path);
+    let converted: Converted;
+    if (config.referenceFieldId !== undefined)
+      converted = referenceRule(type, config, field, label, path, answerId);
+    else if (config.transform !== undefined)
+      converted = transformRule(type, config, field, label, path);
+    else {
+      only(config, ["value", "error"], path, `${type}.`);
+      converted = convertRule(type, config.value, field, label, path);
+    }
     if (!converted) return [];
     const [ruleType, fields, fallback] = converted;
-    return [
-      {
-        id: type,
-        type: ruleType,
-        message: text(config.error ?? fallback),
-        ...fields,
-      },
-    ];
+    const message =
+      config.error !== undefined || typeof fallback === "string"
+        ? text(config.error ?? (fallback as string))
+        : fallback;
+    return [{ id: type, type: ruleType, message, ...fields }];
   });
   if (validation.length) q.validation = validation;
   return q as v2.Question;

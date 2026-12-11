@@ -624,22 +624,251 @@ describe("convertField: the questions.ts field table", () => {
   });
 });
 
+// Rules bounded by another answer, or by a date's age or lead time (#266),
+// beyond v1ToV2's rows below. convertRecipe checks what a reference reads.
+describe("convertField: rules bounded by another answer or a transform", () => {
+  const ref = (rule: object) => ({ referenceFieldId: "start", ...rule });
+  const required = { value: true };
+  const a = { answer: "start" };
+  const long = { ...a, format: { type: "date", style: "long" } };
+
+  it.each<[string, Primitive, v2.ValidationRule]>([
+    [
+      "before f with no error, v1's sentence",
+      field("date", { validations: { before: ref({}) } }),
+      {
+        id: "before",
+        type: "dateBefore",
+        message: ["Q must be before ", long],
+        value: a,
+        inclusive: false,
+      } as v2.ValidationRule,
+    ],
+    [
+      "onOrBefore f with no error, naming f without the months",
+      field("date", {
+        validations: { onOrBefore: ref({ offsetMonths: -2 }) },
+      }),
+      {
+        id: "onOrBefore",
+        type: "dateBefore",
+        message: ["Q must be the same as or before ", long],
+        value: { op: "addMonths", args: [a, -2] },
+      } as v2.ValidationRule,
+    ],
+    [
+      "gt f, with targetStepId and referenceStepId dropped",
+      field("number", {
+        validations: {
+          required,
+          gt: ref({
+            targetStepId: "p",
+            referenceStepId: "p",
+            error: "Too low",
+          }),
+        },
+      }),
+      {
+        id: "gt",
+        type: "minimum",
+        message: "Too low",
+        value: a,
+        inclusive: false,
+      },
+    ],
+    [
+      "lt f",
+      field("number", {
+        validations: { required, lt: ref({ error: "Too high" }) },
+      }),
+      {
+        id: "lt",
+        type: "maximum",
+        message: "Too high",
+        value: a,
+        inclusive: false,
+      },
+    ],
+    [
+      "max n yearsSince with no error, v1's sentence",
+      field("date", {
+        validations: { max: { value: 15, transform: "yearsSince" } },
+      }),
+      { id: "max", type: "maxAge", message: "Must be at most 15", value: 15 },
+    ],
+    [
+      "gt 0 yearsSince",
+      field("date", {
+        validations: { gt: { value: 0, transform: "yearsSince", error: "e" } },
+      }),
+      { id: "gt", type: "minAge", message: "e", value: 1 },
+    ],
+  ])("%s", (_, v1, rule) => {
+    expect(convertField(v1)).toHaveProperty("validation", [rule]);
+  });
+
+  it("reads the question a field id became", () => {
+    const v1 = field("date", { validations: { after: ref({ error: "e" }) } });
+    expect(convertField(v1, [], (id) => `${id}-question`)).toHaveProperty(
+      "validation",
+      [
+        {
+          id: "after",
+          type: "dateAfter",
+          message: "e",
+          value: { answer: "start-question" },
+          inclusive: false,
+        },
+      ],
+    );
+  });
+
+  const date = (rule: object) => field("date", { validations: rule });
+  it.each<[string, Primitive, string, (string | number)[]]>([
+    [
+      "a lead time other than 0 days, which needs an addDays",
+      date({ min: { value: 14, transform: "daysUntil" } }),
+      "min 14 with daysUntil",
+      ["validations", "min"],
+    ],
+    [
+      "max with daysUntil",
+      date({ max: { value: 0, transform: "daysUntil" } }),
+      "max 0 with daysUntil",
+      ["validations", "max"],
+    ],
+    [
+      "monthsSince (no recipe)",
+      date({ min: { value: 2, transform: "monthsSince" } }),
+      "min 2 with monthsSince",
+      ["validations", "min"],
+    ],
+    [
+      "an age that isn't whole",
+      date({ min: { value: 4.5, transform: "yearsSince" } }),
+      "min 4.5 with yearsSince on date",
+      ["validations", "min"],
+    ],
+    [
+      "an age below 0",
+      date({ lt: { value: 0, transform: "yearsSince" } }),
+      "lt 0 with yearsSince",
+      ["validations", "lt"],
+    ],
+    [
+      "a transform on a number",
+      field("number", {
+        validations: { min: { value: 4, transform: "yearsSince" } },
+      }),
+      "min 4 with yearsSince on number",
+      ["validations", "min"],
+    ],
+    [
+      "a transform on another rule",
+      date({ minLength: { value: 4, transform: "yearsSince" } }),
+      "minLength 4 with yearsSince on date",
+      ["validations", "minLength"],
+    ],
+    [
+      "another key beside a transform",
+      date({ min: { value: 4, transform: "yearsSince", targetStepId: "p" } }),
+      "min.targetStepId",
+      ["validations", "min", "targetStepId"],
+    ],
+    [
+      "a date comparison on a number",
+      field("number", { validations: { after: ref({}) } }),
+      "after on number",
+      ["validations", "after"],
+    ],
+    [
+      "a number bound on a date",
+      date({ min: ref({ error: "e" }) }),
+      "min on date",
+      ["validations", "min"],
+    ],
+    [
+      "a number bound with no error: v1 shows the reference as typed",
+      field("number", { validations: { gt: ref({}) } }),
+      "gt with a reference and no error",
+      ["validations", "gt"],
+    ],
+    [
+      "months that aren't whole",
+      date({ onOrBefore: ref({ offsetMonths: 1.5 }) }),
+      "offsetMonths 1.5",
+      ["validations", "onOrBefore", "offsetMonths"],
+    ],
+    [
+      "a number bound on an optional number: v1 compares a blank one as 0",
+      field("number", { validations: { min: ref({ error: "e" }) } }),
+      "min with a reference on an optional number",
+      ["validations", "min"],
+    ],
+    [
+      "a number bound on a number optional under a condition",
+      field("number", {
+        validations: { required, min: ref({ error: "e" }) },
+        behaviours: [{ type: "optionalIf", ...SHOW }],
+      }),
+      "min with a reference on an optional number",
+      ["validations", "min"],
+    ],
+    [
+      "offsetMonths on a number bound (v1 ignores it)",
+      field("number", {
+        validations: { max: ref({ offsetMonths: 1, error: "e" }) },
+      }),
+      "max.offsetMonths",
+      ["validations", "max", "offsetMonths"],
+    ],
+    [
+      "a reference on another rule",
+      field("text", { validations: { minLength: ref({}) } }),
+      "minLength.referenceFieldId",
+      ["validations", "minLength", "referenceFieldId"],
+    ],
+    [
+      "a literal value beside a reference",
+      date({ after: ref({ value: "2026-01-01" }) }),
+      "after.value",
+      ["validations", "after", "value"],
+    ],
+    [
+      "a date comparison with a literal date (no recipe)",
+      date({ after: { value: "2026-01-01" } }),
+      "after",
+      ["validations", "after"],
+    ],
+    [
+      'a number pattern, which v1 tests on the text typed: "^\\d+$"',
+      field("number", { validations: { pattern: { value: "^\\d+$" } } }),
+      "pattern ^\\d+$ on number",
+      ["validations", "pattern"],
+    ],
+  ])("refuses %s", (_, v1, construct, path) => {
+    expect(() => convertField(v1, ["at"])).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path: ["at", ...path],
+      }),
+    );
+  });
+});
+
 // The rule rows of form-runtime's parity table (#116). S1 converts the
-// literal-bound ones, and S2 money-bds's two-decimals pattern (#262); the
-// rest read another answer, a transform or a number pattern, which #266 and
-// #267 convert, so they are refused.
+// literal-bound ones, S2 money-bds's two-decimals pattern (#262), and S6
+// the rules bounded by another answer or a transform (#266). Refused: the
+// number patterns, which no v2 rules judge as v1 judges the text typed, a
+// number bound on an optional number, which v1 compares as 0 when blank
+// (question.ts), and scaleBy and the number years, which #267 converts.
 const LATER = new Set([
   'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
   'pattern "^\\d{4}$" on a number → integer, minimum 1000 and maximum 9999, each with its message (temp-teacher-application-barbados)',
   'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)',
   "referenceFieldId on min, max → the bound is f",
   "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",
-  "min, max n, transform yearsSince → minAge, maxAge n (apply-for-national-summer-camp-programme)",
-  "gt, lt n, transform yearsSince → minAge n + 1, maxAge n - 1 (jobstart-plus-programme)",
-  "min 0, transform daysUntil → dateAfter today",
-  "after f with no error → dateAfter f, inclusive false, with the sentence v1 shows (the post-office-redirection recipes)",
-  "onOrAfter f → dateAfter f",
-  "onOrBefore f, offsetMonths n → dateBefore addMonths(f, n)",
   "minYear n and maxYear with currentYear on a number → minimum n, maximum year(today), and an integer rule with minYear's message (apply-to-the-barbados-youthadvance-corps)",
 ]);
 
