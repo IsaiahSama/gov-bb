@@ -320,9 +320,8 @@ export function validateFormDefinition(
 }
 
 /**
- * What the contract accepts but the canvas can't keep yet, each where it is (in a ref, the question it places):
- * rich-text validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum,
- * maximum or equals, a callout's further paragraphs, and a link to a context.
+ * What the contract accepts but the canvas can't keep yet, each where it is (in a ref, the question it places): a
+ * callout's further paragraphs, and a link to a context.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];
@@ -337,30 +336,6 @@ function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
 
     if (object(item.link))
       issue("The canvas can't keep a link to a context yet.", [...path, "link"]);
-
-    // The canvas's field modules edit plain-text messages, their own rule types and literal number bounds
-    if (
-      item.type === "question" &&
-      object(item.required) &&
-      typeof item.required.message !== "string"
-    )
-      issue("The canvas keeps only a plain-text message yet.", [...path, "required", "message"]);
-
-    if (item.type === "question" && Array.isArray(item.validation))
-      item.validation.forEach((rule, index) => {
-        const at = [...path, "validation", index];
-
-        if (!object(rule)) return;
-
-        if (rule.type === "maxDecimalPlaces" || rule.type === "maxTotalFileSize")
-          issue(`The canvas has no ${rule.type} rule yet.`, [...at, "type"]);
-
-        if (typeof rule.message !== "string")
-          issue("The canvas keeps only a plain-text message yet.", [...at, "message"]);
-
-        if (["minimum", "maximum", "equals"].includes(String(rule.type)) && object(rule.value))
-          issue("The canvas keeps only a literal bound here yet.", [...at, "value"]);
-      });
 
     if (item.type === "content" && item.kind === "callout" && object(item.config))
       if (item.config.blocks !== undefined)

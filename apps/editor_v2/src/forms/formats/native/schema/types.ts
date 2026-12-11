@@ -54,30 +54,7 @@ export type QuestionRepeat = v2.QuestionRepeat;
 
 export type QuestionOption = v2.Option;
 
-// What the canvas's field modules edit of a question (#65): validation messages in plain text, the canvas's rule
-// types, and a literal bound on minimum, maximum and equals. Validation refuses the rest of the contract's, where it
-// is.
-type RuleOf<T> = v2.ValidationRule extends infer R
-  ? R extends { type: infer U }
-    ? T extends U
-      ? R
-      : never
-    : never
-  : never;
-
-type CanvasRule<T extends v2.ValidationRule["type"]> = T extends
-  | "maxDecimalPlaces"
-  | "maxTotalFileSize"
-  ? never
-  : Omit<RuleOf<T>, "type" | "message" | "value"> & { type: T; message: string } & (T extends
-        | "minimum"
-        | "maximum"
-        ? { value: number }
-        : T extends "equals"
-          ? { value: NativeScalar }
-          : Pick<RuleOf<T>, Extract<"value", keyof RuleOf<T>>>);
-
-export type ValidationRule = CanvasRule<v2.ValidationRule["type"]>;
+export type ValidationRule = v2.ValidationRule;
 
 /**
  * The component a question places, kept in the editing document while the canvas shows the question hydrated (#74):
@@ -89,15 +66,9 @@ export type QuestionComponent = Pick<v2.ComponentRef, "ref" | "overrides"> & {
   writesKey?: true;
 };
 
-type CanvasQuestion<Q> = Q extends unknown
-  ? Omit<Q, "required" | "validation"> & {
-      required?: { value: boolean; message: string };
-      validation?: ValidationRule[];
-      component?: QuestionComponent;
-    }
-  : never;
+type CanvasQuestion<Q> = Q extends unknown ? Q & { component?: QuestionComponent } : never;
 
-/** A question the canvas's field modules edit: the contract's, but `hidden`, as above. */
+/** A question the canvas's field modules edit: the contract's, but `hidden`, and the component a ref places. */
 export type QuestionBlock = CanvasQuestion<Exclude<v2.Question, { kind: "hidden" }>>;
 
 export type ContentBlock = v2.ContentBlock;

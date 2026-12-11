@@ -64,6 +64,12 @@ export function FileUploadControls({ m, a }: { m: BlockMenuModel; a: BlockMenuAc
         <Switch label="Max files" on="hasMaxFiles" value="maxFiles" type="number" />
       )}
       <Switch label="Max file size (MB)" on="hasMaxFileSize" value="maxFileSize" type="number" />
+      <Switch
+        label="Max total size (MB)"
+        on="hasMaxTotalFileSize"
+        value="maxTotalFileSize"
+        type="number"
+      />
       <Choice
         label="Allowed files"
         value="allowedFiles"

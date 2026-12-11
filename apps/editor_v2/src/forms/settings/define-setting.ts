@@ -48,14 +48,22 @@ export const numberFromInput = (value: unknown): unknown =>
     ? Number(value)
     : value;
 
-/** Sets, replaces or, with no value, removes the draft's validation rule of a type, keeping its id and message. */
+/** A bound that is an expression, such as another answer, which no setting shows (#272): edits leave it as it is. */
+export const isExpressionBound = (rule: ValidationRule) =>
+  (rule.type === "minimum" || rule.type === "maximum" || rule.type === "equals") &&
+  typeof rule.value === "object";
+
+/**
+ * Sets, replaces or, with no value, removes the draft's validation rule of a type, keeping its id and message. A rule
+ * with an expression bound isn't the setting's, so it is kept.
+ */
 export function replaceRule(
   draft: QuestionDraft,
   type: ValidationRule["type"],
   value?: Record<string, unknown>,
 ) {
   const { validation } = draft;
-  const index = validation.findIndex((rule) => rule.type === type);
+  const index = validation.findIndex((rule) => rule.type === type && !isExpressionBound(rule));
   const previous = index < 0 ? undefined : validation[index];
 
   if (value === undefined) {
@@ -84,15 +92,18 @@ export function replaceRule(
 export function ruleLimit(
   toggle: string,
   key: string,
-  type: Extract<ValidationRule, { value: number }>["type"],
+  type: "minimum" | "maximum" | Extract<ValidationRule, { value: number }>["type"],
   extra?: Record<string, unknown>,
 ): QuestionSetting {
   return defineSetting({
     keys: [toggle, key],
     read: (question) => {
-      const rule = question.validation?.findLast((item) => item.type === type);
+      const rule = question.validation?.findLast(
+        (item) => item.type === type && !isExpressionBound(item),
+      );
 
-      return rule && "value" in rule ? { [toggle]: true, [key]: rule.value } : {};
+      // SAFETY: a bound that isn't an expression is a literal, which a setting holds.
+      return rule && "value" in rule ? { [toggle]: true, [key]: rule.value as Setting } : {};
     },
     write: (draft, _patch, merged) =>
       replaceRule(

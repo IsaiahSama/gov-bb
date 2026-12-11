@@ -501,7 +501,7 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
         if (action.type === "setHint") hints[action.target] = action.value;
       }
 
-  const errors: { target: string; message: string }[] = [];
+  const errors: { target: string; message: RichText }[] = [];
 
   for (const question of questions) {
     if (!visible[question.id]) continue;
@@ -526,15 +526,21 @@ export function evaluate(form: FormDefinition, raw: RawAnswers, today = "2026-10
           failed = typeof answer !== "number" || !Number.isInteger(answer);
           break;
         case "minimum":
+        case "maximum": {
+          const bound = expression(rule.value);
           failed =
             typeof answer !== "number" ||
-            (rule.inclusive === false ? answer <= rule.value : answer < rule.value);
+            typeof bound !== "number" ||
+            (rule.type === "minimum"
+              ? rule.inclusive === false
+                ? answer <= bound
+                : answer < bound
+              : rule.inclusive === false
+                ? answer >= bound
+                : answer > bound);
           break;
-        case "maximum":
-          failed =
-            typeof answer !== "number" ||
-            (rule.inclusive === false ? answer >= rule.value : answer > rule.value);
-          break;
+        }
+
         case "minLength":
           failed = typeof answer !== "string" || answer.length < rule.value;
           break;

@@ -530,6 +530,7 @@ export function ErrorMessages({
               label={error.label}
               value={error.message}
               pinned={error.pinned}
+              fixed={"native" in error ? error.fixed : undefined}
               onChange={(next) => onChange(error, next)}
               required={"native" in error ? error.required : error.rule === "required"}
               hasDefault

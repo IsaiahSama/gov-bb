@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { $getRoot, type LexicalNode } from "lexical";
 import { $setSettings } from "../../canvas/block-state";
-import type { NativeScalar, ValidationRule } from "./schema/types";
+import type { NativeScalar, RichText, ValidationRule } from "./schema/types";
 import type { ErrorMessage, RuleName } from "../../model/validation-messages";
 import { isAuthoredMessage, isFieldless } from "../../model/validation-messages";
 import type { Setting } from "../../model/settings";
@@ -155,6 +155,8 @@ export type NativeErrorMessage = Omit<ErrorMessage, "rule"> & {
   rule: string;
   required?: boolean;
   format?: "email" | "phone";
+  /** A rich-text message, such as one that shows an answer (#272): shown, kept and reset, but not typed over. */
+  fixed?: true;
 };
 
 const ruleLabels: Record<ValidationRule["type"], string> = {
@@ -169,6 +171,8 @@ const ruleLabels: Record<ValidationRule["type"], string> = {
   minFiles: "Minimum files",
   maxFiles: "Maximum files",
   maxFileSize: "Maximum file size",
+  maxTotalFileSize: "Maximum total file size",
+  maxDecimalPlaces: "Decimal places",
   fileTypes: "File types",
   pattern: "Format",
   integer: "Whole number",
@@ -187,13 +191,34 @@ function ruleDefault(rule: ValidationRule, context: MessageContext): string {
     case "integer":
       return `${answer} must be a whole number`;
     case "equals":
-      return `${answer} must be ${rule.value}`;
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- An expression bound (#272) has no literal to name.
+      return typeof rule.value === "object"
+        ? `${answer} must match the expected answer`
+        : `${answer} must be ${rule.value}`;
+    case "maxDecimalPlaces":
+      return rule.value === 0
+        ? `${answer} must be a whole number`
+        : `${answer} must have ${rule.value} decimal place${rule.value === 1 ? "" : "s"} or fewer`;
+    case "maxTotalFileSize":
+      return `The files must be smaller than ${rule.value}MB in total`;
     case "minAge":
       return `${answer} must be ${rule.value} years or older`;
     case "maxAge":
       return `${answer} must be ${rule.value} years or younger`;
     case "minimum":
     case "maximum":
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- An expression bound (#272), such as another answer, has no literal to name.
+      if (typeof rule.value === "object")
+        return `${answer} must be ${
+          rule.type === "minimum"
+            ? rule.inclusive === false
+              ? "more than"
+              : "at least"
+            : rule.inclusive === false
+              ? "less than"
+              : "at most"
+        } the ${rule.type === "minimum" ? "lowest" : "highest"} number allowed`;
+
       return rule.inclusive === false
         ? `${answer} must be ${rule.type === "minimum" ? "more" : "less"} than ${rule.value}`
         : defaultMessage(rule.type === "minimum" ? "min" : "max", {
@@ -255,24 +280,49 @@ function ruleDefault(rule: ValidationRule, context: MessageContext): string {
   }
 }
 
+/** A rich-text message as the menu shows it: an answer or value it shows is its id in braces, such as {start-year}. */
+const messageText = (message: RichText): string =>
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- RichText is a string or a list of parts.
+  typeof message === "string"
+    ? message
+    : message
+        .map((part) =>
+          // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A part is a string or a tagged object.
+          typeof part === "string"
+            ? part
+            : "text" in part
+              ? part.text
+              : "break" in part
+                ? " "
+                : "link" in part
+                  ? messageText(part.content)
+                  : `{${"answer" in part ? part.answer : "value" in part ? part.value : part.context}}`,
+        )
+        .join("");
+
+/** A message for the menu: plain text is edited, and rich text is shown as it reads, fixed. */
+const menuMessage = (message: RichText, fallback: string) => {
+  const own = isAuthoredMessage(message);
+
+  return {
+    message: own ? messageText(message) : fallback,
+    default: fallback,
+    pinned: own && message !== fallback,
+    ...(Array.isArray(message) && { fixed: true as const }),
+  };
+};
+
 /** A question's messages for the menu: each the author's own (pinned), or else its default from the current label. */
 export function nativeErrorMessages(
   question: Question,
   context: MessageContext,
 ): NativeErrorMessage[] {
-  const messages: NativeErrorMessage[] = (question.validation ?? []).map((rule) => {
-    const fallback = ruleDefault(rule, context);
-    const own = isAuthoredMessage(rule.message);
-
-    return {
-      native: true,
-      rule: rule.id,
-      label: ruleLabels[rule.type],
-      message: own ? rule.message : fallback,
-      default: fallback,
-      pinned: own && rule.message !== fallback,
-    };
-  });
+  const messages: NativeErrorMessage[] = (question.validation ?? []).map((rule) => ({
+    native: true,
+    rule: rule.id,
+    label: ruleLabels[rule.type],
+    ...menuMessage(rule.message, ruleDefault(rule, context)),
+  }));
 
   if (
     (question.kind === "email" || question.kind === "phone") &&
@@ -296,19 +346,14 @@ export function nativeErrorMessages(
     });
   }
 
-  if (question.required?.value) {
-    const fallback = defaultMessage("required", context);
-    const own = isAuthoredMessage(question.required.message);
+  if (question.required?.value)
     messages.unshift({
       native: true,
       rule: "required",
       required: true,
       label: "Required",
-      message: own ? question.required.message : fallback,
-      default: fallback,
-      pinned: own && question.required.message !== fallback,
+      ...menuMessage(question.required.message, defaultMessage("required", context)),
     });
-  }
 
   return messages;
 }

@@ -8,9 +8,11 @@ const placeholders = new Set([
 /**
  * Whether a stored error message is the author's own. A blank one, or one of the old placeholders that saved drafts
  * still hold, means none was written: the message is then the default, worded from the question's current label.
+ * Rich text, such as a message that shows an answer (#272), is always written.
  */
-export const isAuthoredMessage = (message: string) =>
-  !!message.trim() && !placeholders.has(message);
+export const isAuthoredMessage = (message: string | readonly unknown[]) =>
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A message is the contract's RichText: a string or a list of parts.
+  typeof message !== "string" || (!!message.trim() && !placeholders.has(message));
 
 /** Keys used by the existing editable validation-message controls and saved drafts. */
 export type ValidationMessageKey =

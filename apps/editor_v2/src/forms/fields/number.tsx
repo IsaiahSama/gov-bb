@@ -20,10 +20,14 @@ export type NumberSettings = { required: boolean };
 
 export const readNumberSettings = (raw: Settings): NumberSettings => ({ required: !!raw.required });
 
-/** The smallest and largest number allowed, and how far the up and down arrows step it, in the native config. */
+/**
+ * The smallest and largest number allowed and how many decimal places, and how far the up and down arrows step it, in
+ * the native config.
+ */
 const numberSettings = [
   ruleLimit("hasMinNumber", "minNumber", "minimum"),
   ruleLimit("hasMaxNumber", "maxNumber", "maximum"),
+  ruleLimit("hasMaxDecimalPlaces", "maxDecimalPlaces", "maxDecimalPlaces"),
   configSetting("step", { number: true }),
 ];
 
