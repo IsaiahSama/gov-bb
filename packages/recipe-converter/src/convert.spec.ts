@@ -1606,6 +1606,26 @@ describe("convertRecipe: confirmation passages", () => {
     expect(definition.logic).toBeUndefined();
   });
 
+  it("writes a passage in a sentence at the end of its line as a lookup", () => {
+    expect(
+      confirmation(
+        form("Your home is {size}", [{ ...size, default: "chosen" }]),
+      ),
+    ).toEqual([paragraph(1, ["Your home is ", { value: "passage-size" }])]);
+  });
+
+  it("writes no rule for a passage whose default and variant are both empty", () => {
+    const { definition } = convertRecipe(
+      form("Thanks.\n\n{extra}", [
+        { ...extra, variants: [{ ...extra.variants[0], content: "" }] },
+      ]),
+    );
+    expect(definition.steps.at(-1)!.elements).toEqual([
+      paragraph(1, "Thanks."),
+    ]);
+    expect(definition.logic).toBeUndefined();
+  });
+
   const at = (...rest: (string | number)[]) => [
     "steps",
     2,
@@ -1771,36 +1791,16 @@ describe("convertRecipe: confirmation passages", () => {
       at(0, "variants"),
     ],
     [
-      "a passage reading a page that can hide, which v1's email reads where its page doesn't",
-      form(
-        "{size}",
-        [size],
-        [
-          {
-            stepId: "gate",
-            title: "Gate",
-            elements: [
-              {
-                ref: "components/generic-text",
-                overrides: { fieldId: "gate-answer", label: "Gate" },
-              },
-            ],
-          } as Step,
-          {
-            ...bedrooms!,
-            behaviours: [
-              {
-                type: "stepConditionalOn",
-                targetStepId: "gate",
-                targetFieldId: "gate-answer",
-                operator: "exists",
-              },
-            ],
-          } as Step,
-        ],
-      ),
-      "a passage reading a page that can hide",
-      ["steps", 3, "conditionalMarkdown", 0, "variants", 0, "targetFieldId"],
+      "a whole passage indented under a list item, which v1 runs on into it",
+      form("- a\n\n  {size}", [size]),
+      "a list item with more than one paragraph",
+      ["steps", 2, "markdownContent"],
+    ],
+    [
+      "a whole passage whose variant runs into the text after it",
+      form("{extra}\nMore.", [extra]),
+      "a passage that runs into the text around it",
+      at(),
     ],
   ])("refuses %s", (_, r, construct, path) => {
     expect(() => confirmation(r)).toThrow(

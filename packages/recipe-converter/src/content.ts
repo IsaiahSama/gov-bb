@@ -361,7 +361,8 @@ export type Passage = {
  * A confirmation body and its `conditionalMarkdown` (#284) as content
  * blocks (rich-text.ts). v1 fills each `{token}` with the markdown of its
  * first matching variant, else its default, then renders the whole body.
- * - A token that is a whole paragraph becomes its default's blocks, then
+ * - A token alone on its line, unindented (indented, it can continue a
+ *   list item), becomes its default's blocks, then
  *   each variant's, hidden. Every combination of passages must render as
  *   those blocks do, so no passage runs into the text around it.
  * - A token in a sentence becomes a `{ value }`. Each passage must render
@@ -380,7 +381,7 @@ export function confirmationBlocks(
   if (!Array.isArray(segments)) return refuse("conditionalMarkdown", path);
   const list = segments as Segment[];
   const line = (tokens: string[]) =>
-    new RegExp(`^ {0,3}\\{(${tokens.join("|")})\\}[ \\t]*$`, "m");
+    new RegExp(`^\\{(${tokens.join("|")})\\}[ \\t]*$`, "m");
   const whole: string[] = [];
   const values = new Map<string, string>();
   list.forEach((segment, i) => {

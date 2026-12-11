@@ -65,9 +65,8 @@ import { componentRef } from "./ref";
  *   its blocks and hiding the default's and the other variants', written
  *   last variant first, so v2's last match is v1's first. A passage in a
  *   sentence is a calculated value `passage-<token>`, a lookup of one
- *   single choice's answer, its default the fallback. Refused: one reading
- *   a page that can hide, which v1's page reads as unanswered but its email
- *   reads as sent.
+ *   single choice's answer, its default the fallback. A passage of whole
+ *   paragraphs whose blocks are all empty writes no rule.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -203,8 +202,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   const targets = new Map<string, Target & { order: number }>();
   const pending: Pending[] = [];
   const repeats = new Set<string>();
-  // Pages a condition shows, and the confirmation page's passages.
-  const hides = new Set<string>();
+  // The confirmation page's passages.
   let confirmation:
     | (ReturnType<typeof confirmationBlocks> & {
         segments: ConditionalMarkdown[];
@@ -381,7 +379,6 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       repeats.add(stepId);
     });
     const hidden = shows.length > 0;
-    if (hidden) hides.add(stepId);
     if (hidden)
       pending.push({
         page: stepId,
@@ -622,22 +619,15 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     }
   }
 
-  // Confirmation passages. v1's page reads the answers it shows, and its
-  // email the answers sent, which keep a hidden page's.
+  // Confirmation passages. v1's page and email both read the answers shown,
+  // as v2 does: a hidden page's read as unanswered.
   const calculated: v2.Calculated[] = [];
   confirmation?.passages.forEach(({ id, blocks }, i) => {
     const { default: fallback, variants } = confirmation!.segments[i]!;
     const at = [...confirmation!.at, i, "variants"];
     const conditions = variants.map(({ content, ...c }, j) => {
-      const target = targets.get(c.targetFieldId);
       const when = read([c, [...at, j]]);
-      if (hides.has(target!.stepId))
-        refuse("a passage reading a page that can hide", [
-          ...at,
-          j,
-          "targetFieldId",
-        ]);
-      return { when, question: target!.question };
+      return { when, question: targets.get(c.targetFieldId)!.question };
     });
     if (blocks) {
       const rules = blocks.variants.map((show, j): v2.LogicRule => {
@@ -658,7 +648,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
           ],
         };
       });
-      logic.push(...rules.reverse());
+      logic.push(...rules.filter(({ actions }) => actions.length).reverse());
       return;
     }
     // In a sentence: v1's first match is the lookup's one entry per option.

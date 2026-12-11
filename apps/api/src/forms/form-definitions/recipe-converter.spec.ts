@@ -968,13 +968,87 @@ describe("recipe converter over the recipe files", () => {
   // v1 and v2 on each confirmation page with passages (#284): the blocks a
   // citizen sees, as remark-gfm reads v1's filled markdown, and v2's shown
   // blocks with each calculated value filled in. The questions the passages
-  // read, and those their showing reads, go unanswered and through each
-  // option, in every combination.
+  // read, and those their showing or their page's reads, go unanswered and
+  // through each option, in every combination. A made-up form adds variants
+  // that match together, on a page that can hide.
   it("shows the confirmation passages v1 does", () => {
+    const radio = (fieldId: string, ...values: string[]) => ({
+      ref: "components/generic-radio",
+      overrides: {
+        fieldId,
+        label: fieldId,
+        options: values.map((value) => ({ label: value, value })),
+        validations: { required: { value: false } },
+      },
+    });
+    const overlapping = {
+      formId: "overlapping-passages",
+      title: "Overlapping passages",
+      steps: [
+        {
+          stepId: "gate",
+          title: "Gate",
+          elements: [
+            radio("gate", "yes", "no"),
+            {
+              ref: "components/generic-text",
+              overrides: {
+                fieldId: "note",
+                label: "Note",
+                validations: { required: { value: false } },
+              },
+            },
+          ],
+        },
+        {
+          stepId: "kind",
+          title: "Kind",
+          behaviours: [
+            {
+              type: "stepConditionalOn",
+              targetStepId: "gate",
+              targetFieldId: "gate",
+              operator: "equal",
+              value: "yes",
+            },
+          ],
+          elements: [radio("kind", "a", "b", "c")],
+        },
+        {
+          ...CONFIRMATION,
+          markdownContent: "Sent.\n\n{kind}",
+          conditionalMarkdown: [
+            {
+              token: "kind",
+              default: "None.",
+              variants: [
+                {
+                  targetFieldId: "kind",
+                  operator: "in",
+                  value: ["a", "b"],
+                  content: "A or B.",
+                },
+                {
+                  targetFieldId: "kind",
+                  operator: "equal",
+                  value: "b",
+                  content: "B.",
+                },
+                {
+                  targetFieldId: "note",
+                  operator: "exists",
+                  content: "Noted.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as ServiceContractRecipe;
     const parser = unified().use(remarkParse).use(remarkGfm);
     const differences: string[] = [];
     const counts = { forms: 0, sets: 0, texts: 0 };
-    for (const recipe of recipes) {
+    for (const recipe of [...recipes, overlapping]) {
       const page = recipe.steps.at(-1)!;
       if (!page.conditionalMarkdown) continue;
       // The recipe, or the steps of it that convert, with this page.
@@ -996,11 +1070,16 @@ describe("recipe converter over the recipe files", () => {
           variants.map(({ targetFieldId }) => targetFieldId),
         ),
       );
-      for (const fieldId of read)
-        for (const behaviour of fields.find(
+      for (const fieldId of read) {
+        const { stepId, field } = fields.find(
           ({ field }) => field.fieldId === fieldId,
-        )!.field.behaviours ?? [])
+        )!;
+        for (const behaviour of [
+          ...(field.behaviours ?? []),
+          ...(recipe.steps.find((s) => s.stepId === stepId)!.behaviours ?? []),
+        ])
           if ("targetFieldId" in behaviour) read.add(behaviour.targetFieldId);
+      }
       const questions = placedForm.steps.flatMap(({ elements }) => elements);
       const answers = [...read].map((fieldId) => {
         const { stepId } = fields.find(
@@ -1061,8 +1140,10 @@ describe("recipe converter over the recipe files", () => {
     }
     expect(differences).toEqual([]);
     // The temporary restaurant permit's 27 sets show its 4 combinations of
-    // passages; nhc-rental-application's 3 show its 3 application types.
-    expect(counts).toEqual({ forms: 2, sets: 30, texts: 7 });
+    // passages; nhc-rental-application's 3 show its 3 application types; the
+    // made-up form's 36 show 3 of its 4 passages, as "A or B." matches
+    // before "B." can.
+    expect(counts).toEqual({ forms: 3, sets: 66, texts: 10 });
   });
 
   // v1 and v2 on each rule bounded by another answer or a date's age or
