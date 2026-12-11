@@ -127,7 +127,10 @@ export function componentRef(
   field: Primitive,
   at: Path,
 ): v2.ComponentRef {
-  const { type, id, key, visible, layout, ...want } = question as Loose;
+  // Parsed into schema key order, so a rule written whole keeps that order.
+  const { type, id, key, visible, layout, ...want } = v2.questionSchema.parse(
+    question,
+  ) as Loose;
   if (layout) refuse("layout", at);
   const overrides = overridesFor(meaning(component)!, meaning(want)!, field);
   const result: v2.ComponentRef = {

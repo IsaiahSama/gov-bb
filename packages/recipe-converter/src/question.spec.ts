@@ -118,6 +118,11 @@ describe("convertField: the questions.ts field table", () => {
       }),
     ],
     [
+      "empty behaviours → none",
+      field("text", { behaviours: [] }),
+      question("text"),
+    ],
+    [
       "ui.hidden → hidden",
       field("text", { ui: { hidden: true }, validations: {} }),
       { type: "question", id: "q", kind: "hidden", label: "Q" },
@@ -377,7 +382,16 @@ describe("convertField: the questions.ts field table", () => {
     ],
     [
       "behaviours fieldConditionalOn, optionalIf (#264), fieldArray (#265)",
-      field("text", { behaviours: [] }),
+      field("text", {
+        behaviours: [
+          {
+            type: "optionalIf",
+            targetFieldId: "a",
+            operator: "equals",
+            value: "x",
+          },
+        ],
+      }),
       "behaviours",
       ["behaviours"],
     ],

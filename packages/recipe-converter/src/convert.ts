@@ -177,10 +177,13 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         "description",
         "elements",
         "markdownContent",
+        "behaviours",
         ...(stepId === CONFIRMATION ? ["hideReferenceNumber"] : []),
       ],
       at,
     );
+    // Empty behaviours are none, as empty processors; the rest are #264's.
+    if (step.behaviours?.length) refuse("behaviours", [...at, "behaviours"]);
     ids.push({ stepId, id: stepId, key: stepId });
     const page = {
       id: stepId,
@@ -189,10 +192,13 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     };
     // A body renders before the elements (pages.ts).
     const body = step.markdownContent
-      ? markdownBlocks(step.markdownContent, `${stepId}-content`, [
-          ...at,
-          "markdownContent",
-        ])
+      ? markdownBlocks(
+          step.markdownContent,
+          `${stepId}-content`,
+          [...at, "markdownContent"],
+          1,
+          stepId === CONFIRMATION,
+        )
       : [];
     if (stepId === REVIEW || stepId === CONFIRMATION) {
       if (step.elements.length)

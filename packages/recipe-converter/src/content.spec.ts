@@ -22,7 +22,8 @@ describe("markdownBlocks", () => {
       "",
       "{polyclinicContact}",
     ].join("\n");
-    expect(markdownBlocks(body, "intro", ["m"])).toEqual([
+    // With the confirmation page's tokens.
+    expect(markdownBlocks(body, "intro", ["m"], 1, true)).toEqual([
       {
         id: "intro",
         type: "content",
@@ -139,6 +140,62 @@ describe("markdownBlocks", () => {
       "- a\n\n  more",
       "a list item with more than one paragraph",
     ],
+    [
+      "a nested item after a blank line",
+      "- a\n\n  - b",
+      "a nested list v2 can't hold",
+    ],
+    ["a loose list", "- a\n\n- b", "a loose list"],
+    // GFM's URL keeps balanced parentheses; ours would stop short.
+    [
+      "a URL with parentheses",
+      "see https://en.wikipedia.org/wiki/Foo_(bar)",
+      "link to https://en.wikipedia.org/wiki/Foo_(bar",
+    ],
+    [
+      "a URL holding a token",
+      "see https://a.gov.bb/{inspection}",
+      "link to https://a.gov.bb/{inspection}",
+    ],
+    [
+      "a link holding a token",
+      "[x](https://a.gov.bb/{inspection})",
+      "link to https://a.gov.bb/{inspection}",
+    ],
+    ["an email in bold", "**a@b.com**", "markdown inside bold"],
+    ["a URL in bold", "**https://x.com**", "markdown inside bold"],
+    ["bold that ends against a word", "**foo.**bar", "markdown inside bold"],
+    ["bold that starts against a word", "a**.b**", "markdown inside bold"],
+    [
+      "a quote after an item",
+      "- item\n> quote",
+      "markdown outside the v1 subset",
+    ],
+    ["a break after an item", "- item\n---", "markdown outside the v1 subset"],
+    ["an indented heading", " # Title", "markdown outside the v1 subset"],
+    ["a heading after a tab", "#\tTitle", "markdown outside the v1 subset"],
+    ["a setext heading", "Title\n===", "markdown outside the v1 subset"],
+    ["a short setext heading", "Title\n==", "markdown outside the v1 subset"],
+    ["a tab-indented code block", "\tcode", "markdown outside the v1 subset"],
+    ["a table with no leading pipe", "a | b", "markdown outside the v1 subset"],
+    ["a spaced thematic break", "- - -", "markdown outside the v1 subset"],
+    // v1 fills these only on the confirmation page.
+    ["{polyclinic} off confirmation", "Call {polyclinic}.", "{polyclinic}"],
+    [
+      "bold {polyclinic} off confirmation",
+      "Call **{polyclinic}**.",
+      "markdown inside bold",
+    ],
+    [
+      "{polyclinicContact} off confirmation",
+      "{polyclinicContact}",
+      "{polyclinicContact}",
+    ],
+    [
+      "{landingUrl} off confirmation",
+      "[the guide]({landingUrl}/guide)",
+      "link to {landingUrl}/guide",
+    ],
   ])("refuses %s", (_, body, construct) => {
     expect(() => markdownBlocks(body, "x", ["m"])).toThrow(
       expect.objectContaining({ construct, path: ["m"] }),
@@ -163,6 +220,17 @@ describe("markdownBlocks", () => {
         type: "content",
         kind: "paragraph",
         content: "Arts & snake_case",
+      },
+    ]);
+  });
+
+  it("keeps a URL glued to a word as text, as GFM does", () => {
+    expect(markdownBlocks("foohttps://x.com", "x", [])).toEqual([
+      {
+        id: "x",
+        type: "content",
+        kind: "paragraph",
+        content: "foohttps://x.com",
       },
     ]);
   });
@@ -230,6 +298,15 @@ describe("contentBlocks", () => {
         },
       },
     ]);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["its label", { label: "Why" }, "Why"],
+    ["Information, v1's default label", {}, "Information"],
+  ])("opens a details with no summary on %s", (_, overrides, summary) => {
+    expect(
+      contentBlocks({ variant: "details", content: "x", ...overrides }, ["o"]),
+    ).toMatchObject([{ kind: "expandable", content: summary }]);
   });
 
   it.each<[string, Record<string, unknown>, string, (string | number)[]]>([

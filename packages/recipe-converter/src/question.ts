@@ -109,6 +109,7 @@ const FIELD_KEYS = [
   "fieldId",
   "htmlType",
   "label",
+  "behaviours",
   "hint",
   "placeholder",
   "defaultValue",
@@ -259,14 +260,20 @@ function convertRule(
  */
 export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(field, FIELD_KEYS, at);
+  // Empty behaviours are none; the rest are #264's and #265's.
+  if (field.behaviours?.length) refuse("behaviours", [...at, "behaviours"]);
   const ui = field.ui ?? {};
   only(ui, ["width", "hideLabel", "hidden", "prefix"], [...at, "ui"], "ui.");
   const { fieldId: id, htmlType } = field;
   const label = text(field.label);
   if (ui.hidden) {
-    // v1 still runs a hidden field's rules and sends its default; how those
-    // convert is #262's.
-    only(field, ["fieldId", "htmlType", "label", "validations", "ui"], at);
+    // v1 still runs a hidden field's rules and sends its default. No slice
+    // names them yet, so they stay refused until #267, which takes the rest.
+    only(
+      field,
+      ["fieldId", "htmlType", "label", "validations", "ui", "behaviours"],
+      at,
+    );
     const { required, ...rules } = field.validations ?? {};
     only(rules, [], [...at, "validations"]);
     if (required && required.value !== false)

@@ -28,14 +28,17 @@ const POLYCLINIC = {
 } as const;
 
 // What markdown reads as markup, outside the patterns below. `_` is
-// emphasis only at a word's edge; `&` only as an entity.
-const MARKUP = /[*`[\]<~\\{}]|(?:^|\W)_|_(?:\W|$)|&#?\w+;|www\./;
+// emphasis only at a word's edge; `&` only as an entity. `|` may start a
+// table.
+const MARKUP = /[*`[\]<~\\{}|]|(?:^|\W)_|_(?:\W|$)|&#?\w+;|www\./;
 const INLINE = new RegExp(
   [
     /\*\*([^*]+)\*\*/.source, // bold
     /\[([^\]]+)\]\(([^)\s]+)\)/.source, // a link
-    // GFM autolinks: a URL or an email, less trailing punctuation.
-    /(https?:\/\/[^\s<>]+?)(?=[.,:;!?)]*(?:\s|$))/.source,
+    // GFM autolinks: a URL or an email, less trailing punctuation. GFM
+    // links a URL only at a line's start, after a space, or after `*`, `_`,
+    // `~` or `(`; elsewhere it is text.
+    /(?<=^|[\s*_~(])(https?:\/\/[^\s<>]+?)(?=[.,:;!?)]*(?:\s|$))/.source,
     /([\w.+-]+@[\w-]+(?:\.[\w-]+)+?)(?=[.,:;!?)]*(?:\s|$))/.source,
     /\{(\w+)\}/.source, // a token
   ].join("|"),
@@ -43,7 +46,7 @@ const INLINE = new RegExp(
 );
 
 /** One line of inline markdown as rich-text parts. */
-function inline(line: string, path: Path): Inline[] {
+function inline(line: string, path: Path, tokens: boolean): Inline[] {
   const parts: Inline[] = [];
   const plain = (s: string) => {
     if (MARKUP.test(s)) refuse("markdown outside the v1 subset", path);
@@ -54,26 +57,37 @@ function inline(line: string, path: Path): Inline[] {
     plain(line.slice(at, m.index));
     at = m.index + m[0].length;
     const [, bold, label, href, url, email, token] = m;
-    if (bold === "{polyclinic}") parts.push({ ...POLYCLINIC, marks: ["bold"] });
+    if (bold === "{polyclinic}" && tokens)
+      parts.push({ ...POLYCLINIC, marks: ["bold"] });
     else if (bold !== undefined) {
-      if (MARKUP.test(bold) || /^\s|\s$/.test(bold))
+      // remark links a URL or an email inside bold, and leaves `**` that
+      // touches a word as text when the bold's edge is punctuation.
+      if (
+        MARKUP.test(bold) ||
+        /^\s|\s$|@|http/.test(bold) ||
+        /\w$/.test(line.slice(0, m.index)) ||
+        /^\w/.test(line.slice(at))
+      )
         refuse("markdown inside bold", path);
       parts.push({ text: bold, marks: ["bold"] });
     } else if (label !== undefined && href !== undefined) {
       if (MARKUP.test(label)) refuse("markdown inside a link", path);
-      const landing = /^\{landingUrl\}(\/\S*)$/.exec(href);
+      const landing = tokens && /^\{landingUrl\}(\/[^\s{}]*)$/.exec(href);
       if (landing)
         parts.push({
           link: { context: "landingUrl", path: landing[1]! },
           content: label,
         });
-      else if (v2.SAFE_LINK_PATTERN.test(href))
+      else if (!/[{}]/.test(href) && v2.SAFE_LINK_PATTERN.test(href))
         parts.push({ link: href, content: label });
       else refuse(`link to ${href}`, path);
-    } else if (url !== undefined) parts.push({ link: url, content: url });
-    else if (email !== undefined)
+    } else if (url !== undefined) {
+      // GFM's URL can hold balanced `()`, and `{` is a token v1 left as is.
+      if (/[(){}]/.test(url)) refuse(`link to ${url}`, path);
+      parts.push({ link: url, content: url });
+    } else if (email !== undefined)
       parts.push({ link: `mailto:${email}`, content: email });
-    else if (token === "polyclinic") parts.push({ ...POLYCLINIC });
+    else if (token === "polyclinic" && tokens) parts.push({ ...POLYCLINIC });
     else refuse(`{${token}}`, path);
   }
   plain(line.slice(at));
@@ -85,13 +99,13 @@ function inline(line: string, path: Path): Inline[] {
  * a space; a hard break (two trailing spaces, or a trailing backslash) is a
  * break. Whitespace runs show as one space, as in HTML.
  */
-function richText(lines: string[], path: Path): v2.RichText {
+function richText(lines: string[], path: Path, tokens: boolean): v2.RichText {
   const parts: Inline[] = [];
   lines.forEach((raw, i) => {
     const hard = i < lines.length - 1 && /(?: {2,}|\\)$/.test(raw);
     const line = (hard ? raw.replace(/\\$/, "") : raw).trim();
     if (i) parts.push(" ");
-    parts.push(...inline(line, path));
+    parts.push(...inline(line, path, tokens));
     if (hard) parts.push({ break: true });
   });
   const merged: Inline[] = [];
@@ -117,18 +131,26 @@ const isBreak = (part: Inline | undefined) =>
 
 const BULLET = /^( *)([-*+]|\d+[.)])( {1,4})(\S.*)$/;
 const HEADING = /^(#{1,6}) +(.*)$/;
+// A line that starts a block outside the subset, wherever it sits: a heading
+// HEADING doesn't take, a quote, a fence, a setext underline or a thematic
+// break (which wins over a bullet).
+const BLOCK =
+  /^(?:#{1,6}(?:[ \t]|$)|>|```|~~~|[=-]+[ \t]*$|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/;
 
 /**
  * A markdown body as content blocks. The first keeps `id`, the rest take
  * `${id}-2`, `${id}-3`, … (rich-text.ts); from `first`, block n is
  * `${id}-${n}`. List items are `item-1`, … and a nested item `item-1-1`,
- * unique within their list.
+ * unique within their list. v1 fills the `{polyclinic}`,
+ * `{polyclinicContact}` and `{landingUrl}` tokens only on the confirmation
+ * page, so elsewhere (`tokens` false) they are refused.
  */
 export function markdownBlocks(
   body: string,
   id: string,
   path: Path,
   first = 1,
+  tokens = false,
 ): Block[] {
   const blocks: Block[] = [];
   const add = (block: object) => {
@@ -158,6 +180,7 @@ export function markdownBlocks(
   const closeParagraph = () => {
     if (!paragraph.length) return;
     if (
+      tokens &&
       paragraph.length === 1 &&
       paragraph[0]!.trim() === "{polyclinicContact}"
     )
@@ -171,7 +194,7 @@ export function markdownBlocks(
       add({
         type: "content",
         kind: "paragraph",
-        content: richText(paragraph, path),
+        content: richText(paragraph, path, tokens),
       });
     paragraph = [];
   };
@@ -179,11 +202,11 @@ export function markdownBlocks(
     if (!list) return;
     const items: Item[] = list.items.map(({ lines, nested }, i) => ({
       id: `item-${i + 1}`,
-      content: richText(lines, path),
+      content: richText(lines, path, tokens),
       ...(nested.length && {
         items: nested.map((n, j) => ({
           id: `item-${i + 1}-${j + 1}`,
-          content: richText(n, path),
+          content: richText(n, path, tokens),
         })),
       }),
     }));
@@ -204,6 +227,8 @@ export function markdownBlocks(
     }
     const bullet = BULLET.exec(line);
     const heading = HEADING.exec(line);
+    if (!heading && BLOCK.test(line.trimStart()))
+      refuse("markdown outside the v1 subset", path);
     // A list item BULLET doesn't take: empty, or its text indented as code.
     if (!bullet && /^\s*(?:[-*+]|\d+[.)])(?:\s|$)/.test(line))
       refuse("markdown outside the v1 subset", path);
@@ -232,6 +257,9 @@ export function markdownBlocks(
         refuse("a list item indented outside a list", path);
       } else {
         if (list && list.marker !== kind) closeList();
+        // A blank line between items makes the list loose: its items are
+        // paragraphs, spaced apart.
+        if (list && gap) refuse("a loose list", path);
         list ??= { marker: kind, items: [] };
         if (ordered && list.items.length === 0 && !/^1[.)]$/.test(marker!))
           refuse("a numbered list that doesn't start at 1", path);
@@ -246,7 +274,7 @@ export function markdownBlocks(
       add({
         type: "content",
         kind: "heading",
-        content: richText([heading[2]!], path),
+        content: richText([heading[2]!], path, tokens),
         config: { level: level as 1 | 2 | 3 },
       });
     } else if (list && gap && /^ {2}/.test(line)) {
@@ -256,7 +284,8 @@ export function markdownBlocks(
       const item = list.items.at(-1)!;
       (item.nested.at(-1) ?? item.lines).push(line);
     } else {
-      if (/^ {4}|^\s*(?:>|```|~~~|[-*_=]{3,}\s*$|\|)/.test(line))
+      // Indented code. (In a list item, above, an indented line is text.)
+      if (/^ {0,3}\t|^ {4}/.test(line))
         refuse("markdown outside the v1 subset", path);
       closeList();
       paragraph.push(line);
@@ -291,10 +320,13 @@ export function contentBlocks(
     fieldId: id = "content",
     content = "",
     variant = "text",
-    summary = "",
+    label = "Information",
+    summary,
   } = overrides as Partial<Record<string, string>>;
   const path = [...at, "content"];
-  if (variant === "details") return [expandable(id, summary, content, path)];
+  // v1 opens a details on `summary ?? label` (content-field.tsx).
+  if (variant === "details")
+    return [expandable(id, summary ?? label, content, path)];
   if (variant === "text") return markdownBlocks(content, id, path);
   const tone = TONES[variant as keyof typeof TONES];
   if (!tone) return refuse(`content variant ${variant}`, [...at, "variant"]);

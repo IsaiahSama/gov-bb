@@ -77,6 +77,10 @@ describe("componentRef", () => {
       minLength: { type: "minLength", value: 3, message: "Too short" },
       pattern: null,
     });
+    // In the schema's key order.
+    expect(
+      Object.keys((overrides!.validation as Record<string, object>).minLength!),
+    ).toEqual(["message", "type", "value"]);
   });
 
   it("patches relabelled and appended options by id", () => {

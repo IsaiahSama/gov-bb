@@ -118,9 +118,12 @@ const placed = (ref: v2.ComponentRef) =>
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // Every recipe uses a construct after slice S2 (#262): processors
-    // (#263), behaviours (#264, #265) or a block (#267).
-    expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([]);
+    // The rest use a construct after slice S2 (#262): processors (#263),
+    // behaviours (#264, #265) or a block (#267).
+    expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
+      "e2e-analytics-check",
+      "non-nationals-secondary-entry",
+    ]);
   });
 
   it("converts each recipe's steps that convert on their own, together", () => {
@@ -128,27 +131,87 @@ describe("recipe converter over the recipe files", () => {
       .map(convertibleSteps)
       .filter(({ steps }) => steps.length > 1);
     expect(parts.map(({ formId }) => formId)).toEqual([
+      "application-for-job-letter-ministry-of-education",
+      "apply-for-conductor-licence",
+      "apply-for-food-business-licence",
+      "apply-for-funeral-director-licence",
+      "apply-for-funeral-embalmer-licence",
+      "apply-for-funeral-establishment-licence",
+      "apply-for-hair-salon-licence",
+      "apply-for-hairdresser-licence",
+      "apply-for-hotel-licence",
+      "apply-for-lodging-barracks-licence",
+      "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
+      "apply-for-national-summer-camp-programme",
+      "apply-for-offensive-matter-licence",
+      "apply-for-offensive-waste-licence",
+      "apply-for-restaurant-licence",
+      "apply-for-swimming-pool-licence",
       "apply-to-the-barbados-youthadvance-corps",
       "apply-to-use-a-public-area",
+      "barbados-secondary-entrance-exam-choice",
+      "bssee-form-a-pupil-under-11-request",
+      "bssee-form-b-defer-examination",
+      "camp-director-application",
+      "cape-exam-registration-2024",
+      "chat-feedback",
+      "community-elder-care-programme-application",
+      "csec-private-candidate-registration",
+      "cyber-security-training",
       "digital-media-training-programme-application",
+      "duties-performed-exam-claim",
       "e2e-analytics-check",
+      "e2e-j2-publish-check",
       "e2e-j4-case-check",
       "exit-survey",
+      "get-a-primary-school-textbook-grant",
+      "get-birth-certificate",
+      "get-death-certificate",
+      "get-marriage-certificate",
+      "home-care-programme-services",
+      "homeschooling-application-2024",
+      "jobstart-plus-programme",
+      "mission-barbados",
+      "mohlm-application-use-state-land",
+      "multiple-birth-benefit-application",
+      "national-assistance-grant-application",
       "national-summer-camp-2025-registration",
+      "national-summer-camp",
+      "nhc-land-property-application",
       "nhc-rental-application",
+      "nhs-tenants-notice-intention-purchase-freehold",
+      "non-nationals-secondary-entry",
       "pathways-employability-programme-application-2026",
+      "post-office-redirection-business",
+      "post-office-redirection-deceased",
+      "post-office-redirection-individual",
       "project-dawn-application",
+      "project-protege-mentor",
       "referral-student-support-services",
       "request-a-fire-service-inspection",
       "request-a-presidential-visit-for-a-centenarian",
+      "request-assistance-transportation-disabilities",
       "reserve-society-name",
       "school-registration-fee",
+      "school-uniform-grant-barbados",
+      "sell-goods-services-beach-park",
+      "seniors-recreational-activities-programme",
       "simple-three-step-form",
+      "smart-stream-vendor-registration",
+      "sports-training-programme-form-schema",
+      "statement-of-travelling-form",
+      "temp-teacher-application-barbados",
+      "term-leave-application",
+      "web-design-entrepreneurs",
+      "yar",
       "ydp-performing-arts-registration-2025-2026",
+      "ydp",
+      "yes",
       "youth-cultural-training-registration-2025",
       "youth-leadership-workshop-registration-2026",
       "youth-opportunity-barbados-blooming-libraries",
       "youth-opportunity-bright-sparks-2",
+      "youth-opportunity-btu",
       "youth-opportunity-byac",
       "youth-opportunity-cap",
       "youth-opportunity-ceep",
@@ -156,6 +219,8 @@ describe("recipe converter over the recipe files", () => {
       "youth-opportunity-cip",
       "youth-opportunity-cmc",
       "youth-opportunity-community-canvas",
+      "youth-opportunity-pathways",
+      "youth-opportunity-ydp",
     ]);
     // The gate (#31): each converts to a definition the schema and the
     // validator accept, the same bytes every time, with its id map.
@@ -177,11 +242,32 @@ describe("recipe converter over the recipe files", () => {
         .map(({ id }) => `${part.formId}: ${id}`),
     );
     expect(renamed).toEqual([
+      "apply-for-lodging-barracks-licence: room-size-unit-question",
+      "apply-for-offensive-waste-licence: business-activities-question",
+      "apply-for-restaurant-licence: opening-hours-question",
+      "apply-for-swimming-pool-licence: applying-for-question",
+      "bssee-form-b-defer-examination: applicant-signature-question",
+      "community-elder-care-programme-application: social-interests-question",
+      "duties-performed-exam-claim: section-b-total-question",
+      "duties-performed-exam-claim: section-c-total-question",
+      "duties-performed-exam-claim: section-d-total-question",
       "exit-survey: difficulty-rating-question",
       "exit-survey: clarity-rating-question",
       "exit-survey: areas-for-improvement-question",
+      "get-birth-certificate: applying-for-yourself-question",
+      "get-death-certificate: reason-for-certificate-question",
+      "get-marriage-certificate: applying-for-yourself-question",
+      "jobstart-plus-programme: short-term-goals-question",
       "nhc-rental-application: application-type-question",
       "nhc-rental-application: applying-with-question",
+      "non-nationals-secondary-entry: applicant-signature-question",
+      "post-office-redirection-business: business-name-question",
+      "post-office-redirection-business: position-details-question",
+      "post-office-redirection-deceased: permission-details-question",
+      "referral-student-support-services: school-attendance-question",
+      "referral-student-support-services: intervention-strategies-question",
+      "sell-goods-services-beach-park: goods-or-services-question",
+      "seniors-recreational-activities-programme: programme-location-question",
     ]);
   });
 
@@ -268,25 +354,33 @@ describe("recipe converter over the recipe files", () => {
   it("converts each markdown body as remark-gfm reads it", () => {
     const bodies = recipes.flatMap((recipe) => {
       const hydrated = hydrateForm(recipe);
+      // v1 fills tokens only in the confirmation page's body.
       return hydrated.steps.flatMap((step) => [
-        ...(step.markdownContent ? [step.markdownContent] : []),
+        ...(step.markdownContent
+          ? [
+              {
+                body: step.markdownContent,
+                tokens: step.stepId === "submission-confirmation",
+              },
+            ]
+          : []),
         ...step.elements.flatMap((field) =>
           (field.htmlType === "content" || field.htmlType === "show-hide") &&
           "content" in field &&
           field.content
-            ? [field.content]
+            ? [{ body: field.content, tokens: false }]
             : field.htmlType === "checkbox" && field.options?.length === 1
-              ? [field.options[0]!.label]
+              ? [{ body: field.options[0]!.label, tokens: false }]
               : [],
         ),
       ]);
     });
     const differences: string[] = [];
     const counts = { converted: 0, refused: 0 };
-    for (const body of bodies) {
+    for (const { body, tokens } of bodies) {
       let blocks: ReturnType<typeof markdownBlocks>;
       try {
-        blocks = markdownBlocks(body, "body", []);
+        blocks = markdownBlocks(body, "body", [], 1, tokens);
       } catch (error) {
         if (!(error instanceof UnsupportedConstructError)) throw error;
         counts.refused++;

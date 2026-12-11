@@ -10,8 +10,8 @@ import {
   UnsupportedConstructError,
 } from "./index";
 
-// No recipe in the repo uses only S1's and S2's constructs (every one has
-// processors or behaviours), so this minimal fixture stands in.
+// A minimal fixture stands in for the recipes: few use only S1's and S2's
+// constructs (the api spec covers those).
 const recipe = (rest: Partial<ServiceContractRecipe> = {}) =>
   ({
     formId: "apply-for-a-thing",
@@ -262,6 +262,26 @@ describe("convertRecipe", () => {
       expect(steps[1]!.title).toBe("Check it");
     });
 
+    it("carries an authored check-your-answers body", () => {
+      const review = {
+        stepId: "check-your-answers",
+        title: "Check it",
+        markdownContent: "Check **every** answer.",
+        elements: [],
+      };
+      const { steps } = convertRecipe(
+        recipe({ steps: [questions!, review, confirmation!] }),
+      ).definition;
+      expect(steps[1]!.elements).toEqual([
+        {
+          id: "check-your-answers-content",
+          type: "content",
+          kind: "paragraph",
+          content: ["Check ", { text: "every", marks: ["bold"] }, " answer."],
+        },
+      ]);
+    });
+
     it("writes a page's title and description as plain text", () => {
       const steps = [
         { ...questions!, title: "Bed\n  rooms", description: "The\thouse " },
@@ -296,7 +316,7 @@ describe("convertRecipe", () => {
       stepId: "contact",
       title: "Contact",
       markdownContent:
-        "## Before you start\n\nCall **{polyclinic}** or see [the guide](https://example.gov.bb).",
+        "## Before you start\n\nSee [the guide](https://example.gov.bb).",
       elements: [
         {
           ref: "components/content",
@@ -323,7 +343,10 @@ describe("convertRecipe", () => {
     const steps = [
       contact,
       declaration!,
-      { ...confirmation!, markdownContent: "We will email you." },
+      {
+        ...confirmation!,
+        markdownContent: "We will email you.\n\nOr call **{polyclinic}**.",
+      },
     ] as ServiceContractRecipe["steps"];
     const { definition, ids } = convertRecipe(recipe({ steps }));
     expect(definition.steps[0]!.elements).toEqual([
@@ -339,13 +362,7 @@ describe("convertRecipe", () => {
         type: "content",
         kind: "paragraph",
         content: [
-          "Call ",
-          {
-            context: "polyclinic",
-            marks: ["bold"],
-            fallback: "your local polyclinic",
-          },
-          " or see ",
+          "See ",
           { link: "https://example.gov.bb", content: "the guide" },
           ".",
         ],
@@ -403,6 +420,21 @@ describe("convertRecipe", () => {
         kind: "paragraph",
         content: "We will email you.",
       },
+      // v1 fills its tokens only on this page.
+      {
+        id: "submission-confirmation-content-2",
+        type: "content",
+        kind: "paragraph",
+        content: [
+          "Or call ",
+          {
+            context: "polyclinic",
+            marks: ["bold"],
+            fallback: "your local polyclinic",
+          },
+          ".",
+        ],
+      },
     ]);
     // Content has no answer, so no key.
     expect(ids.map((entry) => entry.id)).not.toContain("note");
@@ -433,6 +465,14 @@ describe("convertRecipe", () => {
     expect(definition.steps[0]!.elements[0]).toMatchObject({
       config: { step: 0.01 },
     });
+  });
+
+  it("reads empty behaviours as none, as empty processors", () => {
+    const [questions, ...rest] = recipe().steps;
+    const steps = [{ ...questions!, behaviours: [] }, ...rest];
+    expect(convertRecipe(recipe({ steps })).definition).toEqual(
+      convertRecipe(recipe()).definition,
+    );
   });
 
   describe("refuses a later slice's construct at its path", () => {
@@ -515,8 +555,24 @@ describe("convertRecipe", () => {
         ["steps", 0, "markdownContent"],
       ],
       [
+        "a token off the confirmation page, which v1 leaves as is",
+        withStep({ ...questions!, markdownContent: "Call {polyclinic}." }),
+        "{polyclinic}",
+        ["steps", 0, "markdownContent"],
+      ],
+      [
         "step behaviours (#264, #265)",
-        withStep({ ...questions!, behaviours: [] }),
+        withStep({
+          ...questions!,
+          behaviours: [
+            {
+              type: "optionalIf",
+              targetFieldId: "a",
+              operator: "equals",
+              value: "x",
+            },
+          ],
+        }),
         "behaviours",
         ["steps", 0, "behaviours"],
       ],
@@ -524,7 +580,17 @@ describe("convertRecipe", () => {
         "field behaviours (#264)",
         withElement({
           ref: "components/generic-text",
-          overrides: { fieldId: "x", behaviours: [] },
+          overrides: {
+            fieldId: "x",
+            behaviours: [
+              {
+                type: "optionalIf",
+                targetFieldId: "a",
+                operator: "equals",
+                value: "x",
+              },
+            ],
+          },
         }),
         "behaviours",
         ["steps", 0, "elements", 0, "overrides", "behaviours"],
