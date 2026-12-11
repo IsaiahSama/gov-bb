@@ -1,6 +1,7 @@
 import { nativeRefElement, nativeRefQuestion } from "./component-refs";
 import type { NativePath } from "./diagnostics";
-import type { v2 } from "./engine";
+import { v2 } from "./engine";
+import { nativePlacementOrder, nativeSemanticDifference } from "./semantics";
 import type {
   AnyFormBlock,
   AnyFormDefinition,
@@ -861,4 +862,149 @@ export function remapNativeForm<
   }
 
   return result;
+}
+
+type RoundTripDifference = { path: NativePath; blockId?: string; message?: string };
+
+/**
+ * Where the form the canvas exports first differs from the one it imported, or undefined when it keeps everything.
+ * Element order is compared by placement (nativePlacementOrder), and an element is named where the imported form
+ * lists it. Logic is judged in element order, though (v2 logic.ts, "Order"), so a reorder that keeps every placement
+ * is still refused, at the rule, when it moves what a rule changes past what it reads on that page (#281).
+ */
+export function nativeRoundTripDifference(
+  imported: AnyFormDefinition,
+  exported: AnyFormDefinition,
+): RoundTripDifference | undefined {
+  const before = nativePlacementOrder(imported),
+    path = nativeSemanticDifference(before, nativePlacementOrder(exported));
+
+  if (!path) return logicOrderDifference(imported, exported);
+  const [steps, page, elements, at, ...within] = path;
+
+  if (
+    steps !== "steps" ||
+    elements !== "elements" ||
+    typeof page !== "number" ||
+    typeof at !== "number"
+  )
+    return { path };
+  const element = before.steps[page]?.elements[at];
+
+  return element
+    ? {
+        path: [
+          "steps",
+          page,
+          "elements",
+          imported.steps[page]!.elements.indexOf(element),
+          ...within,
+        ],
+        blockId: v2.effectiveId(element),
+      }
+    : { path };
+}
+
+/** The first rule whose target and a question it reads sit on one page in a different order in the two forms. */
+function logicOrderDifference(
+  imported: AnyFormDefinition,
+  exported: AnyFormDefinition,
+): RoundTripDifference | undefined {
+  // The blocks in a hint (a ref's overridden one too), callout or expandable, at any depth: logic judges each where
+  // its holder is listed
+  const held = (block: AnyFormStep["elements"][number] | AnyFormBlock): string[] => {
+    // SAFETY: only the built-in nesting slots are read, and only the blocks in them
+    const { hint, config, overrides } = block as {
+      hint?: unknown;
+      config?: { blocks?: unknown };
+      overrides?: { hint?: unknown };
+    };
+
+    return [hint, config?.blocks, overrides?.hint]
+      .flatMap((slot) => (Array.isArray(slot) ? slot : []))
+      .filter((child): child is AnyFormBlock => typeof child === "object" && "type" in child)
+      .flatMap((child) => [child.id, ...held(child)]);
+  };
+
+  const positions = (form: AnyFormDefinition) =>
+    new Map(
+      form.steps.flatMap((step, page) =>
+        step.elements.flatMap((element, at) =>
+          [v2.effectiveId(element), ...held(element)].map((id) => [id, { page, at }] as const),
+        ),
+      ),
+    );
+
+  const before = positions(imported),
+    after = positions(exported),
+    rules = imported.logic ?? [];
+
+  // What a rule changes on a page (an option, part or list item at its question or list) and what it reads
+  const references = (rule: FormLogicRule) => {
+    const targets: string[] = [],
+      reads: string[] = [],
+      values: string[] = [];
+
+    visitNativeBlockReferences(
+      { id: rule.id, type: "logic", rules: [rule] },
+      ({ kind, id, path }) => {
+        // ["rules", 0, "when", …] or ["rules", 0, "actions", index, "targets" | "target" | "value", …]
+        if (path[2] === "actions" && (path[4] === "targets" || path[4] === "target")) {
+          if (kind === "block" || kind === "question") targets.push(id);
+        } else if (kind === "answer" || kind === "question") reads.push(id);
+        else if (kind === "value") values.push(id);
+      },
+    );
+
+    return { targets, reads, values };
+  };
+
+  // A calculated value is worked out where it is read, with its setValue rules: reading it reads what they read
+  const valueReads = (id: string, seen: Set<string>): string[] => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const reads: string[] = [];
+
+    for (const value of imported.calculated ?? [])
+      if (value.id === id)
+        visitNativeBlockReferences({ ...value, type: "calculated" }, (reference) => {
+          if (reference.kind === "answer") reads.push(reference.id);
+          else if (reference.kind === "value") reads.push(...valueReads(reference.id, seen));
+        });
+
+    for (const rule of rules)
+      if (rule.actions.some((action) => action.type === "setValue" && action.target === id))
+        reads.push(...ruleReads(rule, seen));
+
+    return reads;
+  };
+
+  const ruleReads = (rule: FormLogicRule, seen: Set<string>): string[] => {
+    const { reads, values } = references(rule);
+
+    return [...reads, ...values.flatMap((id) => valueReads(id, seen))];
+  };
+
+  for (const [index, rule] of rules.entries()) {
+    const reads = ruleReads(rule, new Set());
+
+    for (const target of references(rule).targets)
+      for (const read of reads) {
+        const [t0, r0, t1, r1] = [
+          before.get(target),
+          before.get(read),
+          after.get(target),
+          after.get(read),
+        ];
+
+        if (t0 && r0 && t1 && r1 && t0.page === r0.page && t0.at < r0.at !== t1.at < r1.at)
+          return {
+            path: ["logic", index],
+            blockId: rule.id,
+            message: `This rule changes "${target}" and reads "${read}", on one page, and is judged in page order. The canvas lists an element right after what it sits under, which puts these two the other way round, so it could change what the rule decides. List the nested element right after what it sits under, then import again.`,
+          };
+      }
+  }
+
+  return undefined;
 }

@@ -9,7 +9,7 @@ import {
 import { lexicalToFormSchema } from "./lexical-to-form-schema";
 import {
   validateFormDefinition,
-  nativeSemanticEqual,
+  nativeRoundTripDifference,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
 
@@ -50,13 +50,15 @@ export function formSchemaToLexical(
         .getEditorState()
         .read(() => $withDefaultFormMessages(validated.schema, definition), { editor });
 
-      if (!nativeSemanticEqual(expected, exported.schema))
+      const lost = nativeRoundTripDifference(expected, exported.schema);
+
+      if (lost)
         return blocked([
           {
             code: "native-preservation",
             severity: "error",
             message: "This editor cannot preserve every property of this form",
-            path: [],
+            ...lost,
           },
         ]);
 

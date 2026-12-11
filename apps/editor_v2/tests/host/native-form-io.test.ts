@@ -148,3 +148,22 @@ test("dirty source, asynchronous intervening edits and host read-only cannot rep
     h.close();
   }
 });
+
+test("a Markdown round trip that loses a property names where (#281)", () => {
+  const pending = prepareNativeImport(JSON.stringify(birth), govbbFormEditor, {
+    ...govbbFormCodec,
+    encode: (state) =>
+      govbbFormCodec.encode(state).replace("Place of baptism", "Lost the question"),
+  });
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.diagnostics).toEqual([
+    {
+      code: "native-storage-preservation",
+      severity: "error",
+      message: "Markdown conversion cannot preserve every property of this form",
+      path: ["steps", 6, "elements", 2, "label"],
+      blockId: "place-of-baptism",
+    },
+  ]);
+});

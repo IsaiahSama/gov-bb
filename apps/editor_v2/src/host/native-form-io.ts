@@ -4,7 +4,7 @@ import type { FormEditorDefinition } from "../forms/definition";
 import { formSchemaToLexical } from "../converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../converters/lexical-to-form-schema";
 import {
-  nativeSemanticEqual,
+  nativeRoundTripDifference,
   type AnyFormDefinition,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
@@ -75,14 +75,19 @@ export function prepareNativeImport(
         { editor },
       );
 
-      if (!nativeSemanticEqual(expected, result.schema))
+      const lost = nativeRoundTripDifference(expected, result.schema);
+
+      if (lost)
         return {
           ...original,
           diagnostics: [
-            issue(
-              "Markdown conversion cannot preserve every property of this form",
-              "native-storage-preservation",
-            ),
+            {
+              ...issue(
+                "Markdown conversion cannot preserve every property of this form",
+                "native-storage-preservation",
+              ),
+              ...lost,
+            },
           ],
         };
 

@@ -1,33 +1,45 @@
-import type { RichText, RichTextInline } from "./types";
+import type { NativePath } from "./diagnostics";
+import { v2 } from "./engine";
+import type { AnyFormDefinition, AnyFormStep, RichText, RichTextInline } from "./types";
 
-/** Compare every property and array position. In particular omission is distinct from false/0/empty. */
-function exactEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
+/**
+ * Where two values first differ, comparing every property and array position, or undefined when they are equal. In
+ * particular omission is distinct from false/0/empty.
+ */
+function difference(left: unknown, right: unknown): (string | number)[] | undefined {
+  if (Object.is(left, right)) return undefined;
 
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object")
-    return false;
+    return [];
 
-  if (Array.isArray(left) || Array.isArray(right))
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((item, index) => exactEqual(item, right[index]))
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return [];
+
+    for (let index = 0; index < Math.min(left.length, right.length); index++) {
+      const at = difference(left[index], right[index]);
+
+      if (at) return [index, ...at];
+    }
+
+    return left.length === right.length ? undefined : [];
+  }
+
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return [key];
+
+    // SAFETY: the guards above exclude null, scalars and arrays; indexed values remain unknown and are compared recursively.
+    const at = difference(
+      (left as Record<string, unknown>)[key],
+      (right as Record<string, unknown>)[key],
     );
 
-  const a = Object.keys(left),
-    b = Object.keys(right);
+    if (at) return [key, ...at];
+  }
 
-  // SAFETY: the guards above exclude null, scalars and arrays; indexed values remain unknown and are compared recursively.
-  return (
-    a.length === b.length &&
-    a.every(
-      (key) =>
-        Object.hasOwn(right, key) &&
-        exactEqual((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
-    )
-  );
+  return undefined;
 }
+
+const exactEqual = (left: unknown, right: unknown): boolean => !difference(left, right);
 
 /** Only text segmentation is canonicalized: adjacent equally marked runs merge, marks form a sorted set, empty text becomes a string, links recurse. */
 export function normalizeNativeRichText(value: RichText): RichText {
@@ -168,6 +180,60 @@ function normalizeTextPositions(value: unknown): unknown {
 
 export function nativeSemanticEqual(left: unknown, right: unknown): boolean {
   return exactEqual(normalizeTextPositions(left), normalizeTextPositions(right));
+}
+
+/** Where nativeSemanticEqual first finds two values differ, or undefined when they are equal. */
+export function nativeSemanticDifference(left: unknown, right: unknown): NativePath | undefined {
+  return difference(normalizeTextPositions(left), normalizeTextPositions(right));
+}
+
+/**
+ * Each page's elements in one order for where they are placed: an element placed under another (`layout.under`)
+ * right after it, after the ones placed before it there, then the rest of the page as listed. Two orders that place
+ * every element the same give the same order. The canvas writes an element right after what it sits under, so this
+ * is how a form that lists it further down the page, as v1's buildFieldGroups allows, compares equal (#281).
+ */
+export function nativePlacementOrder(form: AnyFormDefinition): AnyFormDefinition {
+  type Element = AnyFormStep["elements"][number];
+
+  const under = (element: Element) => ("layout" in element ? element.layout?.under : undefined);
+
+  return {
+    ...form,
+    steps: form.steps.map((step) => {
+      const ids = new Set(step.elements.map(v2.effectiveId)),
+        placed: Element[] = [];
+
+      const host = (element: Element) => {
+        const at = under(element);
+
+        return at && ("block" in at ? at.block : at.question);
+      };
+
+      // Under one host, an option's elements stay together; which option comes first only has to be the same both sides
+      const slot = (element: Element) => {
+        const at = under(element);
+
+        return at && "option" in at ? at.option : "";
+      };
+
+      const place = (element: Element) => {
+        if (placed.includes(element)) return;
+        placed.push(element);
+        step.elements
+          .filter((child) => host(child) === v2.effectiveId(element))
+          .sort((a, b) => (slot(a) < slot(b) ? -1 : slot(a) > slot(b) ? 1 : 0))
+          .forEach(place);
+      };
+
+      for (const element of step.elements) if (!ids.has(host(element) ?? "")) place(element);
+
+      // Placed under itself, through others: the definition check refuses it, and it is still compared
+      for (const element of step.elements) if (!placed.includes(element)) placed.push(element);
+
+      return { ...step, elements: placed };
+    }),
+  };
 }
 
 export function isDateOnly(value: unknown): value is string {
