@@ -363,6 +363,27 @@ describe("convertField: the questions.ts field table", () => {
       field("number", { ui: { prefix: "BDS $" } }),
       question("number", { config: { prefix: "BDS $" } }),
     ],
+    [
+      "behaviours fieldArray → repeat: min, max, and addAnotherLabel as addLabel",
+      field("tel", {
+        behaviours: [
+          { type: "fieldArray", min: 1, max: 4, addAnotherLabel: "Add one" },
+        ],
+      }),
+      question("phone", { repeat: { min: 1, max: 4, addLabel: "Add one" } }),
+    ],
+    [
+      "fieldArray with no addAnotherLabel → no addLabel (today's default)",
+      field("textarea", {
+        behaviours: [{ type: "fieldArray", min: 2, max: 2 }],
+      }),
+      question("long-text", { repeat: { min: 2, max: 2 } }),
+    ],
+    [
+      "conditionalLabel, conditionalHint → form logic (convertRecipe)",
+      field("email", { conditionalLabel: [], conditionalHint: [] }),
+      question("email"),
+    ],
   ])("%s", (_, v1, expected) => {
     expect(convertField(v1)).toEqual(expected);
   });
@@ -395,15 +416,70 @@ describe("convertField: the questions.ts field table", () => {
       ["geocodeTargets", "townFieldId"],
     ],
     [
-      "behaviour fieldArray (#265)",
+      "a step's behaviour on a field",
       field("text", {
         behaviours: [
           { type: "optionalIf", ...SHOW },
-          { type: "fieldArray", min: 1, max: 2 },
+          { type: "repeatable", min: 1, max: 2 },
         ],
       }),
-      "behaviour fieldArray",
+      "behaviour repeatable",
       ["behaviours", 1],
+    ],
+    [
+      "a fieldArray on a kind v1 doesn't repeat",
+      field("radio", {
+        options: opts("a", "b"),
+        behaviours: [{ type: "fieldArray", min: 1, max: 2 }],
+      }),
+      "fieldArray on radio",
+      ["behaviours", 0],
+    ],
+    [
+      "a fieldArray on a number (none today)",
+      field("number", { behaviours: [{ type: "fieldArray", min: 1, max: 2 }] }),
+      "fieldArray on number",
+      ["behaviours", 0],
+    ],
+    [
+      "a fieldArray with a default, which v1 puts in its first input",
+      field("text", {
+        defaultValue: "x",
+        behaviours: [{ type: "fieldArray", min: 1, max: 2 }],
+      }),
+      "fieldArray with a default",
+      ["behaviours", 0],
+    ],
+    [
+      "a fieldArray min below 1, which v1 reads as 1",
+      field("text", { behaviours: [{ type: "fieldArray", min: 0, max: 2 }] }),
+      "fieldArray min 0 max 2",
+      ["behaviours", 0],
+    ],
+    [
+      "a fieldArray max below its min, which v1 reads as the min",
+      field("text", { behaviours: [{ type: "fieldArray", min: 2, max: 1 }] }),
+      "fieldArray min 2 max 1",
+      ["behaviours", 0],
+    ],
+    [
+      "a second fieldArray",
+      field("text", {
+        behaviours: [
+          { type: "fieldArray", min: 1, max: 2 },
+          { type: "fieldArray", min: 1, max: 3 },
+        ],
+      }),
+      "a second fieldArray",
+      ["behaviours", 1],
+    ],
+    [
+      "a fieldArray key nothing converts",
+      field("text", {
+        behaviours: [{ type: "fieldArray", min: 1, max: 2, foo: 1 }],
+      }),
+      "foo",
+      ["behaviours", 0, "foo"],
     ],
     [
       "a condition on an isHidden field, which v1 always hides",
@@ -439,8 +515,8 @@ describe("convertField: the questions.ts field table", () => {
       ["ui", "indent"],
     ],
     [
-      "conditionalLabel (#265)",
-      field("text", { conditionalLabel: [] }),
+      "a conditionalLabel on a hidden field, which shows no label",
+      field("text", { ui: { hidden: true }, conditionalLabel: [] }),
       "conditionalLabel",
       ["conditionalLabel"],
     ],

@@ -132,6 +132,14 @@ describe("convertCondition refuses what v1 and v2 would judge apart", () => {
       "extra",
       ["at", "extra"],
     ],
+    [
+      "a repeated question, whose list v1 compares as one string",
+      ...on({ ...text, repeat: { min: 1 } } as v2.Question, {
+        operator: "exists",
+      }),
+      "a condition on a repeated question",
+      ["at"],
+    ],
   ])("%s", (_, question, v1, construct, path) => {
     expect(() => convert(v1, question)).toThrow(
       expect.objectContaining({
@@ -146,6 +154,34 @@ describe("convertCondition refuses what v1 and v2 would judge apart", () => {
     expect(() =>
       convert({ targetFieldId: "x", operator: "lt", value: 0 }, text),
     ).toThrow(UnsupportedConstructError);
+  });
+});
+
+describe('convertCondition with scope "form" (#72)', () => {
+  const row = (name: string) => v1ToV2.conditions[name]!;
+  const inForm = (name: string) =>
+    convertCondition(
+      row(name).v1,
+      { stepId: "page", question: row(name).question },
+      ["at"],
+      "form",
+    );
+
+  it("reads an answer outside the repeat its rule runs in", () => {
+    expect(inForm("exists → not(empty(a))")).toEqual({
+      op: "not",
+      condition: {
+        op: "empty",
+        value: { answer: "career", scope: "form" },
+      },
+    });
+  });
+
+  it("reads a choice outside it", () => {
+    expect(inForm("equal v on a choice → selected(q, v's option)")).toEqual({
+      ...(row("equal v on a choice → selected(q, v's option)").v2 as object),
+      scope: "form",
+    });
   });
 });
 

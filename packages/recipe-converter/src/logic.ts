@@ -45,12 +45,14 @@ function literal(question: v2.Question, value: unknown, path: Path) {
 
 /**
  * A v1 condition on `target`, as v2/expressions.ts's table writes it.
- * `path` is where the condition sits in the recipe.
+ * `path` is where the condition sits in the recipe. `scope: "form"` reads a
+ * question outside the repeat the rule runs in (#72).
  */
 export function convertCondition(
   c: Condition,
   target: Target,
   path: Path,
+  scope?: "form",
 ): v2.Condition {
   only(
     c,
@@ -58,7 +60,10 @@ export function convertCondition(
     path,
   );
   const { question } = target;
-  const a = { answer: question.id };
+  // v1 compares a fieldArray's list as one string.
+  if ("repeat" in question && question.repeat)
+    refuse("a condition on a repeated question", path);
+  const a = { answer: question.id, ...(scope && { scope }) };
   const at = [...path, "value"];
   const values = Array.isArray(c.value) ? c.value : [c.value];
 
@@ -85,7 +90,12 @@ export function convertCondition(
     const selected = (value: unknown): v2.Condition => {
       const option = question.options.find((o) => o.value === String(value));
       if (!option) return refuse(`no option ${String(value)}`, at);
-      return { op: "selected", question: question.id, option: option.id };
+      return {
+        op: "selected",
+        question: question.id,
+        option: option.id,
+        ...(scope && { scope }),
+      };
     };
     // v1 compares a multiple choice's list as one string.
     if (multiple && c.operator !== "in")
