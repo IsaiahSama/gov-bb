@@ -17,6 +17,8 @@ import { $depth, $isInput } from "../../src/forms/canvas/form-nodes";
 import { $hostOf, $moveOut } from "../../src/forms/canvas/nesting";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
 import { $duplicateQuestion } from "../../src/forms/canvas/structure/structure-blocks";
+import { nativeDefinition } from "../helpers/native-definition";
+import bindings from "../fixtures/forms/v2/bindings.json";
 
 /*
  * A block placed under a question with `layout.under: { block }` (#280): how a show-hide places what it reveals, as
@@ -219,19 +221,29 @@ test("a copied show-hide reveals a copy of its question, under the copy (#280)",
   expect(v2.validateDefinition(exported.schema!, REGISTRY_COMPONENTS_V2)).toEqual([]);
 });
 
-test("a block under a choice question itself is refused at its anchor (#280)", () => {
-  const form = revealing(),
-    elements = form.steps[0]!.elements;
+// Every choice presentation whose options are its lines on the canvas; an accordion's are one input
+test.each(["radio", "checkboxes", "declaration", "dropdown"])(
+  "a block under a %s question itself is refused at its anchor (#280)",
+  (host) => {
+    const form = nativeDefinition(structuredClone(bindings)),
+      elements = form.steps[0]!.elements,
+      at = elements.findIndex((element) => element.id === host) + 1;
 
-  // SAFETY: the worked example's second question on its first page is inline.
-  Object.assign(elements[1] as object, { layout: { under: { block: "applying-for-who" } } });
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+    elements.splice(at, 0, {
+      id: "under-choice",
+      type: "content",
+      kind: "paragraph",
+      content: "Under the question",
+      layout: { under: { block: host } },
+    });
+    const imported = formSchemaToLexical(form, govbbFormEditor);
 
-  expect(imported.status).toBe("blocked");
-  expect(imported.diagnostics).toEqual([
-    expect.objectContaining({
-      code: "layout-kind",
-      path: ["steps", 0, "elements", 1, "layout", "under"],
-    }),
-  ]);
-});
+    expect(imported.status).toBe("blocked");
+    expect(imported.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "layout-kind",
+        path: ["steps", 0, "elements", at, "layout", "under"],
+      }),
+    ]);
+  },
+);
