@@ -835,23 +835,36 @@ export function serializedToNativeForm(
         consumed.add(n);
       }
 
-      // Items read from a context: the list's one line for them stays empty, and nothing is added (#271)
+      // Items read from a context: the list keeps its one line for them, empty, and nothing is added (#271)
       if (config.items) {
+        if (lines.length !== 1)
+          fail(
+            "The form fills in this list with the applicant’s polyclinic contact details, so its line has to stay, on its own. Undo your change.",
+            result.id,
+          );
+
         if (lines.some((n) => rawNative(n).listItem || n.children?.length))
           fail(
-            "The form fills in this list with the applicant's polyclinic contact details, so you can't write in it. Undo your change.",
+            "The form fills in this list with the applicant’s polyclinic contact details, so you can’t write in it. Undo your change.",
             result.id,
           );
       } else {
         const depths = lines.map((n) => Number(n.$?.depth ?? 0)),
+          // The list's own depth: inside an expandable, say, its lines are deeper than the page's
+          base = Math.min(...depths),
           items: ListItem[] = [];
 
         lines.forEach((n, index) => {
           const item = { ...rawNative(n).listItem!, content: nodesToNativeText(n.children ?? []) };
-          const parent = items.at(-1);
 
-          // A line deeper than the list's own is an item of the item above it: v2 has one level of these (#81)
-          if (depths[index]! > Math.min(...depths) && parent) (parent.items ??= []).push(item);
+          const parent = items.at(-1),
+            level = depths[index]! - base;
+
+          // A line one deeper is an item of the item above it: v2 has one level of these (#81)
+          if (level > 1 || (level === 1 && !parent))
+            fail("A list item can hold items one level deep only. Undo your change.", result.id);
+
+          if (level === 1) (parent!.items ??= []).push(item);
           else items.push(item);
         });
         result.config = { ...config, items };

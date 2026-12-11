@@ -29,11 +29,18 @@ export function $isContextLine(line: LexicalNode) {
 const $sourceNote = (line: LexicalNode) =>
   $isContextLine(line) ? polyclinicContactNote : undefined;
 
+/** Text typed on a context's line goes: the form fills it in. Export refuses any that gets past this. */
+function $keepContextLineEmpty(line: ElementNode) {
+  if ($isContextLine(line) && !line.isEmpty()) line.clear();
+}
+
 /** GovBB's list line: one root block per item, so the gutter and selection work per line. */
 function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
   const dom = el("div", cn(container, "relative py-1 pl-6 [&:not(:has(+[data-list]))]:pb-2"), {
     "data-list": kind,
   });
+
+  const noteId = note && `list-note-${crypto.randomUUID()}`;
 
   const marker = $static(
     "span",
@@ -48,15 +55,18 @@ function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
     el("div", cn("min-w-0 leading-[1.5]", placeholder), {
       "data-text": "",
       "data-placeholder": note ? "" : "List item",
+      // Also a description of the line, as a screen reader's focus mode can skip uneditable text
+      ...(noteId && { "aria-describedby": noteId }),
     }),
   );
 
   // Read out, unlike most drawn text, as it's the only thing on the line
   if (note)
     dom.append(
-      Object.assign($static("p", "text-muted leading-[1.5]", { "aria-hidden": "false" }), {
-        textContent: note,
-      }),
+      Object.assign(
+        $static("p", "text-muted leading-[1.5]", { "aria-hidden": "false", id: noteId! }),
+        { textContent: note },
+      ),
     );
 
   return dom;
@@ -64,7 +74,7 @@ function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
 
 export class BulletNode extends ElementNode {
   override $config() {
-    return this.config("bullet", { extends: ElementNode });
+    return this.config("bullet", { extends: ElementNode, $transform: $keepContextLineEmpty });
   }
   override createDOM() {
     return $listLineDOM("bullet", 0, $sourceNote(this));
@@ -93,6 +103,7 @@ export class NumberNode extends ElementNode {
     return this.config("number", {
       extends: ElementNode,
       $transform: (node: NumberNode) => {
+        $keepContextLineEmpty(node);
         let index = 0;
 
         for (const next of $listRun(node)) {

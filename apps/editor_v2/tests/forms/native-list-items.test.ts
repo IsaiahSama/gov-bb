@@ -4,9 +4,13 @@ import { expect, test } from "vitest";
 import {
   $createTextNode,
   $getRoot,
+  $getSelection,
   UNDO_COMMAND,
   type ElementNode,
   type LexicalNode,
+  type RangeSelection,
+  type SerializedElementNode,
+  type SerializedTextNode,
 } from "lexical";
 import { v2 } from "@govtech-bb/form-types";
 import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
@@ -18,11 +22,12 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual, remapNativeForm } from "../../src/forms/formats/native/schema";
-import { $native } from "../../src/forms/formats/native/native-state";
+import { $native, $setNative } from "../../src/forms/formats/native/native-state";
 import { $canHide, $createBulletNode, $depth, $setDepth } from "../../src/forms/canvas/form-nodes";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
 import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { polyclinicContactNote } from "../../src/forms/content/list-nodes";
+import { $enterList } from "../../src/forms/content/lists";
 import { nativeDefinition } from "../helpers/native-definition";
 
 /*
@@ -194,6 +199,13 @@ test("a context's items show as one empty list line that says the form fills the
 
       expect(note).toBeDefined();
       expect(note!.closest("[aria-hidden='true']")).toBeNull();
+      // And it describes the line's text, for a screen reader's focus mode
+      expect(
+        editor
+          .getElementByKey(line!.getKey())!
+          .querySelector("[data-text]")!
+          .getAttribute("aria-describedby"),
+      ).toBe(note!.id);
     });
   } finally {
     editor.dispose();
@@ -232,18 +244,89 @@ test("a context's list in a question's hint exports once, as it was (#271)", () 
   }
 });
 
+// SAFETY: the context's line is a list line, an element.
+const contextLine = () => lines("polyclinic-contact")[0] as ElementNode;
+
+/** Text in JSON, as a paste or a stored draft might hold it. */
+const textJSON: SerializedTextNode = {
+  type: "text",
+  version: 1,
+  detail: 0,
+  format: 0,
+  mode: "normal",
+  style: "",
+  text: "Call us",
+};
+
+test("text typed on a context's line goes, so the list exports as it was (#271)", () => {
+  const editor = open(worked());
+
+  try {
+    editor.update(() => contextLine().append($createTextNode("Call us")), { discrete: true });
+    editor.read(() => expect(contextLine().getTextContent()).toBe(""));
+
+    expect(nativeSemanticEqual(save(editor).schema, worked())).toBe(true);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("text on a context's line that gets past the canvas is refused at the list (#271)", () => {
+  const editor = open(worked());
+
+  try {
+    const json = editor.getEditorState().toJSON(),
+      // SAFETY: the context's line is a serialized element, with node state.
+      line = json.root.children.find(
+        (node) => (node as { $?: { id?: string } }).$?.id === "items:polyclinic-contact",
+      ) as SerializedElementNode;
+
+    line.children.push(textJSON);
+
+    const exported = lexicalToFormSchema(
+      editor.parseEditorState(JSON.stringify(json)),
+      govbbFormEditor,
+      editor,
+    );
+
+    expect(exported.status).toBe("blocked");
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({
+        blockId: "polyclinic-contact",
+        message: expect.stringContaining("you can’t write in it"),
+      }),
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test.each([
   [
-    "text written on its line",
-    // SAFETY: the context's line is a list line, an element.
-    () => (lines("polyclinic-contact")[0] as ElementNode).append($createTextNode("Call us")),
+    "an item added after it",
+    () => contextLine().insertAfter($createBulletNode().append($createTextNode("Call us"))),
+  ],
+  // As a paste of the line makes: a second one, with no item of its own
+  [
+    "a copy of its line",
+    () => contextLine().insertAfter($setNative($createBulletNode(), $native(contextLine()))),
   ],
   [
-    "an item added after it",
-    () =>
-      lines("polyclinic-contact")[0]!.insertAfter(
-        $createBulletNode().append($createTextNode("Call us")),
-      ),
+    "its line deleted with Backspace",
+    () => {
+      contextLine().selectStart();
+      // SAFETY: selectStart just made a range selection.
+      ($getSelection() as RangeSelection).deleteCharacter(true);
+    },
+  ],
+  [
+    "its line turned into text with Enter",
+    () => {
+      const line = contextLine();
+
+      // SAFETY: selectStart makes a range selection.
+      $enterList(line, line.selectStart() as RangeSelection, true);
+    },
   ],
 ])("a context's list refuses %s, at the list, until it's undone (#271)", async (_, change) => {
   const editor = open(worked()),
@@ -251,6 +334,7 @@ test.each([
 
   try {
     editor.update(change, { discrete: true });
+    expect(editor.read(() => lines("polyclinic-contact").length)).not.toBe(1);
     const exported = save(editor);
 
     expect(exported.status).toBe("blocked");
@@ -327,6 +411,61 @@ test("indenting an item makes it the item above's own, and undo puts it back (#2
     stopHistory();
     editor.dispose();
   }
+});
+
+test.each([
+  ["an item two deeper than its list", 2, 2],
+  ["a first item deeper than the next", 0, 1],
+])("a list refuses %s, at the list (#271)", (_, at, depth) => {
+  const exported = edited(nested(), () => $setDepth(lines("bring")[at]!, depth));
+
+  expect(exported.status).toBe("blocked");
+  // Logic that shows one of its items then names no list, too
+  expect(exported.diagnostics[0]).toMatchObject({
+    blockId: "bring",
+    message: expect.stringContaining("one level"),
+  });
+});
+
+test.each([
+  [
+    "its own items",
+    [
+      { id: "a", content: "A" },
+      { id: "b", content: "B" },
+    ],
+  ],
+  [
+    "items of its items",
+    [
+      { id: "a", content: "A", items: [{ id: "a1", content: "A1" }] },
+      { id: "b", content: "B" },
+    ],
+  ],
+])("a list in an expandable keeps %s (#271)", (_, items) => {
+  const form = worked();
+
+  form.steps[0]!.elements.splice(1, 0, {
+    id: "more",
+    type: "content",
+    kind: "expandable",
+    content: "More",
+    config: {
+      blocks: [{ id: "inside", type: "content", kind: "list", content: "", config: { items } }],
+    },
+  });
+  const editor = open(form);
+
+  try {
+    const exported = save(editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
+  } finally {
+    editor.dispose();
+  }
+
+  expect(nativeSemanticEqual(throughMarkdown(form).schema, form)).toBe(true);
 });
 
 test("an item's own item follows a rename of the question it shows (#271)", () => {
