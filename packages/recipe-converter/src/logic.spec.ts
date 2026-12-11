@@ -248,16 +248,42 @@ describe("placement", () => {
       { block: "has" },
     ],
     [
-      "nowhere for two questions that show each other",
-      f("a", "radio", [show("b", "equal", "yes")], { options: [{}, {}] }),
+      // The walk follows hosts only, so a chain never meets a field twice.
+      "under its host at the end of a chain",
+      f("d", "text", [show("c", "equal", "yes")]),
       [
-        f("a", "radio", [show("b", "equal", "yes")], { options: [{}, {}] }),
-        f("b", "radio", [show("a", "equal", "yes")], { options: [{}, {}] }),
+        radio,
+        f("b", "radio", [show("has", "equal", "yes")], { options: [{}, {}] }),
+        f("c", "radio", [show("b", "equal", "yes")], { options: [{}, {}] }),
       ],
-      undefined,
+      { question: "c", value: "yes" },
     ],
   ])("%s", (_, field, fields, want) => {
-    expect(placement(field, fields)).toEqual(want);
+    expect(placement(field, fields, ["at"])).toEqual(want);
+  });
+
+  // v1 nests the later under the earlier, by document order; no recipe has
+  // a cycle, so it's refused.
+  const choice = (fieldId: string, shownBy: string) =>
+    f(fieldId, "radio", [show(shownBy, "equal", "yes")], {
+      options: [{}, {}],
+    });
+  it.each([
+    [
+      "two questions that show each other",
+      [choice("a", "b"), choice("b", "a")],
+    ],
+    [
+      "three questions that show each other",
+      [choice("a", "c"), choice("b", "a"), choice("c", "b")],
+    ],
+  ])("refuses %s", (_, fields) => {
+    expect(() => placement(fields[0]!, fields, ["at"])).toThrow(
+      expect.objectContaining({
+        construct: "conditions that show each other",
+        path: ["at"],
+      }),
+    );
   });
 
   it("names options by their id and questions by theirs", () => {

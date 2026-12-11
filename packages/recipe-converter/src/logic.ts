@@ -182,14 +182,16 @@ export const shows = (f: Placed) =>
  * a show-hide it names; else under the option of a question it names that
  * sits at its own level, the inner one of two; else, with `ui.indent`,
  * under the question it reads, as a block; else nowhere. Questions that
- * show each other nest nowhere.
+ * show each other in a cycle are refused at `path`, `field`'s behaviours:
+ * no recipe has one.
  */
 export function placement(
   field: Placed,
   fields: Placed[],
+  path: Path,
   seen = new Set<string>(),
 ): Placement {
-  if (seen.has(field.fieldId)) return undefined;
+  if (seen.has(field.fieldId)) refuse("conditions that show each other", path);
   const conditions = shows(field);
   const host = (b: FieldConditionalOnBehaviour) =>
     fields.find((f) => f.fieldId === b.targetFieldId);
@@ -206,6 +208,7 @@ export function placement(
     const outer = placement(
       { ...h, ui: {} },
       fields,
+      path,
       new Set([...seen, field.fieldId]),
     );
     if (!outer) best ??= { question: h.fieldId, value };

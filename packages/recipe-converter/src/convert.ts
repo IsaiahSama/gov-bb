@@ -323,8 +323,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         ] as const)
           if (conditions.length)
             pending.push({ page: stepId, conditions, action, targets });
-        const under = layout(placement(field, fields), (fieldId) =>
-          questionId(stepId, fieldId),
+        const under = layout(
+          placement(field, fields, [...at, "behaviours"]),
+          (fieldId) => questionId(stepId, fieldId),
         );
         return elements.map((e) => ({
           ...e,

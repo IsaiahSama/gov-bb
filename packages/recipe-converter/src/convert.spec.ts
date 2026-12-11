@@ -627,6 +627,33 @@ describe("convertRecipe", () => {
         ["steps", 0, "elements", 0, "overrides", "behaviours", 0],
       ],
       [
+        "questions that show each other",
+        withStep({
+          ...questions!,
+          elements: ["a", "b"].map((fieldId, i) => ({
+            ref: "components/generic-radio",
+            overrides: {
+              fieldId,
+              label: fieldId,
+              options: [
+                { label: "Yes", value: "yes" },
+                { label: "No", value: "no" },
+              ],
+              behaviours: [
+                {
+                  type: "fieldConditionalOn",
+                  targetFieldId: i ? "a" : "b",
+                  operator: "equal",
+                  value: "yes",
+                },
+              ],
+            },
+          })),
+        }),
+        "conditions that show each other",
+        ["steps", 0, "elements", 0, "overrides", "behaviours"],
+      ],
+      [
         "behaviours on the declaration page",
         recipe({
           steps: [
