@@ -8,25 +8,24 @@ import {
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
 import {
+  convertProcessors,
+  questionId,
+  type IdMapEntry,
+} from "@govtech-bb/recipe-converter";
+import {
   REGISTRY_COMPONENTS_V2,
+  SCHOOL_EMAILS,
   SCHOOL_EMAIL_FALLBACK,
 } from "@govtech-bb/registry";
-import {
-  SCHOOL_ENTRIES,
-  convert,
-  convertForm,
-  type Form,
-  type Recipient,
-  type RecipientField,
-} from "./__fixtures__/convert-recipe-v2";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { v2Definition } from "./__fixtures__/v2-definition";
 
 // #9's acceptance: every processor in today's recipes can be written as a v2
-// processor. Each is converted as the table in form-types'
-// `v2/processors.ts` says, parsed with v2's schema, then mapped back to v1
-// and compared with what the recipe has, so a conversion that loses or
-// changes anything fails. The real converter is #118. `form_config`'s shapes
-// are converted in form-types' `v2/processors.spec.ts`.
+// processor. Each is converted by the recipe converter (#263), as the table
+// in form-types' `v2/processors.ts` says, parsed with v2's schema, then
+// mapped back to v1 and compared with what the recipe has, so a conversion
+// that loses or changes anything fails. `form_config`'s shapes are converted
+// in form-types' `v2/processors.spec.ts`.
 const RECIPES_DIR = path.resolve(__dirname, "recipes");
 
 const recipes = fs
@@ -79,6 +78,53 @@ function expectedProcessors(recipe: ServiceContractRecipe): Processor[] {
   });
 }
 
+type Recipient = Extract<
+  v2.Processor,
+  { type: "email" }
+>["config"]["recipient"];
+type RecipientField = Extract<
+  Processor,
+  { type: "email" }
+>["config"]["recipientField"];
+
+/**
+ * A recipe's questions with the ids the converter gives them, from its
+ * hydrated v1 form, so every recipe is in, whether or not it converts whole
+ * yet (#264-#267), blocks expanded. Each repeating step repeats.
+ */
+function convertForm(recipe: ServiceContractRecipe) {
+  const steps = hydrateForm(recipe).steps;
+  const ids: IdMapEntry[] = steps.flatMap(({ stepId, elements }) =>
+    elements
+      .filter(({ htmlType }) => htmlType !== "content")
+      .map(({ fieldId }) => ({
+        stepId,
+        fieldId,
+        id: questionId(stepId, fieldId),
+        key: fieldId,
+      })),
+  );
+  const cams: v2.CamsForm = {
+    steps: steps.map(({ stepId, behaviours }) => ({
+      id: stepId,
+      ...(behaviours?.some(({ type }) => type === "repeatable") && {
+        repeat: { min: 1, addLabel: "Add another" },
+      }),
+      elements: ids
+        .filter((entry) => entry.stepId === stepId)
+        .map(({ id, key }) => ({ type: "question" as const, id, key })),
+    })),
+  };
+  /** The "stepId.fieldId" path a question id came from. */
+  const pathOf = (id: string) => {
+    const entry = ids.find((e) => e.id === id);
+    if (!entry) throw new Error(`${id} is no question`);
+    return `${entry.stepId}.${entry.fieldId}`;
+  };
+  return { ids, cams, pathOf };
+}
+type Form = ReturnType<typeof convertForm>;
+
 /** A v2 recipient as the v1 recipe wrote it. */
 function v1Recipient(to: Recipient, form: Form): RecipientField {
   if (typeof to === "string") return to;
@@ -89,11 +135,16 @@ function v1Recipient(to: Recipient, form: Form): RecipientField {
   if ("answer" in to) return form.pathOf(to.answer);
   if ("op" in to && to.op === "lookup") {
     expect([to.entries, to.fallback]).toEqual([
-      SCHOOL_ENTRIES,
+      Object.entries(SCHOOL_EMAILS).map(([key, value]) => ({ key, value })),
       SCHOOL_EMAIL_FALLBACK,
     ]);
-    const [school] = to.args;
-    if (typeof school === "object" && "answer" in school)
+    // Keyed by the school, or "" when unanswered: no school, as in v1.
+    const [key] = to.args;
+    const [school, none] =
+      typeof key === "object" && "op" in key && key.op === "coalesce"
+        ? key.args
+        : [];
+    if (none === "" && typeof school === "object" && "answer" in school)
       return { schoolEmail: { var: `values.${form.pathOf(school.answer)}` } };
   }
   throw new Error(`no v1 form for ${JSON.stringify(to)}`);
@@ -171,26 +222,38 @@ describe.each(recipes.map((recipe) => [recipe.formId, recipe] as const))(
   "%s",
   (formId, recipe) => {
     it("emails only answers on the step named, bar the owner's fixes", () => {
-      const form = convertForm(recipe);
-      const dangling = (recipe.processors ?? []).flatMap((processor) =>
-        processor.type === "email" &&
-        typeof processor.config.recipientField === "string" &&
-        classifyRecipientField(processor.config.recipientField) ===
-          "submitted" &&
-        !form.has(processor.config.recipientField)
-          ? [processor.config.recipientField]
-          : [],
-      );
-      expect(dangling).toEqual(
-        RECEIPT_FIXES[formId] ? [RECEIPT_FIXES[formId].from] : [],
+      // v1 reads nothing at a path naming no field on its step, so the
+      // converter refuses it there. Applying the owner's fixes is #267's.
+      const converting = () =>
+        convertProcessors(recipe, convertForm(recipe).ids);
+      const fix = RECEIPT_FIXES[formId];
+      if (!fix) {
+        expect(converting).not.toThrow();
+        return;
+      }
+      expect(converting).toThrow(
+        expect.objectContaining({
+          name: "UnsupportedConstructError",
+          construct: "path naming no question",
+          path: [
+            "processors",
+            recipe.processors!.findIndex(
+              ({ type, config }) =>
+                type === "email" && config.recipientField === fix.from,
+            ),
+            "config",
+            "recipientField",
+          ],
+        }),
       );
     });
 
     it("has processors v2 expresses, and that convert back unchanged", async () => {
       const form = convertForm(recipe);
       const expected = expectedProcessors(recipe);
-      const converted = expected.map((processor) =>
-        convert(processor, recipe, form),
+      const converted = convertProcessors(
+        { ...recipe, processors: expected },
+        form.ids,
       );
 
       expect(v2.processorsSchema.safeParse(converted).error).toBeUndefined();

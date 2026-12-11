@@ -96,7 +96,7 @@ import { idSchema, keySchema } from "./ids";
  * | targetStepId                | dropped: ids are form-unique                          | Kept |
  * | in a repeat, no targetStepId: the entry, then the form | a rule `scope`, and `scope: "form"` on references outside the repeat | Kept |
  * | targetStepId of a repeat: entry 0 | not expressible                                 | None left: #131 restructured the one recipe |
- * | `{ schoolEmail: { var } }` (processors) | lookup(child-school answer), the school table and fallback in the definition | Kept |
+ * | `{ schoolEmail: { var } }` (processors) | lookup(coalesce(child-school answer, "")), the school table and fallback in the definition | Kept: v1 looks up an unanswered school as no school, so it sends to the fallback |
  */
 
 const literalSchema = z.union([z.string(), z.number(), z.boolean()]);

@@ -55,9 +55,12 @@ const converts = (recipe: ServiceContractRecipe) => {
   }
 };
 
-// The recipe with no processors or catchment routing, only its steps that
-// convert on their own, and a bare confirmation page.
-function convertibleSteps({ steps, ...recipe }: ServiceContractRecipe) {
+// The recipe, if it converts whole, with its processors and catchment
+// routing (#263). Else the recipe with neither, only its steps that convert
+// on their own, and a bare confirmation page.
+function convertibleSteps(whole: ServiceContractRecipe) {
+  if (converts(whole)) return whole;
+  const { steps, ...recipe } = whole;
   delete recipe.processors;
   delete recipe.catchmentRouting;
   const withSteps = (some: ServiceContractRecipe["steps"]) => ({
@@ -118,11 +121,45 @@ const placed = (ref: v2.ComponentRef) =>
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct after slice S2 (#262): processors (#263),
-    // behaviours (#264, #265) or a block (#267).
+    // The rest use a construct after slice S3 (#263): behaviours (#264,
+    // #265), a cross-field rule (#266), a block, or an email to a field
+    // that isn't on the step named (#267).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
+      "application-for-job-letter-ministry-of-education",
+      "apply-for-funeral-establishment-licence",
+      "barbados-secondary-entrance-exam-choice",
+      "bssee-form-a-pupil-under-11-request",
+      "chat-feedback",
+      "cyber-security-training",
       "e2e-analytics-check",
+      "e2e-j2-publish-check",
+      "mission-barbados",
+      "national-assistance-grant-application",
+      "national-summer-camp",
       "non-nationals-secondary-entry",
+      "pathways-employability-programme-application-2026",
+      "request-a-fire-service-inspection",
+      "school-registration-fee",
+      "school-uniform-grant-barbados",
+      "simple-three-step-form",
+      "smart-stream-vendor-registration",
+      "web-design-entrepreneurs",
+      "yar",
+      "ydp",
+      "yes",
+      "youth-leadership-workshop-registration-2026",
+      "youth-opportunity-barbados-blooming-libraries",
+      "youth-opportunity-bright-sparks-2",
+      "youth-opportunity-btu",
+      "youth-opportunity-byac",
+      "youth-opportunity-cap",
+      "youth-opportunity-ceep",
+      "youth-opportunity-centre-access",
+      "youth-opportunity-cip",
+      "youth-opportunity-cmc",
+      "youth-opportunity-community-canvas",
+      "youth-opportunity-pathways",
+      "youth-opportunity-ydp",
     ]);
   });
 
@@ -235,6 +272,16 @@ describe("recipe converter over the recipe files", () => {
       );
       expect(ids.length).toBeGreaterThan(0);
     }
+    // The whole recipes' processors went through it too (#263).
+    const kinds: Record<string, number> = {};
+    for (const part of parts)
+      for (const { type, config } of convertRecipe(part).definition
+        .processors ?? []) {
+        const kind =
+          type === "cams" && config.catchmentRouting ? "routed cams" : type;
+        kinds[kind] = (kinds[kind] ?? 0) + 1;
+      }
+    expect(kinds).toEqual({ email: 34, cams: 19, "routed cams": 1 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)

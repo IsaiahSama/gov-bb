@@ -12,14 +12,16 @@ import {
 } from "@govtech-bb/registry";
 import { contentBlocks, markdownBlocks, showHideNotices } from "./content";
 import { convertField, only, refuse, text, type Path } from "./question";
+import { convertProcessors } from "./processors";
 import { componentRef } from "./ref";
 
 /*
  * A v1 recipe to a v2 form definition (#31): the form shell, pages and their
  * roles, and `components/generic-*` refs as inline questions (slice S1,
  * #261); named component refs, content and markdown (S2, #262, see ref.ts
- * and content.ts). Every other construct is refused at its path, so a recipe
- * is converted whole or not at all; later slices (#263-#267) take the rest.
+ * and content.ts); processors and catchment routing (S3, #263, see
+ * processors.ts). Every other construct is refused at its path, so a recipe
+ * is converted whole or not at all; later slices (#264-#267) take the rest.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -89,6 +91,14 @@ const MONEY: Readonly<Record<string, readonly string[]>> = {
   "statement-of-travelling-form": ["passenger-subtotal", "total-claimed"],
 };
 
+/**
+ * A question's id (#64): its field id, or `${fieldId}-question` when that is
+ * its page's id (owner decision on #31, 11 Dec 2026). Its key stays the
+ * field id.
+ */
+export const questionId = (stepId: string, fieldId: string) =>
+  fieldId === stepId ? `${fieldId}-question` : fieldId;
+
 const REVIEW = "check-your-answers";
 const DECLARATION = "declaration";
 const CONFIRMATION = "submission-confirmation";
@@ -102,12 +112,12 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     "contactDetails",
     "steps",
     "processors",
+    "catchmentRouting",
     "createdAt",
     "updatedAt",
     "version",
     "meta",
   ]);
-  if (recipe.processors?.length) refuse("processors", ["processors"]);
   if (recipe.meta)
     only(recipe.meta, ["visibility", "closingDateTime"], ["meta"], "meta.");
 
@@ -146,8 +156,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     let question = convertField(field, at2);
     if (question.kind === "number" && MONEY[recipe.formId]?.includes(fieldId))
       question = { ...question, config: { ...question.config, step: 0.01 } };
-    if (question.id === stepId) {
-      question = { ...question, id: `${fieldId}-question`, key: fieldId };
+    const id = questionId(stepId, fieldId);
+    if (question.id !== id) {
+      question = { ...question, id, key: fieldId };
       renames.push({ what: "question", stepId, fieldId, id: question.id });
     }
     ids.push({ stepId, fieldId, id: question.id, key: fieldId });
@@ -241,6 +252,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     });
   }
 
+  const processors = convertProcessors(recipe, ids);
   const { meta, contactDetails } = recipe;
   const definition: v2.FormDefinition = {
     schemaVersion: 2,
@@ -257,6 +269,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       ...(contactDetails && { contact: contactDetails }),
     },
     steps,
+    ...(processors.length > 0 && { processors }),
   };
   const issues = v2.validateDefinition(definition, REGISTRY_COMPONENTS_V2);
   if (issues.length) throw new InvalidConversionError(issues);

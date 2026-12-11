@@ -490,20 +490,6 @@ describe("convertRecipe", () => {
 
     it.each<[string, ServiceContractRecipe, string, (string | number)[]]>([
       [
-        "processors (#263)",
-        recipe({ processors: [{ type: "email" } as never] }),
-        "processors",
-        ["processors"],
-      ],
-      [
-        "catchment routing (#263)",
-        recipe({
-          catchmentRouting: { coordinatesField: "a.b", parishField: "a.c" },
-        }),
-        "catchmentRouting",
-        ["catchmentRouting"],
-      ],
-      [
         "a meta key nothing converts",
         recipe({ meta: { visibility: "public", foo: 1 } as never }),
         "meta.foo",

@@ -1,15 +1,17 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import type { PlacedForm } from "@govtech-bb/form-runtime";
 import {
   serviceContractRecipeSchema,
+  type ServiceContractRecipe,
   type WebhookMapping,
 } from "@govtech-bb/form-types";
+import { convertProcessors, questionId } from "@govtech-bb/recipe-converter";
 import {
   PARISH_ROUTING_POINTS,
   fillParishRoutingCoordinate,
 } from "@/catchment/parish-routing-point";
 import { hydrateForm } from "@/registry/hydrate-form";
-import { convertCams } from "@/forms/form-definitions/__fixtures__/convert-recipe-v2";
 import {
   buildMappedCasePayload,
   camsMapping,
@@ -303,6 +305,30 @@ describe("every catchment-routed form sends the CMS a coordinate", () => {
     expect(offending).toEqual([]);
   });
 });
+
+// A routed recipe's processors as the recipe converter writes them (#263),
+// on its pages and questions. Not every routed recipe converts whole yet
+// (#264-#266), so the questions are the v1 form's, with the converter's ids.
+function convertCams(recipe: ServiceContractRecipe): PlacedForm {
+  const ids = hydrateForm(recipe).steps.flatMap(({ stepId, elements }) =>
+    elements.map(({ fieldId }) => ({
+      stepId,
+      fieldId,
+      id: questionId(stepId, fieldId),
+      key: fieldId,
+    })),
+  );
+  return {
+    schemaVersion: 2,
+    steps: recipe.steps.map(({ stepId }) => ({
+      id: stepId,
+      elements: ids
+        .filter((entry) => entry.stepId === stepId)
+        .map(({ id, key }) => ({ type: "question", id, key })),
+    })),
+    processors: convertProcessors(recipe, ids),
+  } as unknown as PlacedForm;
+}
 
 // The address conditions above, for each routed recipe converted to v2
 // (#82): the routing is its CAMS connector's, read by question id, and the
