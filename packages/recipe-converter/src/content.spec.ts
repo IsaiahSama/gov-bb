@@ -179,6 +179,30 @@ describe("markdownBlocks", () => {
     ["a tab-indented code block", "\tcode", "markdown outside the v1 subset"],
     ["a table with no leading pipe", "a | b", "markdown outside the v1 subset"],
     ["a spaced thematic break", "- - -", "markdown outside the v1 subset"],
+    // GFM drops these from a URL's end; left as text, they read as markup.
+    ["a URL then _", "go https://x.com/a_", "markdown outside the v1 subset"],
+    ["a URL then ~", "go https://x.com/a~", "markdown outside the v1 subset"],
+    ["a URL then *", "go https://x.com/a*", "markdown outside the v1 subset"],
+    ["a URL then ]", "go https://x.com/a]", "markdown outside the v1 subset"],
+    // An item's text that starts a block holds that block (remark-gfm).
+    ...[
+      "- # Heading",
+      "1. # Title",
+      "- > quote",
+      "- + x",
+      "- 1. x",
+      "1. - x",
+      "+ + +",
+      "- a\n  - # h",
+      "- a\n  - + b",
+    ].map(
+      (body) =>
+        [
+          `an item ${JSON.stringify(body)}`,
+          body,
+          "markdown outside the v1 subset",
+        ] as [string, string, string],
+    ),
     // v1 fills these only on the confirmation page.
     ["{polyclinic} off confirmation", "Call {polyclinic}.", "{polyclinic}"],
     [
@@ -222,6 +246,32 @@ describe("markdownBlocks", () => {
         content: "Arts & snake_case",
       },
     ]);
+  });
+
+  it.each([
+    ['Visit "https://x.gov.bb".', "https://x.gov.bb", 'Visit "', '".'],
+    ["(https://x.com/a') ok", "https://x.com/a", "(", "') ok"],
+  ])(
+    "drops a URL's trailing quote in %j, as GFM does",
+    (body, url, before, after) => {
+      expect(markdownBlocks(body, "x", [])[0]).toMatchObject({
+        content: [before, { link: url, content: url }, after],
+      });
+    },
+  );
+
+  it("refuses braces in a {landingUrl} link's path", () => {
+    expect(() =>
+      markdownBlocks("[x]({landingUrl}/a{b})", "x", ["m"], 1, true),
+    ).toThrow(
+      expect.objectContaining({ construct: "link to {landingUrl}/a{b}" }),
+    );
+  });
+
+  it("keeps an email after / as text, as remark-gfm does", () => {
+    expect(markdownBlocks("see /a@b.com", "x", [])[0]).toMatchObject({
+      content: "see /a@b.com",
+    });
   });
 
   it("keeps a URL glued to a word as text, as GFM does", () => {

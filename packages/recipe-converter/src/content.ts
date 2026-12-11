@@ -35,11 +35,12 @@ const INLINE = new RegExp(
   [
     /\*\*([^*]+)\*\*/.source, // bold
     /\[([^\]]+)\]\(([^)\s]+)\)/.source, // a link
-    // GFM autolinks: a URL or an email, less trailing punctuation. GFM
-    // links a URL only at a line's start, after a space, or after `*`, `_`,
-    // `~` or `(`; elsewhere it is text.
-    /(?<=^|[\s*_~(])(https?:\/\/[^\s<>]+?)(?=[.,:;!?)]*(?:\s|$))/.source,
-    /([\w.+-]+@[\w-]+(?:\.[\w-]+)+?)(?=[.,:;!?)]*(?:\s|$))/.source,
+    // GFM autolinks, as remark-gfm reads them: a URL or an email, less
+    // trailing punctuation (a URL also drops trailing `*`, `_`, `~`, quotes
+    // and `]`). remark links a URL anywhere but after a letter, and an
+    // email anywhere but after `/`; elsewhere each is text.
+    /(?<![A-Za-z])(https?:\/\/[^\s<>]+?)(?=[.,:;!?)*_~'"\]]*(?:\s|$))/.source,
+    /(?<![\w.+/-])([\w.+-]+@[\w-]+(?:\.[\w-]+)+?)(?=[.,:;!?)]*(?:\s|$))/.source,
     /\{(\w+)\}/.source, // a token
   ].join("|"),
   "g",
@@ -238,6 +239,10 @@ export function markdownBlocks(
       const offset = at + marker!.length + space!.length;
       const ordered = /\d/.test(marker!);
       const kind = marker!.slice(-1);
+      // An item whose text starts a block (a heading, quote or list) holds
+      // that block, not text.
+      if (BLOCK.test(rest!) || /^(?:[-*+]|\d+[.)])(?:\s|$)/.test(rest!))
+        refuse("markdown outside the v1 subset", path);
       closeParagraph();
       const parent = list?.items.at(-1);
       if (parent && at >= parent.offset) {

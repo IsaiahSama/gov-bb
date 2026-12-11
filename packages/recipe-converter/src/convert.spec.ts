@@ -577,6 +577,12 @@ describe("convertRecipe", () => {
         ["steps", 0, "behaviours"],
       ],
       [
+        "step behaviours that aren't a list",
+        withStep({ ...questions!, behaviours: null }),
+        "behaviours",
+        ["steps", 0, "behaviours"],
+      ],
+      [
         "field behaviours (#264)",
         withElement({
           ref: "components/generic-text",

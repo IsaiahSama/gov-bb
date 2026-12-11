@@ -261,7 +261,11 @@ function convertRule(
 export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(field, FIELD_KEYS, at);
   // Empty behaviours are none; the rest are #264's and #265's.
-  if (field.behaviours?.length) refuse("behaviours", [...at, "behaviours"]);
+  if (
+    field.behaviours !== undefined &&
+    !(Array.isArray(field.behaviours) && field.behaviours.length === 0)
+  )
+    refuse("behaviours", [...at, "behaviours"]);
   const ui = field.ui ?? {};
   only(ui, ["width", "hideLabel", "hidden", "prefix"], [...at, "ui"], "ui.");
   const { fieldId: id, htmlType } = field;

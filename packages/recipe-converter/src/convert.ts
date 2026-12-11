@@ -183,7 +183,11 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       at,
     );
     // Empty behaviours are none, as empty processors; the rest are #264's.
-    if (step.behaviours?.length) refuse("behaviours", [...at, "behaviours"]);
+    if (
+      step.behaviours !== undefined &&
+      !(Array.isArray(step.behaviours) && step.behaviours.length === 0)
+    )
+      refuse("behaviours", [...at, "behaviours"]);
     ids.push({ stepId, id: stepId, key: stepId });
     const page = {
       id: stepId,

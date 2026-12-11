@@ -396,6 +396,12 @@ describe("convertField: the questions.ts field table", () => {
       ["behaviours"],
     ],
     [
+      "behaviours that aren't a list",
+      field("text", { behaviours: {} }),
+      "behaviours",
+      ["behaviours"],
+    ],
+    [
       "ui.indent (#264)",
       field("text", { ui: { indent: true } }),
       "ui.indent",
