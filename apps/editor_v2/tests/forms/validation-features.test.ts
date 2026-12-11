@@ -10,7 +10,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
-import { $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $turnInto, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $settings } from "../../src/forms/canvas/block-state";
 import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
@@ -290,10 +290,10 @@ test("the menu shows a rich-text message as it reads, fixed, and an expression b
         { label: "Decimal places", message: "Enter a whole year", fixed: undefined },
       ]);
       expect($expressionBoundNotes("end-year")).toEqual([
-        "Min number: more than the answer to “Start year”. The canvas keeps it, but can’t change it yet.",
+        "Min number: more than the answer to “Start year”. The canvas keeps it, but can’t change it yet. Turning on Min number adds a second limit, and both apply.",
       ]);
       expect($expressionBoundNotes("start-year")).toEqual([
-        "Max number: at most a calculation. The canvas keeps it, but can’t change it yet.",
+        "Max number: at most a calculation. The canvas keeps it, but can’t change it yet. Turning on Max number adds a second limit, and both apply.",
       ]);
       expect($expressionBoundNotes("name")).toEqual([]);
       // The Min number setting shows a literal bound only
@@ -329,23 +329,117 @@ test("resetting a rich-text message to its default replaces it with the default 
     }
   });
 
+  expect(result.diagnostics).toEqual([]);
+  // A bound on another answer names it, as v1 does; a calculation can't be named, so its wording holds either way
   expect(question(result.schema, "end-year").validation![0]).toMatchObject({
     value: { answer: "start-year" },
-    message: "End year must be more than the lowest number allowed",
+    message: ["Must be greater than ", { answer: "start-year" }],
   });
   expect(question(result.schema, "start-year").validation![0]).toMatchObject({
-    message: "Start year must be at most the highest number allowed",
+    message: "Start year is too high",
   });
   expect(question(result.schema, "name-again").validation![0]).toMatchObject({
     value: { answer: "name" },
-    message: "Your name again must match the expected answer",
+    message: ["Must equal ", { answer: "name" }],
   });
+});
+
+test("an expression bound's default wording follows v1's for each comparison, and the menu reads rich text", () => {
+  const bound = (type: "minimum" | "maximum", inclusive: boolean, value: v2.Expression) =>
+    ({ id: `${type}-${inclusive}`, type, value, inclusive, message: "" }) as const;
+
+  const defaults = nativeErrorMessages(
+    {
+      id: "end",
+      type: "question",
+      kind: "number",
+      validation: [
+        bound("minimum", true, { answer: "start" }),
+        bound("minimum", false, { answer: "start" }),
+        bound("maximum", true, { answer: "start" }),
+        bound("maximum", false, { answer: "start" }),
+        bound("minimum", false, { op: "year", args: [{ context: "today" }] }),
+        { id: "same", type: "equals", value: { answer: "start" }, message: "" },
+        {
+          id: "set",
+          type: "maxDecimalPlaces",
+          value: 0,
+          message: [{ text: "Whole", marks: ["bold"] }, { break: true }, "years"],
+        },
+      ],
+    },
+    { kind: "number", label: "End", optionCount: 0 },
+  ).map((error) => error.message);
+
+  expect(defaults).toEqual([
+    "Must be at least {start}",
+    "Must be greater than {start}",
+    "Must be at most {start}",
+    "Must be less than {start}",
+    "End is too low",
+    "Must equal {start}",
+    // A line break reads as a space, as it does in a description
+    "Whole years",
+  ]);
+});
+
+test("Turn into keeps a question's rich-text messages and its bound on another answer", () => {
+  const again = {
+    ...question(form(), "name-again"),
+    required: { value: true, message: ["Enter ", { answer: "name" }] },
+    validation: [
+      {
+        id: "max",
+        type: "maxLength",
+        value: 20,
+        message: ["Max for ", { answer: "name" }],
+      },
+      ...question(form(), "name-again").validation!,
+    ],
+  };
+
+  const definition = form();
+  // SAFETY: name-again with a rich required message and one more text rule, which the contract allows.
+  definition.steps[0]!.elements[3] = again as v2.Question;
+
+  const long = edited(() => $turnInto($input("name-again"), "long-answer"), definition);
+
+  expect(long.diagnostics).toEqual([]);
+  expect(question(long.schema, "name-again")).toEqual({ ...again, kind: "long-text" });
+
+  // Email has no character limits, so its own question
+  const email = edited(() => $turnInto($input("name-again"), "email"));
+
+  expect(email.diagnostics).toEqual([]);
+  expect(question(email.schema, "name-again")).toEqual({
+    ...question(form(), "name-again"),
+    kind: "email",
+  });
+
+  // A ref turned into another kind is an inline question: no override changes a component's kind
+  const withRef = form();
+  withRef.steps[0]!.elements.push({ type: "question", ref: "components/address", id: "home" });
+
+  const inline = edited(() => $turnInto($input("home"), "long-answer"), withRef);
+
+  expect(inline.diagnostics).toEqual([]);
+  expect(element(inline.schema, "home")).toMatchObject({
+    type: "question",
+    kind: "long-text",
+    label: "Address",
+    validation: [{ type: "minLength", value: 5 }],
+  });
+  expect(element(inline.schema, "home")).not.toHaveProperty("ref");
 });
 
 test("a plain-text message edit by rule type leaves a rich-text message alone", () => {
   const result = edited(() =>
     $updateSettings($input("end-year"), {
-      errors: { required: "Enter the end year", minimum: "Too early", maxDecimalPlaces: "Whole" },
+      errors: {
+        required: "Enter the end year",
+        minimum: "Too early",
+        maxDecimalPlaces: "Whole",
+      },
     }),
   );
 
@@ -395,6 +489,34 @@ test("decimal places and a total file size are set, changed and removed in the s
   ]);
   expect(question(removed.schema, "documents").validation!.map((rule) => rule.type)).toEqual([
     "fileTypes",
+  ]);
+});
+
+test("a limit turned on beside an expression bound with the limit's usual id gets an id of its own", () => {
+  const definition = form();
+  question(definition, "end-year").validation![0]!.id = "end-year-minimum";
+
+  const result = edited(
+    () =>
+      $updateSettings($input("end-year"), {
+        hasMinNumber: true,
+        minNumber: 1990,
+      }),
+    definition,
+  );
+
+  expect(result.diagnostics).toEqual([]);
+  expect(question(result.schema, "end-year").validation).toEqual([
+    expect.objectContaining({
+      id: "end-year-minimum",
+      value: { answer: "start-year" },
+    }),
+    expect.objectContaining({ id: "decimals" }),
+    expect.objectContaining({
+      id: "end-year-minimum-2",
+      type: "minimum",
+      value: 1990,
+    }),
   ]);
 });
 

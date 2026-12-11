@@ -184,14 +184,34 @@ const ruleLabels: Record<ValidationRule["type"], string> = {
   dateIn: "Permitted dates",
 };
 
-function ruleDefault(rule: ValidationRule, context: MessageContext): string {
+function ruleDefault(rule: ValidationRule, context: MessageContext): ValidationRule["message"] {
   const answer = context.label.trim() || "Your answer";
+
+  // A bound on another answer names it, as v1 does (form-types v2/validation.ts, note 1): "Must be greater than {it}"
+  if (
+    (rule.type === "minimum" || rule.type === "maximum" || rule.type === "equals") &&
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A bound is a literal or an expression (#272).
+    typeof rule.value === "object" &&
+    "answer" in rule.value
+  )
+    return [
+      rule.type === "equals"
+        ? "Must equal "
+        : rule.type === "minimum"
+          ? rule.inclusive === false
+            ? "Must be greater than "
+            : "Must be at least "
+          : rule.inclusive === false
+            ? "Must be less than "
+            : "Must be at most ",
+      { answer: rule.value.answer },
+    ];
 
   switch (rule.type) {
     case "integer":
       return `${answer} must be a whole number`;
     case "equals":
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- An expression bound (#272) has no literal to name.
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A calculated value (#272) has no literal to name.
       return typeof rule.value === "object"
         ? `${answer} must match the expected answer`
         : `${answer} must be ${rule.value}`;
@@ -207,17 +227,9 @@ function ruleDefault(rule: ValidationRule, context: MessageContext): string {
       return `${answer} must be ${rule.value} years or younger`;
     case "minimum":
     case "maximum":
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- An expression bound (#272), such as another answer, has no literal to name.
+      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A calculated bound (#272) has no literal to name; this reads true whether or not it's inclusive.
       if (typeof rule.value === "object")
-        return `${answer} must be ${
-          rule.type === "minimum"
-            ? rule.inclusive === false
-              ? "more than"
-              : "at least"
-            : rule.inclusive === false
-              ? "less than"
-              : "at most"
-        } the ${rule.type === "minimum" ? "lowest" : "highest"} number allowed`;
+        return `${answer} is too ${rule.type === "minimum" ? "low" : "high"}`;
 
       return rule.inclusive === false
         ? `${answer} must be ${rule.type === "minimum" ? "more" : "less"} than ${rule.value}`
@@ -301,13 +313,14 @@ const messageText = (message: RichText): string =>
         .join("");
 
 /** A message for the menu: plain text is edited, and rich text is shown as it reads, fixed. */
-const menuMessage = (message: RichText, fallback: string) => {
-  const own = isAuthoredMessage(message);
+const menuMessage = (message: RichText, fallback: RichText) => {
+  const own = isAuthoredMessage(message),
+    worded = messageText(fallback);
 
   return {
-    message: own ? messageText(message) : fallback,
-    default: fallback,
-    pinned: own && message !== fallback,
+    message: own ? messageText(message) : worded,
+    default: worded,
+    pinned: own && JSON.stringify(message) !== JSON.stringify(fallback),
     ...(Array.isArray(message) && { fixed: true as const }),
   };
 };

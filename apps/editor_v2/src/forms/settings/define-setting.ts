@@ -72,10 +72,16 @@ export function replaceRule(
     return;
   }
 
+  // A new rule's id, unless a rule has it, such as an imported expression bound (#272)
+  let id = previous?.id ?? `${draft.question.id}-${type}`;
+
+  for (let suffix = 2; !previous && validation.some((rule) => rule.id === id); suffix++)
+    id = `${draft.question.id}-${type}-${suffix}`;
+
   // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Validation rows are assembled while inputs may be incomplete; validateFormDefinition checks each final rule contract at export.
   const rule = {
     ...previous,
-    id: previous?.id ?? `${draft.question.id}-${type}`,
+    id,
     type,
     message: previous?.message ?? "",
     ...value,

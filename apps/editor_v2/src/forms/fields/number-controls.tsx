@@ -47,7 +47,8 @@ export function NumberControls({ m, a }: FieldControlsProps) {
 
 /**
  * A bound on another answer or a calculation (#272), such as an end year after the start year: the canvas has no
- * control to build one, so it says what the bound is and keeps it as it is.
+ * control to build one, so it says what the bound is and keeps it as it is. A Min or Max number set beside it is a
+ * rule of its own, so the answer must meet both.
  */
 export function $expressionBoundNotes(id: string): string[] {
   const nodes = $getRoot().getChildren();
@@ -75,7 +76,9 @@ export function $expressionBoundNotes(id: string): string[] {
             typeof rule.value === "object" && "answer" in rule.value
               ? `the answer to “${label(rule.value.answer)}”`
               : "a calculation"
-          }. The canvas keeps it, but can’t change it yet.`,
+          }. The canvas keeps it, but can’t change it yet. Turning on ${
+            rule.type === "minimum" ? "Min" : "Max"
+          } number adds a second limit, and both apply.`,
         ]
       : [],
   );
