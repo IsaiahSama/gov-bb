@@ -447,32 +447,49 @@ test("a block held in a hint or an expandable, at any depth, sits where its hold
   expect(moved(hidesWhenTwo("deep"), undefined, hinted)).toMatchObject({ blockId: "deep" });
 });
 
-test("a rule that hides a block in an expandable listed between the address and its host is refused", () => {
-  const form = worked();
+const inner = {
+  id: "more-inner",
+  type: "content" as const,
+  kind: "paragraph" as const,
+  content: "Inner",
+};
 
-  // first, middle and last name, same-address, then the expandable, then the address under same-address's "no"
-  form.steps[PERSON]!.elements.splice(4, 0, {
-    id: "more",
-    type: "content",
-    kind: "expandable",
-    content: "More",
-    config: {
-      blocks: [{ id: "more-inner", type: "content", kind: "paragraph", content: "Inner" }],
-    },
-  });
-  form.logic = [
-    ...(form.logic ?? []),
+test.each<[string, v2.FormDefinition["steps"][number]["elements"][number]]>([
+  [
+    "an expandable",
     {
-      ...hideLastName,
-      id: "hide-inner",
-      actions: [{ type: "setVisible", targets: ["more-inner"], value: false }],
+      id: "more",
+      type: "content",
+      kind: "expandable",
+      content: "More",
+      config: { blocks: [inner] },
     },
-  ];
-  expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
-  expect(formSchemaToLexical(form, govbbFormEditor).diagnostics).toEqual([
-    expect.objectContaining({ code: "native-preservation", blockId: "hide-inner" }),
-  ]);
-});
+  ],
+  [
+    "a component ref's overridden hint",
+    { type: "question", ref: "components/email", id: "more", overrides: { hint: [inner] } },
+  ],
+])(
+  "a rule that hides a block in %s listed between the address and its host is refused",
+  (_, holder) => {
+    const form = worked();
+
+    // first, middle and last name, same-address, then the holder, then the address under same-address's "no"
+    form.steps[PERSON]!.elements.splice(4, 0, holder);
+    form.logic = [
+      ...(form.logic ?? []),
+      {
+        ...hideLastName,
+        id: "hide-inner",
+        actions: [{ type: "setVisible", targets: ["more-inner"], value: false }],
+      },
+    ];
+    expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
+    expect(formSchemaToLexical(form, govbbFormEditor).diagnostics).toEqual([
+      expect.objectContaining({ code: "native-preservation", blockId: "hide-inner" }),
+    ]);
+  },
+);
 
 test("a list item a rule changes sits at its list", () => {
   expect(
