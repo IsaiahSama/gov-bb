@@ -3,6 +3,8 @@ import {
   canonicalizeRecipe,
   getRecipeVisibility,
   v2,
+  type Behaviour,
+  type Condition,
   type Primitive,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
@@ -11,6 +13,13 @@ import {
   REGISTRY_COMPONENTS_V2,
 } from "@govtech-bb/registry";
 import { contentBlocks, markdownBlocks, showHideNotices } from "./content";
+import {
+  convertCondition,
+  layout,
+  placement,
+  type Placed,
+  type Target,
+} from "./logic";
 import { convertField, only, refuse, text, type Path } from "./question";
 import { convertProcessors } from "./processors";
 import { componentRef } from "./ref";
@@ -20,8 +29,15 @@ import { componentRef } from "./ref";
  * roles, and `components/generic-*` refs as inline questions (slice S1,
  * #261); named component refs, content and markdown (S2, #262, see ref.ts
  * and content.ts); processors and catchment routing (S3, #263, see
- * processors.ts). Every other construct is refused at its path, so a recipe
- * is converted whole or not at all; later slices (#264-#267) take the rest.
+ * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
+ * see logic.ts). Every other construct is refused at its path, so a recipe
+ * is converted whole or not at all; later slices (#265-#267) take the rest.
+ *
+ * - Behaviours: v2/logic.ts table. What a `stepConditionalOn` or
+ *   `fieldConditionalOn` shows starts `visible: false`, and one rule,
+ *   `show-<first target>`, shows the targets on a page that share its
+ *   conditions, ANDed (`all`) when there are several. An `optionalIf` is a
+ *   rule `optional-<id>` setting `required: false`.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -63,6 +79,15 @@ export type Conversion = {
   definition: v2.FormDefinition;
   ids: IdMapEntry[];
   renames: Rename[];
+};
+
+// A rule to write once every question is known: its conditions with their
+// paths, and the page and elements it changes.
+type Pending = {
+  page: string;
+  conditions: [Condition, Path][];
+  action: "setVisible" | "setRequired";
+  targets: string[];
 };
 
 /** The converted definition fails the definition validator. */
@@ -124,19 +149,39 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   const ids: IdMapEntry[] = [];
   const renames: Rename[] = [];
   const fieldSteps = new Map<string, string>();
+  // The questions conditions read, by v1 field id, and the rules to write
+  // once every question is known: a condition may read a later one.
+  const targets = new Map<string, Target>();
+  const pending: Pending[] = [];
 
+  // One v1 element: its field as placement reads it, what it became, and
+  // where its behaviours sit.
+  type Converted = { field: Placed; elements: v2.Element[]; at: Path };
   const element = (
     { stepId }: { stepId: string },
     item: { ref: string; overrides?: unknown },
     at: Path,
-  ): v2.Element[] => {
+  ): Converted => {
     only(item, ["ref", "overrides"], at);
     const overrides = (item.overrides ?? {}) as Record<string, unknown>;
     const ref = item.ref as `components/${string}`;
     const at2 = [...at, "overrides"];
-    if (ref === "components/content") return contentBlocks(overrides, at2);
+    if (ref === "components/content") {
+      const { behaviours, ...rest } = overrides;
+      // Content ignores `ui.indent` (rich-text.ts), so it places nothing.
+      const field = {
+        fieldId: (overrides.fieldId as string | undefined) ?? "content",
+        htmlType: "content",
+        behaviours: behaviours as Behaviour[] | undefined,
+      };
+      return { field, elements: contentBlocks(rest, at2), at: at2 };
+    }
     if (ref === "components/show-hide" && "content" in overrides)
-      return [showHideNotices(overrides, at2)];
+      return {
+        field: { fieldId: "", htmlType: "content" },
+        elements: [showHideNotices(overrides, at2)],
+        at: at2,
+      };
     const v1 = REGISTRY_COMPONENTS[ref];
     const component = ref.startsWith("components/generic-")
       ? undefined
@@ -172,9 +217,16 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             value: String(value),
             id,
           });
-    return [
-      component ? componentRef(ref, component, question, field, at2) : question,
-    ];
+    targets.set(fieldId, { stepId, question });
+    return {
+      field,
+      elements: [
+        component
+          ? componentRef(ref, component, question, field, at2)
+          : question,
+      ],
+      at: at2,
+    };
   };
 
   const steps: v2.Page[] = recipe.steps.map((step, i) => {
@@ -193,12 +245,27 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       ],
       at,
     );
-    // Empty behaviours are none, as empty processors; the rest are #264's.
-    if (
-      step.behaviours !== undefined &&
-      !(Array.isArray(step.behaviours) && step.behaviours.length === 0)
-    )
-      refuse("behaviours", [...at, "behaviours"]);
+    // stepConditionalOn starts the page hidden and a rule shows it
+    // (logic.ts); a repeat is #265's.
+    const { behaviours = [] } = step;
+    if (!Array.isArray(behaviours)) refuse("behaviours", [...at, "behaviours"]);
+    behaviours.forEach(({ type }, j) => {
+      if (type !== "stepConditionalOn")
+        refuse(`behaviour ${type}`, [...at, "behaviours", j]);
+    });
+    const hidden = behaviours.length > 0;
+    if (hidden && [REVIEW, DECLARATION, CONFIRMATION].includes(stepId))
+      refuse(`behaviours on ${stepId}`, [...at, "behaviours"]);
+    if (hidden)
+      pending.push({
+        page: stepId,
+        conditions: behaviours.map((b, j) => [
+          b as Condition,
+          [...at, "behaviours", j],
+        ]),
+        action: "setVisible",
+        targets: [stepId],
+      });
     ids.push({ stepId, id: stepId, key: stepId });
     const page = {
       id: stepId,
@@ -227,15 +294,54 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             elements: body,
           };
     }
+    const converted = step.elements.map((item, j) =>
+      element(step, item, [...at, "elements", j]),
+    );
+    const fields = converted.map(({ field }) => field);
     const elements = [
       ...body,
-      ...step.elements.flatMap((item, j) =>
-        element(step, item, [...at, "elements", j]),
-      ),
+      ...converted.flatMap(({ field, elements, at }) => {
+        const { behaviours = [] } = field;
+        if (!Array.isArray(behaviours))
+          refuse("behaviours", [...at, "behaviours"]);
+        const of = (type: string) =>
+          behaviours.flatMap((b, j): [Condition, Path][] =>
+            b.type === type ? [[b as Condition, [...at, "behaviours", j]]] : [],
+          );
+        const show = of("fieldConditionalOn");
+        const optional = of("optionalIf");
+        // convertField refuses any other on a question; content takes only
+        // fieldConditionalOn.
+        behaviours.forEach(({ type }, j) => {
+          if (type !== "fieldConditionalOn" && field.htmlType === "content")
+            refuse(`behaviour ${type} on content`, [...at, "behaviours", j]);
+        });
+        const targets = elements.map(v2.effectiveId);
+        for (const [conditions, action] of [
+          [show, "setVisible"],
+          [optional, "setRequired"],
+        ] as const)
+          if (conditions.length)
+            pending.push({ page: stepId, conditions, action, targets });
+        const under = layout(placement(field, fields), (fieldId) =>
+          questionId(stepId, fieldId),
+        );
+        return elements.map((e) => ({
+          ...e,
+          // A question a condition shows already starts hidden.
+          ...(show.length > 0 && { visible: false }),
+          ...(under && { layout: under }),
+        })) as v2.Element[];
+      }),
     ];
     return stepId === DECLARATION
       ? { ...page, role: "declaration", elements }
-      : { ...page, role: "questions", elements };
+      : {
+          ...page,
+          role: "questions",
+          ...(hidden && { visible: false }),
+          elements,
+        };
   });
 
   if (!steps.some(({ role }) => role === "review")) {
@@ -250,6 +356,45 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         "Review all the information you have provided before submitting your application.",
       elements: [],
     });
+  }
+
+  // One rule per target and kind; several conditions are one `all` (v1
+  // ANDs them). A page's elements a condition shows together share a rule,
+  // as a content body's blocks do.
+  const logic: v2.LogicRule[] = [];
+  const shared = new Map<string, string[]>();
+  for (const { page, conditions, action, targets: ids } of pending) {
+    const [first, ...more] = conditions.map(([c, path]) => {
+      const target = targets.get(c.targetFieldId);
+      // v1 reads nothing there, so the condition is false; or, with no
+      // targetStepId, an answer this conversion doesn't hold.
+      if (!target || (c.targetStepId ?? target.stepId) !== target.stepId)
+        return refuse("a condition on no question", [...path, "targetFieldId"]);
+      return convertCondition(c, target, path);
+    });
+    const when: v2.Condition = more.length
+      ? { op: "all", conditions: [first!, ...more] }
+      : first!;
+    if (action === "setRequired") {
+      logic.push({
+        id: `optional-${ids[0]}`,
+        when,
+        actions: [{ type: action, target: ids[0]!, value: false }],
+      });
+      continue;
+    }
+    const key = `${page} ${JSON.stringify(when)}`;
+    const together = shared.get(key);
+    if (together) together.push(...ids);
+    else {
+      const rule = {
+        id: `show-${ids[0]}`,
+        when,
+        actions: [{ type: action, targets: [...ids], value: true }],
+      };
+      shared.set(key, rule.actions[0]!.targets);
+      logic.push(rule);
+    }
   }
 
   const processors = convertProcessors(recipe, ids);
@@ -269,6 +414,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       ...(contactDetails && { contact: contactDetails }),
     },
     steps,
+    ...(logic.length > 0 && { logic }),
     ...(processors.length > 0 && { processors }),
   };
   const issues = v2.validateDefinition(definition, REGISTRY_COMPONENTS_V2);

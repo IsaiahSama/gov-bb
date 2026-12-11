@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   serializeRecipe,
+  type Behaviour,
   v2,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
@@ -10,8 +11,15 @@ import {
   convertRecipe,
   InvalidConversionError,
   markdownBlocks,
+  optionId,
   UnsupportedConstructError,
 } from "@govtech-bb/recipe-converter";
+import { evaluateFormConditions } from "@govtech-bb/form-conditions";
+import {
+  evaluateLogic,
+  evaluateSubmission,
+  placeRefs,
+} from "@govtech-bb/form-runtime";
 import { REGISTRY_BLOCKS, REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import type { PhrasingContent, RootContent } from "mdast";
 import remarkGfm from "remark-gfm";
@@ -88,15 +96,17 @@ const sorted = (value: unknown): unknown =>
         )
       : value;
 
-// What a question asks, without its id and key: no `required` and
-// `required: { value: false }` ask the same, as do a file's `multiple:
-// false` and none, and a bound's `inclusive: true` and none.
+// What a question asks, without its id, key and place (the layout test
+// checks that): no `required` and `required: { value: false }` ask the
+// same, as do a file's `multiple: false` and none, and a bound's
+// `inclusive: true` and none.
 function asked(question: Loose) {
-  const { id, key, required, config, validation, ...rest } = question as {
-    required?: { value: boolean };
-    config?: Loose;
-    validation?: Loose[];
-  } & Loose;
+  const { id, key, layout, required, config, validation, ...rest } =
+    question as {
+      required?: { value: boolean };
+      config?: Loose;
+      validation?: Loose[];
+    } & Loose;
   const { multiple, ...others } = config ?? {};
   const kept =
     question.kind === "file" && multiple === false ? others : (config ?? {});
@@ -119,30 +129,179 @@ const placed = (ref: v2.ComponentRef) =>
     ref,
   ) as unknown as Loose;
 
+// The forms app's nesting: buildFieldGroups and its two helpers, copied from
+// apps/forms/src/components/form-renderer.tsx with looser types.
+type Field = {
+  id: string;
+  fieldId: string;
+  htmlType: string;
+  options?: { value: string }[];
+  behaviours?: Behaviour[];
+  ui?: { indent?: boolean };
+};
+type FieldGroup =
+  | { type: "plain"; field: Field }
+  | { type: "show-hide"; toggle: Field; controlled: Field[] }
+  | {
+      type: "option-conditional";
+      field: Field;
+      conditionalsByOption: Map<string, FieldGroup[]>;
+    };
+function supportsOptionConditionals(field: Field): boolean {
+  return (
+    field.htmlType === "radio" ||
+    field.htmlType === "select" ||
+    (field.htmlType === "checkbox" && (field.options?.length ?? 0) > 1)
+  );
+}
+function revealedOptionValue(behaviour: Behaviour): string | null {
+  if (behaviour.type !== "fieldConditionalOn" || !("value" in behaviour)) {
+    return null;
+  }
+  if (behaviour.operator === "equal" && !Array.isArray(behaviour.value)) {
+    return String(behaviour.value);
+  }
+  if (
+    behaviour.operator === "in" &&
+    Array.isArray(behaviour.value) &&
+    behaviour.value.length === 1
+  ) {
+    return String(behaviour.value[0]);
+  }
+  return null;
+}
+function buildFieldGroups(fields: Field[]): FieldGroup[] {
+  const groups: FieldGroup[] = [];
+  const controlledIds = new Set<string>();
+  for (const field of fields) {
+    if (controlledIds.has(field.id)) continue;
+    if (field.htmlType === "show-hide") {
+      const controlled = fields.filter((f) =>
+        f.behaviours?.some(
+          (b) =>
+            b.type === "fieldConditionalOn" &&
+            "targetFieldId" in b &&
+            b.targetFieldId === field.fieldId,
+        ),
+      );
+      controlled.forEach((f) => controlledIds.add(f.id));
+      groups.push({ type: "show-hide", toggle: field, controlled });
+    } else if (supportsOptionConditionals(field)) {
+      const conditionalsByOption = new Map<string, Field[]>();
+      for (const other of fields) {
+        if (controlledIds.has(other.id) || other.id === field.id) continue;
+        const optionValue = other.behaviours
+          ?.filter(
+            (b) =>
+              b.type === "fieldConditionalOn" &&
+              "targetFieldId" in b &&
+              b.targetFieldId === field.fieldId,
+          )
+          .map(revealedOptionValue)
+          .find((v) => v !== null);
+        if (optionValue != null) {
+          if (!conditionalsByOption.has(optionValue)) {
+            conditionalsByOption.set(optionValue, []);
+          }
+          conditionalsByOption.get(optionValue)!.push(other);
+          controlledIds.add(other.id);
+        }
+      }
+      if (conditionalsByOption.size > 0) {
+        groups.push({
+          type: "option-conditional",
+          field,
+          conditionalsByOption: new Map(
+            [...conditionalsByOption.entries()].map(([optVal, revealed]) => [
+              optVal,
+              buildFieldGroups(revealed),
+            ]),
+          ),
+        });
+      } else {
+        groups.push({ type: "plain", field });
+      }
+    } else {
+      groups.push({ type: "plain", field });
+    }
+  }
+  return groups;
+}
+
+// Where the app renders each field: "sh:<toggle>" or "opt:<host>:<value>"
+// for the group it sits directly in, and how many times it renders.
+function nesting(
+  groups: FieldGroup[],
+  at: Map<string, string[]>,
+  rendered: Map<string, number>,
+) {
+  const render = (field: Field, where?: string) => {
+    rendered.set(field.fieldId, (rendered.get(field.fieldId) ?? 0) + 1);
+    if (where) at.set(field.fieldId, [...(at.get(field.fieldId) ?? []), where]);
+  };
+  for (const group of groups) {
+    if (group.type === "plain") render(group.field);
+    else if (group.type === "show-hide") {
+      render(group.toggle);
+      for (const field of group.controlled)
+        render(field, `sh:${group.toggle.fieldId}`);
+    } else {
+      render(group.field);
+      for (const [value, inner] of group.conditionalsByOption) {
+        const where = `opt:${group.field.fieldId}:${value}`;
+        for (const g of inner)
+          at.set(g.type === "show-hide" ? g.toggle.fieldId : g.field.fieldId, [
+            where,
+          ]);
+        const nested = new Map<string, string[]>();
+        nesting(inner, nested, rendered);
+        for (const [fieldId, wheres] of nested) at.set(fieldId, wheres);
+      }
+    }
+  }
+}
+
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct after slice S3 (#263): behaviours (#264,
-    // #265), a cross-field rule (#266), a block, or an email to a field
-    // that isn't on the step named (#267).
+    // The rest use a construct after slice S4 (#264): a repeat or a
+    // conditional label (#265), a cross-field rule (#266), a block, or an
+    // email to a field that isn't on the step named (#267).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
+      "apply-for-funeral-director-licence",
+      "apply-for-funeral-embalmer-licence",
       "apply-for-funeral-establishment-licence",
+      "apply-for-hair-salon-licence",
+      "apply-for-hairdresser-licence",
       "barbados-secondary-entrance-exam-choice",
       "bssee-form-a-pupil-under-11-request",
       "chat-feedback",
       "cyber-security-training",
+      "digital-media-training-programme-application",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
+      "exit-survey",
+      "get-death-certificate",
+      "get-marriage-certificate",
       "mission-barbados",
       "national-assistance-grant-application",
+      "national-summer-camp-2025-registration",
       "national-summer-camp",
+      "nhs-tenants-notice-intention-purchase-freehold",
       "non-nationals-secondary-entry",
       "pathways-employability-programme-application-2026",
+      "project-protege-mentor",
+      "referral-student-support-services",
       "request-a-fire-service-inspection",
+      "request-a-presidential-visit-for-a-centenarian",
+      "reserve-society-name",
       "school-registration-fee",
       "school-uniform-grant-barbados",
+      "sell-goods-services-beach-park",
+      "seniors-recreational-activities-programme",
       "simple-three-step-form",
       "smart-stream-vendor-registration",
+      "sports-training-programme-form-schema",
       "web-design-entrepreneurs",
       "yar",
       "ydp",
@@ -184,6 +343,7 @@ describe("recipe converter over the recipe files", () => {
       "apply-for-offensive-waste-licence",
       "apply-for-restaurant-licence",
       "apply-for-swimming-pool-licence",
+      "apply-for-temporary-restaurant-permit",
       "apply-to-the-barbados-youthadvance-corps",
       "apply-to-use-a-public-area",
       "barbados-secondary-entrance-exam-choice",
@@ -227,6 +387,7 @@ describe("recipe converter over the recipe files", () => {
       "referral-student-support-services",
       "request-a-fire-service-inspection",
       "request-a-presidential-visit-for-a-centenarian",
+      "request-an-environmental-health-officer",
       "request-assistance-transportation-disabilities",
       "reserve-society-name",
       "school-registration-fee",
@@ -281,7 +442,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 34, cams: 19, "routed cams": 1 });
+    expect(kinds).toEqual({ email: 55, cams: 19, "routed cams": 5 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
@@ -289,17 +450,28 @@ describe("recipe converter over the recipe files", () => {
         .map(({ id }) => `${part.formId}: ${id}`),
     );
     expect(renamed).toEqual([
+      "apply-for-funeral-director-licence: application-type-question",
+      "apply-for-funeral-embalmer-licence: application-type-question",
+      "apply-for-hotel-licence: application-type-question",
+      "apply-for-hotel-licence: applying-for-question",
+      "apply-for-lodging-barracks-licence: application-type-question",
       "apply-for-lodging-barracks-licence: room-size-unit-question",
+      "apply-for-national-summer-camp-programme: emergency-medical-care-question",
+      "apply-for-offensive-matter-licence: applying-for-question",
+      "apply-for-offensive-waste-licence: application-type-question",
       "apply-for-offensive-waste-licence: business-activities-question",
       "apply-for-restaurant-licence: opening-hours-question",
       "apply-for-swimming-pool-licence: applying-for-question",
       "bssee-form-b-defer-examination: applicant-signature-question",
+      "camp-director-application: current-status-question",
       "community-elder-care-programme-application: social-interests-question",
+      "community-elder-care-programme-application: health-conditions-question",
       "duties-performed-exam-claim: section-b-total-question",
       "duties-performed-exam-claim: section-c-total-question",
       "duties-performed-exam-claim: section-d-total-question",
       "exit-survey: difficulty-rating-question",
       "exit-survey: clarity-rating-question",
+      "exit-survey: technical-problems-question",
       "exit-survey: areas-for-improvement-question",
       "get-birth-certificate: applying-for-yourself-question",
       "get-death-certificate: reason-for-certificate-question",
@@ -313,8 +485,12 @@ describe("recipe converter over the recipe files", () => {
       "post-office-redirection-deceased: permission-details-question",
       "referral-student-support-services: school-attendance-question",
       "referral-student-support-services: intervention-strategies-question",
+      "request-an-environmental-health-officer: operating-restaurant-question",
       "sell-goods-services-beach-park: goods-or-services-question",
+      "seniors-recreational-activities-programme: health-status-question",
       "seniors-recreational-activities-programme: programme-location-question",
+      "ydp-performing-arts-registration-2025-2026: current-status-question",
+      "youth-cultural-training-registration-2025: current-status-question",
     ]);
   });
 
@@ -389,10 +565,225 @@ describe("recipe converter over the recipe files", () => {
       });
     }
     expect(differences).toEqual([]);
-    // The rest have behaviours (#264), a conditional label (#265), a list in
-    // a one-option checkbox's label, an age bound (#266), or a lookup target
-    // that doesn't convert.
-    expect(counts).toEqual({ placed: 1411, refused: 212 });
+    // The rest have a repeat or a conditional label (#265), a condition on
+    // a question that isn't alone with them, a list in a one-option
+    // checkbox's label, an age bound (#266), or a lookup target that
+    // doesn't convert.
+    expect(counts).toEqual({ placed: 1518, refused: 105 });
+  });
+
+  // layout-parity-84 (from v2-parity-prototypes): each element of each
+  // converted part sits where the forms app's buildFieldGroups nests it.
+  it("places each element as the forms app nests it", () => {
+    const differences: string[] = [];
+    const counts: Record<string, number> = {};
+    for (const part of recipes.map(convertibleSteps)) {
+      if (part.steps.length < 2) continue;
+      const { definition, ids } = convertRecipe(part);
+      const hydrated = hydrateForm(part);
+      for (const step of hydrated.steps) {
+        const page = definition.steps.find(({ id }) => id === step.stepId)!;
+        const fields = step.elements.map((field, i) => ({
+          ...field,
+          id: `${step.stepId}_${field.fieldId}#${i}`,
+        }));
+        const app = new Map<string, string[]>();
+        const rendered = new Map<string, number>();
+        nesting(buildFieldGroups(fields), app, rendered);
+        const fieldOf = (id: string) =>
+          ids.find((entry) => entry.stepId === step.stepId && entry.id === id)
+            ?.fieldId ?? id;
+        for (const field of fields) {
+          const where = `${part.formId} ${step.stepId}.${field.fieldId}`;
+          if ((rendered.get(field.fieldId) ?? 0) > 1)
+            differences.push(`${where}: rendered twice`);
+          const id =
+            ids.find(
+              (entry) =>
+                entry.stepId === step.stepId && entry.fieldId === field.fieldId,
+            )?.id ?? field.fieldId;
+          const element = page.elements.find(
+            (e) => v2.effectiveId(e) === id,
+          ) as { layout?: v2.ComponentRef["layout"] } | undefined;
+          const under = element?.layout?.under;
+          const host =
+            under &&
+            fields.find(
+              ({ fieldId }) =>
+                fieldId ===
+                fieldOf("block" in under ? under.block : under.question),
+            );
+          // An indented field the app nests nowhere has a rail; v2 puts it
+          // under the question it reads (questions.ts).
+          const ours = !under
+            ? null
+            : "option" in under
+              ? `opt:${host?.fieldId}:${host?.options?.find((o: { value: string }) => optionId(o.value) === under.option)?.value}`
+              : host?.htmlType === "show-hide"
+                ? `sh:${host.fieldId}`
+                : `indent:${host?.fieldId}`;
+          const theirs =
+            app.get(field.fieldId)?.join(" | ") ??
+            (field.ui?.indent && field.htmlType !== "content" && ours
+              ? ours
+              : null);
+          const kind = theirs?.split(":")[0] ?? "page";
+          counts[kind] = (counts[kind] ?? 0) + 1;
+          if (ours !== theirs)
+            differences.push(`${where}: app ${theirs}, converted ${ours}`);
+        }
+      }
+    }
+    expect(differences).toEqual([]);
+    expect(counts).toEqual({ page: 1731, opt: 216, sh: 13, indent: 1 });
+  });
+
+  // v1 and v2 on the same answers, over every converted part: the pages and
+  // elements each shows, the questions each requires, and the answers each
+  // keeps on submit (v1 drops a hidden one: evaluateFormConditions'
+  // visibleValues). Answers are drawn from each question's options, and
+  // dates around the transforms' bounds, with a fixed seed.
+  it("shows, requires and submits what v1 does", () => {
+    const TODAY = "2026-10-04";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // v1 reads the clock in America/Barbados: noon there.
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00-04:00`));
+    const shift = (days: number, years = 0) => {
+      const date = new Date(`${TODAY}T00:00:00Z`);
+      date.setUTCFullYear(date.getUTCFullYear() + years);
+      date.setUTCDate(date.getUTCDate() + days);
+      return date.toISOString().slice(0, 10);
+    };
+    const DATES = [
+      ...[-1, 0, 1, 13, 14, 15, 20, 21, 22].map((d) => shift(d)),
+      ...[-1, 0, 1].map((d) => shift(d, -25)),
+      shift(0, -18),
+    ];
+    let seed = 264;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const pick = <T>(values: T[]) =>
+      values[Math.floor(random() * values.length)];
+    const answer = (q: v2.Question): unknown => {
+      switch (q.kind) {
+        case "choice": {
+          const values = q.options.map(({ value }) => value);
+          if (q.config.selection === "multiple")
+            return pick([undefined, values.filter(() => random() < 0.5)]);
+          return pick([
+            undefined,
+            ...(values.length === 1 ? [""] : []),
+            ...values,
+          ]);
+        }
+        case "boolean":
+          return pick([undefined, true, false]);
+        case "number":
+          return pick([undefined, "0", "1", "2"]);
+        case "date":
+          return pick([undefined, ...DATES]);
+        case "time":
+          return pick([undefined, "09:00"]);
+        case "text":
+        case "long-text":
+        case "email":
+        case "phone":
+        case "address-lookup":
+          return pick([undefined, "x"]);
+        default:
+          return undefined;
+      }
+    };
+    const differences: string[] = [];
+    const counts = { parts: 0, runs: 0, rules: 0 };
+    try {
+      for (const part of recipes.map(convertibleSteps)) {
+        if (part.steps.length < 2) continue;
+        const { definition, ids } = convertRecipe(part);
+        if (!definition.logic) continue;
+        counts.parts++;
+        counts.rules += definition.logic.length;
+        const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
+        const hydrated = hydrateForm(part);
+        const question = new Map(
+          placedForm.steps.flatMap(({ elements }) =>
+            elements.flatMap((e) =>
+              e.type === "question" ? [[e.id, e] as const] : [],
+            ),
+          ),
+        );
+        const idOf = (stepId: string, fieldId: string) =>
+          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
+          fieldId;
+        for (let run = 0; run < 200; run++) {
+          counts.runs++;
+          const v1: Record<string, Record<string, unknown>> = {};
+          const raw: Record<string, Record<string, unknown>> = {};
+          for (const step of hydrated.steps) {
+            v1[step.stepId] = {};
+            raw[step.stepId] = {};
+            for (const field of step.elements) {
+              const q = question.get(idOf(step.stepId, field.fieldId));
+              if (!q) continue;
+              const value = answer(q);
+              if (value === undefined) continue;
+              raw[step.stepId]![field.fieldId] = value;
+              // v1's browser stores a date as its boxes (parity.spec.ts).
+              const [year, month, day] =
+                q.kind === "date" ? String(value).split("-") : [];
+              v1[step.stepId]![field.fieldId] =
+                q.kind === "date" ? { day, month, year } : value;
+            }
+          }
+          const was = evaluateFormConditions(hydrated, v1 as never);
+          const logic = evaluateLogic(placedForm, raw, { today: TODAY });
+          const kept = evaluateSubmission(placedForm, raw, {
+            today: TODAY,
+          }).answers as Record<string, Record<string, unknown>>;
+          const theirs: string[] = [];
+          const ours: string[] = [];
+          for (const step of hydrated.steps) {
+            const page = step.stepId;
+            const shown = was.activeStepIds.has(page);
+            theirs.push(`${page} ${shown}`);
+            ours.push(`${page} ${logic.visible[page]}`);
+            const hidden = was.hiddenFieldsByInstance.get(page)?.[0];
+            const optional = was.optionalFieldsByInstance.get(page)?.[0];
+            for (const field of step.elements) {
+              const id = idOf(page, field.fieldId);
+              const at = `${page}.${field.fieldId}`;
+              const show = shown && !hidden?.has(field.fieldId);
+              theirs.push(`${at} ${show}`);
+              ours.push(`${at} ${logic.visible[page] && logic.visible[id]}`);
+              if (!show || !question.has(id)) continue;
+              theirs.push(
+                `${at} required ${field.validations?.required?.value === true && !optional?.has(field.fieldId)}`,
+              );
+              ours.push(`${at} required ${logic.required[id]}`);
+              // An empty answer ("", or no box ticked) is none in v2.
+              const value = was.visibleValues[page]?.[
+                field.fieldId as never
+              ] as unknown;
+              theirs.push(
+                `${at} kept ${value !== undefined && value !== "" && String(value) !== ""}`,
+              );
+              ours.push(`${at} kept ${field.fieldId in (kept[page] ?? {})}`);
+            }
+          }
+          const diff = theirs.filter((line, i) => line !== ours[i]);
+          if (diff.length)
+            differences.push(
+              `${part.formId} ${JSON.stringify(raw)}: ${diff.join(", ")} != ${ours.filter((line, i) => line !== theirs[i]).join(", ")}`,
+            );
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(differences.slice(0, 5)).toEqual([]);
+    expect(counts).toEqual({ parts: 48, rules: 239, runs: 9600 });
   });
 
   // The dev check on the hand-written markdown subset (#262): every body
@@ -522,8 +913,9 @@ describe("recipe converter over the recipe files", () => {
   });
 
   // The #88 fixture, hand-converted, is what the converter writes for the
-  // parts S1 and S2 convert: each page's title and role, and each element
-  // without behaviours, by what it asks or shows.
+  // parts S1 to S4 convert: each page's title, role and visibility, each
+  // element but those #265 repeats, by what it asks or shows and where, and
+  // the logic.
   it("matches the #88 fixture where it converts", () => {
     const recipe = recipes.find(
       ({ formId }) => formId === "apply-for-offensive-matter-licence",
@@ -542,15 +934,22 @@ describe("recipe converter over the recipe files", () => {
       ...rest,
       steps: recipe.steps.map(({ behaviours, ...step }) => ({
         ...step,
+        behaviours: behaviours?.filter(
+          ({ type }) => type === "stepConditionalOn",
+        ),
         elements: step.elements.filter(
-          (element) => !(element.overrides as Loose | undefined)?.behaviours,
+          (element) =>
+            !(
+              (element.overrides as Loose | undefined)?.behaviours as
+                | Behaviour[]
+                | undefined
+            )?.some(({ type }) => type === "fieldArray"),
         ),
       })),
     });
     const asks = (element: v2.Element) => {
       const question = ("ref" in element ? placed(element) : element) as Loose;
-      const { visible, layout, ...rest } = question;
-      return asked(rest);
+      return [asked(question), question.layout];
     };
     const keyOf = (element: v2.Element) =>
       element.type === "content"
@@ -583,7 +982,21 @@ describe("recipe converter over the recipe files", () => {
         expect(match, `${page.id} ${keyOf(element)}`).toBeDefined();
         expect(asks(element)).toEqual(asks(match!));
       }
+      expect(page.role === "questions" && page.visible).toEqual(
+        theirs.role === "questions" && theirs.visible,
+      );
     });
+    // The fixture names its rules by meaning, and the question its page's
+    // id is taken from `applying-for-who`. No two rules change one target,
+    // so their order doesn't matter.
+    const unnamed = ({ id, ...rule }: v2.LogicRule) =>
+      JSON.stringify(rule).replaceAll(
+        '"applying-for-question"',
+        '"applying-for-who"',
+      );
+    expect(definition.logic?.map(unnamed).sort()).toEqual(
+      fixture.logic?.map(unnamed).sort(),
+    );
   });
 });
 

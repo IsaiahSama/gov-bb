@@ -9,6 +9,7 @@ const question = (kind: string, rest: object = {}) =>
   ({ type: "question", id: "q", label: "Q", kind, ...rest }) as v2.Question;
 const opts = (...values: string[]) =>
   values.map((value) => ({ label: value, value }));
+const SHOW = { targetFieldId: "a", operator: "equal", value: "x" } as const;
 const choice = (selection: string, presentation: string, rest: object = {}) =>
   question("choice", {
     options: [
@@ -120,6 +121,19 @@ describe("convertField: the questions.ts field table", () => {
     [
       "empty behaviours → none",
       field("text", { behaviours: [] }),
+      question("text"),
+    ],
+    [
+      "fieldConditionalOn → visible: false; convertRecipe writes the rule and the indent's layout (#264)",
+      field("text", {
+        ui: { indent: true },
+        behaviours: [{ type: "fieldConditionalOn", ...SHOW }],
+      }),
+      question("text", { visible: false }),
+    ],
+    [
+      "optionalIf alone → no change; convertRecipe writes the rule (#264)",
+      field("text", { behaviours: [{ type: "optionalIf", ...SHOW }] }),
       question("text"),
     ],
     [
@@ -381,18 +395,32 @@ describe("convertField: the questions.ts field table", () => {
       ["geocodeTargets", "townFieldId"],
     ],
     [
-      "behaviours fieldConditionalOn, optionalIf (#264), fieldArray (#265)",
+      "behaviour fieldArray (#265)",
       field("text", {
         behaviours: [
-          {
-            type: "optionalIf",
-            targetFieldId: "a",
-            operator: "equals",
-            value: "x",
-          },
+          { type: "optionalIf", ...SHOW },
+          { type: "fieldArray", min: 1, max: 2 },
         ],
       }),
-      "behaviours",
+      "behaviour fieldArray",
+      ["behaviours", 1],
+    ],
+    [
+      "a condition on an isHidden field, which v1 always hides",
+      field("text", {
+        isHidden: true,
+        behaviours: [{ type: "fieldConditionalOn", ...SHOW }],
+      }),
+      "behaviours on a hidden field",
+      ["behaviours"],
+    ],
+    [
+      "a condition on a ui.hidden field",
+      field("text", {
+        ui: { hidden: true },
+        behaviours: [{ type: "optionalIf", ...SHOW }],
+      }),
+      "behaviours on a hidden field",
       ["behaviours"],
     ],
     [
@@ -402,8 +430,11 @@ describe("convertField: the questions.ts field table", () => {
       ["behaviours"],
     ],
     [
-      "ui.indent (#264)",
-      field("text", { ui: { indent: true } }),
+      "ui.indent on a field no condition shows",
+      field("text", {
+        ui: { indent: true },
+        behaviours: [{ type: "optionalIf", ...SHOW }],
+      }),
       "ui.indent",
       ["ui", "indent"],
     ],
