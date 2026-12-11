@@ -1,0 +1,287 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { $getRoot } from "lexical";
+import { v2 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
+import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { prepareNativeImport } from "../../src/host/native-form-io";
+import {
+  nativePlacementOrder,
+  nativeRoundTripDifference,
+  type AnyFormDefinition,
+  type Layout,
+} from "../../src/forms/formats/native/schema";
+import { $native } from "../../src/forms/formats/native/native-state";
+import { $hostOf } from "../../src/forms/canvas/nesting";
+
+/*
+ * An element nested under an option, or placed under a block, that the form lists further down the page than right
+ * after its host (#281). v1's buildFieldGroups nests it under its host wherever it is listed, and the recipe converter
+ * keeps v1's order: on sports-training, `institution-name` sits between `employment-status` and
+ * `employment-other-details`, which is nested under an option of `employment-status`. The canvas shows it under its
+ * option and writes it right after it, which places every element the same.
+ */
+
+const worked = (): v2.FormDefinition =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+
+const PERSON = 2;
+
+const ids = (
+  form: { steps: readonly { elements: readonly (v2.Element | object)[] }[] },
+  page = PERSON,
+) =>
+  // SAFETY: every element a page holds is a v2 element or ref, which effectiveId names.
+  form.steps[page]!.elements.map((element) => v2.effectiveId(element as v2.Element));
+
+/** The worked example with `person-last-name` listed between `person-same-address` and the address it reveals. */
+function nonAdjacent(): v2.FormDefinition {
+  const form = worked(),
+    elements = form.steps[PERSON]!.elements,
+    [last] = elements.splice(2, 1);
+
+  elements.splice(3, 0, last!);
+
+  return form;
+}
+
+function open(form: v2.FormDefinition) {
+  const imported = formSchemaToLexical(form, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  return createHeadlessEditor(govbbFormEditor, imported.state);
+}
+
+test("the fixture lists the address after an unrelated question", () => {
+  const form = nonAdjacent();
+
+  expect(ids(form)).toEqual([
+    "person-first-name",
+    "person-middle-name",
+    "person-same-address",
+    "person-last-name",
+    "person-address-line-1",
+    "person-address-line-2",
+    "person-parish",
+  ]);
+  expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
+});
+
+test("an option's question listed further down imports, shows under its option, and exports with the same placement", () => {
+  const form = nonAdjacent(),
+    editor = open(form);
+
+  try {
+    editor.read(() => {
+      const lines = $getRoot().getChildren(),
+        line1 = lines.find((node) => $native(node).question?.id === "person-address-line-1")!,
+        host = $hostOf(line1)!;
+
+      expect($native(host).question?.id).toBe("person-same-address");
+      expect($native(host).option?.id).toBe("no");
+    });
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    // The address right after what it sits under, the unrelated question after it: the same placement
+    expect(ids(exported.schema!)).toEqual([
+      "person-first-name",
+      "person-middle-name",
+      "person-same-address",
+      "person-address-line-1",
+      "person-address-line-2",
+      "person-parish",
+      "person-last-name",
+    ]);
+
+    const byId = (definition: { steps: readonly { elements: readonly object[] }[] }) =>
+      new Map(
+        definition.steps
+          .flatMap(({ elements }) => elements)
+          .map((element) => [
+            // SAFETY: every element a page holds is a v2 element or ref, which effectiveId names.
+            v2.effectiveId(element as v2.Element),
+            element,
+          ]),
+      );
+
+    expect(byId(exported.schema!)).toEqual(byId(form));
+    expect(exported.schema!.logic).toEqual(form.logic);
+    expect(nativeRoundTripDifference(form, exported.schema!)).toBeUndefined();
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("it survives the canvas's Markdown", () => {
+  const pending = prepareNativeImport(
+    JSON.stringify(nonAdjacent()),
+    govbbFormEditor,
+    govbbFormCodec,
+  );
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+});
+
+test("elements under different options of one question keep their placement", () => {
+  const form = worked(),
+    elements = form.steps[PERSON]!.elements;
+
+  // Listed after the address, which is under "no", a note under "yes": the canvas writes it before the address
+  elements.push({
+    id: "same-address-note",
+    type: "content",
+    kind: "paragraph",
+    content: "We will use the address you gave for yourself.",
+    layout: { under: { question: "person-same-address", option: "yes" } },
+  });
+  expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
+
+  const editor = open(form);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(ids(exported.schema!).slice(3)).toEqual([
+      "person-same-address",
+      "same-address-note",
+      "person-address-line-1",
+      "person-address-line-2",
+      "person-parish",
+    ]);
+    expect(nativeRoundTripDifference(form, exported.schema!)).toBeUndefined();
+  } finally {
+    editor.dispose();
+  }
+});
+
+/** A one-page form holding these elements. */
+const page = (...elements: AnyFormDefinition["steps"][number]["elements"]): AnyFormDefinition => ({
+  schemaVersion: 2,
+  id: "placement",
+  title: "Placement",
+  mode: "application",
+  locale: "en-BB",
+  timeZone: "America/Barbados",
+  settings: { visibility: "draft", hiddenAnswers: "retain" },
+  steps: [{ id: "page", role: "questions", title: "Page", elements }],
+});
+
+const text = (id: string, under?: Layout["under"]) => ({
+  id,
+  type: "question" as const,
+  kind: "text",
+  label: id,
+  ...(under && { layout: { under } }),
+});
+
+const choice = (id: string) => ({
+  ...text(id),
+  kind: "choice",
+  options: [
+    { id: "a", label: "A", value: "a" },
+    { id: "b", label: "B", value: "b" },
+  ],
+});
+
+const order = (form: AnyFormDefinition) => ids(nativePlacementOrder(form), 0);
+
+test("placement order puts each element right after its host, after the ones before it there", () => {
+  expect(
+    order(
+      page(
+        choice("status"),
+        text("institution"),
+        text("other", { question: "status", option: "b" }),
+        text("also", { question: "status", option: "b" }),
+        text("nested", { question: "other", option: "a" }),
+        text("note", { block: "institution" }),
+      ),
+    ),
+  ).toEqual(["status", "other", "nested", "also", "institution", "note"]);
+});
+
+test("placement order keeps each option's elements together, whichever is listed first", () => {
+  const listed = (...under: ("a" | "b")[]) =>
+    order(
+      page(
+        choice("status"),
+        ...under.map((option, i) => text(`${option}${i}`, { question: "status", option })),
+      ),
+    );
+
+  expect(listed("b", "a", "b")).toEqual(["status", "a1", "b0", "b2"]);
+  expect(listed("a", "b", "b")).toEqual(["status", "a0", "b1", "b2"]);
+});
+
+test("placement order leaves a page with no layout as listed", () => {
+  const form = page(text("one"), choice("two"), text("three"));
+
+  expect(nativePlacementOrder(form)).toEqual(form);
+});
+
+test("placement order tells a different placement apart", () => {
+  const before = page(
+    choice("status"),
+    text("one"),
+    text("two", { question: "status", option: "a" }),
+  );
+
+  expect(order(before)).not.toEqual(
+    order(page(text("one"), choice("status"), text("two", { question: "status", option: "a" }))),
+  );
+});
+
+test("placement order names a ref by its effective id", () => {
+  // A ref with no id is named by its component: an element under it follows it, and the rest don't
+  expect(
+    order(
+      page(
+        { type: "question", ref: "components/show-hide" },
+        text("one"),
+        text("revealed", { block: "show-hide" }),
+      ),
+    ),
+  ).toEqual(["show-hide", "revealed", "one"]);
+});
+
+test("placement order keeps an element placed under itself", () => {
+  expect(order(page(text("one"), text("loop", { block: "loop" })))).toEqual(["one", "loop"]);
+});
+
+test("a round trip that changes an element names it where the imported form lists it", () => {
+  const before = page(
+    choice("status"),
+    text("one"),
+    text("two", { question: "status", option: "a" }),
+  );
+
+  const after = page(
+    choice("status"),
+    text("two", { question: "status", option: "b" }),
+    text("one"),
+  );
+
+  expect(nativeRoundTripDifference(before, after)).toEqual({
+    path: ["steps", 0, "elements", 2, "layout", "under", "option"],
+    blockId: "two",
+  });
+  expect(nativeRoundTripDifference(before, { ...before, title: "Other" })).toEqual({
+    path: ["title"],
+  });
+});

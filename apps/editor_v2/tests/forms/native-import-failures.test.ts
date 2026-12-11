@@ -182,7 +182,14 @@ describe("native import failure isolation", () => {
     if (result.status !== "blocked") throw new Error("Lossy handler unexpectedly imported");
     expect(result.recovery.original).toBe(original);
     expect(original).toEqual(form);
-    expect(result.diagnostics.map((issue) => issue.code)).toContain("native-preservation");
+    // It names what it lost (#281)
+    expect(result.diagnostics).toContainEqual({
+      code: "native-preservation",
+      severity: "error",
+      message: "This editor cannot preserve every property of this form",
+      path: ["steps", 0, "elements", 0, "label"],
+      blockId: "name",
+    });
     expectReleased(probe, 1);
   });
 
