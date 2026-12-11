@@ -404,6 +404,58 @@ describe("recipe converter over the recipe files", () => {
     expect(counts).toEqual({ converted: 381, refused: 2 });
   });
 
+  // The same check over an enumerated grid of inline markdown around
+  // autolinks, bold, links and tokens: each input is refused, or converts
+  // as remark-gfm reads it. No randomness, so a failure names its input.
+  it("converts inline markdown as remark-gfm reads it, or refuses it", () => {
+    const prefixes = [
+      ...["", "see ", "a", "Z", "1", "é", "中", "/", "-", "_", "~", "*"],
+      ...["(", "[", '"', "'", "&", ".", ":", "x.", "**", "&amp;", "a_", "@"],
+    ];
+    const bodies = [
+      ...["https://x.gov.bb/a", "http://x.com", "HTTPS://x.gov.bb"],
+      ...["Http://x.com/a", "https://x.com/a_(b)", "https://x.com/a&amp;"],
+      ...["https://x.com/{t}", "https://x.com/a.b-c_d~e", "https://é.com"],
+      ...["a@b.com", "a.b@c.co", "_a@b.com", "a+b@c-d.com", "a@b.co.uk"],
+      ...["a@b", "a@é.com", "**bold**", "**a.**", "**a@b.com**"],
+      ...["[link](https://x.com)", "[mail](mailto:a@b.com)", "[t](tel:123)"],
+      ...["[g]({landingUrl}/g)", "{polyclinic}", "**{polyclinic}**"],
+      ...["{other}", "plain", "www.x.com", "a_b", "x&y", "中文"],
+    ];
+    const suffixes = [
+      ...["", " ok", ".", ",", ")", ".)", "'s", "'", '"', "/", "&", "é"],
+      ...["中", "_", "-", "1", "~", "*", "]", "?", "!", ":", ";", "&amp;"],
+      ...["**", "a", "Z", "(", "@", ".com"],
+    ];
+    const parser = unified().use(remarkParse).use(remarkGfm);
+    const differences: string[] = [];
+    const counts = { converted: 0, refused: 0 };
+    for (const prefix of prefixes)
+      for (const body of bodies)
+        for (const suffix of suffixes) {
+          const input = prefix + body + suffix;
+          let blocks: ReturnType<typeof markdownBlocks>;
+          try {
+            blocks = markdownBlocks(input, "body", [], 1, true);
+          } catch (error) {
+            if (!(error instanceof UnsupportedConstructError)) throw error;
+            counts.refused++;
+            continue;
+          }
+          counts.converted++;
+          const ours = JSON.stringify(blocks.map(ourBlock));
+          const remark = JSON.stringify(
+            parser.parse(input).children.map(remarkBlock),
+          );
+          if (ours !== remark)
+            differences.push(`${JSON.stringify(input)}\n${ours}\n${remark}`);
+        }
+    expect(differences).toEqual([]);
+    // 24 prefixes x 31 bodies x 30 suffixes. Pinned, so a guard that
+    // refuses more than it must shows here.
+    expect(counts).toEqual({ converted: 6188, refused: 16132 });
+  });
+
   // The #88 fixture, hand-converted, is what the converter writes for the
   // parts S1 and S2 convert: each page's title and role, and each element
   // without behaviours, by what it asks or shows.

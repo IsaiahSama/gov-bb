@@ -29,8 +29,10 @@ const POLYCLINIC = {
 
 // What markdown reads as markup, outside the patterns below. `_` is
 // emphasis only at a word's edge; `&` only as an entity. `|` may start a
-// table.
-const MARKUP = /[*`[\]<~\\{}|]|(?:^|\W)_|_(?:\W|$)|&#?\w+;|www\./;
+// table. An `@` or a URL scheme the autolinks below don't take may still be
+// one to remark-gfm.
+const MARKUP =
+  /[*`[\]<~\\{}|@]|(?:^|\W)_|_(?:\W|$)|&#?\w+;|www\.|[Hh][Tt][Tt][Pp][Ss]?:/;
 const INLINE = new RegExp(
   [
     /\*\*([^*]+)\*\*/.source, // bold
@@ -58,17 +60,19 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
     plain(line.slice(at, m.index));
     at = m.index + m[0].length;
     const [, bold, label, href, url, email, token] = m;
+    // remark leaves `**` that touches a letter or digit (in any script) as
+    // text when the bold's edge is punctuation.
+    if (
+      bold !== undefined &&
+      (/[\p{L}\p{N}]$/u.test(line.slice(0, m.index)) ||
+        /^[\p{L}\p{N}]/u.test(line.slice(at)))
+    )
+      refuse("markdown inside bold", path);
     if (bold === "{polyclinic}" && tokens)
       parts.push({ ...POLYCLINIC, marks: ["bold"] });
     else if (bold !== undefined) {
-      // remark links a URL or an email inside bold, and leaves `**` that
-      // touches a word as text when the bold's edge is punctuation.
-      if (
-        MARKUP.test(bold) ||
-        /^\s|\s$|@|http/.test(bold) ||
-        /\w$/.test(line.slice(0, m.index)) ||
-        /^\w/.test(line.slice(at))
-      )
+      // remark links a URL or an email inside bold.
+      if (MARKUP.test(bold) || /^\s|\s$|@|http/.test(bold))
         refuse("markdown inside bold", path);
       parts.push({ text: bold, marks: ["bold"] });
     } else if (label !== undefined && href !== undefined) {
@@ -83,12 +87,15 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
         parts.push({ link: href, content: label });
       else refuse(`link to ${href}`, path);
     } else if (url !== undefined) {
-      // GFM's URL can hold balanced `()`, and `{` is a token v1 left as is.
-      if (/[(){}]/.test(url)) refuse(`link to ${url}`, path);
+      // GFM's URL can hold balanced `()`, `{` is a token v1 left as is, and
+      // remark ends a URL before a trailing entity.
+      if (/[(){}]|&#?\w+(?:;|$)/.test(url)) refuse(`link to ${url}`, path);
       parts.push({ link: url, content: url });
-    } else if (email !== undefined)
+    } else if (email !== undefined) {
+      // remark doesn't link an email that ends in `-`, `_` or a digit.
+      if (/[-_\d]$|^_/.test(email)) refuse(`link to ${email}`, path);
       parts.push({ link: `mailto:${email}`, content: email });
-    else if (token === "polyclinic" && tokens) parts.push({ ...POLYCLINIC });
+    } else if (token === "polyclinic" && tokens) parts.push({ ...POLYCLINIC });
     else refuse(`{${token}}`, path);
   }
   plain(line.slice(at));

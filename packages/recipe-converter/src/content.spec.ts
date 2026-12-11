@@ -166,6 +166,7 @@ describe("markdownBlocks", () => {
     ["a URL in bold", "**https://x.com**", "markdown inside bold"],
     ["bold that ends against a word", "**foo.**bar", "markdown inside bold"],
     ["bold that starts against a word", "a**.b**", "markdown inside bold"],
+    ["bold that ends against a letter", "**a.**é", "markdown inside bold"],
     [
       "a quote after an item",
       "- item\n> quote",
@@ -184,6 +185,41 @@ describe("markdownBlocks", () => {
     ["a URL then ~", "go https://x.com/a~", "markdown outside the v1 subset"],
     ["a URL then *", "go https://x.com/a*", "markdown outside the v1 subset"],
     ["a URL then ]", "go https://x.com/a]", "markdown outside the v1 subset"],
+    // An @ or a URL scheme ours leaves as text, which remark may link.
+    ["an email then 's", "a@b.com's office", "markdown outside the v1 subset"],
+    ['an email then "', 'a@b.com"', "markdown outside the v1 subset"],
+    ["an email then /", "a@b.com/x", "markdown outside the v1 subset"],
+    ["an email then &", "a@b.com&", "markdown outside the v1 subset"],
+    [
+      "an email then a non-ASCII letter",
+      "a@b.comé",
+      "markdown outside the v1 subset",
+    ],
+    ["an email after /", "see /a@b.com", "markdown outside the v1 subset"],
+    [
+      "an email remark starts mid-word",
+      "see /a.b@c.co",
+      "markdown outside the v1 subset",
+    ],
+    [
+      "an upper-case scheme",
+      "HTTPS://x.gov.bb",
+      "markdown outside the v1 subset",
+    ],
+    [
+      "a URL glued to a word",
+      "foohttps://x.com",
+      "markdown outside the v1 subset",
+    ],
+    // remark links none of these as written.
+    ["an email ending in -", "a@b.com-", "link to a@b.com-"],
+    ["an email ending in _", "a@b.com_", "link to a@b.com_"],
+    ["an email ending in a digit", "a@b.com1", "link to a@b.com1"],
+    [
+      "a URL ending in an entity",
+      "https://x.com/a&amp;",
+      "link to https://x.com/a&amp",
+    ],
     // An item's text that starts a block holds that block (remark-gfm).
     ...[
       "- # Heading",
@@ -266,23 +302,6 @@ describe("markdownBlocks", () => {
     ).toThrow(
       expect.objectContaining({ construct: "link to {landingUrl}/a{b}" }),
     );
-  });
-
-  it("keeps an email after / as text, as remark-gfm does", () => {
-    expect(markdownBlocks("see /a@b.com", "x", [])[0]).toMatchObject({
-      content: "see /a@b.com",
-    });
-  });
-
-  it("keeps a URL glued to a word as text, as GFM does", () => {
-    expect(markdownBlocks("foohttps://x.com", "x", [])).toEqual([
-      {
-        id: "x",
-        type: "content",
-        kind: "paragraph",
-        content: "foohttps://x.com",
-      },
-    ]);
   });
 });
 
