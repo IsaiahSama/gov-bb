@@ -1249,6 +1249,37 @@ describe("convertRecipe: repeats and conditional text", () => {
       "conditionalTitle in a repeat",
       ["steps", 0, "conditionalTitle"],
     ],
+    [
+      "a conditionalTitle reading a later page's question, which v1 reads even when that page is hidden",
+      [
+        {
+          stepId: "a",
+          title: "Static",
+          conditionalTitle: [{ ...is("later", "yes"), title: "Switched" }],
+          elements: [radio("gate")],
+        },
+        {
+          stepId: "b",
+          title: "B",
+          behaviours: [
+            {
+              type: "stepConditionalOn",
+              targetStepId: "a",
+              ...is("gate", "yes"),
+            },
+          ],
+          elements: [radio("later")],
+        },
+      ] as Step[],
+      "conditional text on a question after it",
+      ["steps", 0, "conditionalTitle", 0, "targetFieldId"],
+    ],
+    [
+      "a repeatable max below its min",
+      [{ ...alone, behaviours: [{ type: "repeatable", min: 2, max: 1 }] }],
+      "repeatable min 2 max 1",
+      ["steps", 0, "behaviours", 0],
+    ],
   ])("refuses %s", (_, steps, construct, path) => {
     expect(() => convertRecipe(form(...steps))).toThrow(
       expect.objectContaining({

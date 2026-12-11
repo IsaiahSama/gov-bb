@@ -463,6 +463,12 @@ describe("convertField: the questions.ts field table", () => {
       ["behaviours", 0],
     ],
     [
+      "a fieldArray with no max, where v1 can't add an input",
+      field("text", { behaviours: [{ type: "fieldArray", min: 1 }] }),
+      "fieldArray min 1 max undefined",
+      ["behaviours", 0],
+    ],
+    [
       "a second fieldArray",
       field("text", {
         behaviours: [

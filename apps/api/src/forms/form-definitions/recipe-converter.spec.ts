@@ -754,7 +754,14 @@ describe("recipe converter over the recipe files", () => {
       }
     };
     const differences: string[] = [];
-    const counts = { parts: 0, runs: 0, rules: 0, entries: 0, texts: 0 };
+    const counts = {
+      parts: 0,
+      runs: 0,
+      rules: 0,
+      entries: 0,
+      texts: 0,
+      limits: 0,
+    };
     try {
       for (const part of recipes.map(convertibleSteps)) {
         if (part.steps.length < 2) continue;
@@ -812,9 +819,18 @@ describe("recipe converter over the recipe files", () => {
               [v1[step.stepId], raw[step.stepId]] = entry();
               continue;
             }
-            // A repeat's entries: none sent, an empty list, one, two, and
-            // its max (#265).
-            const count = pick([undefined, 0, 1, 2, repeat.max ?? 3]);
+            // A repeat's entries: none sent, an empty list, one, two, its
+            // max, and one more. A max past 10 is drawn as 10, which keeps
+            // a 5000-entry repeat inside the test's time (#265).
+            const max = Math.min(repeat.max ?? 3, 10);
+            const count = pick([
+              undefined,
+              0,
+              1,
+              2,
+              max,
+              ...(max < 10 ? [max + 1] : []),
+            ]);
             if (count === undefined) continue;
             const entries = Array.from({ length: count }, entry);
             v1[step.stepId] = entries.map(([theirs]) => theirs);
@@ -841,7 +857,8 @@ describe("recipe converter over the recipe files", () => {
             }
             // A repeat's entries, each judged on its own; else the page as
             // the one entry. A hidden page keeps none.
-            const repeat = repeats.has(page);
+            const bounds = repeats.get(page);
+            const repeat = bounds !== undefined;
             const entries = repeat ? (logic.entries[page] ?? []) : [logic];
             const keptOf = (i: number) =>
               ((repeat
@@ -853,6 +870,18 @@ describe("recipe converter over the recipe files", () => {
               theirs.push(`${page} entries ${length(was.visibleValues[page])}`);
               ours.push(`${page} entries ${length(kept[page])}`);
               counts.entries += entries.length;
+              // v1's API checks min on a shown page whose key was sent, and
+              // max past min(max, 500) on any page; v2 checks both on a
+              // shown page (evaluate-submission.ts).
+              const sent = raw[page];
+              if (shown && Array.isArray(sent)) {
+                const n = sent.length;
+                theirs.push(
+                  `${page} count ${n < bounds.min ? "below-min" : n > Math.min(bounds.max ?? Infinity, 500) ? "above-max" : "ok"}`,
+                );
+                ours.push(`${page} count ${logic.counts[page] ?? "ok"}`);
+                if (logic.counts[page]) counts.limits++;
+              }
             }
             entries.forEach((state, i) => {
               const hidden = was.hiddenFieldsByInstance.get(page)?.[i];
@@ -919,8 +948,9 @@ describe("recipe converter over the recipe files", () => {
       parts: 50,
       rules: 387,
       runs: 10000,
-      entries: 223556,
-      texts: 879,
+      entries: 13262,
+      texts: 884,
+      limits: 979,
     });
   });
 
