@@ -353,15 +353,19 @@ const enter = (place: () => void, typed?: string) => () => {
 /** The words of each block a callout or an expandable holds, in order. */
 const heldWords = (form: AnyFormDefinition | null, id: string) =>
   // SAFETY: every form here passed validateFormDefinition, so the content blocks are the contract's
-  (form as v2.FormDefinition).steps[5]!.elements.flatMap((e) =>
-    e.id === id && e.type === "content" && (e.kind === "callout" || e.kind === "expandable")
-      ? (e.config?.blocks ?? []).map((block) => JSON.stringify(block.content))
-      : [],
+  (form as v2.FormDefinition).steps.flatMap(({ elements }) =>
+    elements.flatMap((e) =>
+      e.id === id && e.type === "content" && (e.kind === "callout" || e.kind === "expandable")
+        ? (e.config?.blocks ?? []).map((block) => JSON.stringify(block.content))
+        : [],
+    ),
   );
 
-/** The blocks placed under another on the page: a line the canvas failed to hold would be one more. */
+/** The blocks placed under another: a line the canvas failed to hold would be one more. */
 const placedIds = (form: AnyFormDefinition | null) =>
-  form!.steps[5]!.elements.flatMap((e) => ("layout" in e && e.layout ? [e.id] : []));
+  form!.steps.flatMap(({ elements }) =>
+    elements.flatMap((e) => ("layout" in e && e.layout ? [e.id] : [])),
+  );
 
 /** The kind of each block a callout or an expandable holds, in order. */
 const heldKinds = (form: AnyFormDefinition | null, id: string) =>
@@ -417,7 +421,8 @@ test.each([
 );
 
 test.each([
-  ["callout", "renewal-warning"],
+  ["warning callout", "renewal-warning"],
+  ["inset callout", "address-note"],
   ["expandable", "more"],
 ])(
   "a line the author adds with Enter at the end of a %s's own text is held first (#273)",
