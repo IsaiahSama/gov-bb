@@ -403,6 +403,9 @@ importers:
       '@types/markdown-it':
         specifier: ^14.1.2
         version: 14.1.2
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
       '@types/multer':
         specifier: ^1.4.12
         version: 1.4.13
@@ -418,12 +421,21 @@ importers:
       aws-sdk-client-mock:
         specifier: ^4.1.0
         version: 4.1.0
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1
+      remark-parse:
+        specifier: ^11.0.0
+        version: 11.0.0
       supertest:
         specifier: ^7.2.2
         version: 7.2.2(supports-color@7.2.0)
       tsconfig-paths:
         specifier: ^4.2.0
         version: 4.2.0
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
       unplugin-swc:
         specifier: ^1.5.9
         version: 1.5.9(@swc/core@1.16.13)(rollup@4.62.2)

@@ -1,4 +1,5 @@
 import { v2, type Primitive } from "@govtech-bb/form-types";
+import { markdownBlocks } from "./content";
 
 /*
  * One v1 field, as `applyFieldOverrides` hydrates a `components/generic-*`
@@ -39,8 +40,14 @@ export function only(
 /** v1 plain text renders as React text: whitespace runs show as one space. */
 export const text = (s: string) => s.replace(/\s+/g, " ").trim();
 
-// A one-option checkbox's option label is markdown in v1. Rich text is #262's.
-const MARKDOWN = /[*_`[\]<>\\~#|&\n]|https?:|www\.|@|^\s*(?:[-+]|\d+[.)])\s/;
+// A one-option checkbox's option label is markdown in v1 (remark-gfm). It
+// converts when it is one paragraph: v2's option label is inline rich text.
+function markdownLabel(label: string, path: Path): v2.RichText {
+  const [block, ...rest] = markdownBlocks(label, "label", path);
+  if (rest.length || block?.kind !== "paragraph")
+    return refuse("markdown in a one-option checkbox's label", path);
+  return block.content;
+}
 
 /**
  * An option's id (A4): its value, or for a value that isn't kebab-case, a
@@ -58,6 +65,15 @@ export const optionId = (value: string) =>
         .replace(/^-+|-+$/g, "")
         .replace(/^(\d+)-(.*)$/, "$2-$1");
 
+/** The message v1 shows when a required field is empty. */
+export const requiredMessage = (field: Primitive) =>
+  text(
+    field.validations?.required?.error ??
+      (field.htmlType === "date"
+        ? `Enter ${asPhrase(text(field.label))}`
+        : "This field is required"),
+  );
+
 // v1's date wording lowercases a label mid-sentence (validate-date.ts).
 const asPhrase = (label: string) =>
   /^[A-Z][a-z]/.test(label)
@@ -73,6 +89,9 @@ const KINDS: Partial<Record<Primitive["htmlType"], v2.Question["kind"]>> = {
   date: "date",
   time: "time",
   file: "file",
+  "address-lookup": "address-lookup",
+  "opening-hours": "opening-hours",
+  "show-hide": "boolean",
 };
 const PRESENTATIONS: Partial<
   Record<
@@ -102,6 +121,7 @@ const FIELD_KEYS = [
   "mask",
   "step",
   "ui",
+  "geocodeTargets",
 ];
 
 const MB = 1_048_576;
@@ -139,6 +159,9 @@ function convertRule(
         return ["equals", { value: value.slice(1, -1) }, "Invalid format"];
       // A number's pattern, and jobstart's text years, become number rules
       // (#266).
+      // A two-decimals check on a number sees the number (money-bds).
+      if (htmlType === "number" && value === "^-?\\d+(\\.\\d{1,2})?$")
+        return ["maxDecimalPlaces", { value: 2 }, "Invalid format"];
       if (htmlType === "number" || value === "^[0-9]{4}$")
         refuse(`pattern ${String(value)} on ${htmlType}`, path);
       return ["pattern", { pattern: value, flags: "u" }, "Invalid format"];
@@ -237,7 +260,7 @@ function convertRule(
 export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(field, FIELD_KEYS, at);
   const ui = field.ui ?? {};
-  only(ui, ["width", "hideLabel", "hidden"], [...at, "ui"], "ui.");
+  only(ui, ["width", "hideLabel", "hidden", "prefix"], [...at, "ui"], "ui.");
   const { fieldId: id, htmlType } = field;
   const label = text(field.label);
   if (ui.hidden) {
@@ -260,9 +283,10 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
     const oneTick = htmlType === "checkbox" && field.options?.length === 1;
     const option = (o: { label: string; value: string }, path: Path) => {
       only(o, ["label", "value", "disabled"], path);
-      if (oneTick && MARKDOWN.test(o.label))
-        refuse("markdown in a one-option checkbox's label", [...path, "label"]);
-      return { id: optionId(o.value), label: text(o.label), value: o.value };
+      const label = oneTick
+        ? markdownLabel(o.label, [...path, "label"])
+        : text(o.label);
+      return { id: optionId(o.value), label, value: o.value };
     };
     let options: v2.Option[];
     if (presentation === "accordion") {
@@ -326,6 +350,22 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
   if (field.step !== undefined)
     config[htmlType === "time" ? "stepSeconds" : "step"] = field.step;
   if (field.multiple) config.multiple = true;
+  if (ui.prefix) config.prefix = ui.prefix;
+  if (field.geocodeTargets) {
+    const { line2FieldId, parishFieldId, coordinatesFieldId, ...rest } =
+      field.geocodeTargets;
+    only(rest, [], [...at, "geocodeTargets"], "geocodeTargets.");
+    config.targets = {
+      ...(line2FieldId && { line2: line2FieldId }),
+      ...(parishFieldId && { parish: parishFieldId }),
+      ...(coordinatesFieldId && { coordinates: coordinatesFieldId }),
+    };
+  }
+  // A show-hide has no review row, as in v1 (questions.ts).
+  if (htmlType === "show-hide") {
+    config.presentation = "disclosure";
+    q.review = false;
+  }
   if (Object.keys(config).length) q.config = config;
 
   const { required, ...rules } = field.validations ?? {};
@@ -334,12 +374,7 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
     if (required.value !== false)
       q.required = {
         value: true,
-        message: text(
-          required.error ??
-            (htmlType === "date"
-              ? `Enter ${asPhrase(label)}`
-              : "This field is required"),
-        ),
+        message: requiredMessage(field),
       };
   }
   const validation = Object.entries(rules).flatMap(([type, config]) => {

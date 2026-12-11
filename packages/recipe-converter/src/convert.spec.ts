@@ -10,8 +10,8 @@ import {
   UnsupportedConstructError,
 } from "./index";
 
-// No recipe in the repo uses only S1's constructs (every one has processors,
-// a named component ref or behaviours), so this minimal fixture stands in.
+// No recipe in the repo uses only S1's and S2's constructs (every one has
+// processors or behaviours), so this minimal fixture stands in.
 const recipe = (rest: Partial<ServiceContractRecipe> = {}) =>
   ({
     formId: "apply-for-a-thing",
@@ -289,6 +289,152 @@ describe("convertRecipe", () => {
     });
   });
 
+  // S2 (#262): a body, content refs, a named ref and a show-hide of notices.
+  it("converts content and named component refs", () => {
+    const [, declaration, confirmation] = recipe().steps;
+    const contact = {
+      stepId: "contact",
+      title: "Contact",
+      markdownContent:
+        "## Before you start\n\nCall **{polyclinic}** or see [the guide](https://example.gov.bb).",
+      elements: [
+        {
+          ref: "components/content",
+          overrides: {
+            fieldId: "note",
+            variant: "warning",
+            content: "Read this.\n\nAnd this.",
+          },
+        },
+        {
+          ref: "components/email",
+          overrides: { fieldId: "contact-email", label: "Your email" },
+        },
+        {
+          ref: "components/show-hide",
+          overrides: {
+            fieldId: "more",
+            label: "Why we ask",
+            content: "- One\n- Two",
+          },
+        },
+      ],
+    };
+    const steps = [
+      contact,
+      declaration!,
+      { ...confirmation!, markdownContent: "We will email you." },
+    ] as ServiceContractRecipe["steps"];
+    const { definition, ids } = convertRecipe(recipe({ steps }));
+    expect(definition.steps[0]!.elements).toEqual([
+      {
+        id: "contact-content",
+        type: "content",
+        kind: "heading",
+        content: "Before you start",
+        config: { level: 2 },
+      },
+      {
+        id: "contact-content-2",
+        type: "content",
+        kind: "paragraph",
+        content: [
+          "Call ",
+          {
+            context: "polyclinic",
+            marks: ["bold"],
+            fallback: "your local polyclinic",
+          },
+          " or see ",
+          { link: "https://example.gov.bb", content: "the guide" },
+          ".",
+        ],
+      },
+      {
+        id: "note",
+        type: "content",
+        kind: "callout",
+        content: "Read this.",
+        config: {
+          tone: "warning",
+          blocks: [
+            {
+              id: "note-2",
+              type: "content",
+              kind: "paragraph",
+              content: "And this.",
+            },
+          ],
+        },
+      },
+      {
+        type: "question",
+        ref: "components/email",
+        id: "contact-email",
+        overrides: { label: "Your email" },
+      },
+      {
+        id: "more",
+        type: "content",
+        kind: "expandable",
+        content: "Why we ask",
+        config: {
+          blocks: [
+            {
+              id: "more-2",
+              type: "content",
+              kind: "list",
+              content: "",
+              config: {
+                items: [
+                  { id: "item-1", content: "One" },
+                  { id: "item-2", content: "Two" },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    expect(definition.steps.at(-1)!.elements).toEqual([
+      {
+        id: "submission-confirmation-content",
+        type: "content",
+        kind: "paragraph",
+        content: "We will email you.",
+      },
+    ]);
+    // Content has no answer, so no key.
+    expect(ids.map((entry) => entry.id)).not.toContain("note");
+  });
+
+  it("gives money its step and two decimals (owner decision on #31)", () => {
+    const [, declaration, confirmation] = recipe().steps;
+    const pay = {
+      stepId: "pay",
+      title: "Pay",
+      elements: [
+        {
+          ref: "components/generic-number",
+          overrides: { fieldId: "current-salary", label: "Salary" },
+        },
+      ],
+    };
+    const { definition } = convertRecipe(
+      recipe({
+        formId: "application-for-job-letter-ministry-of-education",
+        steps: [
+          pay,
+          declaration!,
+          confirmation!,
+        ] as ServiceContractRecipe["steps"],
+      }),
+    );
+    expect(definition.steps[0]!.elements[0]).toMatchObject({
+      config: { step: 0.01 },
+    });
+  });
+
   describe("refuses a later slice's construct at its path", () => {
     const [questions, declaration, confirmation] = recipe().steps;
     const withStep = (step: object) =>
@@ -324,7 +470,7 @@ describe("convertRecipe", () => {
         ["meta", "foo"],
       ],
       [
-        "an element on the confirmation page (#262)",
+        "an element on the confirmation page (no recipe has one)",
         recipe({
           steps: [
             questions!,
@@ -335,7 +481,7 @@ describe("convertRecipe", () => {
         ["steps", 1, "elements"],
       ],
       [
-        "an element on check-your-answers (#262)",
+        "an element on check-your-answers (no recipe has one)",
         recipe({
           steps: [
             questions!,
@@ -351,9 +497,9 @@ describe("convertRecipe", () => {
         ["steps", 1, "elements"],
       ],
       [
-        "a named component ref (#262)",
-        withElement({ ref: "components/confirmation" }),
-        "components/confirmation",
+        "a ref the registry doesn't have",
+        withElement({ ref: "components/nope" }),
+        "components/nope",
         ["steps", 0, "elements", 0, "ref"],
       ],
       [
@@ -363,9 +509,9 @@ describe("convertRecipe", () => {
         ["steps", 0, "elements", 0, "ref"],
       ],
       [
-        "markdownContent (#262)",
-        withStep({ ...questions!, markdownContent: "# Hi" }),
-        "markdownContent",
+        "markdown outside the subset (#262)",
+        withStep({ ...questions!, markdownContent: "> Hi" }),
+        "markdown outside the v1 subset",
         ["steps", 0, "markdownContent"],
       ],
       [

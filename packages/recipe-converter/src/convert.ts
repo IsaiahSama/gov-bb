@@ -10,13 +10,16 @@ import {
   REGISTRY_COMPONENTS,
   REGISTRY_COMPONENTS_V2,
 } from "@govtech-bb/registry";
+import { contentBlocks, markdownBlocks, showHideNotices } from "./content";
 import { convertField, only, refuse, text, type Path } from "./question";
+import { componentRef } from "./ref";
 
 /*
- * A v1 recipe to a v2 form definition (#31, slice S1 #261): the form shell,
- * pages and their roles, and `components/generic-*` refs as inline
- * questions. Every other construct is refused at its path, so a recipe is
- * converted whole or not at all; later slices (#262-#267) take the rest.
+ * A v1 recipe to a v2 form definition (#31): the form shell, pages and their
+ * roles, and `components/generic-*` refs as inline questions (slice S1,
+ * #261); named component refs, content and markdown (S2, #262, see ref.ts
+ * and content.ts). Every other construct is refused at its path, so a recipe
+ * is converted whole or not at all; later slices (#263-#267) take the rest.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -28,6 +31,9 @@ import { convertField, only, refuse, text, type Path } from "./question";
  *   that equals its step's id becomes `${fieldId}-question`, keeping the
  *   field id as its key (owner decision, 11 Dec 2026). An option value that
  *   isn't kebab-case gets a kebab-case id (A4) and keeps its value.
+ * - Money (owner decision on #31, 10 Dec 2026): every money question gets
+ *   `step: 0.01`. `components/money-bds` has it; MONEY names the inline
+ *   ones, which v1 doesn't mark.
  * - The result passes `validateDefinition` against `REGISTRY_COMPONENTS_V2`,
  *   or the conversion throws, and is in canonical key order.
  */
@@ -69,6 +75,20 @@ export class InvalidConversionError extends Error {
   }
 }
 
+// The inline money questions, by form (owner decision on #31).
+const MONEY: Readonly<Record<string, readonly string[]>> = {
+  "application-for-job-letter-ministry-of-education": ["current-salary"],
+  "community-elder-care-programme-application": ["income-source-amount"],
+  "duties-performed-exam-claim": [
+    "section-b-total",
+    "section-c-total",
+    "section-d-total",
+    "claim-amount",
+  ],
+  "home-care-programme-services": ["other-income-source-amount"],
+  "statement-of-travelling-form": ["passenger-subtotal", "total-claimed"],
+};
+
 const REVIEW = "check-your-answers";
 const DECLARATION = "declaration";
 const CONFIRMATION = "submission-confirmation";
@@ -99,15 +119,23 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     { stepId }: { stepId: string },
     item: { ref: string; overrides?: unknown },
     at: Path,
-  ): v2.Question => {
+  ): v2.Element[] => {
     only(item, ["ref", "overrides"], at);
-    const component = item.ref.startsWith("components/generic-")
-      ? REGISTRY_COMPONENTS[item.ref as `components/${string}`]
-      : undefined;
-    if (!component) return refuse(item.ref, [...at, "ref"]);
+    const overrides = (item.overrides ?? {}) as Record<string, unknown>;
+    const ref = item.ref as `components/${string}`;
+    const at2 = [...at, "overrides"];
+    if (ref === "components/content") return contentBlocks(overrides, at2);
+    if (ref === "components/show-hide" && "content" in overrides)
+      return [showHideNotices(overrides, at2)];
+    const v1 = REGISTRY_COMPONENTS[ref];
+    const component = ref.startsWith("components/generic-")
+      ? undefined
+      : REGISTRY_COMPONENTS_V2[ref];
+    if (!v1 || (!component && !ref.startsWith("components/generic-")))
+      return refuse(item.ref, [...at, "ref"]);
     const field: Primitive = applyFieldOverrides(
-      component,
-      (item.overrides ?? {}) as Parameters<typeof applyFieldOverrides>[1],
+      v1,
+      overrides as Parameters<typeof applyFieldOverrides>[1],
     );
     const { fieldId } = field;
     // Keys for a field id on two steps are #7's (#267).
@@ -115,7 +143,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       refuse("field id on two steps", [...at, "overrides", "fieldId"]);
     fieldSteps.set(fieldId, stepId);
 
-    let question = convertField(field, [...at, "overrides"]);
+    let question = convertField(field, at2);
+    if (question.kind === "number" && MONEY[recipe.formId]?.includes(fieldId))
+      question = { ...question, config: { ...question.config, step: 0.01 } };
     if (question.id === stepId) {
       question = { ...question, id: `${fieldId}-question`, key: fieldId };
       renames.push({ what: "question", stepId, fieldId, id: question.id });
@@ -131,7 +161,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             value: String(value),
             id,
           });
-    return question;
+    return [
+      component ? componentRef(ref, component, question, field, at2) : question,
+    ];
   };
 
   const steps: v2.Page[] = recipe.steps.map((step, i) => {
@@ -144,6 +176,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         "title",
         "description",
         "elements",
+        "markdownContent",
         ...(stepId === CONFIRMATION ? ["hideReferenceNumber"] : []),
       ],
       at,
@@ -154,21 +187,31 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       title: text(step.title),
       ...(step.description && { description: text(step.description) }),
     };
+    // A body renders before the elements (pages.ts).
+    const body = step.markdownContent
+      ? markdownBlocks(step.markdownContent, `${stepId}-content`, [
+          ...at,
+          "markdownContent",
+        ])
+      : [];
     if (stepId === REVIEW || stepId === CONFIRMATION) {
       if (step.elements.length)
         refuse(`elements on ${stepId}`, [...at, "elements"]);
       return stepId === REVIEW
-        ? { ...page, role: "review", elements: [] }
+        ? { ...page, role: "review", elements: body }
         : {
             ...page,
             role: "confirmation",
             ...(step.hideReferenceNumber && { hideReferenceNumber: true }),
-            elements: [],
+            elements: body,
           };
     }
-    const elements = step.elements.map((item, j) =>
-      element(step, item, [...at, "elements", j]),
-    );
+    const elements = [
+      ...body,
+      ...step.elements.flatMap((item, j) =>
+        element(step, item, [...at, "elements", j]),
+      ),
+    ];
     return stepId === DECLARATION
       ? { ...page, role: "declaration", elements }
       : { ...page, role: "questions", elements };
