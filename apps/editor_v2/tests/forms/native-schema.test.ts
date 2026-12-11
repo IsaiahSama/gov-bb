@@ -408,10 +408,17 @@ describe("native definition structural validation", () => {
             kind: "paragraph",
             content: [{ link: { context: "landingUrl", path: "/help" }, content: "Help" }],
           },
+          {
+            id: "nested",
+            type: "content",
+            kind: "list",
+            content: "",
+            config: { items: [{ id: "a", content: "A", items: [{ id: "b", content: "B" }] }] },
+          },
         );
       }),
     ).toEqual([
-      ["steps", 2, "elements", 0, "config", "items"],
+      // The canvas keeps list items read from a context, and an item's own items (#271)
       ["steps", 2, "elements", 1, "config", "blocks"],
       ["steps", 2, "elements", 2, "content", 0, "link"],
     ]);

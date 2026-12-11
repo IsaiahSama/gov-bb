@@ -150,6 +150,12 @@ function normalizeTextPositions(value: unknown): unknown {
         items: input.config.items.map((item) => ({
           ...item,
           content: normalizeNativeRichText(item.content),
+          ...(item.items && {
+            items: item.items.map((child: { content: RichText }) => ({
+              ...child,
+              content: normalizeNativeRichText(child.content),
+            })),
+          }),
         })),
       };
   }

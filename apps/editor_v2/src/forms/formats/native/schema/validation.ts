@@ -322,8 +322,7 @@ export function validateFormDefinition(
 /**
  * What the contract accepts but the canvas can't keep yet, each where it is (in a ref, the question it places):
  * rich-text validation messages, the maxDecimalPlaces and maxTotalFileSize rules, an expression bound on minimum,
- * maximum or equals, list items read from a context or nested in another item, a callout's further paragraphs, and a
- * link to a context.
+ * maximum or equals, a callout's further paragraphs, and a link to a context.
  */
 function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
   const diagnostics: NativeDiagnostic[] = [];
@@ -363,35 +362,13 @@ function unsupported(form: AnyFormDefinition): NativeDiagnostic[] {
           issue("The canvas keeps only a literal bound here yet.", [...at, "value"]);
       });
 
-    if (item.type === "content" && object(item.config)) {
-      const { items, blocks } = item.config;
-
-      if (item.kind === "list" && !Array.isArray(items))
-        issue("The canvas can't keep list items read from a context yet.", [
-          ...path,
-          "config",
-          "items",
-        ]);
-
-      if (Array.isArray(items))
-        items.forEach((child, index) => {
-          if (object(child) && own(child, "items"))
-            issue("The canvas can't keep a list item's own items yet.", [
-              ...path,
-              "config",
-              "items",
-              index,
-              "items",
-            ]);
-        });
-
-      if (item.kind === "callout" && blocks !== undefined)
+    if (item.type === "content" && item.kind === "callout" && object(item.config))
+      if (item.config.blocks !== undefined)
         issue("The canvas can't keep a callout's further paragraphs yet.", [
           ...path,
           "config",
           "blocks",
         ]);
-    }
 
     for (const [key, child] of Object.entries(item)) walk(child, [...path, key]);
   };

@@ -31,7 +31,7 @@ import {
 import { $setFormSettings as $setSettings } from "../formats/native/native-settings";
 import { $native, $setNative, nativeBlockId } from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
-import { $isListLine, $listRun } from "../content/list-nodes";
+import { $isContextLine, $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
 import type { Setting } from "../model/settings";
 import { claimId } from "../model/identities";
@@ -807,7 +807,9 @@ export const $canHide = (node: LexicalNode) =>
   !$isFormTitleNode(node) &&
   !unhideable.has($blockKind(node)) &&
   // A hidden question is never shown, so logic never hides it either (#84)
-  $native($settingsHolder(node)).question?.kind !== "hidden";
+  $native($settingsHolder(node)).question?.kind !== "hidden" &&
+  // The line that stands for a context's items has no visibility of its own: hide its list (#271)
+  !$isContextLine(node);
 
 /** Hide/Show: a title takes its question, and a show/hide takes its content; other blocks go alone. */
 export function $toggleHidden(node: LexicalNode) {

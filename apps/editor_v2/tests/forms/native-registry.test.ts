@@ -158,6 +158,48 @@ test("structured hint and list-item identities remap without changing rich liter
   });
 });
 
+test("an item's own item gets a new id its logic follows, and a context's items copy as they are (#271)", () => {
+  const entry = fragment([
+    content({
+      id: "list",
+      kind: "list",
+      config: {
+        items: [{ id: "parent", content: "Parent", items: [{ id: "child", content: "Child" }] }],
+      },
+    }),
+    content({ id: "contacts", kind: "list", config: { items: { context: "polyclinicContact" } } }),
+    rule({
+      id: "logic",
+      rules: [
+        {
+          id: "show",
+          when: true,
+          actions: [
+            { type: "setVisible", targets: [{ list: "list", item: "child" }], value: true },
+          ],
+        },
+      ],
+    }),
+  ]);
+
+  const [list, contacts, logic] = prepareRegistryEntry(entry, govbbFormEditor).blocks;
+
+  if (list?.type !== "content" || contacts?.type !== "content" || logic?.type !== "logic")
+    throw Error("Bad copy");
+
+  const [parent] = settingsArray(jsonSettings(list.config).items).map(settingsObject);
+  const child = settingsObject(settingsArray(parent!.items)[0]);
+
+  expect(settingText(child.id)).not.toBe("child");
+  expect(child.content).toBe("Child");
+  expect(logic.rules[0]!.actions[0]).toEqual({
+    type: "setVisible",
+    targets: [{ list: list.id, item: settingText(child.id) }],
+    value: true,
+  });
+  expect(contacts.config).toEqual({ items: { context: "polyclinicContact" } });
+});
+
 test("an explicitly bound external reference stays external and is rechecked against the destination", () => {
   const destination = {
     ...structuredClone(emptyNativeForm),

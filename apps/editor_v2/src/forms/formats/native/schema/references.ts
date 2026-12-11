@@ -223,9 +223,12 @@ export function visitNativeBlockReferences(
       text(block.content, [...path, "content"]);
 
       if (block.kind === "list" && Array.isArray(block.config.items))
-        block.config.items.forEach((item, index) =>
-          text(item.content, [...path, "config", "items", index, "content"]),
-        );
+        block.config.items.forEach((item, index) => {
+          text(item.content, [...path, "config", "items", index, "content"]);
+          item.items?.forEach((child, at) =>
+            text(child.content, [...path, "config", "items", index, "items", at, "content"]),
+          );
+        });
 
       if (block.kind === "expandable")
         block.config?.blocks.forEach((child, index) =>
@@ -838,9 +841,8 @@ export function remapNativeForm<
     else if (block.type === "calculated" && block.key !== undefined && maps.keys?.has(old))
       block.key = maps.keys.get(old)!;
     else if (block.type === "content" && block.kind === "list" && Array.isArray(block.config.items))
-      block.config.items.forEach((item) => {
+      for (const item of block.config.items.flatMap((item) => [item, ...(item.items ?? [])]))
         item.id = maps.listItems?.get(old)?.get(item.id) ?? item.id;
-      });
     else if (block.type === "content" && block.kind === "expandable")
       block.config?.blocks.forEach(own);
   };

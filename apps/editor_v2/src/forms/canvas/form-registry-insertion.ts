@@ -203,17 +203,22 @@ function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition
         new Map(block.options.map((option) => [option.id, `option-${crypto.randomUUID()}`])),
       );
 
-    if (block.type === "content" && block.kind === "list")
-      listItems.set(
-        block.id,
-        new Map(
-          // SAFETY: Registry validation established list.config.items before identity allocation reads item IDs.
-          (block.config as { items: { id: string }[] }).items.map((item) => [
-            item.id,
-            `item-${crypto.randomUUID()}`,
-          ]),
-        ),
-      );
+    if (block.type === "content" && block.kind === "list") {
+      // SAFETY: Registry validation established list.config.items, its items or a context's, before identity allocation reads item IDs.
+      const { items } = block.config as {
+        items: { id: string; items?: { id: string }[] }[] | { context: string };
+      };
+
+      if (Array.isArray(items))
+        listItems.set(
+          block.id,
+          new Map(
+            items
+              .flatMap((item) => [item, ...(item.items ?? [])])
+              .map((item) => [item.id, `item-${crypto.randomUUID()}`]),
+          ),
+        );
+    }
   });
 
   const external = new Set(entry.externalReferences ?? []);
