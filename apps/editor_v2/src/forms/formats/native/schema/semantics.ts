@@ -182,6 +182,11 @@ export function nativeSemanticEqual(left: unknown, right: unknown): boolean {
   return exactEqual(normalizeTextPositions(left), normalizeTextPositions(right));
 }
 
+/** Where nativeSemanticEqual first finds two values differ, or undefined when they are equal. */
+export function nativeSemanticDifference(left: unknown, right: unknown): NativePath | undefined {
+  return difference(normalizeTextPositions(left), normalizeTextPositions(right));
+}
+
 /**
  * Each page's elements in one order for where they are placed: an element placed under another (`layout.under`)
  * right after it, after the ones placed before it there, then the rest of the page as listed. Two orders that place
@@ -229,48 +234,6 @@ export function nativePlacementOrder(form: AnyFormDefinition): AnyFormDefinition
       return { ...step, elements: placed };
     }),
   };
-}
-
-/**
- * Where the form the canvas exports first differs from the one it imported, or undefined when it keeps everything.
- * Element order is compared by placement (nativePlacementOrder), and an element is named where the imported form
- * lists it.
- */
-export function nativeRoundTripDifference(
-  imported: AnyFormDefinition,
-  exported: AnyFormDefinition,
-): { path: NativePath; blockId?: string } | undefined {
-  const before = nativePlacementOrder(imported);
-
-  const path = difference(
-    normalizeTextPositions(before),
-    normalizeTextPositions(nativePlacementOrder(exported)),
-  );
-
-  if (!path) return undefined;
-  const [steps, page, elements, at, ...within] = path;
-
-  if (
-    steps !== "steps" ||
-    elements !== "elements" ||
-    typeof page !== "number" ||
-    typeof at !== "number"
-  )
-    return { path };
-  const element = before.steps[page]?.elements[at];
-
-  return element
-    ? {
-        path: [
-          "steps",
-          page,
-          "elements",
-          imported.steps[page]!.elements.indexOf(element),
-          ...within,
-        ],
-        blockId: v2.effectiveId(element),
-      }
-    : { path };
 }
 
 export function isDateOnly(value: unknown): value is string {

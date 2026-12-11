@@ -285,3 +285,142 @@ test("a round trip that changes an element names it where the imported form list
     path: ["title"],
   });
 });
+
+/*
+ * Logic is judged in element order (v2 logic.ts, "Order"): a rule judged before a question it reads, later on the
+ * page, reads the raw answer; judged after it, an answer the question's hiding cleared. So a reorder that keeps every
+ * placement can still change what a rule decides, and the canvas refuses it at the rule.
+ */
+const hideLastName: v2.LogicRule = {
+  id: "hide-last-name",
+  when: { op: "not", condition: { op: "empty", value: { answer: "person-address-line-1" } } },
+  actions: [{ type: "setVisible", targets: ["person-last-name"], value: false }],
+};
+
+test("a reorder that moves a rule's target past what it reads, on its page, is refused at the rule", () => {
+  const form = nonAdjacent();
+
+  form.logic = [...(form.logic ?? []), hideLastName];
+  expect(v2.validateDefinition(form, REGISTRY_COMPONENTS_V2)).toEqual([]);
+
+  const imported = formSchemaToLexical(form, govbbFormEditor);
+
+  expect(imported.status).toBe("blocked");
+  expect(imported.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "native-preservation",
+      path: ["logic", form.logic.length - 1],
+      blockId: "hide-last-name",
+    }),
+  ]);
+  expect(imported.diagnostics[0]!.message).toContain('changes "person-last-name"');
+  expect(imported.diagnostics[0]!.message).toContain('reads "person-address-line-1"');
+});
+
+test("the same rule is kept when the form already lists the address right after its host", () => {
+  const form = worked();
+
+  form.logic = [...(form.logic ?? []), hideLastName];
+  expect(formSchemaToLexical(form, govbbFormEditor).diagnostics).toEqual([]);
+});
+
+/** A rule: `target` hidden when `read` is answered. */
+const hides = (id: string, target: string, read: v2.Expression): v2.LogicRule => ({
+  id,
+  when: { op: "not", condition: { op: "empty", value: read } },
+  actions: [{ type: "setVisible", targets: [target], value: false }],
+});
+
+/** Listed: status, one, then two under status's option a. Exported: status, two, one. */
+const moved = (logic: v2.LogicRule[], calculated?: v2.Calculated[]) => {
+  const form = (...elements: AnyFormDefinition["steps"][number]["elements"]) => ({
+    ...page(...elements),
+    logic,
+    ...(calculated && { calculated }),
+  });
+
+  return nativeRoundTripDifference(
+    form(choice("status"), text("one"), text("two", { question: "status", option: "a" })),
+    form(choice("status"), text("two", { question: "status", option: "a" }), text("one")),
+  );
+};
+
+test("a rule that reads what the reorder moves past its target is found, through calculated values and setValue", () => {
+  expect(moved([hides("direct", "one", { answer: "two" })])).toMatchObject({
+    path: ["logic", 0],
+    blockId: "direct",
+  });
+  // A part target sits at its question
+  expect(
+    moved([
+      {
+        id: "part",
+        when: { op: "not", condition: { op: "empty", value: { answer: "one" } } },
+        actions: [
+          { type: "setVisible", targets: [{ question: "two", part: "hint" }], value: false },
+        ],
+      },
+    ]),
+  ).toMatchObject({ blockId: "part" });
+  // Through a calculated value's expression
+  expect(
+    moved(
+      [hides("calculated", "one", { value: "copy" })],
+      [{ id: "copy", valueType: "string", expression: { answer: "two" } }],
+    ),
+  ).toMatchObject({ blockId: "calculated" });
+  // Through a calculated value that another one reads
+  expect(
+    moved(
+      [hides("nested-value", "one", { value: "outer" })],
+      [
+        { id: "outer", valueType: "string", expression: { value: "copy" } },
+        { id: "copy", valueType: "string", expression: { answer: "two" } },
+      ],
+    ),
+  ).toMatchObject({ blockId: "nested-value" });
+  // Through a setValue rule's condition
+  expect(
+    moved(
+      [
+        {
+          id: "set",
+          when: { op: "not", condition: { op: "empty", value: { answer: "two" } } },
+          actions: [{ type: "setValue", target: "flag", value: "yes" }],
+        },
+        hides("through-set", "one", { value: "flag" }),
+      ],
+      [{ id: "flag", valueType: "string", expression: "no" }],
+    ),
+  ).toMatchObject({ blockId: "through-set" });
+});
+
+test("a rule whose target and reads keep their order is kept", () => {
+  // The host comes before both either way, and a rule that reads its own target can't be reordered
+  expect(moved([hides("host", "one", { answer: "status" })])).toBeUndefined();
+  expect(moved([hides("host-two", "two", { answer: "status" })])).toBeUndefined();
+  expect(moved([hides("itself", "one", { answer: "one" })])).toBeUndefined();
+});
+
+test("a rule that reads a question on another page is kept", () => {
+  // "one" moves from 1 to 2 on its page; "other" is third on the next page, which logic judges after it either way
+  const form = (...elements: AnyFormDefinition["steps"][number]["elements"]) => {
+    const two = page(...elements);
+
+    two.steps.push({
+      id: "next",
+      role: "questions",
+      title: "Next",
+      elements: [text("a"), text("b"), text("other")],
+    });
+
+    return { ...two, logic: [hides("next-page", "one", { answer: "other" })] };
+  };
+
+  expect(
+    nativeRoundTripDifference(
+      form(choice("status"), text("one"), text("two", { question: "status", option: "a" })),
+      form(choice("status"), text("two", { question: "status", option: "a" }), text("one")),
+    ),
+  ).toBeUndefined();
+});
