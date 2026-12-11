@@ -50,6 +50,7 @@ Import refuses what the canvas can't author or show, each at the rule or value:
 
 - a `goTo` that leaves a repeating page without that page's scope (the contract's `repeat-continue`);
 - a rule whose `goTo` and `setCompletionEnabled` name different pages (`rule-page`);
+- a block under a choice question itself, not one of its options (`layout-kind`): the canvas draws a choice's options as its lines, so the block would read back as under the last option. A block under any other question, such as what a show-hide reveals, shows nested under it (#280);
 - a `logic` or `calculated` order the canvas can't show page by page, such as a `goTo` from a later page listed before one from an earlier page, or a value for the form after one for a repeating page that ends the form ("The canvas can't place this in its order").
 
 All answer-dependent behavior belongs in visible logic blocks. Expressions, ordered rules/actions and inline answer/calculation references are structured data. Editor previews are authoring aids: this repository does not implement respondent submission, notification delivery or calculator deployment.

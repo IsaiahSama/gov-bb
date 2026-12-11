@@ -102,7 +102,7 @@ test("all native field and structured content bindings survive the Markdown pers
   }
 });
 
-test("generic paragraph and heading layout hosts survive the actual Markdown codec", () => {
+test("generic paragraph, heading and question layout hosts survive the actual Markdown codec", () => {
   const value = structuredClone(form);
   insertAfter(value, "paragraph", {
     id: "under-paragraph",
@@ -117,6 +117,22 @@ test("generic paragraph and heading layout hosts survive the actual Markdown cod
     kind: "paragraph",
     content: "Nested under a heading",
     layout: { under: { block: "heading" } },
+  });
+  // A block anchor may name a question too (#280)
+  insertAfter(value, "text", {
+    id: "under-question",
+    type: "question",
+    kind: "text",
+    label: "Nested under a question",
+    layout: { under: { block: "text" } },
+  });
+  // An accordion draws its options in one input, so a block nests under it as under any question
+  insertAfter(value, "accordion", {
+    id: "under-accordion",
+    type: "content",
+    kind: "paragraph",
+    content: "Nested under an accordion",
+    layout: { under: { block: "accordion" } },
   });
   const editor = editorFor(value);
 
@@ -140,21 +156,6 @@ test("generic paragraph and heading layout hosts survive the actual Markdown cod
   } finally {
     editor.dispose();
   }
-});
-
-test("question-to-question layout anchors remain explicitly unsupported", () => {
-  const value = structuredClone(form);
-  insertAfter(value, "text", {
-    id: "under-question",
-    type: "question",
-    kind: "text",
-    key: "under-question",
-    label: "Nested under a question",
-    layout: { under: { block: "text" } },
-  });
-  const result = formSchemaToLexical(value, govbbFormEditor);
-  expect(result.status).toBe("blocked");
-  expect(result.diagnostics.some((issue) => issue.code === "layout-kind")).toBe(true);
 });
 
 test("text edits in structured hints and list introductions are exported exactly once", () => {
