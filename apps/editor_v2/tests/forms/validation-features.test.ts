@@ -286,10 +286,10 @@ test("the menu shows a rich-text message as it reads, fixed, and an expression b
 
       expect(errors.map(({ label, message, fixed }) => ({ label, message, fixed }))).toEqual([
         { label: "Required", message: "Enter the year after {start-year}", fixed: true },
-        { label: "Minimum value", message: "Must be greater than {start-year}", fixed: true },
+        // v1's default wording, as export writes it: the default, so it can be typed over
+        { label: "Minimum value", message: "Must be greater than {start-year}", fixed: undefined },
         { label: "Decimal places", message: "Enter a whole year", fixed: undefined },
       ]);
-      // The message is v1's default wording, so there's nothing to reset
       expect(errors[1]).toMatchObject({
         default: "Must be greater than {start-year}",
         pinned: false,

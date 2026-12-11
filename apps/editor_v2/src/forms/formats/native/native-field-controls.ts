@@ -312,16 +312,20 @@ const messageText = (message: RichText): string =>
         )
         .join("");
 
-/** A message for the menu: plain text is edited, and rich text is shown as it reads, fixed. */
+/**
+ * A message for the menu: plain text is edited, and the author's rich text is shown as it reads, fixed, until reset.
+ * A rich message that is the default wording, as export writes it, is the default: it can be typed over.
+ */
 const menuMessage = (message: RichText, fallback: RichText) => {
   const own = isAuthoredMessage(message),
-    worded = messageText(fallback);
+    worded = messageText(fallback),
+    pinned = own && JSON.stringify(message) !== JSON.stringify(fallback);
 
   return {
     message: own ? messageText(message) : worded,
     default: worded,
-    pinned: own && JSON.stringify(message) !== JSON.stringify(fallback),
-    ...(Array.isArray(message) && { fixed: true as const }),
+    pinned,
+    ...(pinned && Array.isArray(message) && { fixed: true as const }),
   };
 };
 
