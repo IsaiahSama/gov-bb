@@ -289,6 +289,11 @@ test("the menu shows a rich-text message as it reads, fixed, and an expression b
         { label: "Minimum value", message: "Must be greater than {start-year}", fixed: true },
         { label: "Decimal places", message: "Enter a whole year", fixed: undefined },
       ]);
+      // The message is v1's default wording, so there's nothing to reset
+      expect(errors[1]).toMatchObject({
+        default: "Must be greater than {start-year}",
+        pinned: false,
+      });
       expect($expressionBoundNotes("end-year")).toEqual([
         "Min number: more than the answer to “Start year”. The canvas keeps it, but can’t change it yet. Turning on Min number adds a second limit, and both apply.",
       ]);
@@ -418,7 +423,10 @@ test("Turn into keeps a question's rich-text messages and its bound on another a
 
   // A ref turned into another kind is an inline question: no override changes a component's kind
   const withRef = form();
-  withRef.steps[0]!.elements.push({ type: "question", ref: "components/address", id: "home" });
+  const [page] = withRef.steps;
+
+  if (page?.role === "questions")
+    page.elements.push({ type: "question", ref: "components/address", id: "home" });
 
   const inline = edited(() => $turnInto($input("home"), "long-answer"), withRef);
 
