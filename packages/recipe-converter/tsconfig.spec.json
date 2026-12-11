@@ -1,0 +1,12 @@
+{
+  // Type-checks the source and specs from source, with no project references,
+  // so a spec can import form-runtime's test-only parity table (#116).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "types": ["vitest/globals"]
+  },
+  "exclude": ["node_modules", "dist"],
+  "references": []
+}

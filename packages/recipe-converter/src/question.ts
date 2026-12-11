@@ -1,0 +1,363 @@
+import { v2, type Primitive } from "@govtech-bb/form-types";
+
+/*
+ * One v1 field, as `applyFieldOverrides` hydrates a `components/generic-*`
+ * ref, to an inline v2 question: form-types' v2/questions.ts field table and
+ * v2/validation.ts rule table (#31 slice S1, #261). What a later slice
+ * converts (#262-#267), or nothing converts, is refused at its path.
+ */
+
+/** A path into the v1 recipe. */
+export type Path = (string | number)[];
+
+/** A v1 construct this converter doesn't convert, at its path. */
+export class UnsupportedConstructError extends Error {
+  constructor(
+    readonly construct: string,
+    readonly path: Path,
+  ) {
+    super(`Unsupported construct "${construct}" at ${path.join(".")}`);
+    this.name = "UnsupportedConstructError";
+  }
+}
+
+export const refuse = (construct: string, path: Path): never => {
+  throw new UnsupportedConstructError(construct, path);
+};
+
+/** Refuses the first key of `object` that isn't `known`. */
+export function only(
+  object: object,
+  known: readonly string[],
+  path: Path = [],
+  prefix = "",
+) {
+  for (const key of Object.keys(object))
+    if (!known.includes(key)) refuse(prefix + key, [...path, key]);
+}
+
+/** v1 plain text renders as React text: whitespace runs show as one space. */
+export const text = (s: string) => s.replace(/\s+/g, " ").trim();
+
+// A one-option checkbox's option label is markdown in v1. Rich text is #262's.
+const MARKDOWN = /[*_`[\]<>\\~#|&\n]|https?:|www\.|@|^\s*(?:[-+]|\d+[.)])\s/;
+
+/**
+ * An option's id (A4): its value, or for a value that isn't kebab-case, a
+ * kebab-case form of it (convert-84's rule): `non_attendance` gives
+ * `non-attendance`, `placeOfEntertainment` `place-of-entertainment`, and
+ * `2-bedroom` `bedroom-2`.
+ */
+export const optionId = (value: string) =>
+  v2.idSchema.safeParse(value).success
+    ? value
+    : value
+        .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .replace(/^(\d+)-(.*)$/, "$2-$1");
+
+// v1's date wording lowercases a label mid-sentence (validate-date.ts).
+const asPhrase = (label: string) =>
+  /^[A-Z][a-z]/.test(label)
+    ? label.charAt(0).toLowerCase() + label.slice(1)
+    : label;
+
+const KINDS: Partial<Record<Primitive["htmlType"], v2.Question["kind"]>> = {
+  text: "text",
+  textarea: "long-text",
+  tel: "phone",
+  email: "email",
+  number: "number",
+  date: "date",
+  time: "time",
+  file: "file",
+};
+const PRESENTATIONS: Partial<
+  Record<
+    Primitive["htmlType"],
+    "radio" | "dropdown" | "checkboxes" | "accordion"
+  >
+> = {
+  radio: "radio",
+  select: "dropdown",
+  checkbox: "checkboxes",
+  "checkbox-accordion": "accordion",
+};
+
+const FIELD_KEYS = [
+  "fieldId",
+  "htmlType",
+  "label",
+  "hint",
+  "placeholder",
+  "defaultValue",
+  "isDisabled",
+  "isHidden",
+  "validations",
+  "options",
+  "groups",
+  "multiple",
+  "mask",
+  "step",
+  "ui",
+];
+
+const MB = 1_048_576;
+const today = { context: "today" } as const;
+
+type Converted = [v2.ValidationRule["type"], object, string] | null;
+
+// A v1 rule with a literal bound (or none) as v2 type, fields and the
+// sentence v1 shows with no `error`; null drops it.
+function convertRule(
+  type: string,
+  value: unknown,
+  field: Primitive,
+  label: string,
+  path: Path,
+): Converted {
+  const { htmlType } = field;
+  const on = (...types: Primitive["htmlType"][]) => {
+    if (!types.includes(htmlType)) refuse(`${type} on ${htmlType}`, path);
+  };
+  switch (type) {
+    case "minLength":
+      // A select's answer is one of its option values: drop the rule only
+      // when every value meets it, as v1 then never shows it.
+      if (htmlType === "select") {
+        if (field.options?.every((o) => o.value.length >= Number(value)))
+          return null;
+        refuse("minLength on select", path);
+      }
+      return ["minLength", { value }, `Must be at least ${value} characters`];
+    case "maxLength":
+      return ["maxLength", { value }, `Must be at most ${value} characters`];
+    case "pattern":
+      if (htmlType === "radio" && (value === "^yes$" || value === "^no$"))
+        return ["equals", { value: value.slice(1, -1) }, "Invalid format"];
+      // A number's pattern, and jobstart's text years, become number rules
+      // (#266).
+      if (htmlType === "number" || value === "^[0-9]{4}$")
+        refuse(`pattern ${String(value)} on ${htmlType}`, path);
+      return ["pattern", { pattern: value, flags: "u" }, "Invalid format"];
+    case "email":
+      return ["email", {}, "Must be a valid email address"];
+    case "phone":
+      return ["phone", {}, "Please enter a valid phone number"];
+    case "min":
+      return ["minimum", { value }, `Must be at least ${value}`];
+    case "max":
+      return ["maximum", { value }, `Must be at most ${value}`];
+    case "gt":
+      return [
+        "minimum",
+        { value, inclusive: false },
+        `Must be greater than ${value}`,
+      ];
+    case "lt":
+      return [
+        "maximum",
+        { value, inclusive: false },
+        `Must be less than ${value}`,
+      ];
+    case "equal":
+      on("radio", "select", "checkbox");
+      return ["equals", { value }, `Must equal ${value}`];
+    case "past":
+      return [
+        "dateBefore",
+        { value: today, inclusive: false },
+        `${label} must be in the past`,
+      ];
+    case "pastOrToday":
+      return [
+        "dateBefore",
+        { value: today },
+        `${label} must be today or in the past`,
+      ];
+    case "futureOrToday":
+      return [
+        "dateAfter",
+        { value: today },
+        `${label} must be today or in the future`,
+      ];
+    case "minYear":
+      on("date");
+      return [
+        "dateAfter",
+        { value: `${value}-01-01` },
+        `Year must be ${value} or later`,
+      ];
+    case "maxYear":
+      on("date");
+      return [
+        "dateBefore",
+        { value: `${value}-12-31` },
+        `Year must be ${value} or earlier`,
+      ];
+    case "minItems":
+      on("file");
+      return ["minFiles", { value }, `Must have at least ${value} item(s)`];
+    case "maxItems":
+      on("file");
+      return ["maxFiles", { value }, `Must have at most ${value} item(s)`];
+    case "fileTypes":
+      return [
+        "fileTypes",
+        { value },
+        `Allowed file types: ${(value as string[]).join(", ")}`,
+      ];
+    case "itemMaxSize":
+      return [
+        "maxFileSize",
+        { value: (value as number) / MB, unit: "MB" },
+        `Each file must be at most ${value} bytes`,
+      ];
+    case "maxSize":
+      return [
+        "maxTotalFileSize",
+        { value: (value as number) / MB, unit: "MB" },
+        `Total file size must be at most ${value} bytes`,
+      ];
+    // v1 skips it: a radio's value is not a list.
+    case "radio":
+      return null;
+    default:
+      return refuse(type, path);
+  }
+}
+
+/**
+ * The inline question for a hydrated v1 field. `at` is where the field's
+ * properties sit in the recipe, for the refusals' paths. The result isn't
+ * parsed here: the recipe's conversion checks the whole definition.
+ */
+export function convertField(field: Primitive, at: Path = []): v2.Question {
+  only(field, FIELD_KEYS, at);
+  const ui = field.ui ?? {};
+  only(ui, ["width", "hideLabel", "hidden"], [...at, "ui"], "ui.");
+  const { fieldId: id, htmlType } = field;
+  const label = text(field.label);
+  if (ui.hidden) {
+    // v1 still runs a hidden field's rules and sends its default; how those
+    // convert is #262's.
+    only(field, ["fieldId", "htmlType", "label", "validations", "ui"], at);
+    const { required, ...rules } = field.validations ?? {};
+    only(rules, [], [...at, "validations"]);
+    if (required && required.value !== false)
+      refuse("required on a hidden field", [...at, "validations", "required"]);
+    return { type: "question", id, kind: "hidden", label };
+  }
+
+  const q: Record<string, unknown> = { type: "question", id, label };
+  const config: Record<string, unknown> = {};
+  const presentation = PRESENTATIONS[htmlType];
+  if (KINDS[htmlType]) q.kind = KINDS[htmlType];
+  else if (presentation) {
+    q.kind = "choice";
+    const oneTick = htmlType === "checkbox" && field.options?.length === 1;
+    const option = (o: { label: string; value: string }, path: Path) => {
+      only(o, ["label", "value", "disabled"], path);
+      if (oneTick && MARKDOWN.test(o.label))
+        refuse("markdown in a one-option checkbox's label", [...path, "label"]);
+      return { id: optionId(o.value), label: text(o.label), value: o.value };
+    };
+    let options: v2.Option[];
+    if (presentation === "accordion") {
+      const groups = field.groups ?? [];
+      options = groups.flatMap((g, i) => {
+        only(g, ["label", "higherRisk", "options"], [...at, "groups", i]);
+        return g.options.map((o, j) =>
+          option(o, [...at, "groups", i, "options", j]),
+        );
+      });
+      config.groups = groups.map((g, i) => ({
+        id: `group-${i + 1}`,
+        label: text(g.label),
+        ...(g.higherRisk !== undefined && { higherRisk: g.higherRisk }),
+        optionIds: g.options.map((o) => optionId(o.value)),
+      }));
+    } else {
+      options = (field.options ?? []).map((o, i) =>
+        option(o, [...at, "options", i]),
+      );
+    }
+    if (htmlType === "checkbox" && options.length === 0) {
+      // Owner decision on #31 and #84: jobstart's checkbox with no options
+      // becomes a one-option checkbox, its label hidden so the text shows once.
+      if (id !== "previous-working-here")
+        refuse("checkbox with no options", [...at, "options"]);
+      options = [
+        {
+          id: "currently-working-here",
+          label,
+          value: "currently-working-here",
+        },
+      ];
+      q.parts = { label: { visible: false } };
+    }
+    q.options = options;
+    config.selection =
+      presentation === "accordion" ||
+      (presentation === "checkboxes" && options.length > 1)
+        ? "multiple"
+        : "single";
+    config.presentation = presentation;
+  } else refuse(`htmlType ${htmlType}`, [...at, "htmlType"]);
+  if (field.groups && presentation !== "accordion")
+    refuse(`groups on ${htmlType}`, [...at, "groups"]);
+  if (field.multiple && htmlType !== "file")
+    refuse(`multiple on ${htmlType}`, [...at, "multiple"]);
+
+  if (field.hint) q.hint = text(field.hint);
+  if (field.isHidden) q.visible = false;
+  if (field.isDisabled) q.disabled = true;
+  if (field.defaultValue !== undefined) q.default = field.defaultValue;
+  if (ui.hideLabel) q.parts = { label: { visible: false } };
+  // Radios, dates and files don't draw a width today.
+  if (ui.width && !["radio", "date", "file"].includes(htmlType))
+    config.width = ui.width;
+  // A select doesn't show its placeholder today.
+  if (field.placeholder && htmlType !== "select")
+    config.placeholder = field.placeholder;
+  if (field.mask) config.mask = field.mask;
+  if (field.step !== undefined)
+    config[htmlType === "time" ? "stepSeconds" : "step"] = field.step;
+  if (field.multiple) config.multiple = true;
+  if (Object.keys(config).length) q.config = config;
+
+  const { required, ...rules } = field.validations ?? {};
+  if (required) {
+    only(required, ["value", "error"], [...at, "validations", "required"]);
+    if (required.value !== false)
+      q.required = {
+        value: true,
+        message: text(
+          required.error ??
+            (htmlType === "date"
+              ? `Enter ${asPhrase(label)}`
+              : "This field is required"),
+        ),
+      };
+  }
+  const validation = Object.entries(rules).flatMap(([type, config]) => {
+    const path = [...at, "validations", type];
+    if (!config) return [];
+    only(config, ["value", "error"], path, `${type}.`);
+    const converted = convertRule(type, config.value, field, label, path);
+    if (!converted) return [];
+    const [ruleType, fields, fallback] = converted;
+    return [
+      {
+        id: type,
+        type: ruleType,
+        message: text(config.error ?? fallback),
+        ...fields,
+      },
+    ];
+  });
+  if (validation.length) q.validation = validation;
+  return q as v2.Question;
+}
