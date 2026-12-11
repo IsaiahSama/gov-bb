@@ -9,8 +9,9 @@ import { markdownBlocks } from "./content";
  * One v1 field, as `applyFieldOverrides` hydrates a `components/generic-*`
  * ref, to an inline v2 question: form-types' v2/questions.ts field table and
  * v2/validation.ts rule table (#31 slice S1, #261), and its rules bounded by
- * another answer or a date's age or lead time (S6, #266). What a later
- * slice converts (#267), or nothing converts, is refused at its path.
+ * another answer or a date's age or lead time (S6, #266), and 4-digit years
+ * (#287). What a later slice converts (#267), or nothing converts, is
+ * refused at its path.
  */
 
 /** A path into the v1 recipe. */
@@ -137,6 +138,15 @@ const FIELD_KEYS = [
 // none repeats today.
 const REPEATS: Primitive["htmlType"][] = ["text", "textarea", "tel", "email"];
 
+// A 4-digit year, on a number or jobstart's text (#287): a whole number
+// from 1000 to 9999, by the owner's decision (a). v1 tests the text typed
+// and v2's rules see the number read from it, so "0999" passes v1 and fails
+// v2, and "02015" and "2008.0" the reverse (validation.ts note 2).
+const YEAR = ["^[0-9]{4}$", "^\\d{4}$"];
+export const isYear = (field: Primitive) =>
+  ["text", "number"].includes(field.htmlType) &&
+  YEAR.includes(field.validations?.pattern?.value as string);
+
 const MB = 1_048_576;
 const today = { context: "today" } as const;
 
@@ -173,12 +183,11 @@ function convertRule(
       // A two-decimals check on a number sees the number (money-bds).
       if (htmlType === "number" && value === "^-?\\d+(\\.\\d{1,2})?$")
         return ["maxDecimalPlaces", { value: 2 }, "Invalid format"];
-      // v1 tests the text typed and v2's rules see the number read from it,
-      // so no rules judge every typing alike: v1 takes "0999" as 4 digits and
-      // refuses "2008.0", "42.0" and "-5", which v2 reads as 999, 2008, 42
-      // and -5 (#266). jobstart-plus-programme's text years would become
-      // such number questions to take their gt (validation.ts).
-      if (htmlType === "number" || value === "^[0-9]{4}$")
+      // A year's bounds follow in convertField.
+      if (isYear(field)) return ["integer", {}, "Invalid format"];
+      // Other number patterns: no rules judge every typing as v1 does, which
+      // refuses "42.0" and "-5" for "^\d+$" (#266).
+      if (htmlType === "number")
         refuse(`pattern ${String(value)} on ${htmlType}`, path);
       return ["pattern", { pattern: value, flags: "u" }, "Invalid format"];
     case "email":
@@ -320,11 +329,12 @@ const COMPARISONS = {
   before: ["dateBefore", false, "before"],
   onOrBefore: ["dateBefore", true, "the same as or before"],
 } as const;
+// v1's number bounds, and the words of its sentence (rules/number.ts).
 const BOUNDS = {
-  min: ["minimum", true],
-  max: ["maximum", true],
-  gt: ["minimum", false],
-  lt: ["maximum", false],
+  min: ["minimum", true, "at least"],
+  max: ["maximum", true, "at most"],
+  gt: ["minimum", false, "greater than"],
+  lt: ["maximum", false, "less than"],
 } as const;
 const REFERENCE = [
   "referenceFieldId",
@@ -371,13 +381,18 @@ function referenceRule(
   only(config, REFERENCE, path, `${type}.`);
   if (field.htmlType !== "number") refuse(`${type} on ${field.htmlType}`, path);
   // With no `error`, v1 shows the reference as typed, and v2 the number
-  // read from it: "5.50" would show as 5.5.
-  if (config.error === undefined)
+  // read from it: "5.50" would show as 5.5. A year's reference is a year
+  // (convertRecipe), which shows alike but for the typings YEAR names.
+  if (config.error === undefined && !isYear(field))
     refuse(`${type} with a reference and no error`, path);
   // On an optional question, as with a literal bound: a blank answer skips
   // the rule in both, and whitespace runs it only in v1 (B5).
-  const [ruleType, inclusive] = BOUNDS[type as keyof typeof BOUNDS];
-  return [ruleType, { value: answer, ...(!inclusive && { inclusive }) }, ""];
+  const [ruleType, inclusive, words] = BOUNDS[type as keyof typeof BOUNDS];
+  return [
+    ruleType,
+    { value: answer, ...(!inclusive && { inclusive }) },
+    [`Must be ${words} `, answer],
+  ];
 }
 
 /**
@@ -415,6 +430,17 @@ export function convertField(
   // v1 drops an isHidden or ui.hidden field's answer whatever its conditions.
   if (behaviours.length && (field.isHidden || ui.hidden))
     refuse("behaviours on a hidden field", [...at, "behaviours"]);
+  // A text year is a number question (#287), with only the rules v1 runs
+  // on a number's text alike: a text rule would see v2's number.
+  if (field.htmlType === "text" && isYear(field)) {
+    only(
+      field.validations!,
+      ["required", "pattern", ...Object.keys(BOUNDS)],
+      [...at, "validations"],
+      "on a text year: ",
+    );
+    field = { ...field, htmlType: "number" };
+  }
   const { fieldId: id, htmlType } = field;
   const label = text(field.label);
   if (ui.hidden) {
@@ -577,7 +603,15 @@ export function convertField(
       config.error !== undefined || typeof fallback === "string"
         ? text(config.error ?? (fallback as string))
         : fallback;
-    return [{ id: type, type: ruleType, message, ...fields }];
+    const rule = { id: type, type: ruleType, message, ...fields };
+    // A year (YEAR): a whole number, and its bounds, each with its message.
+    return ruleType === "integer"
+      ? [
+          rule,
+          { id: "pattern-min", type: "minimum", message, value: 1000 },
+          { id: "pattern-max", type: "maximum", message, value: 9999 },
+        ]
+      : [rule];
   });
   if (validation.length) q.validation = validation;
   return q as v2.Question;

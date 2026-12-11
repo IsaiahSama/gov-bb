@@ -27,7 +27,14 @@ import {
   type Placed,
   type Target,
 } from "./logic";
-import { convertField, only, refuse, text, type Path } from "./question";
+import {
+  convertField,
+  isYear,
+  only,
+  refuse,
+  text,
+  type Path,
+} from "./question";
 import { convertProcessors } from "./processors";
 import { componentRef } from "./ref";
 
@@ -451,6 +458,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         const required = bound.validations?.required;
         if (
           bound.htmlType !== field.htmlType ||
+          isYear(bound) !== isYear(field as Primitive) ||
           (bound.behaviours?.length &&
             (bound.behaviours.some(
               ({ type }) => type !== "fieldConditionalOn",
