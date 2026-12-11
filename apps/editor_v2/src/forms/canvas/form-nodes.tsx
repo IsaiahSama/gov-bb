@@ -869,6 +869,17 @@ export function $turnInto(node: LexicalNode, kind: string) {
       $getState(block, depthState),
     );
 
+    // A question keeps what its settings can't hold, such as a rich-text message or a bound on another answer
+    // (#272); authoring then changes its kind. Turn into is offered only within a group, whose kinds share a config
+    // and rules. A ref becomes an inline question: no override changes a kind.
+    const { question } = $native(block);
+
+    if (question) {
+      const { component: _, ...inline } = question;
+
+      $setNative(next, { ...$native(block), question: inline });
+    }
+
     block.replace(next, true);
 
     if ($isShowHideNode(next)) for (const text of next.getAllTextNodes()) text.setFormat(0);

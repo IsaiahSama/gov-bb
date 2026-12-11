@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Menu } from "../../src/ui/menu";
-import { SsbField } from "../../src/forms/canvas/settings-controls";
+import { ErrorMessages, SsbField } from "../../src/forms/canvas/settings-controls";
 
 let host: HTMLDivElement;
 
@@ -63,4 +63,41 @@ test("the author's message is labelled Custom, and Reset to default clears it", 
   await act(async () => reset()!.click());
 
   expect(onChange).toHaveBeenCalledWith(undefined);
+});
+
+test("a rich-text message is shown fixed, so typing can't drop the answer it shows, and can be reset (#272)", async () => {
+  const onChange = vi.fn();
+  await act(async () =>
+    root.render(
+      <Menu.Root defaultOpen>
+        <Menu.Trigger>Settings</Menu.Trigger>
+        <Menu.Content aria-label="Settings">
+          <ErrorMessages
+            errors={[
+              {
+                native: true,
+                rule: "gt",
+                label: "Minimum value",
+                message: "Must be greater than {start-year}",
+                default: "End year must be more than the lowest number allowed",
+                pinned: true,
+                fixed: true,
+              },
+            ]}
+            onChange={onChange}
+          />
+        </Menu.Content>
+      </Menu.Root>,
+    ),
+  );
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.textContent?.startsWith("Error messages"))!
+      .click(),
+  );
+
+  expect(field().value).toBe("Must be greater than {start-year}");
+  expect(field().readOnly).toBe(true);
+  await act(async () => reset()!.click());
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ rule: "gt" }), undefined);
 });

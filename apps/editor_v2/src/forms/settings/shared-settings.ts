@@ -182,10 +182,14 @@ export const errorMessages = defineSetting({
   read(question): Settings {
     const errors: Settings = {};
 
-    if (question.required?.message.trim()) errors.required = question.required.message;
+    // Only plain text: a rich-text message (#272) stays in the question, and write() leaves it there
+    const text = (message: unknown) =>
+      typeof message === "string" && message.trim() ? message : undefined;
+
+    if (text(question.required?.message)) errors.required = text(question.required?.message)!;
 
     for (const rule of question.validation ?? []) {
-      if (rule.message.trim()) errors[rule.type] = rule.message;
+      if (text(rule.message)) errors[rule.type] = text(rule.message)!;
     }
 
     return Object.keys(errors).length ? { errors } : {};
@@ -193,13 +197,15 @@ export const errorMessages = defineSetting({
   write(draft, patch) {
     const errors = jsonObject(patch.errors);
 
-    if (draft.question.required && typeof errors.required === "string")
-      draft.question.required.message = errors.required;
+    const { required } = draft.question;
+
+    if (required && typeof required.message === "string" && typeof errors.required === "string")
+      required.message = errors.required;
 
     for (const rule of draft.validation) {
       const message = errors[rule.type] ?? errors[messageAliases[rule.type] ?? ""];
 
-      if (typeof message === "string") rule.message = message;
+      if (typeof rule.message === "string" && typeof message === "string") rule.message = message;
     }
   },
 });

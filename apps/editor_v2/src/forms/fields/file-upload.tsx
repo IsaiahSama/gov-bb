@@ -26,6 +26,7 @@ const fileUploadSettings = [
   ruleLimit("hasMinFiles", "minFiles", "minFiles"),
   ruleLimit("hasMaxFiles", "maxFiles", "maxFiles"),
   ruleLimit("hasMaxFileSize", "maxFileSize", "maxFileSize", { unit: "MB" }),
+  ruleLimit("hasMaxTotalFileSize", "maxTotalFileSize", "maxTotalFileSize", { unit: "MB" }),
   defineSetting({
     keys: ["allowedFiles"],
     read(question): Settings {

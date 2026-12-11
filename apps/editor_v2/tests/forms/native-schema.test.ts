@@ -362,27 +362,19 @@ describe("native definition structural validation", () => {
         value.steps[0]!.elements.push({ type: "question", ref: "components/email", id: "email" });
       }),
     ).toEqual([]);
+    // The canvas keeps rich-text messages, the maxDecimalPlaces rule and expression bounds (#272)
     expect(
       at((value) => {
-        // SAFETY: rich text in a message is the contract's, which the canvas's types leave out
         question(value, "name").required = {
           value: true,
           message: ["Enter ", { answer: "amount" }],
-        } as never;
-      }),
-    ).toEqual([["steps", 0, "elements", 0, "required", "message"]]);
-    expect(
-      at((value) => {
-        // SAFETY: rules the canvas's types leave out, which validation refuses
+        };
         question(value, "amount").validation = [
           { id: "decimals", type: "maxDecimalPlaces", value: 2, message: "Use 2 decimals" },
           { id: "minimum", type: "minimum", value: { answer: "amount" }, message: "Too low" },
-        ] as never;
+        ];
       }),
-    ).toEqual([
-      ["steps", 0, "elements", 1, "validation", 0, "type"],
-      ["steps", 0, "elements", 1, "validation", 1, "value"],
-    ]);
+    ).toEqual([]);
     expect(
       at((value) => {
         value.steps.at(-1)!.elements.push(
