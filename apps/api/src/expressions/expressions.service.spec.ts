@@ -480,6 +480,15 @@ describe("ExpressionsService", () => {
       },
     );
 
+    // Only an expression falls back: v1 sends a literal as typed.
+    it("sends a whitespace-only literal subject as typed", () => {
+      const email = {
+        type: "email",
+        config: { recipient: "a@example.com", subject: "   " },
+      };
+      expect(resolve([email])).toEqual([email]);
+    });
+
     it("keeps a subject that evaluates to text, as it is", () => {
       const [result] = resolve([
         {
