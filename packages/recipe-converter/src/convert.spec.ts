@@ -1475,3 +1475,340 @@ describe("convertRecipe: rules bounded by another answer", () => {
     );
   });
 });
+
+// Confirmation passages (#284): rich-text.ts's and logic.ts's
+// conditionalMarkdown rows. The api spec compares the text each answer set
+// shows with v1's.
+describe("convertRecipe: confirmation passages", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const [bedrooms, declaration] = recipe().steps;
+  const is = (value: string, rest: object = {}) => ({
+    targetFieldId: "bedrooms",
+    operator: "equal",
+    value,
+    ...rest,
+  });
+  const segment = (token: string, fallback: string, ...variants: object[]) => ({
+    token,
+    default: fallback,
+    variants,
+  });
+  const size = segment(
+    "size",
+    "We **may** call.",
+    { ...is("2-bedroom"), content: "Two bedrooms." },
+    { ...is("other"), content: "Other homes." },
+  );
+  const extra = segment("extra", "", {
+    targetFieldId: "notes",
+    operator: "exists",
+    content: "We read your notes.\n\nThanks for them.",
+  });
+  const form = (
+    markdownContent: string | undefined,
+    conditionalMarkdown: unknown,
+    steps: Step[] = [bedrooms!],
+  ) =>
+    recipe({
+      steps: [
+        ...steps,
+        declaration!,
+        {
+          stepId: "submission-confirmation",
+          title: "Sent",
+          elements: [],
+          markdownContent,
+          conditionalMarkdown,
+        } as Step,
+      ],
+    });
+  const confirmation = (r: ServiceContractRecipe) =>
+    convertRecipe(r).definition.steps.at(-1)!.elements;
+  const paragraph = (n: number, content: v2.RichText, hidden = false) => ({
+    id: `submission-confirmation-content${n > 1 ? `-${n}` : ""}`,
+    type: "content",
+    kind: "paragraph",
+    content,
+    ...(hidden && { visible: false }),
+  });
+  const block = (n: number) => `submission-confirmation-content-${n}`;
+  const on = (option: string) => ({
+    op: "selected",
+    question: "bedrooms-question",
+    option,
+  });
+
+  it("writes a passage of whole paragraphs as blocks, each variant's hidden and shown by a rule, last variant first", () => {
+    const { definition } = convertRecipe(
+      form("Thanks.\n\n{size}\n\n{extra}\n\nBye.", [size, extra]),
+    );
+    expect(definition.steps.at(-1)!.elements).toEqual([
+      paragraph(1, "Thanks."),
+      paragraph(2, ["We ", { text: "may", marks: ["bold"] }, " call."]),
+      paragraph(3, "Two bedrooms.", true),
+      paragraph(4, "Other homes.", true),
+      paragraph(5, "We read your notes.", true),
+      paragraph(6, "Thanks for them.", true),
+      paragraph(7, "Bye."),
+    ]);
+    const show = (targets: string[], value = true) => ({
+      type: "setVisible",
+      targets,
+      value,
+    });
+    expect(definition.logic).toEqual([
+      {
+        id: "passage-size-2",
+        when: on("other"),
+        actions: [show([block(4)]), show([block(2), block(3)], false)],
+      },
+      {
+        id: "passage-size-1",
+        when: on("bedroom-2"),
+        actions: [show([block(3)]), show([block(2), block(4)], false)],
+      },
+      {
+        id: "passage-extra-1",
+        when: {
+          op: "not",
+          condition: { op: "empty", value: { answer: "notes" } },
+        },
+        actions: [show([block(5), block(6)])],
+      },
+    ]);
+    expect(definition.calculated).toBeUndefined();
+  });
+
+  it("writes a passage in a sentence as a lookup of the choice's answer, its default the fallback", () => {
+    const { definition } = convertRecipe(
+      form("Your {size} home is booked.", [{ ...size, default: "chosen" }]),
+    );
+    expect(definition.steps.at(-1)!.elements).toEqual([
+      paragraph(1, ["Your ", { value: "passage-size" }, " home is booked."]),
+    ]);
+    expect(definition.calculated).toEqual([
+      {
+        id: "passage-size",
+        valueType: "string",
+        expression: {
+          op: "lookup",
+          args: [
+            { op: "coalesce", args: [{ answer: "bedrooms-question" }, ""] },
+          ],
+          entries: [
+            { key: "2-bedroom", value: "Two bedrooms." },
+            { key: "other", value: "Other homes." },
+          ],
+          fallback: "chosen",
+        },
+      },
+    ]);
+    expect(definition.logic).toBeUndefined();
+  });
+
+  const at = (...rest: (string | number)[]) => [
+    "steps",
+    2,
+    "conditionalMarkdown",
+    ...rest,
+  ];
+  const sentence = "Your {size} home.";
+  it.each<[string, ServiceContractRecipe, string, (string | number)[]]>([
+    [
+      "conditionalMarkdown on another page, where v1 fills nothing",
+      recipe({
+        steps: [
+          { ...bedrooms!, conditionalMarkdown: [size] } as Step,
+          declaration!,
+          recipe().steps[2]!,
+        ],
+      }),
+      "conditionalMarkdown",
+      ["steps", 0, "conditionalMarkdown"],
+    ],
+    [
+      "conditionalMarkdown that isn't a list",
+      form(sentence, {}),
+      "conditionalMarkdown",
+      at(),
+    ],
+    [
+      "a segment key v1 doesn't read",
+      form(sentence, [{ ...size, title: "Size" } as never]),
+      "title",
+      at(0, "title"),
+    ],
+    [
+      "a token v1 fills after the passages",
+      form("{polyclinic}", [{ ...size, token: "polyclinic" }]),
+      "conditionalMarkdown token polyclinic",
+      at(0, "token"),
+    ],
+    [
+      "a token named twice, of which v1 fills only the first",
+      form(sentence, [size, size]),
+      "conditionalMarkdown token size",
+      at(1, "token"),
+    ],
+    [
+      "a token that isn't camelCase",
+      form("{a.b}", [{ ...size, token: "a.b" }]),
+      "conditionalMarkdown token a.b",
+      at(0, "token"),
+    ],
+    [
+      "a token not in the body",
+      form("Thanks.", [size]),
+      "{size} not once in the body",
+      at(0, "token"),
+    ],
+    [
+      "a token with no body",
+      form(undefined, [size]),
+      "{size} not once in the body",
+      at(0, "token"),
+    ],
+    [
+      "a token twice in the body",
+      form("{size} and {size}", [size]),
+      "{size} not once in the body",
+      at(0, "token"),
+    ],
+    [
+      "passages of both kinds",
+      form("{extra}\n\nYour {size} home.", [size, extra]),
+      "passages both whole and in a sentence",
+      at(),
+    ],
+    [
+      "a whole passage that runs into the text after it",
+      form("{size}\nMore.", [size]),
+      "a passage that runs into the text around it",
+      at(),
+    ],
+    [
+      "a whole passage that the list item before it runs on into",
+      form("- a\n{size}", [size]),
+      "a passage that runs into the text around it",
+      at(),
+    ],
+    [
+      "a passage in a sentence that is markdown",
+      form(sentence, [
+        segment("size", "x", { ...is("other"), content: "**big**" }),
+      ]),
+      "a passage that isn't plain text in its sentence",
+      at(0, "variants", 0, "content"),
+    ],
+    [
+      "a default in a sentence whose spaces markdown collapses",
+      form(sentence, [
+        segment("size", "two  rooms", { ...is("other"), content: "x" }),
+      ]),
+      "a passage that isn't plain text in its sentence",
+      at(0, "default"),
+    ],
+    [
+      "a passage in a sentence on a text answer",
+      form(sentence, [
+        segment("size", "x", {
+          targetFieldId: "notes",
+          operator: "equal",
+          value: "a",
+          content: "y",
+        }),
+      ]),
+      "a passage in a sentence on more than one choice's answer",
+      at(0, "variants", 0),
+    ],
+    [
+      "a passage in a sentence on two questions",
+      form(
+        sentence,
+        [
+          segment(
+            "size",
+            "x",
+            { ...is("other"), content: "y" },
+            {
+              targetFieldId: "rooms",
+              operator: "equal",
+              value: "other",
+              content: "z",
+            },
+          ),
+        ],
+        [
+          {
+            ...bedrooms!,
+            elements: [
+              ...bedrooms!.elements,
+              {
+                ...bedrooms!.elements[0]!,
+                overrides: {
+                  ...(bedrooms!.elements[0]!.overrides as object),
+                  fieldId: "rooms",
+                },
+              },
+            ],
+          } as Step,
+        ],
+      ),
+      "a passage in a sentence on more than one choice's answer",
+      at(0, "variants", 1),
+    ],
+    [
+      "a passage in a sentence on one answer twice",
+      form(sentence, [
+        segment(
+          "size",
+          "x",
+          { ...is("other"), content: "y" },
+          { ...is("other"), content: "z" },
+        ),
+      ]),
+      "a passage in a sentence on one answer twice",
+      at(0, "variants"),
+    ],
+    [
+      "a passage reading a page that can hide, which v1's email reads where its page doesn't",
+      form(
+        "{size}",
+        [size],
+        [
+          {
+            stepId: "gate",
+            title: "Gate",
+            elements: [
+              {
+                ref: "components/generic-text",
+                overrides: { fieldId: "gate-answer", label: "Gate" },
+              },
+            ],
+          } as Step,
+          {
+            ...bedrooms!,
+            behaviours: [
+              {
+                type: "stepConditionalOn",
+                targetStepId: "gate",
+                targetFieldId: "gate-answer",
+                operator: "exists",
+              },
+            ],
+          } as Step,
+        ],
+      ),
+      "a passage reading a page that can hide",
+      ["steps", 3, "conditionalMarkdown", 0, "variants", 0, "targetFieldId"],
+    ],
+  ])("refuses %s", (_, r, construct, path) => {
+    expect(() => confirmation(r)).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path,
+      }),
+    );
+  });
+});

@@ -1,4 +1,4 @@
-import { v2 } from "@govtech-bb/form-types";
+import { v2, type Condition } from "@govtech-bb/form-types";
 import { only, refuse, text, type Path } from "./question";
 
 /*
@@ -48,8 +48,16 @@ const INLINE = new RegExp(
   "g",
 );
 
-/** One line of inline markdown as rich-text parts. */
-function inline(line: string, path: Path, tokens: boolean): Inline[] {
+/**
+ * One line of inline markdown as rich-text parts. `values` names the
+ * calculated value a passage in a sentence reads as, by its token.
+ */
+function inline(
+  line: string,
+  path: Path,
+  tokens: boolean,
+  values: Map<string, string>,
+): Inline[] {
   const parts: Inline[] = [];
   const plain = (s: string) => {
     if (MARKUP.test(s)) refuse("markdown outside the v1 subset", path);
@@ -104,6 +112,7 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
       if (/[-_\d]$|^_/.test(email)) refuse(`link to ${email}`, path);
       parts.push({ link: `mailto:${email}`, content: email });
     } else if (token === "polyclinic" && tokens) parts.push({ ...POLYCLINIC });
+    else if (values.has(token!)) parts.push({ value: values.get(token!)! });
     else refuse(`{${token}}`, path);
   }
   plain(line.slice(at));
@@ -115,13 +124,18 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
  * a space; a hard break (two trailing spaces, or a trailing backslash) is a
  * break. Whitespace runs show as one space, as in HTML.
  */
-function richText(lines: string[], path: Path, tokens: boolean): v2.RichText {
+function richText(
+  lines: string[],
+  path: Path,
+  tokens: boolean,
+  values: Map<string, string>,
+): v2.RichText {
   const parts: Inline[] = [];
   lines.forEach((raw, i) => {
     const hard = i < lines.length - 1 && /(?: {2,}|\\)$/.test(raw);
     const line = (hard ? raw.replace(/\\$/, "") : raw).trim();
     if (i) parts.push(" ");
-    parts.push(...inline(line, path, tokens));
+    parts.push(...inline(line, path, tokens, values));
     if (hard) parts.push({ break: true });
   });
   const merged: Inline[] = [];
@@ -159,7 +173,8 @@ const BLOCK =
  * `${id}-${n}`. List items are `item-1`, … and a nested item `item-1-1`,
  * unique within their list. v1 fills the `{polyclinic}`,
  * `{polyclinicContact}` and `{landingUrl}` tokens only on the confirmation
- * page, so elsewhere (`tokens` false) they are refused.
+ * page, so elsewhere (`tokens` false) they are refused. A token `values`
+ * names is that calculated value.
  */
 export function markdownBlocks(
   body: string,
@@ -167,6 +182,7 @@ export function markdownBlocks(
   path: Path,
   first = 1,
   tokens = false,
+  values = new Map<string, string>(),
 ): Block[] {
   const blocks: Block[] = [];
   const add = (block: object) => {
@@ -210,7 +226,7 @@ export function markdownBlocks(
       add({
         type: "content",
         kind: "paragraph",
-        content: richText(paragraph, path, tokens),
+        content: richText(paragraph, path, tokens, values),
       });
     paragraph = [];
   };
@@ -218,11 +234,11 @@ export function markdownBlocks(
     if (!list) return;
     const items: Item[] = list.items.map(({ lines, nested }, i) => ({
       id: `item-${i + 1}`,
-      content: richText(lines, path, tokens),
+      content: richText(lines, path, tokens, values),
       ...(nested.length && {
         items: nested.map((n, j) => ({
           id: `item-${i + 1}-${j + 1}`,
-          content: richText(n, path, tokens),
+          content: richText(n, path, tokens, values),
         })),
       }),
     }));
@@ -294,7 +310,7 @@ export function markdownBlocks(
       add({
         type: "content",
         kind: "heading",
-        content: richText([heading[2]!], path, tokens),
+        content: richText([heading[2]!], path, tokens, values),
         config: { level: level as 1 | 2 | 3 },
       });
     } else if (list && gap && /^ {2}/.test(line)) {
@@ -315,6 +331,164 @@ export function markdownBlocks(
   closeParagraph();
   closeList();
   return blocks;
+}
+
+// v1 fills these after the passages (confirmation-markdown.ts), so a
+// passage of one's name would hide it.
+const FILLED = ["polyclinic", "polyclinicContact", "landingUrl"];
+// Stands in for a passage in a sentence while it is checked: plain text.
+const MARK = "\uE000";
+const passageId = (token: string) =>
+  `passage-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+type Segment = {
+  token: string;
+  default: string;
+  variants: (Condition & { content: string })[];
+};
+
+/**
+ * Where one `conditionalMarkdown` segment went: `passage-<token>`, the id
+ * its rules start with, and for a passage of whole paragraphs its default's
+ * blocks and each variant's; or, in a sentence, the calculated value's id.
+ */
+export type Passage = {
+  id: string;
+  blocks?: { fallback: string[]; variants: string[][] };
+};
+
+/**
+ * A confirmation body and its `conditionalMarkdown` (#284) as content
+ * blocks (rich-text.ts). v1 fills each `{token}` with the markdown of its
+ * first matching variant, else its default, then renders the whole body.
+ * - A token that is a whole paragraph becomes its default's blocks, then
+ *   each variant's, hidden. Every combination of passages must render as
+ *   those blocks do, so no passage runs into the text around it.
+ * - A token in a sentence becomes a `{ value }`. Each passage must render
+ *   as its own text there.
+ * Refused: a token v1 fills itself, one named twice or not in the body
+ * once, and a body with passages of both kinds.
+ */
+export function confirmationBlocks(
+  body: string,
+  segments: unknown,
+  id: string,
+  at: Path,
+): { blocks: Block[]; passages: Passage[] } {
+  const path = [...at, "conditionalMarkdown"];
+  const bodyPath = [...at, "markdownContent"];
+  if (!Array.isArray(segments)) return refuse("conditionalMarkdown", path);
+  const list = segments as Segment[];
+  const line = (tokens: string[]) =>
+    new RegExp(`^ {0,3}\\{(${tokens.join("|")})\\}[ \\t]*$`, "m");
+  const whole: string[] = [];
+  const values = new Map<string, string>();
+  list.forEach((segment, i) => {
+    only(segment, ["token", "default", "variants"], [...path, i]);
+    const { token } = segment;
+    if (
+      !/^[a-z][a-zA-Z0-9]*$/.test(token) ||
+      FILLED.includes(token) ||
+      whole.includes(token) ||
+      values.has(token)
+    )
+      refuse(`conditionalMarkdown token ${token}`, [...path, i, "token"]);
+    if (body.split(`{${token}}`).length !== 2)
+      refuse(`{${token}} not once in the body`, [...path, i, "token"]);
+    if (line([token]).test(body)) whole.push(token);
+    else values.set(token, passageId(token));
+  });
+  if (whole.length && values.size)
+    refuse("passages both whole and in a sentence", path);
+
+  if (values.size) {
+    list.forEach(({ token, default: fallback, variants }, i) => {
+      const others = new Map(values);
+      others.delete(token);
+      const fill = (text: string) =>
+        JSON.stringify(
+          markdownBlocks(
+            body.replace(`{${token}}`, () => text),
+            id,
+            bodyPath,
+            1,
+            true,
+            others,
+          ),
+        );
+      const expected = fill(MARK);
+      [fallback, ...variants.map(({ content }) => content)].forEach(
+        (text, j) => {
+          if (
+            fill(text) !==
+            expected.split(MARK).join(JSON.stringify(text).slice(1, -1))
+          )
+            refuse(
+              "a passage that isn't plain text in its sentence",
+              j
+                ? [...path, i, "variants", j - 1, "content"]
+                : [...path, i, "default"],
+            );
+        },
+      );
+    });
+    return {
+      blocks: markdownBlocks(body, id, bodyPath, 1, true, values),
+      passages: list.map(({ token }) => ({ id: passageId(token) })),
+    };
+  }
+
+  // The body's text between passages, then each passage. A piece's
+  // options: a text's one, or a passage's default and each variant.
+  const pieces = body.split(line(whole));
+  const sources = pieces.map((piece, k) => {
+    if (k % 2 === 0) return [{ markdown: piece, at: bodyPath }];
+    const i = list.findIndex(({ token }) => token === piece);
+    const { default: fallback, variants } = list[i]!;
+    return [
+      { markdown: fallback, at: [...path, i, "default"] },
+      ...variants.map(({ content }, j) => ({
+        markdown: content,
+        at: [...path, i, "variants", j, "content"],
+      })),
+    ];
+  });
+  let n = 1;
+  const options = sources.map((piece) =>
+    piece.map(({ markdown, at }, o) => {
+      const blocks = markdownBlocks(markdown, id, at, n, true).map((b) =>
+        o ? { ...b, visible: false } : b,
+      );
+      n += blocks.length;
+      return blocks;
+    }),
+  );
+  const shape = (blocks: Block[]) =>
+    JSON.stringify(blocks.map(({ id, visible, ...block }) => block));
+  const combinations = options.reduce<number[][]>(
+    (all, piece) => all.flatMap((c) => piece.map((_, o) => [...c, o])),
+    [[]],
+  );
+  for (const c of combinations) {
+    const markdown = c.map((o, k) => sources[k]![o]!.markdown).join("");
+    if (
+      shape(markdownBlocks(markdown, id, bodyPath, 1, true)) !==
+      shape(c.flatMap((o, k) => options[k]![o]!))
+    )
+      refuse("a passage that runs into the text around it", path);
+  }
+  const ids = (blocks: Block[]) => blocks.map(({ id }) => id);
+  return {
+    blocks: options.flat(2),
+    passages: list.map(({ token }) => {
+      const [fallback, ...variants] =
+        options[pieces.findIndex((piece, k) => k % 2 && piece === token)]!;
+      return {
+        id: passageId(token),
+        blocks: { fallback: ids(fallback!), variants: variants.map(ids) },
+      };
+    }),
+  };
 }
 
 const TONES = { inset: "inset", warning: "warning" } as const;
