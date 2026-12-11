@@ -29,6 +29,17 @@ export const nativeElement = (
   ...properties,
 });
 
+type NativeLink = string | { context: "landingUrl"; path: string };
+
+/**
+ * A link to the landing site (`{ context: "landingUrl", path }`) is its path from the site's root on the canvas, as
+ * an author types one: `/business-trade`. Any other address stays as it is (#273).
+ */
+export const nativeLinkUrl = (link: NativeLink) => (typeof link === "string" ? link : link.path);
+
+export const nativeLink = (url: string): NativeLink =>
+  /^\/(?!\/)/.test(url) ? { context: "landingUrl", path: url } : url;
+
 /** Reference formatting lives on the editable inline node, never on a form-level cache. */
 export function nativeTextToNodes(value: RichText): NativeRawNode[] {
   const parts = typeof value === "string" ? [value] : value;
@@ -49,7 +60,7 @@ export function nativeTextToNodes(value: RichText): NativeRawNode[] {
     if ("link" in part)
       return [
         nativeElement("link", nativeTextToNodes(part.content), {
-          url: part.link,
+          url: nativeLinkUrl(part.link),
           rel: null,
           target: null,
           title: null,
@@ -122,7 +133,7 @@ export function nodesToNativeText(nodes: readonly NativeRawNode[]): RichText {
 
     if (node.type === "link") {
       parts.push({
-        link: String(node.url ?? ""),
+        link: nativeLink(String(node.url ?? "")),
         // SAFETY: link text holds no link; the contract refuses one there on export.
         content: nodesToNativeText(node.children ?? []) as string,
       });

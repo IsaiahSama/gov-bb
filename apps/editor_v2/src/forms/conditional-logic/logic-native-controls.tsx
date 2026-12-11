@@ -45,6 +45,7 @@ import type {
   VisibilityTarget,
   CalculatedBlock,
 } from "../formats/native/schema/types";
+import { nativeLink, nativeLinkUrl } from "../formats/native/native-text";
 import {
   actionKinds,
   changeCondition,
@@ -1428,14 +1429,14 @@ export function NativeRichTextEditor({
                   <LinkPicker
                     size="sm"
                     aria-label="Link URL"
-                    // SAFETY: import refuses a link to a context (#65), so a canvas link is an address.
-                    value={part.link as string}
+                    // A link to the landing site is its path, such as /business-trade (#273)
+                    value={nativeLinkUrl(part.link)}
                     pages={pages}
-                    onValueChange={(link) => set(index, { ...part, link })}
+                    onValueChange={(link) => set(index, { ...part, link: nativeLink(link) })}
                     // An email address, phone number or bare domain becomes the address it means once it's typed
                     onBlur={({ target: { value: link } }) => {
                       if (normalizeLinkUrl(link) !== link)
-                        set(index, { ...part, link: normalizeLinkUrl(link) });
+                        set(index, { ...part, link: nativeLink(normalizeLinkUrl(link)) });
                     }}
                   />
                 </label>

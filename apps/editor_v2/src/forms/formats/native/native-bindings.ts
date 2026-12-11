@@ -415,7 +415,12 @@ export function nativeBlocksToSerialized(
 
     if (block.visible !== undefined) node.$.settings = { hidden: !block.visible };
 
-    if (block.kind !== "expandable") return [node];
+    // An expandable's blocks, and a callout's further paragraphs (#273), sit one level deeper, right after it
+    if (
+      block.kind !== "expandable" &&
+      !(block.kind === "callout" && Array.isArray(config.blocks) && config.blocks.length)
+    )
+      return [node];
     const { blocks: nested, ...configuration } = config;
     node.$.native = { content: { ...metadata, config: configuration } };
 
@@ -669,7 +674,7 @@ export function serializedToNativeForm(
 
     if (ancestors.length && rawNative(node).container) containers.set(node, ancestors.at(-1)!.id);
 
-    if (rawNative(node).content?.kind === "expandable")
+    if (["expandable", "callout"].includes(rawNative(node).content?.kind ?? ""))
       ancestors.push({ id: rawNative(node).content!.id, depth });
   }
 
@@ -871,16 +876,21 @@ export function serializedToNativeForm(
       }
     }
 
-    if (result.kind === "expandable")
-      result.config = {
-        // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Expandable export combines retained draft config with live children; validateFormDefinition checks the assembled content block.
-        ...(result.config as object),
-        blocks: nodes.flatMap((n) =>
-          rawNative(n).content && containers.get(n) === result.id && !consumed.has(n)
-            ? [exportContent(n)]
-            : [],
-        ),
-      };
+    if (result.kind === "expandable" || result.kind === "callout") {
+      const held = nodes.flatMap((n) =>
+        rawNative(n).content && containers.get(n) === result.id && !consumed.has(n)
+          ? [exportContent(n)]
+          : [],
+      );
+
+      // A callout without further paragraphs has none to write (#273)
+      if (result.kind === "expandable" || held.length)
+        result.config = {
+          // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Export combines retained draft config with live children; validateFormDefinition checks the assembled content block.
+          ...(result.config as object),
+          blocks: held,
+        };
+    }
 
     return result;
   }
