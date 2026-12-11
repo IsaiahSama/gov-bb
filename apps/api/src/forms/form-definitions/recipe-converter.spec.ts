@@ -1426,7 +1426,9 @@ describe("recipe converter over the recipe files", () => {
       ...["abc", "2015a", "1e3", "+2015", ".5", "2,015"],
     ];
     const BOUNDS = [undefined, "", " ", "2014", "2015", "2016", "999"];
-    const BOUND_TYPED = [...BOUNDS, "0999", "02015", "2015.0", "abc"];
+    const BOUND_TYPED = [
+      ...new Set([...BOUNDS, "0999", "02015", "2015.0", "abc", ...TYPED]),
+    ];
     const NUMBER = /^-?\d+(\.\d+)?$/;
     // A number typed in a longer form than its shortest: v1's pattern tests
     // the text, and v2's rules the number (owner decision (a) on #287).
@@ -1452,6 +1454,7 @@ describe("recipe converter over the recipe files", () => {
       unreadable: 0,
       unreadableBound: 0,
       blank: 0,
+      padded: 0,
       twice: 0,
     };
     const judged: string[] = [];
@@ -1472,6 +1475,10 @@ describe("recipe converter over the recipe files", () => {
           const reference = Object.values(rules).find(
             (c) => c?.referenceFieldId,
           )?.referenceFieldId;
+          const boundField = step.elements.find((f) => f.fieldId === reference);
+          const boundKey = ids.find(
+            (e) => e.stepId === page && e.fieldId === reference,
+          )?.key;
           for (const bound of reference ? BOUND_TYPED : [undefined])
             for (const typed of TYPED) {
               counts.runs++;
@@ -1492,7 +1499,20 @@ describe("recipe converter over the recipe files", () => {
               const is = errors?.[id] ?? [];
               if (was.length) counts.failed++;
               if (JSON.stringify(was) === JSON.stringify(is)) continue;
-              if (longer(typed) || longer(bound)) {
+              // The rule on the year read is skipped: one message fewer,
+              // and the year read fails in both.
+              const skipped =
+                !!boundField &&
+                was.length === once(is).length + 1 &&
+                once(is).every((m) => was.includes(m)) &&
+                validateField(boundField!, bound, { [page]: answers }, answers)
+                  .length > 0 &&
+                (errors?.[boundKey!]?.length ?? 0) > 0;
+              if (same(once(is), was)) {
+                // A rule that became several shows its message once for
+                // each that fails (#160's parity run).
+                counts.twice++;
+              } else if (longer(typed) || longer(bound)) {
                 counts.longer++;
                 typings.longer.add((longer(typed) ? typed : bound)!);
               } else if (unreadable(typed) && same(is, [WHOLE_NUMBER])) {
@@ -1500,25 +1520,27 @@ describe("recipe converter over the recipe files", () => {
                 // owner chose on #112.
                 counts.unreadable++;
                 typings.unreadable.add(typed!);
-              } else if (
-                unreadable(bound) &&
-                same(
-                  once(is),
-                  was.map((m) => m.replace(bound!, "")),
-                )
-              ) {
-                // A year read that isn't a number: v2's sentence leaves it
-                // out, where v1 shows it as typed. It shows #112's message.
+              } else if (unreadable(bound) && skipped) {
+                // A year read that isn't a number: v1 compares it as NaN,
+                // and v2 skips the rule, as the year read shows its own
+                // error (owner decision on #287).
                 counts.unreadableBound++;
-              } else if (bound !== undefined && bound.trim() === "") {
-                // A blank year a rule reads: v1 compares it as 0, and v2
-                // skips the rule; the year read shows its required message
+              } else if (bound?.trim() === "" && skipped) {
+                // A blank year read: v1 compares it as 0, and v2 skips the
+                // rule; the year read shows its required message
                 // (validation.ts note 3).
                 counts.blank++;
-              } else if (same(once(is), was)) {
-                // A rule that became several shows its message once for
-                // each that fails (#160's parity run).
-                counts.twice++;
+              } else if (
+                bound !== undefined &&
+                bound !== bound.trim() &&
+                same(
+                  once(is),
+                  was.map((m) => m.replace(bound, bound.trim())),
+                )
+              ) {
+                // A year read with spaces round it: v1's sentence shows them,
+                // and v2 the number; HTML shows both alike.
+                counts.padded++;
               } else
                 differences.push(
                   `${part.formId} ${page}.${field.fieldId} ${JSON.stringify(answers)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
@@ -1546,13 +1568,14 @@ describe("recipe converter over the recipe files", () => {
       unreadable: ["+2015", ".5", "1e3", "2,015", "2015a", "abc"],
     });
     expect(counts).toEqual({
-      runs: 1200,
-      failed: 1052,
-      longer: 366,
-      unreadable: 216,
-      unreadableBound: 26,
-      blank: 32,
-      twice: 48,
+      runs: 2900,
+      failed: 2588,
+      longer: 784,
+      unreadable: 552,
+      unreadableBound: 188,
+      blank: 16,
+      padded: 14,
+      twice: 188,
     });
   });
 

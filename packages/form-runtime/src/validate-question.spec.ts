@@ -449,10 +449,13 @@ describe("bounds", () => {
     expect(check(end, "1", { "start-year": "  " })).toEqual([]);
   });
 
-  it("fails the rule when the bound is Invalid or not a number", () => {
-    expect(check(end, "2020", { "start-year": "abc" })).toEqual(
-      failed("minimum"),
-    );
+  // The start year shows its own error (owner decision on #287).
+  it("skips the rule when the answer it names can't be read", () => {
+    expect(check(end, "2020", { "start-year": "abc" })).toEqual([]);
+    expect(check(end, "2020", { "start-year": "1e3" })).toEqual([]);
+  });
+
+  it("fails the rule when another bound is Invalid, or not a number", () => {
     const byName = ask("number", [
       rule("maximum", { value: { answer: "country" } }),
     ]);
@@ -868,10 +871,10 @@ describe("ported from rules/number.spec.ts", () => {
       expect(check(gt({ answer: "min-age" }), 1)).toEqual([]);
     });
 
-    it("returns an error when the referenced value is non-numeric (v2: Invalid)", () => {
+    it("skips when the referenced value is non-numeric (v2: Invalid, which shows its own error; #287)", () => {
       expect(
         check(gt({ answer: "min-age" }), 10, { "min-age": "not-a-number" }),
-      ).toEqual(failed("minimum"));
+      ).toEqual([]);
     });
   });
 
@@ -1974,10 +1977,11 @@ describe("ported from rules/date.spec.ts", () => {
       expect(check(after(START), "2020-01-01", {})).toEqual([]);
     });
 
-    it("returns an error when referenced field resolves to a non-date string", () => {
+    // Only a crafted request sends one: the browser sends ISO dates.
+    it("skips when the referenced field can't be read as a date (v2: Invalid, which shows its own error; #287)", () => {
       expect(
         check(after(START), "2020-06-01", { "start-date": "not-a-date" }),
-      ).toEqual(failed("after"));
+      ).toEqual([]);
     });
   });
 

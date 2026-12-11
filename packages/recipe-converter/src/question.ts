@@ -605,7 +605,7 @@ export function convertField(
         : fallback;
     const rule = { id: type, type: ruleType, message, ...fields };
     // A year (YEAR): a whole number, and its bounds, each with its message.
-    return ruleType === "integer"
+    return type === "pattern" && isYear(field)
       ? [
           rule,
           { id: "pattern-min", type: "minimum", message, value: 1000 },
