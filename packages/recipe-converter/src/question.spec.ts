@@ -124,12 +124,12 @@ describe("convertField: the questions.ts field table", () => {
       question("text"),
     ],
     [
-      "fieldConditionalOn → visible: false; convertRecipe writes the rule and the indent's layout (#264)",
+      "fieldConditionalOn → no change: convertRecipe starts it hidden, and writes the rule and the indent's layout (#264)",
       field("text", {
         ui: { indent: true },
         behaviours: [{ type: "fieldConditionalOn", ...SHOW }],
       }),
-      question("text", { visible: false }),
+      question("text"),
     ],
     [
       "optionalIf alone → no change; convertRecipe writes the rule (#264)",

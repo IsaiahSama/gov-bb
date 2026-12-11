@@ -100,12 +100,20 @@ export function convertCondition(
   }
 
   const op = COMPARE[c.operator as keyof typeof COMPARE];
+  // v1 compares a number's text: "5.0" isn't "5", which v2's parsed number is.
+  if (question.kind === "number" && !op)
+    refuse(`${c.operator} on number`, path);
   if (op) {
-    // v1 compares Numbers: off a number, of text or a date's boxes. It also
-    // reads "" as 0, which the table keeps (its one use is `gte 1`).
+    // v1 compares Numbers: off a number, of text or a date's boxes.
     if (question.kind !== "number")
       refuse(`${c.operator} on ${question.kind}`, path);
-    return { op, left: a, right: literal(question, c.value, at) };
+    // v1 reads a blank number as 0 and v2 as Missing, so a comparison 0
+    // satisfies would hide a follow-up v1 shows (parity.spec.ts: "v1's lte
+    // and lt read a blank number as 0"). The one in use is `gte 1`.
+    const n = literal(question, c.value, at) as number;
+    if ({ gte: 0 >= n, lte: 0 <= n, gt: 0 > n, lt: 0 < n }[op])
+      refuse(`${c.operator} ${n}, which a blank number satisfies`, path);
+    return { op, left: a, right: n };
   }
   if (c.operator === "equal" && !Array.isArray(c.value))
     return { op: "eq", left: a, right: literal(question, c.value, at) };
@@ -173,9 +181,15 @@ export const shows = (f: Placed) =>
  * (v2/questions.ts table, layout-parity-84 on v2-parity-prototypes): under
  * a show-hide it names; else under the option of a question it names that
  * sits at its own level, the inner one of two; else, with `ui.indent`,
- * under the question it reads, as a block; else nowhere.
+ * under the question it reads, as a block; else nowhere. Questions that
+ * show each other nest nowhere.
  */
-export function placement(field: Placed, fields: Placed[]): Placement {
+export function placement(
+  field: Placed,
+  fields: Placed[],
+  seen = new Set<string>(),
+): Placement {
+  if (seen.has(field.fieldId)) return undefined;
   const conditions = shows(field);
   const host = (b: FieldConditionalOnBehaviour) =>
     fields.find((f) => f.fieldId === b.targetFieldId);
@@ -189,7 +203,11 @@ export function placement(field: Placed, fields: Placed[]): Placement {
     const h = host(b);
     const value = revealed(b);
     if (!h || !hostsOptions(h) || value === null) continue;
-    const outer = placement({ ...h, ui: {} }, fields);
+    const outer = placement(
+      { ...h, ui: {} },
+      fields,
+      new Set([...seen, field.fieldId]),
+    );
     if (!outer) best ??= { question: h.fieldId, value };
     else if ("value" in outer && named.has(`${outer.question}:${outer.value}`))
       best = { question: h.fieldId, value };

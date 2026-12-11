@@ -268,7 +268,7 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
     if (type !== "fieldConditionalOn" && type !== "optionalIf")
       refuse(`behaviour ${type}`, [...at, "behaviours", i]);
   });
-  // logic.ts: a field a condition shows starts hidden.
+  // A field a condition shows (convertRecipe starts it hidden).
   const shown = behaviours.some(({ type }) => type === "fieldConditionalOn");
   const ui = field.ui ?? {};
   only(
@@ -362,7 +362,7 @@ export function convertField(field: Primitive, at: Path = []): v2.Question {
     refuse(`multiple on ${htmlType}`, [...at, "multiple"]);
 
   if (field.hint) q.hint = text(field.hint);
-  if (field.isHidden || shown) q.visible = false;
+  if (field.isHidden) q.visible = false;
   if (field.isDisabled) q.disabled = true;
   if (field.defaultValue !== undefined) q.default = field.defaultValue;
   if (ui.hideLabel) q.parts = { label: { visible: false } };

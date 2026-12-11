@@ -16,6 +16,7 @@ import {
 } from "@govtech-bb/recipe-converter";
 import { evaluateFormConditions } from "@govtech-bb/form-conditions";
 import {
+  dayIn,
   evaluateLogic,
   evaluateSubmission,
   placeRefs,
@@ -553,7 +554,13 @@ describe("recipe converter over the recipe files", () => {
             return;
           }
           counts.placed++;
-          const want = convertField(field) as unknown as Loose;
+          // What a condition shows starts hidden (convertRecipe).
+          const want = {
+            ...convertField(field),
+            ...(field.behaviours?.some(
+              ({ type }) => type === "fieldConditionalOn",
+            ) && { visible: false }),
+          } as unknown as Loose;
           const got = placed(ref);
           if (JSON.stringify(asked(got)) !== JSON.stringify(asked(want)))
             differences.push(
@@ -641,13 +648,16 @@ describe("recipe converter over the recipe files", () => {
   // v1 and v2 on the same answers, over every converted part: the pages and
   // elements each shows, the questions each requires, and the answers each
   // keeps on submit (v1 drops a hidden one: evaluateFormConditions'
-  // visibleValues). Answers are drawn from each question's options, and
-  // dates around the transforms' bounds, with a fixed seed.
+  // visibleValues). Answers are drawn from each question's options, blank,
+  // and dates around the transforms' bounds, with a fixed seed. Both read
+  // the clock, in America/Barbados: just after midnight there, noon, and
+  // just before midnight, when it is already tomorrow in UTC.
   it("shows, requires and submits what v1 does", () => {
     const TODAY = "2026-10-04";
+    const CLOCKS = ["00:00:01", "12:00:00", "23:59:59"].map(
+      (time) => new Date(`${TODAY}T${time}-04:00`),
+    );
     vi.useFakeTimers({ toFake: ["Date"] });
-    // v1 reads the clock in America/Barbados: noon there.
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00-04:00`));
     const shift = (days: number, years = 0) => {
       const date = new Date(`${TODAY}T00:00:00Z`);
       date.setUTCFullYear(date.getUTCFullYear() + years);
@@ -681,7 +691,7 @@ describe("recipe converter over the recipe files", () => {
         case "boolean":
           return pick([undefined, true, false]);
         case "number":
-          return pick([undefined, "0", "1", "2"]);
+          return pick([undefined, "", "0", "1", "2", "1.0", "01"]);
         case "date":
           return pick([undefined, ...DATES]);
         case "time":
@@ -691,7 +701,7 @@ describe("recipe converter over the recipe files", () => {
         case "email":
         case "phone":
         case "address-lookup":
-          return pick([undefined, "x"]);
+          return pick([undefined, "", "x"]);
         default:
           return undefined;
       }
@@ -719,6 +729,7 @@ describe("recipe converter over the recipe files", () => {
           fieldId;
         for (let run = 0; run < 200; run++) {
           counts.runs++;
+          vi.setSystemTime(CLOCKS[run % CLOCKS.length]!);
           const v1: Record<string, Record<string, unknown>> = {};
           const raw: Record<string, Record<string, unknown>> = {};
           for (const step of hydrated.steps) {
@@ -738,9 +749,9 @@ describe("recipe converter over the recipe files", () => {
             }
           }
           const was = evaluateFormConditions(hydrated, v1 as never);
-          const logic = evaluateLogic(placedForm, raw, { today: TODAY });
+          const logic = evaluateLogic(placedForm, raw);
           const kept = evaluateSubmission(placedForm, raw, {
-            today: TODAY,
+            today: dayIn(placedForm.timeZone, Date.now()),
           }).answers as Record<string, Record<string, unknown>>;
           const theirs: string[] = [];
           const ours: string[] = [];
@@ -757,12 +768,15 @@ describe("recipe converter over the recipe files", () => {
               const show = shown && !hidden?.has(field.fieldId);
               theirs.push(`${at} ${show}`);
               ours.push(`${at} ${logic.visible[page] && logic.visible[id]}`);
-              if (!show || !question.has(id)) continue;
-              theirs.push(
-                `${at} required ${field.validations?.required?.value === true && !optional?.has(field.fieldId)}`,
-              );
-              ours.push(`${at} required ${logic.required[id]}`);
-              // An empty answer ("", or no box ticked) is none in v2.
+              if (!question.has(id)) continue;
+              if (show) {
+                theirs.push(
+                  `${at} required ${field.validations?.required?.value === true && !optional?.has(field.fieldId)}`,
+                );
+                ours.push(`${at} required ${logic.required[id]}`);
+              }
+              // A hidden answer is dropped. An empty one ("", or no box
+              // ticked) is none in v2.
               const value = was.visibleValues[page]?.[
                 field.fieldId as never
               ] as unknown;

@@ -9,10 +9,26 @@ const convert = (v1: Condition, question: v2.Question) =>
 
 // The condition rows of form-runtime's parity table (#116), whose parity
 // spec runs each v2 shape against v1 on the same answers.
+// lte 1 and lt 1, which no recipe has, are refused: a blank number satisfies
+// them in v1, not in v2 (parity.spec.ts: "v1's lte and lt read a blank
+// number as 0; v2's are unknown").
+const BLANK = ["lte n → lte(a, n) (no recipe)", "lt n → lt(a, n) (no recipe)"];
 describe("convertCondition: v1ToV2's condition rows", () => {
-  it.each(Object.entries(v1ToV2.conditions))("%s", (_, row) => {
+  const rows = Object.entries(v1ToV2.conditions);
+  it.each(rows.filter(([name]) => !BLANK.includes(name)))("%s", (_, row) => {
     expect(convert(row.v1, row.question)).toEqual(row.v2);
   });
+  it.each(rows.filter(([name]) => BLANK.includes(name)))(
+    "%s: refused",
+    (_, row) => {
+      expect(() => convert(row.v1, row.question)).toThrow(
+        expect.objectContaining({
+          construct: `${row.v1.operator} 1, which a blank number satisfies`,
+          path: ["at"],
+        }),
+      );
+    },
+  );
 });
 
 describe("convertCondition refuses what v1 and v2 would judge apart", () => {
@@ -26,8 +42,9 @@ describe("convertCondition refuses what v1 and v2 would judge apart", () => {
   );
   const on = (question: v2.Question, rest: Partial<Condition>) =>
     [question, { targetFieldId: question.id, ...rest } as Condition] as const;
+  type Case = [string, v2.Question, Condition, string, (string | number)[]];
 
-  it.each<[string, v2.Question, Condition, string, (string | number)[]]>([
+  it.each<Case>([
     [
       "a value that is no option",
       ...on(radio, { operator: "equal", value: "maybe" }),
@@ -52,6 +69,27 @@ describe("convertCondition refuses what v1 and v2 would judge apart", () => {
       "gt on text",
       ["at"],
     ],
+    // v1 reads a blank number as 0; v2 as Missing.
+    ...(
+      [
+        ["gte", 0],
+        ["lte", 0],
+        ["gt", -1],
+        ["lt", 0.5],
+      ] as const
+    ).map(([operator, value]): Case => [
+      `${operator} ${value}, which a blank number satisfies in v1`,
+      ...on(number, { operator, value }),
+      `${operator} ${value}, which a blank number satisfies`,
+      ["at"],
+    ]),
+    // v1 compares the text: "5.0" isn't 5 there.
+    ...(["equal", "notEqual", "in"] as const).map((operator): Case => [
+      `${operator} on a number, which v1 compares as text`,
+      ...on(number, { operator, value: 5 }),
+      `${operator} on number`,
+      ["at"],
+    ]),
     [
       "a comparison with a value that isn't a number",
       ...on(number, { operator: "gt", value: "many" }),
@@ -208,6 +246,15 @@ describe("placement", () => {
       }),
       [radio],
       { block: "has" },
+    ],
+    [
+      "nowhere for two questions that show each other",
+      f("a", "radio", [show("b", "equal", "yes")], { options: [{}, {}] }),
+      [
+        f("a", "radio", [show("b", "equal", "yes")], { options: [{}, {}] }),
+        f("b", "radio", [show("a", "equal", "yes")], { options: [{}, {}] }),
+      ],
+      undefined,
     ],
   ])("%s", (_, field, fields, want) => {
     expect(placement(field, fields)).toEqual(want);

@@ -328,7 +328,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         );
         return elements.map((e) => ({
           ...e,
-          // A question a condition shows already starts hidden.
+          // What a condition shows starts hidden, and a rule shows it.
           ...(show.length > 0 && { visible: false }),
           ...(under && { layout: under }),
         })) as v2.Element[];
