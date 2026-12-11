@@ -260,14 +260,29 @@ function convertRule(
  */
 export function convertField(field: Primitive, at: Path = []): v2.Question {
   only(field, FIELD_KEYS, at);
-  // Empty behaviours are none; the rest are #264's and #265's.
-  if (
-    field.behaviours !== undefined &&
-    !(Array.isArray(field.behaviours) && field.behaviours.length === 0)
-  )
-    refuse("behaviours", [...at, "behaviours"]);
+  // Conditions become form logic, which convertRecipe writes (#264); a
+  // fieldArray is #265's.
+  const { behaviours = [] } = field;
+  if (!Array.isArray(behaviours)) refuse("behaviours", [...at, "behaviours"]);
+  behaviours.forEach(({ type }, i) => {
+    if (type !== "fieldConditionalOn" && type !== "optionalIf")
+      refuse(`behaviour ${type}`, [...at, "behaviours", i]);
+  });
+  // A field a condition shows (convertRecipe starts it hidden).
+  const shown = behaviours.some(({ type }) => type === "fieldConditionalOn");
   const ui = field.ui ?? {};
-  only(ui, ["width", "hideLabel", "hidden", "prefix"], [...at, "ui"], "ui.");
+  only(
+    ui,
+    ["width", "hideLabel", "hidden", "prefix", "indent"],
+    [...at, "ui"],
+    "ui.",
+  );
+  // An indent places a field a condition shows (convertRecipe); else it
+  // draws a rail v2 has no place for.
+  if (ui.indent && !shown) refuse("ui.indent", [...at, "ui", "indent"]);
+  // v1 drops an isHidden or ui.hidden field's answer whatever its conditions.
+  if (behaviours.length && (field.isHidden || ui.hidden))
+    refuse("behaviours on a hidden field", [...at, "behaviours"]);
   const { fieldId: id, htmlType } = field;
   const label = text(field.label);
   if (ui.hidden) {

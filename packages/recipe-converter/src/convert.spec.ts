@@ -547,20 +547,13 @@ describe("convertRecipe", () => {
         ["steps", 0, "markdownContent"],
       ],
       [
-        "step behaviours (#264, #265)",
+        "a step behaviour other than stepConditionalOn (#265)",
         withStep({
           ...questions!,
-          behaviours: [
-            {
-              type: "optionalIf",
-              targetFieldId: "a",
-              operator: "equals",
-              value: "x",
-            },
-          ],
+          behaviours: [{ type: "repeatable", min: 1, max: 2 }],
         }),
-        "behaviours",
-        ["steps", 0, "behaviours"],
+        "behaviour repeatable",
+        ["steps", 0, "behaviours", 0],
       ],
       [
         "step behaviours that aren't a list",
@@ -569,7 +562,7 @@ describe("convertRecipe", () => {
         ["steps", 0, "behaviours"],
       ],
       [
-        "field behaviours (#264)",
+        "a condition on a question the form doesn't have",
         withElement({
           ref: "components/generic-text",
           overrides: {
@@ -578,14 +571,110 @@ describe("convertRecipe", () => {
               {
                 type: "optionalIf",
                 targetFieldId: "a",
-                operator: "equals",
+                operator: "equal",
                 value: "x",
               },
             ],
           },
         }),
-        "behaviours",
+        "a condition on no question",
+        [
+          ...["steps", 0, "elements", 0, "overrides", "behaviours", 0],
+          "targetFieldId",
+        ],
+      ],
+      [
+        "a condition naming a step its question isn't on",
+        withElement({
+          ref: "components/generic-text",
+          overrides: {
+            fieldId: "x",
+            behaviours: [
+              {
+                type: "fieldConditionalOn",
+                targetStepId: "declaration",
+                targetFieldId: "x",
+                operator: "exists",
+                value: "x",
+              },
+            ],
+          },
+        }),
+        "a condition on no question",
+        [
+          ...["steps", 0, "elements", 0, "overrides", "behaviours", 0],
+          "targetFieldId",
+        ],
+      ],
+      [
+        "a behaviour content can't take",
+        withElement({
+          ref: "components/content",
+          overrides: {
+            fieldId: "note",
+            content: "Hi",
+            behaviours: [
+              {
+                type: "optionalIf",
+                targetFieldId: "notes",
+                operator: "exists",
+                value: "x",
+              },
+            ],
+          },
+        }),
+        "behaviour optionalIf on content",
+        ["steps", 0, "elements", 0, "overrides", "behaviours", 0],
+      ],
+      [
+        "questions that show each other",
+        withStep({
+          ...questions!,
+          elements: ["a", "b"].map((fieldId, i) => ({
+            ref: "components/generic-radio",
+            overrides: {
+              fieldId,
+              label: fieldId,
+              options: [
+                { label: "Yes", value: "yes" },
+                { label: "No", value: "no" },
+              ],
+              behaviours: [
+                {
+                  type: "fieldConditionalOn",
+                  targetFieldId: i ? "a" : "b",
+                  operator: "equal",
+                  value: "yes",
+                },
+              ],
+            },
+          })),
+        }),
+        "conditions that show each other",
         ["steps", 0, "elements", 0, "overrides", "behaviours"],
+      ],
+      [
+        "behaviours on the declaration page",
+        recipe({
+          steps: [
+            questions!,
+            {
+              ...declaration!,
+              behaviours: [
+                {
+                  type: "stepConditionalOn",
+                  targetStepId: "bedrooms",
+                  targetFieldId: "notes",
+                  operator: "exists",
+                  value: "x",
+                },
+              ],
+            },
+            confirmation!,
+          ],
+        }),
+        "behaviours on declaration",
+        ["steps", 1, "behaviours"],
       ],
       [
         "a cross-field rule (#266)",
@@ -659,5 +748,165 @@ describe("convertRecipe", () => {
       ],
     });
     expect(() => convertRecipe(bad)).toThrow(InvalidConversionError);
+  });
+});
+
+// Behaviours to logic and layout (#264): form-types' v2/logic.ts table.
+describe("convertRecipe: behaviours", () => {
+  const radio = (fieldId: string, behaviours: object[] = []) => ({
+    ref: "components/generic-radio",
+    overrides: {
+      fieldId,
+      label: fieldId,
+      options: [
+        { label: "Yes", value: "yes" },
+        { label: "No", value: "no" },
+      ],
+      validations: { required: { value: true, error: "Choose one" } },
+      behaviours,
+    },
+  });
+  const text = (fieldId: string, behaviours: object[]) => ({
+    ref: "components/generic-text",
+    overrides: {
+      fieldId,
+      label: fieldId,
+      validations: { required: { value: true, error: "Enter it" } },
+      behaviours,
+    },
+  });
+  const on = (
+    type: string,
+    targetFieldId: string,
+    value: unknown,
+    rest: object = {},
+  ) => ({ type, targetFieldId, operator: "equal", value, ...rest });
+  const [, declaration, confirmation] = recipe().steps;
+  const { definition } = convertRecipe(
+    recipe({
+      steps: [
+        {
+          stepId: "first",
+          title: "First",
+          elements: [
+            radio("has"),
+            radio("inner", [on("fieldConditionalOn", "has", "yes")]),
+            text("a", [
+              on("fieldConditionalOn", "has", "yes"),
+              on("fieldConditionalOn", "inner", "no"),
+            ]),
+            text("b", [on("fieldConditionalOn", "has", "yes")]),
+            {
+              ref: "components/content",
+              overrides: {
+                fieldId: "note",
+                content: "One.\n\nTwo.",
+                behaviours: [on("fieldConditionalOn", "has", "no")],
+              },
+            },
+            { ref: "components/show-hide", overrides: { fieldId: "toggle" } },
+            text("passport", [on("fieldConditionalOn", "toggle", true)]),
+            text("nid", [on("optionalIf", "toggle", true)]),
+          ],
+        },
+        {
+          stepId: "second",
+          title: "Second",
+          behaviours: [
+            on("stepConditionalOn", "has", "no", { targetStepId: "first" }),
+            on("stepConditionalOn", "b", "x", {
+              targetStepId: "first",
+              operator: "notEqual",
+            }),
+          ],
+          elements: [text("c", [])],
+        },
+        declaration!,
+        confirmation!,
+      ],
+    } as Partial<ServiceContractRecipe>),
+  );
+  const [first, second] = definition.steps;
+  const byId = (id: string) =>
+    first!.elements.find((e) => v2.effectiveId(e) === id) as Record<
+      string,
+      unknown
+    >;
+  const selected = (question: string, option: string) => ({
+    op: "selected",
+    question,
+    option,
+  });
+  const toggled = { op: "eq", left: { answer: "toggle" }, right: true };
+
+  it("starts what a condition shows hidden, and places it as the forms app nests it", () => {
+    expect(second!.role === "questions" && second!.visible).toBe(false);
+    expect(
+      ["inner", "a", "b", "note", "note-2", "passport", "nid"].map((id) => [
+        id,
+        byId(id).visible,
+        byId(id).layout,
+      ]),
+    ).toEqual([
+      ["inner", false, { under: { question: "has", option: "yes" } }],
+      ["a", false, { under: { question: "inner", option: "no" } }],
+      ["b", false, { under: { question: "has", option: "yes" } }],
+      ["note", false, { under: { question: "has", option: "no" } }],
+      ["note-2", false, { under: { question: "has", option: "no" } }],
+      ["passport", false, { under: { block: "toggle" } }],
+      ["nid", undefined, undefined],
+    ]);
+  });
+
+  it("writes one rule per target, sharing it on a page where the condition is the same, and ANDs several conditions", () => {
+    expect(definition.logic).toEqual([
+      {
+        id: "show-inner",
+        when: selected("has", "yes"),
+        actions: [{ type: "setVisible", targets: ["inner", "b"], value: true }],
+      },
+      {
+        id: "show-a",
+        when: {
+          op: "all",
+          conditions: [selected("has", "yes"), selected("inner", "no")],
+        },
+        actions: [{ type: "setVisible", targets: ["a"], value: true }],
+      },
+      {
+        id: "show-note",
+        when: selected("has", "no"),
+        actions: [
+          { type: "setVisible", targets: ["note", "note-2"], value: true },
+        ],
+      },
+      {
+        id: "show-passport",
+        when: toggled,
+        actions: [{ type: "setVisible", targets: ["passport"], value: true }],
+      },
+      {
+        id: "optional-nid",
+        when: toggled,
+        actions: [{ type: "setRequired", target: "nid", value: false }],
+      },
+      {
+        id: "show-second",
+        when: {
+          op: "all",
+          conditions: [
+            selected("has", "no"),
+            {
+              op: "any",
+              conditions: [
+                { op: "empty", value: { answer: "b" } },
+                { op: "ne", left: { answer: "b" }, right: "x" },
+              ],
+            },
+          ],
+        },
+        actions: [{ type: "setVisible", targets: ["second"], value: true }],
+      },
+    ]);
   });
 });
