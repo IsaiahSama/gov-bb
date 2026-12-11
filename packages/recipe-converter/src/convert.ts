@@ -5,6 +5,7 @@ import {
   v2,
   type Behaviour,
   type Condition,
+  type ConditionalMarkdown,
   type Primitive,
   type ServiceContractRecipe,
   type ValidationConfig,
@@ -13,7 +14,12 @@ import {
   REGISTRY_COMPONENTS,
   REGISTRY_COMPONENTS_V2,
 } from "@govtech-bb/registry";
-import { contentBlocks, markdownBlocks, showHideNotices } from "./content";
+import {
+  confirmationBlocks,
+  contentBlocks,
+  markdownBlocks,
+  showHideNotices,
+} from "./content";
 import {
   convertCondition,
   layout,
@@ -52,7 +58,15 @@ import { componentRef } from "./ref";
  *   `conditionalHint` entry is a rule `<title|label|hint>-<target>-<n>`,
  *   written last entry first, so v2's last match is v1's first match. The
  *   static text is the fallback. Refused: one in a repeat, or reading a
- *   question v2 judges after its target. `conditionalMarkdown` is refused.
+ *   question v2 judges after its target.
+ * - Confirmation passages (`conditionalMarkdown`, #284; content.ts makes the
+ *   blocks): a passage of whole paragraphs is its default's blocks and each
+ *   variant's, hidden. Each variant is a rule `passage-<token>-<n>` showing
+ *   its blocks and hiding the default's and the other variants', written
+ *   last variant first, so v2's last match is v1's first. A passage in a
+ *   sentence is a calculated value `passage-<token>`, a lookup of one
+ *   single choice's answer, its default the fallback. A passage of whole
+ *   paragraphs whose blocks are all empty writes no rule.
  *
  * - Shell: form-types' v2/form.ts table. A recipe with no `meta.visibility`
  *   is written `preview`, as v1 serves it.
@@ -188,6 +202,13 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   const targets = new Map<string, Target & { order: number }>();
   const pending: Pending[] = [];
   const repeats = new Set<string>();
+  // The confirmation page's passages.
+  let confirmation:
+    | (ReturnType<typeof confirmationBlocks> & {
+        segments: ConditionalMarkdown[];
+        at: Path;
+      })
+    | undefined;
 
   // A conditional* list on `target`, as rules reading the questions before
   // the first `before`.
@@ -316,7 +337,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         "markdownContent",
         "behaviours",
         "conditionalTitle",
-        ...(stepId === CONFIRMATION ? ["hideReferenceNumber"] : []),
+        ...(stepId === CONFIRMATION
+          ? ["hideReferenceNumber", "conditionalMarkdown"]
+          : []),
       ],
       at,
     );
@@ -370,15 +393,30 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       ...(step.description && { description: text(step.description) }),
     };
     // A body renders before the elements (pages.ts).
-    const body = step.markdownContent
-      ? markdownBlocks(
-          step.markdownContent,
-          `${stepId}-content`,
-          [...at, "markdownContent"],
-          1,
-          stepId === CONFIRMATION,
-        )
-      : [];
+    if (step.conditionalMarkdown !== undefined) {
+      const converted = confirmationBlocks(
+        step.markdownContent ?? "",
+        step.conditionalMarkdown,
+        `${stepId}-content`,
+        at,
+      );
+      confirmation = {
+        ...converted,
+        segments: step.conditionalMarkdown,
+        at: [...at, "conditionalMarkdown"],
+      };
+    }
+    const body =
+      confirmation?.blocks ??
+      (step.markdownContent
+        ? markdownBlocks(
+            step.markdownContent,
+            `${stepId}-content`,
+            [...at, "markdownContent"],
+            1,
+            stepId === CONFIRMATION,
+          )
+        : []);
     if (stepId === REVIEW || stepId === CONFIRMATION) {
       if (step.elements.length)
         refuse(`elements on ${stepId}`, [...at, "elements"]);
@@ -507,40 +545,47 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   // One rule per target and kind; several conditions are one `all` (v1
   // ANDs them). A page's elements a condition shows together share a rule,
   // as a content body's blocks do.
+  // A condition as a rule running per entry of `scope` reads it, judged
+  // before the first `before` questions.
+  const read = (
+    [c, path]: [Condition, Path],
+    scope = "",
+    before = Infinity,
+  ) => {
+    const target = targets.get(c.targetFieldId);
+    // v1 reads nothing there, so the condition is false; or, with no
+    // targetStepId, an answer this conversion doesn't hold.
+    if (!target || (c.targetStepId ?? target.stepId) !== target.stepId)
+      return refuse("a condition on no question", [...path, "targetFieldId"]);
+    const home = repeats.has(target.stepId) ? target.stepId : "";
+    // v1 reads a repeat's first entry through targetStepId, and from
+    // outside the repeat nothing in it; v2 reads it only per entry.
+    if (home && c.targetStepId)
+      refuse("targetStepId of a repeating step", [...path, "targetStepId"]);
+    if (home !== scope && home)
+      refuse("a condition on a repeat's question from outside it", [
+        ...path,
+        "targetFieldId",
+      ]);
+    // v1 resolves conditional text from the answers it keeps once the
+    // whole form is judged; v2 judges it in document order (#72).
+    if (target.order >= before)
+      refuse("conditional text on a question after it", [
+        ...path,
+        "targetFieldId",
+      ]);
+    return convertCondition(
+      c,
+      target,
+      path,
+      home !== scope ? "form" : undefined,
+    );
+  };
   const logic: v2.LogicRule[] = [];
   const shared = new Map<string, string[]>();
   for (const rule of pending) {
-    const { page, scope = "", conditions, before = Infinity } = rule;
-    const [first, ...more] = conditions.map(([c, path]) => {
-      const target = targets.get(c.targetFieldId);
-      // v1 reads nothing there, so the condition is false; or, with no
-      // targetStepId, an answer this conversion doesn't hold.
-      if (!target || (c.targetStepId ?? target.stepId) !== target.stepId)
-        return refuse("a condition on no question", [...path, "targetFieldId"]);
-      const home = repeats.has(target.stepId) ? target.stepId : "";
-      // v1 reads a repeat's first entry through targetStepId, and from
-      // outside the repeat nothing in it; v2 reads it only per entry.
-      if (home && c.targetStepId)
-        refuse("targetStepId of a repeating step", [...path, "targetStepId"]);
-      if (home !== scope && home)
-        refuse("a condition on a repeat's question from outside it", [
-          ...path,
-          "targetFieldId",
-        ]);
-      // v1 resolves conditional text from the answers it keeps once the
-      // whole form is judged; v2 judges it in document order (#72).
-      if (target.order >= before)
-        refuse("conditional text on a question after it", [
-          ...path,
-          "targetFieldId",
-        ]);
-      return convertCondition(
-        c,
-        target,
-        path,
-        home !== scope ? "form" : undefined,
-      );
-    });
+    const { page, scope, conditions, before } = rule;
+    const [first, ...more] = conditions.map((c) => read(c, scope, before));
     const when: v2.Condition = more.length
       ? { op: "all", conditions: [first!, ...more] }
       : first!;
@@ -574,6 +619,69 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     }
   }
 
+  // Confirmation passages. v1's page and email both read the answers shown,
+  // as v2 does: a hidden page's read as unanswered.
+  const calculated: v2.Calculated[] = [];
+  confirmation?.passages.forEach(({ id, blocks }, i) => {
+    const { default: fallback, variants } = confirmation!.segments[i]!;
+    const at = [...confirmation!.at, i, "variants"];
+    const conditions = variants.map(({ content, ...c }, j) => {
+      const when = read([c, [...at, j]]);
+      return { when, question: targets.get(c.targetFieldId)!.question };
+    });
+    if (blocks) {
+      const rules = blocks.variants.map((show, j): v2.LogicRule => {
+        const hide = [
+          blocks.fallback,
+          ...blocks.variants.filter((_, k) => k !== j),
+        ].flat();
+        return {
+          id: `${id}-${j + 1}`,
+          when: conditions[j]!.when,
+          actions: [
+            ...(show.length
+              ? [{ type: "setVisible" as const, targets: show, value: true }]
+              : []),
+            ...(hide.length
+              ? [{ type: "setVisible" as const, targets: hide, value: false }]
+              : []),
+          ],
+        };
+      });
+      logic.push(...rules.filter(({ actions }) => actions.length).reverse());
+      return;
+    }
+    // In a sentence: v1's first match is the lookup's one entry per option.
+    const { question } = conditions[0]!;
+    const entries = conditions.map(({ when, question: q }, j) => {
+      const key =
+        typeof when === "object" &&
+        when.op === "selected" &&
+        q.id === question.id &&
+        (q as Extract<v2.Question, { kind: "choice" }>).options.find(
+          (option) => option.id === when.option,
+        )!.value;
+      if (key === false)
+        refuse("a passage in a sentence on more than one choice's answer", [
+          ...at,
+          j,
+        ]);
+      return { key: key as string, value: variants[j]!.content };
+    });
+    if (new Set(entries.map(({ key }) => key)).size < entries.length)
+      refuse("a passage in a sentence on one answer twice", at);
+    calculated.push({
+      id,
+      valueType: "string",
+      expression: {
+        op: "lookup",
+        args: [{ op: "coalesce", args: [{ answer: question.id }, ""] }],
+        entries,
+        fallback,
+      },
+    });
+  });
+
   const processors = convertProcessors(recipe, ids);
   const { meta, contactDetails } = recipe;
   const definition: v2.FormDefinition = {
@@ -592,6 +700,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     },
     steps,
     ...(logic.length > 0 && { logic }),
+    ...(calculated.length > 0 && { calculated }),
     ...(processors.length > 0 && { processors }),
   };
   const issues = v2.validateDefinition(definition, REGISTRY_COMPONENTS_V2);

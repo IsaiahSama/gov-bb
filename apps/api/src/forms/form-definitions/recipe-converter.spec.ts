@@ -17,6 +17,7 @@ import {
 } from "@govtech-bb/recipe-converter";
 import {
   evaluateFormConditions,
+  resolveConditionalMarkdown,
   resolveFieldHint,
   resolveFieldLabel,
   resolveStepTitle,
@@ -276,8 +277,7 @@ describe("recipe converter over the recipe files", () => {
     // The rest use a construct after slice S6 (#266): a pattern on the text
     // of a number (question.ts), a block, a rule bounded by an answer on
     // another page or scaled, an email to a field that isn't on the step
-    // named (#267), conditional markdown (#284), or a list in a one-option
-    // checkbox's label.
+    // named (#267), or a list in a one-option checkbox's label.
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -292,6 +292,7 @@ describe("recipe converter over the recipe files", () => {
       "apply-for-offensive-waste-licence",
       "apply-for-restaurant-licence",
       "apply-for-swimming-pool-licence",
+      "apply-for-temporary-restaurant-permit",
       "apply-to-use-a-public-area",
       "barbados-secondary-entrance-exam-choice",
       "bssee-form-a-pupil-under-11-request",
@@ -478,7 +479,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 89, cams: 19, "routed cams": 12 });
+    expect(kinds).toEqual({ email: 90, cams: 19, "routed cams": 13 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
@@ -956,12 +957,193 @@ describe("recipe converter over the recipe files", () => {
     expect(differences.slice(0, 5)).toEqual([]);
     expect(counts).toEqual({
       parts: 51,
-      rules: 405,
+      rules: 407,
       runs: 10200,
       entries: 13307,
       texts: 1898,
       limits: 985,
     });
+  });
+
+  // v1 and v2 on each confirmation page with passages (#284): the blocks a
+  // citizen sees, as remark-gfm reads v1's filled markdown, and v2's shown
+  // blocks with each calculated value filled in. The questions the passages
+  // read, and those their showing or their page's reads, go unanswered and
+  // through each option, in every combination. A made-up form adds variants
+  // that match together, on a page that can hide.
+  it("shows the confirmation passages v1 does", () => {
+    const radio = (fieldId: string, ...values: string[]) => ({
+      ref: "components/generic-radio",
+      overrides: {
+        fieldId,
+        label: fieldId,
+        options: values.map((value) => ({ label: value, value })),
+        validations: { required: { value: false } },
+      },
+    });
+    const overlapping = {
+      formId: "overlapping-passages",
+      title: "Overlapping passages",
+      steps: [
+        {
+          stepId: "gate",
+          title: "Gate",
+          elements: [
+            radio("gate", "yes", "no"),
+            {
+              ref: "components/generic-text",
+              overrides: {
+                fieldId: "note",
+                label: "Note",
+                validations: { required: { value: false } },
+              },
+            },
+          ],
+        },
+        {
+          stepId: "kind",
+          title: "Kind",
+          behaviours: [
+            {
+              type: "stepConditionalOn",
+              targetStepId: "gate",
+              targetFieldId: "gate",
+              operator: "equal",
+              value: "yes",
+            },
+          ],
+          elements: [radio("kind", "a", "b", "c")],
+        },
+        {
+          ...CONFIRMATION,
+          markdownContent: "Sent.\n\n{kind}",
+          conditionalMarkdown: [
+            {
+              token: "kind",
+              default: "None.",
+              variants: [
+                {
+                  targetFieldId: "kind",
+                  operator: "in",
+                  value: ["a", "b"],
+                  content: "A or B.",
+                },
+                {
+                  targetFieldId: "kind",
+                  operator: "equal",
+                  value: "b",
+                  content: "B.",
+                },
+                {
+                  targetFieldId: "note",
+                  operator: "exists",
+                  content: "Noted.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as ServiceContractRecipe;
+    const parser = unified().use(remarkParse).use(remarkGfm);
+    const differences: string[] = [];
+    const counts = { forms: 0, sets: 0, texts: 0 };
+    for (const recipe of [...recipes, overlapping]) {
+      const page = recipe.steps.at(-1)!;
+      if (!page.conditionalMarkdown) continue;
+      // The recipe, or the steps of it that convert, with this page.
+      const kept = convertibleSteps(recipe);
+      const part =
+        kept === recipe
+          ? recipe
+          : { ...kept, steps: [...kept.steps.slice(0, -1), page] };
+      const { definition, ids } = convertRecipe(part);
+      counts.forms++;
+      const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
+      const hydrated = hydrateForm(part);
+      const step = hydrated.steps.at(-1)!;
+      const fields = hydrated.steps.flatMap(({ stepId, elements }) =>
+        elements.map((field) => ({ stepId, field })),
+      );
+      const read = new Set(
+        page.conditionalMarkdown.flatMap(({ variants }) =>
+          variants.map(({ targetFieldId }) => targetFieldId),
+        ),
+      );
+      for (const fieldId of read) {
+        const { stepId, field } = fields.find(
+          ({ field }) => field.fieldId === fieldId,
+        )!;
+        for (const behaviour of [
+          ...(field.behaviours ?? []),
+          ...(recipe.steps.find((s) => s.stepId === stepId)!.behaviours ?? []),
+        ])
+          if ("targetFieldId" in behaviour) read.add(behaviour.targetFieldId);
+      }
+      const questions = placedForm.steps.flatMap(({ elements }) => elements);
+      const answers = [...read].map((fieldId) => {
+        const { stepId } = fields.find(
+          ({ field }) => field.fieldId === fieldId,
+        )!;
+        const id =
+          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
+          fieldId;
+        const q = questions.find((e) => e.id === id) as v2.Question;
+        const values =
+          q.kind === "choice" ? q.options.map(({ value }) => value) : ["", "x"];
+        return [undefined, ...values].map((value) => ({
+          stepId,
+          fieldId,
+          value,
+        }));
+      });
+      const sets = answers.reduce<(typeof answers)[number][]>(
+        (all, options) => all.flatMap((set) => options.map((o) => [...set, o])),
+        [[]],
+      );
+      const texts = new Set<string>();
+      for (const set of sets) {
+        counts.sets++;
+        const values: Record<string, Loose> = {};
+        for (const { stepId, fieldId, value } of set)
+          if (value !== undefined) (values[stepId] ??= {})[fieldId] = value;
+        const markdown = resolveConditionalMarkdown(
+          step,
+          evaluateFormConditions(hydrated, values as never).visibleValues,
+        )!;
+        texts.add(markdown);
+        const logic = evaluateLogic(placedForm, values as never);
+        const theirs = JSON.stringify(
+          parser.parse(markdown).children.map(remarkBlock),
+        );
+        const ours = JSON.stringify(
+          placedForm.steps
+            .at(-1)!
+            .elements.filter(({ id }) => logic.visible[id])
+            .map((block) =>
+              ourBlock(
+                JSON.parse(
+                  JSON.stringify(block).replace(
+                    /\{"value":"([^"]+)"\}/g,
+                    (_, id: string) => JSON.stringify(String(logic.values[id])),
+                  ),
+                ),
+              ),
+            ),
+        );
+        if (theirs !== ours)
+          differences.push(
+            `${recipe.formId} ${JSON.stringify(values)}\n${theirs}\n${ours}`,
+          );
+      }
+      counts.texts += texts.size;
+    }
+    expect(differences).toEqual([]);
+    // The temporary restaurant permit's 27 sets show its 4 combinations of
+    // passages; nhc-rental-application's 3 show its 3 application types; the
+    // made-up form's 36 show 3 of its 4 passages, as "A or B." matches
+    // before "B." can.
+    expect(counts).toEqual({ forms: 3, sets: 66, texts: 10 });
   });
 
   // v1 and v2 on each rule bounded by another answer or a date's age or
@@ -1263,8 +1445,8 @@ describe("recipe converter over the recipe files", () => {
         differences.push(`${JSON.stringify(body)}\n${ours}\n${remark}`);
     }
     expect(differences).toEqual([]);
-    // The two refused hold a token S5 converts: {inspection} and
-    // {applicationType} (#265).
+    // The two refused hold a passage's token, which confirmationBlocks
+    // converts with the passages (#284): {inspection} and {applicationType}.
     expect(counts).toEqual({ converted: 381, refused: 2 });
   });
 
