@@ -411,6 +411,9 @@ describe("recipe converter over the recipe files", () => {
     const prefixes = [
       ...["", "see ", "a", "Z", "1", "é", "中", "/", "-", "_", "~", "*"],
       ...["(", "[", '"', "'", "&", ".", ":", "x.", "**", "&amp;", "a_", "@"],
+      // An emoji, a combining accent, a zero-width space, astral
+      // punctuation, and a bold run.
+      ...["\u{1F600}", "e\u0301", "\u200B", "\u{10100}", "**b**"],
     ];
     const bodies = [
       ...["https://x.gov.bb/a", "http://x.com", "HTTPS://x.gov.bb"],
@@ -421,39 +424,54 @@ describe("recipe converter over the recipe files", () => {
       ...["[link](https://x.com)", "[mail](mailto:a@b.com)", "[t](tel:123)"],
       ...["[g]({landingUrl}/g)", "{polyclinic}", "**{polyclinic}**"],
       ...["{other}", "plain", "www.x.com", "a_b", "x&y", "中文"],
+      ...["https://x_y.com", "https://x.com_y", "https://-.com"],
     ];
     const suffixes = [
       ...["", " ok", ".", ",", ")", ".)", "'s", "'", '"', "/", "&", "é"],
       ...["中", "_", "-", "1", "~", "*", "]", "?", "!", ":", ";", "&amp;"],
       ...["**", "a", "Z", "(", "@", ".com"],
+      ...["\u{1F600}", "\u0301", "\u200B", "\u{10100}", "**b**"],
+    ];
+    // Each body and suffix also in a list item, a heading and a nested item.
+    const wrappers = [
+      (s: string) => `- ${s}`,
+      (s: string) => `1. ${s}`,
+      (s: string) => `# ${s}`,
+      (s: string) => `- a\n  - ${s}`,
+    ];
+    const inputs = [
+      ...prefixes.flatMap((prefix) =>
+        bodies.flatMap((body) => suffixes.map((s) => prefix + body + s)),
+      ),
+      ...wrappers.flatMap((wrap) =>
+        bodies.flatMap((body) => suffixes.map((s) => wrap(body + s))),
+      ),
     ];
     const parser = unified().use(remarkParse).use(remarkGfm);
     const differences: string[] = [];
     const counts = { converted: 0, refused: 0 };
-    for (const prefix of prefixes)
-      for (const body of bodies)
-        for (const suffix of suffixes) {
-          const input = prefix + body + suffix;
-          let blocks: ReturnType<typeof markdownBlocks>;
-          try {
-            blocks = markdownBlocks(input, "body", [], 1, true);
-          } catch (error) {
-            if (!(error instanceof UnsupportedConstructError)) throw error;
-            counts.refused++;
-            continue;
-          }
-          counts.converted++;
-          const ours = JSON.stringify(blocks.map(ourBlock));
-          const remark = JSON.stringify(
-            parser.parse(input).children.map(remarkBlock),
-          );
-          if (ours !== remark)
-            differences.push(`${JSON.stringify(input)}\n${ours}\n${remark}`);
-        }
+    for (const input of inputs) {
+      let blocks: ReturnType<typeof markdownBlocks>;
+      try {
+        blocks = markdownBlocks(input, "body", [], 1, true);
+      } catch (error) {
+        if (!(error instanceof UnsupportedConstructError)) throw error;
+        counts.refused++;
+        continue;
+      }
+      counts.converted++;
+      const ours = JSON.stringify(blocks.map(ourBlock));
+      const remark = JSON.stringify(
+        parser.parse(input).children.map(remarkBlock),
+      );
+      if (ours !== remark)
+        differences.push(`${JSON.stringify(input)}\n${ours}\n${remark}`);
+    }
     expect(differences).toEqual([]);
-    // 24 prefixes x 31 bodies x 30 suffixes. Pinned, so a guard that
-    // refuses more than it must shows here.
-    expect(counts).toEqual({ converted: 6188, refused: 16132 });
+    // 29 prefixes x 34 bodies x 35 suffixes, and 4 wrappers x 34 x 35:
+    // 39,270 inputs. Pinned, so a guard that refuses more than it must
+    // shows here.
+    expect(counts).toEqual({ converted: 10700, refused: 28570 });
   });
 
   // The #88 fixture, hand-converted, is what the converter writes for the

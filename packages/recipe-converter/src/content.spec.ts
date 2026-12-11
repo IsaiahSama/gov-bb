@@ -168,6 +168,14 @@ describe("markdownBlocks", () => {
     ["bold that starts against a word", "a**.b**", "markdown inside bold"],
     ["bold that ends against a letter", "**a.**é", "markdown inside bold"],
     [
+      "bold that ends against an emoji",
+      "**a.**\u{1F600}",
+      "markdown inside bold",
+    ],
+    ["bold that ends against a mark", "**a.**\u0301", "markdown inside bold"],
+    ["bold that ends against a ZWSP", "**a.**\u200B", "markdown inside bold"],
+    ["bold that ends against another", "**a.****b**", "markdown inside bold"],
+    [
       "a quote after an item",
       "- item\n> quote",
       "markdown outside the v1 subset",
@@ -220,6 +228,10 @@ describe("markdownBlocks", () => {
       "https://x.com/a&amp;",
       "link to https://x.com/a&amp",
     ],
+    // remark links no host that holds `_` or starts with punctuation.
+    ["a host holding _", "see https://x_y.com", "link to https://x_y.com"],
+    ["a host ending in _", "see https://x.com_y", "link to https://x.com_y"],
+    ["a host starting with -", "see https://-.com", "link to https://-.com"],
     // An item's text that starts a block holds that block (remark-gfm).
     ...[
       "- # Heading",

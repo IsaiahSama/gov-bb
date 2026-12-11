@@ -60,12 +60,16 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
     plain(line.slice(at, m.index));
     at = m.index + m[0].length;
     const [, bold, label, href, url, email, token] = m;
-    // remark leaves `**` that touches a letter or digit (in any script) as
-    // text when the bold's edge is punctuation.
+    // remark leaves `**` as text when the bold's edge is punctuation and the
+    // `**` touches anything but a space or punctuation: a letter, a digit, a
+    // mark, an emoji, another `**`. micromark reads UTF-16 units, so an
+    // astral character counts as neither.
     if (
       bold !== undefined &&
-      (/[\p{L}\p{N}]$/u.test(line.slice(0, m.index)) ||
-        /^[\p{L}\p{N}]/u.test(line.slice(at)))
+      (/(?:[^\s\p{P}]|[\u{10000}-\u{10FFFF}]|\*)$/u.test(
+        line.slice(0, m.index),
+      ) ||
+        /^(?:[^\s\p{P}]|[\u{10000}-\u{10FFFF}]|\*)/u.test(line.slice(at)))
     )
       refuse("markdown inside bold", path);
     if (bold === "{polyclinic}" && tokens)
@@ -90,6 +94,10 @@ function inline(line: string, path: Path, tokens: boolean): Inline[] {
       // GFM's URL can hold balanced `()`, `{` is a token v1 left as is, and
       // remark ends a URL before a trailing entity.
       if (/[(){}]|&#?\w+(?:;|$)/.test(url)) refuse(`link to ${url}`, path);
+      // remark won't link a host that holds `_` or starts with neither a
+      // letter nor a digit.
+      if (/^https?:\/\/(?:[^/?#]*_|[^\p{L}\p{N}])/iu.test(url))
+        refuse(`link to ${url}`, path);
       parts.push({ link: url, content: url });
     } else if (email !== undefined) {
       // remark doesn't link an email that ends in `-`, `_` or a digit.
