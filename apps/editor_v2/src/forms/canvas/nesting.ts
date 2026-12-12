@@ -137,7 +137,9 @@ function $eachUnderOption(
 /**
  * Under a choice's option, every block at its depth from the first one marked under the question itself onwards is
  * marked too (#296), so removing, joining or turning any of them, by whatever path, leaves the line where it is. When
- * an edit replaced that first block, the line stays after the block that was before it.
+ * an edit replaced that first block, the line stays after the block that was before it, unless the same edit also
+ * replaced that block, such as a paste over both: then what replaced them is the option's follow-up, and the next
+ * marked block keeps the line.
  */
 export function $markUnderItself(root: ElementNode) {
   const editor = $getEditor();
@@ -145,6 +147,8 @@ export function $markUnderItself(root: ElementNode) {
   const lines = new Map<string, NodeKey>();
   const at = (before: NodeKey, block: LexicalNode) => `${before}:${$depth(block)}`;
 
+  // The last committed state: this assumes one edit per commit, which every canvas action is (two non-discrete updates
+  // in one tick could move a line)
   editor.getEditorState().read(
     () =>
       $eachUnderOption($getRoot(), (block, question, before, marking) => {
