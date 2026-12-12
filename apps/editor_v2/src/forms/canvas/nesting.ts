@@ -1,6 +1,9 @@
 import { $hasConditionalLogic } from "./field-context";
 import {
   $createParagraphNode,
+  $getEditor,
+  $getNodeByKey,
+  $getRoot,
   $getState,
   type ElementNode,
   type LexicalEditor,
@@ -105,28 +108,68 @@ export function $underItself(block: LexicalNode) {
 }
 
 /**
- * Under a choice's option, every block at its depth from the first one marked under the question itself onwards is
- * marked too (#296), so removing, joining or turning any of them, by whatever path, leaves the line where it is.
+ * Each block under a choice's option, in order, with its option's question and the block before it there (the option
+ * itself for the first). Return true from visit once the blocks from there on are under the question itself.
  */
-export function $markUnderItself(root: ElementNode) {
-  // By an option's depth: its question, and whether its blocks are under the question itself yet
-  const options: ({ question: string; marking: boolean } | undefined)[] = [];
+function $eachUnderOption(
+  root: ElementNode,
+  visit: (block: LexicalNode, question: string, before: NodeKey, marking: boolean) => boolean,
+) {
+  // By an option's depth: its question, the last block under it, and whether its blocks are under the question yet
+  const options: ({ question: string; last: NodeKey; marking: boolean } | undefined)[] = [];
 
   for (const block of $formBlocks(root)) {
     const depth = $depth(block);
     // Depth rises one level at a time ($normalizeDepths), so the entry above a block is its host's
     const option = depth ? options[depth - 1] : undefined;
 
-    if (option && (option.marking || $native(block).under === option.question)) {
-      option.marking = true;
-
-      if ($native(block).under !== option.question) $setNative(block, { under: option.question });
+    if (option) {
+      option.marking = visit(block, option.question, option.last, option.marking);
+      option.last = block.getKey();
     }
 
     const question = $isOptionNode(block) ? $native(block).question?.id : undefined;
 
-    options[depth] = question ? { question, marking: false } : undefined;
+    options[depth] = question ? { question, last: block.getKey(), marking: false } : undefined;
   }
+}
+
+/**
+ * Under a choice's option, every block at its depth from the first one marked under the question itself onwards is
+ * marked too (#296), so removing, joining or turning any of them, by whatever path, leaves the line where it is. When
+ * an edit replaced that first block, the line stays after the block that was before it.
+ */
+export function $markUnderItself(root: ElementNode) {
+  const editor = $getEditor();
+  // Before this edit: the block before each option's first marked one, and its depth, to that block
+  const lines = new Map<string, NodeKey>();
+  const at = (before: NodeKey, block: LexicalNode) => `${before}:${$depth(block)}`;
+
+  editor.getEditorState().read(
+    () =>
+      $eachUnderOption($getRoot(), (block, question, before, marking) => {
+        if (marking || $native(block).under !== question) return marking;
+        lines.set(at(before, block), block.getKey());
+
+        return true;
+      }),
+    { editor },
+  );
+
+  $eachUnderOption(root, (block, question, before, marking) => {
+    const first = lines.get(at(before, block));
+
+    if (
+      !marking &&
+      $native(block).under !== question &&
+      !(first && !$getNodeByKey(first)?.isAttached())
+    )
+      return false;
+
+    if ($native(block).under !== question) $setNative(block, { under: question });
+
+    return true;
+  });
 }
 
 /**
@@ -178,8 +221,14 @@ export function $addFollowUp(option: OptionNode) {
   if (!$hasConditionalLogic()) throw new Error("Conditional logic is not installed");
   const line = $setDepth($createParagraphNode(), $depth(option) + 1);
   const nested = $withNested([option]);
+
   // A follow-up of this option, before any block under the question itself (#296)
-  const itself = nested.find((block) => $depth(block) === $depth(line) && $native(block).under);
+  const itself = nested.find(
+    (block) =>
+      $depth(block) === $depth(line) &&
+      !!$native(block).under &&
+      $native(block).under === $native(option).question?.id,
+  );
 
   if (itself) itself.insertBefore(line);
   else nested.at(-1)!.insertAfter(line);

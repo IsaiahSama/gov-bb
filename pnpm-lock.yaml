@@ -573,7 +573,7 @@ importers:
         specifier: ^4
         version: 4.4.0
       lexical:
-        specifier: ^0.51.0
+        specifier: 0.51.0
         version: 0.51.0(typescript@5.9.3)
       react:
         specifier: ^19.3.0

@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
-import { expect, test } from "vitest";
+import { registerRichText } from "@lexical/rich-text";
+import { expect, test, vi } from "vitest";
 import {
   $createTextNode,
   $getEditor,
@@ -10,8 +11,11 @@ import {
   $getSelection,
   $isElementNode,
   $isRangeSelection,
+  $isTextNode,
   KEY_BACKSPACE_COMMAND,
   KEY_DELETE_COMMAND,
+  KEY_ENTER_COMMAND,
+  PASTE_COMMAND,
   REDO_COMMAND,
   UNDO_COMMAND,
   type LexicalNode,
@@ -37,12 +41,12 @@ import {
 } from "../../src/forms/canvas/form-nodes";
 import { $setDepth } from "../../src/forms/canvas/block-state";
 import { $addFollowUp, $hostOf, $moveOut, $normalizeDepths } from "../../src/forms/canvas/nesting";
-import {
-  $enter,
-  keepFormTitle,
-  registerFormDeleteBehavior,
-} from "../../src/forms/canvas/structure/structure-editing";
+import { $enter, keepFormTitle } from "../../src/forms/canvas/structure/structure-editing";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
+import { registerBehaviors } from "../../src/forms/canvas/structure";
+import { lineHint } from "../../src/editor/react/block-dom";
+import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
+import { shortcuts } from "../../src/forms/canvas/structure/structure-keyboard";
 import {
   $blockZone,
   $dropBlocks,
@@ -424,8 +428,8 @@ const tagOf = (dom: HTMLElement) =>
   dom.querySelector<HTMLElement>(":scope > [data-block-tag]:not([hidden])");
 
 /**
- * A change made as the canvas would, each step its own edit, with the canvas's transforms and keys, on the canvas as
- * drawn: what it exports, and the blocks it labels Shown for every answer, by their element's id.
+ * A change made as the canvas would, each step its own edit, with the canvas's behaviours and rich text, on the canvas
+ * as drawn: what it exports, and the blocks it labels Shown for every answer, by their element's id.
  */
 function drawn(change: Change, form = underChoice()) {
   const editor = open(form),
@@ -434,7 +438,7 @@ function drawn(change: Change, form = underChoice()) {
   root.contentEditable = "true";
   document.body.append(root);
   editor.setRootElement(root);
-  const stop = [markBlocks(editor), keepFormTitle(editor), registerFormDeleteBehavior(editor)];
+  const stop = [registerBehaviors(editor), registerRichText(editor)];
 
   try {
     for (const step of [change].flat()) editor.update(step, { discrete: true });
@@ -760,6 +764,16 @@ test.each<[string, Change]>([
   },
 );
 
+test("turned into headings with the option's block in one edit, the first of them stays under the question itself (#296)", () => {
+  const { exported } = drawn(() => {
+    $turnInto(content("two-note"), "h2");
+    $turnInto(content("about-note"), "h2");
+  }, noteFirst());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(itself(exported.schema)).toEqual([expect.stringMatching(/^heading/), "about"]);
+});
+
 test("the first of them turned into a heading stays under the question itself (#296)", () => {
   const { exported, labelled } = drawn(() => $turnInto(content("about-note"), "h2"), noteFirst());
 
@@ -847,4 +861,242 @@ test("moved out, then indented back under the option, it is that option's follow
   expect(element(exported.schema, "relationship-to-licence-holder")).toMatchObject({
     layout: { under: { question: "applying-for-question", option: "business" } },
   });
+});
+
+/** The first block under the radio itself, whatever it has been turned into. */
+const firstMarked = () => {
+  const block = find((node) => !!$native(node).under && $depth(node) === 1);
+
+  if (!$isElementNode(block)) throw Error("Not a block");
+
+  return block;
+};
+
+/** What Lexical's paste reads of a clipboard. */
+interface PastedData {
+  getData(type: string): string;
+  readonly types: readonly string[];
+  readonly files: Iterable<File>;
+  readonly items: Iterable<DataTransferItem>;
+}
+
+class FakeClipboardEvent extends Event {
+  constructor(readonly clipboardData: PastedData | null) {
+    super("paste", { cancelable: true });
+  }
+}
+
+/** A real paste, as the browser sends it, over the whole text of a block: the first under the radio itself. */
+const pasteOver = (data: Record<string, string>, target = firstMarked) => [
+  () => {
+    const text = target().getFirstDescendant()!;
+
+    if ($isTextNode(text)) text.select(0, text.getTextContentSize());
+  },
+  () =>
+    $getEditor().dispatchCommand(
+      PASTE_COMMAND,
+      // SAFETY: a ClipboardEvent as far as Lexical's paste reads it: getData, types, files and items
+      new FakeClipboardEvent({
+        getData: (type: string) => data[type] ?? "",
+        types: Object.keys(data),
+        files: [],
+        items: [],
+      }) as ClipboardEvent,
+    ),
+];
+
+const turned = (kind: string) => [
+  () => $turnInto(content("about-note"), kind),
+  () => firstMarked().selectStart(),
+  () => key(true),
+];
+
+test.each<[string, Change, number]>([
+  ["pasted over as two paragraphs", pasteOver({ "text/html": "<p>One</p><p>Two</p>" }), 3],
+  ["pasted over as one paragraph", pasteOver({ "text/html": "<p>Replacement</p>" }), 2],
+  ["pasted over as plain lines", pasteOver({ "text/plain": "One\nTwo" }), 3],
+  [
+    "emptied, then a question inserted into it",
+    [
+      () => {
+        const note = content("about-note");
+
+        if ($isElementNode(note)) note.clear();
+      },
+      () => $insertBlocks(shortcuts.get("[a]")!(), content("about-note")),
+    ],
+    2,
+  ],
+  ["a bullet, Backspace at its start", turned("bullet"), 2],
+  ["an inset, Backspace at its start", turned("inset"), 2],
+  ["a warning, Backspace at its start", turned("warning"), 2],
+  ["a show/hide, Backspace at its start", turned("show-hide"), 2],
+  [
+    "an emptied bullet, Enter on it",
+    [
+      () => $turnInto(content("about-note"), "bullet"),
+      () => {
+        const line = firstMarked();
+
+        if ($isElementNode(line)) line.clear().selectStart();
+      },
+      () =>
+        $getEditor().dispatchCommand(
+          KEY_ENTER_COMMAND,
+          new KeyboardEvent("keydown", { key: "Enter" }),
+        ),
+    ],
+    2,
+  ],
+])(
+  "the first of them replaced in one edit, %s: what replaces it stays under the question itself (#296)",
+  (_, change, count) => {
+    // jsdom has neither; Lexical's paste checks an event against both
+    vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
+    vi.stubGlobal("DragEvent", class DragEvent extends Event {});
+
+    try {
+      const { exported, labelled } = drawn(change, noteFirst());
+
+      expect(exported.diagnostics).toEqual([]);
+      expect(labelled).toHaveLength(count);
+      expect(labelled.at(-1)).toBe("about");
+      expect(itself(exported.schema)).toEqual(labelled);
+      expect(element(exported.schema, "two-note")).toMatchObject({
+        layout: { under: { question: "radio", option: "two" } },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test.each(["inset", "bullet", "show-hide"])(
+  "the label stays after a labelled %s's own text when bold text is added to it (#296)",
+  (kind) => {
+    const editor = open(noteFirst()),
+      root = document.createElement("div");
+
+    root.contentEditable = "true";
+    document.body.append(root);
+    editor.setRootElement(root);
+    const stop = [registerBehaviors(editor), registerRichText(editor)];
+
+    try {
+      editor.update(() => $turnInto(content("about-note"), kind), { discrete: true });
+      editor.update(
+        () => {
+          const text = firstMarked().getLastDescendant()!;
+
+          text.insertAfter($createTextNode(" bold").toggleFormat("bold"));
+        },
+        { discrete: true },
+      );
+
+      editor.read(() => {
+        const block = firstMarked(),
+          dom = editor.getElementByKey(block.getKey())!,
+          tag = tagOf(dom)!;
+
+        expect(tag.textContent).toBe("Shown for every answer");
+        expect(dom.lastElementChild).toBe(tag);
+        expect(dom.textContent).toContain(`${block.getTextContent()}`);
+        expect(block.getTextContent()).toMatch(/ bold$/);
+      });
+    } finally {
+      for (const done of stop) done();
+      editor.dispose();
+      root.remove();
+    }
+  },
+);
+
+test("an empty labelled line keeps its hint before the label (#296)", () => {
+  const editor = open(noteFirst()),
+    root = document.createElement("div");
+
+  root.contentEditable = "true";
+  document.body.append(root);
+  editor.setRootElement(root);
+  const stop = [registerBehaviors(editor), registerRichText(editor)];
+
+  try {
+    editor.update(() => firstMarked().clear(), { discrete: true });
+
+    const dom = editor.getElementByKey(editor.read(() => firstMarked().getKey()))!;
+
+    // The hint's selector, as lineHint draws it, matches the emptied line with its tag
+    expect(lineHint).toContain("has-[>br:first-child+[data-block-tag]:last-child]:before:content-");
+    expect(tagOf(dom)).not.toBeNull();
+    expect(dom.querySelector(":scope > br:first-child + [data-block-tag]:last-child")).toBe(
+      tagOf(dom),
+    );
+  } finally {
+    for (const done of stop) done();
+    editor.dispose();
+    root.remove();
+  }
+});
+
+test("a choice under an option, with a block under it itself just before the outer ones: replacing that block keeps each line (#296)", () => {
+  const form = noteFirst(),
+    elements = form.steps[0]!.elements;
+
+  elements.splice(
+    elements.findIndex((e) => e.id === "two-note") + 1,
+    0,
+    {
+      id: "inner",
+      type: "question",
+      kind: "choice",
+      label: "Inner",
+      config: { selection: "single", presentation: "radio", width: "long" },
+      options: [
+        { id: "x", value: "x", label: "X" },
+        { id: "y", value: "y", label: "Y" },
+      ],
+      layout: { under: { question: "radio", option: "two" } },
+    },
+    {
+      id: "inner-note",
+      type: "content",
+      kind: "paragraph",
+      content: "Under inner",
+      layout: { under: { block: "inner" } },
+    },
+  );
+
+  // An inset, then Backspace at its start: text in its place
+  const { exported } = drawn(
+    [
+      () => $turnInto(content("inner-note"), "inset"),
+      () => find((node) => $native(node).under === "inner").selectStart(),
+      () => key(true),
+    ],
+    form,
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(itself(exported.schema, "inner")).toEqual([typed]);
+  expect(itself(exported.schema)).toEqual(["about-note", "about"]);
+});
+
+test("Add follow-up goes after the option's blocks that are marked under another question (#296)", () => {
+  const { exported } = drawn([
+    () => $setNative(content("two-note"), { under: "checkboxes" }),
+    () => {
+      const two = option("two");
+
+      if ($isOptionNode(two)) $addFollowUp(two).append($createTextNode("Follow"));
+    },
+  ]);
+
+  const ids = exported.schema!.steps[0]!.elements.map(({ id }) => id);
+
+  expect(ids.slice(ids.indexOf("two-note"), ids.indexOf("two-note") + 3)).toEqual([
+    "two-note",
+    typed,
+    "about",
+  ]);
 });

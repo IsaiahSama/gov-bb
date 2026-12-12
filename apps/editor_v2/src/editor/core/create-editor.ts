@@ -76,10 +76,7 @@ function blockTagSlot<N extends LexicalNode>(node: N, dom: HTMLElement) {
 
   // SAFETY: Lexical's own default returns node.getDOMSlot(dom) as this type; withBefore keeps the slot's class
   return (
-    $isElementDOMSlot(slot) &&
-    slot.element === dom &&
-    !slot.before &&
-    tag?.hasAttribute("data-block-tag")
+    $isElementDOMSlot(slot) && slot.element === dom && tag?.hasAttribute("data-block-tag")
       ? slot.withBefore(tag)
       : slot
   ) as DOMSlotForNode<N>;

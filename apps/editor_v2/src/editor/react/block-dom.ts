@@ -33,8 +33,8 @@ export const ghost = `${ghostBase} before:text-subtle`;
 
 export const placeholder = `${ghost} has-[>br:only-child]:before:content-[attr(data-placeholder)]`;
 
-/** An empty line's hint, from its data-line-hint (registerLineHint), which screen readers skip. */
-export const lineHint = `${ghost} has-[>br:only-child]:before:content-[attr(data-line-hint)_/_""]`;
+/** An empty line's hint, from its data-line-hint (registerLineHint), which screen readers skip; also before its state tag. */
+export const lineHint = `${ghost} has-[>br:only-child]:before:content-[attr(data-line-hint)_/_""] has-[>br:first-child+[data-block-tag]:last-child]:before:content-[attr(data-line-hint)_/_""]`;
 
 /** The empty line holding a collapsed caret. */
 export function $caretLine(): ElementNode | null {
