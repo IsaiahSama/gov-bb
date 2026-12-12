@@ -16,7 +16,7 @@ export function FormEditor({ label = "Form" }: { label?: string }) {
     >
       <ContentEditable
         aria-label={label}
-        className="px-25 text-(length:--form-text) outline-none [counter-reset:page_1] max-sm:px-6.25 [&>*:not([data-option])]:[counter-reset:option]"
+        className="px-25 text-(length:--form-text) outline-none max-sm:px-6.25 [&>*:not([data-option])]:[counter-reset:option]"
       />
       {anchor && <Gutter anchor={anchor} />}
       <SlashMenu />
