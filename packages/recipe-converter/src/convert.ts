@@ -48,7 +48,7 @@ import { componentRef } from "./ref";
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
  * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
  * another answer or a date's age or lead time (S6, #266, see question.ts);
- * blocks (#306); a field id on two steps (#307).
+ * blocks (#306); a field id on two steps (#307); a scaled max (#311).
  * Every other construct is refused at its path, so a recipe is converted
  * whole or not at all; a later slice (#267) takes the rest.
  *
@@ -188,6 +188,14 @@ const MONEY: Readonly<Record<string, readonly string[]>> = {
  */
 export const questionId = (stepId: string, fieldId: string) =>
   fieldId === stepId ? `${fieldId}-question` : fieldId;
+
+// An answer a rule reads that can be hidden while the rule's question shows:
+// v1 may still hold it, where v2 reads it as missing.
+const apart = (bound: Primitive, field: { behaviours?: unknown }) =>
+  bound.isHidden ||
+  (!!bound.behaviours?.length &&
+    (bound.behaviours.some(({ type }) => type !== "fieldConditionalOn") ||
+      JSON.stringify(bound.behaviours) !== JSON.stringify(field.behaviours)));
 
 const REVIEW = "check-your-answers";
 const DECLARATION = "declaration";
@@ -490,6 +498,24 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       for (const [type, config] of Object.entries(
         (field as Primitive).validations ?? {},
       ) as [string, ValidationConfig | undefined][]) {
+        // A scale (#311) reads a radio on its page, shown whenever the
+        // rule's question is. Unanswered, both skip the rule.
+        const scale = config?.scaleBy;
+        if (scale) {
+          const id = scale.referenceFieldId;
+          const path = [
+            ...at,
+            "validations",
+            type,
+            "scaleBy",
+            "referenceFieldId",
+          ];
+          const bound = fields.find((f) => f.fieldId === id) as Primitive;
+          if (!bound) refuse("a reference to no question on its page", path);
+          unscoped.push([id, path]);
+          if (repeat || bound.htmlType !== "radio" || apart(bound, field))
+            refuse("a scale read from no radio shown with it", path);
+        }
         if (config?.referenceFieldId === undefined) continue;
         const id = config.referenceFieldId;
         const path = [...at, "validations", type, "referenceFieldId"];
@@ -509,13 +535,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         if (
           bound.htmlType !== field.htmlType ||
           isYear(bound) !== isYear(field as Primitive) ||
-          (bound.behaviours?.length &&
-            (bound.behaviours.some(
-              ({ type }) => type !== "fieldConditionalOn",
-            ) ||
-              JSON.stringify(bound.behaviours) !==
-                JSON.stringify((field as Primitive).behaviours))) ||
-          bound.isHidden ||
+          apart(bound, field) ||
           // Also refuses a hidden field: convertField refuses it required.
           (!optional && (!required || required.value === false))
         )

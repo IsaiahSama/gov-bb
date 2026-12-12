@@ -167,6 +167,26 @@ test.each([
   expect(pending.status).toBe("ready");
 });
 
+test("nhc-rental-application, with a scaled max and a whole-number age, opens and exports what it converts to (#311)", () => {
+  const nhc = recipeFile("nhc-rental-application"),
+    converted = convertRecipe(JSON.parse(nhc)).definition,
+    pending = open(nhc);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("duties-performed-exam-claim converts, but its receipt goes to a text question, so the canvas refuses it (#307, as #295)", () => {
   const pending = open(recipeFile("duties-performed-exam-claim"));
 

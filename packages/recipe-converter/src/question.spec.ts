@@ -732,6 +732,10 @@ describe("convertField: rules bounded by another answer or a transform", () => {
   });
 
   const date = (rule: object) => field("date", { validations: rule });
+  const scaled = (factors: object = { weekly: 4.333333 }) => ({
+    value: 3000,
+    scaleBy: { referenceFieldId: "f", factors },
+  });
   it.each<[string, Primitive, string, (string | number)[]]>([
     [
       "a lead time other than 0 days, which needs an addDays",
@@ -834,10 +838,66 @@ describe("convertField: rules bounded by another answer or a transform", () => {
       ["validations", "after"],
     ],
     [
-      'a number pattern, which v1 tests on the text typed: "^\\d+$"',
+      'a number pattern, which v1 tests on the text typed: "^\\d+$" with no min, as v2 would take "-5"',
       field("number", { validations: { pattern: { value: "^\\d+$" } } }),
       "pattern ^\\d+$ on number",
       ["validations", "pattern"],
+    ],
+    [
+      '"^\\d+$" with a min below 0',
+      field("number", {
+        validations: { pattern: { value: "^\\d+$" }, min: { value: -1 } },
+      }),
+      "pattern ^\\d+$ on number",
+      ["validations", "pattern"],
+    ],
+    [
+      '"^\\d+$" with a min read from another answer',
+      field("number", {
+        validations: {
+          pattern: { value: "^\\d+$" },
+          min: { value: 0, referenceFieldId: "start" },
+        },
+      }),
+      "pattern ^\\d+$ on number",
+      ["validations", "pattern"],
+    ],
+    [
+      "scaleBy on a min, which v1 scales and v2 can't",
+      field("number", { validations: { min: scaled() } }),
+      "min with scaleBy on number",
+      ["validations", "min", "scaleBy"],
+    ],
+    [
+      "scaleBy on text",
+      field("text", { validations: { max: scaled() } }),
+      "max with scaleBy on text",
+      ["validations", "max", "scaleBy"],
+    ],
+    [
+      "a factor of 0, which v1 passes and v2 divides by",
+      field("number", { validations: { max: scaled({ weekly: 0 }) } }),
+      "max with scaleBy on number",
+      ["validations", "max", "scaleBy"],
+    ],
+    [
+      "a scale with a targetStepId",
+      field("number", {
+        validations: {
+          max: {
+            value: 3000,
+            scaleBy: { referenceFieldId: "f", targetStepId: "p", factors: {} },
+          },
+        },
+      }),
+      "max.scaleBy.targetStepId",
+      ["validations", "max", "scaleBy", "targetStepId"],
+    ],
+    [
+      "a scale beside a transform",
+      date({ max: { ...scaled(), transform: "yearsSince" } }),
+      "max.scaleBy",
+      ["validations", "max", "scaleBy"],
     ],
   ])("refuses %s", (_, v1, construct, path) => {
     expect(() => convertField(v1, ["at"])).toThrow(
@@ -919,13 +979,10 @@ describe("convertField: 4-digit years", () => {
 
 // The rule rows of form-runtime's parity table (#116). S1 converts the
 // literal-bound ones, S2 money-bds's two-decimals pattern (#262), and S6
-// the rules bounded by another answer or a transform (#266), and 4-digit
-// years (#287). Refused: the other number pattern, which no v2 rules judge
-// as v1 judges the text typed (question.ts), and scaleBy and the number
-// years, which #267 converts.
+// the rules bounded by another answer or a transform (#266), 4-digit
+// years (#287), and scaleBy and the whole-number pattern (#311). Refused:
+// the number years, which #309 converts.
 const LATER = new Set([
-  'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
-  "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",
   "minYear n and maxYear with currentYear on a number → minimum n, maximum year(today), and an integer rule with minYear's message (apply-to-the-barbados-youthadvance-corps)",
 ]);
 
