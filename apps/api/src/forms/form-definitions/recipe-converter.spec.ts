@@ -279,8 +279,7 @@ describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct a sibling of #309 under #29 converts: a list
     // in a one-option checkbox's label (#294), a rule bounded by an answer
-    // on another page (#310) or scaled (#311), or an upload with no file
-    // types (#312).
+    // on another page (#310), or an upload with no file types (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -329,6 +328,7 @@ describe("recipe converter over the recipe files", () => {
       "national-summer-camp-2025-registration",
       "national-summer-camp",
       "nhc-land-property-application",
+      "nhc-rental-application",
       "nhs-tenants-notice-intention-purchase-freehold",
       "non-nationals-secondary-entry",
       "pathways-employability-programme-application-2026",
@@ -596,8 +596,9 @@ describe("recipe converter over the recipe files", () => {
       }
     // The five recipes with a field id on two steps add a receipt each
     // (#307). Year rules on a number (#309): youthadvance adds a receipt and
-    // a cams, and temp teacher two receipts.
-    expect(kinds).toEqual({ email: 102, cams: 21, "routed cams": 13 });
+    // a cams, and temp teacher two receipts. nhc-rental-application, now
+    // whole, adds its two emails (#311): email 102 to 104.
+    expect(kinds).toEqual({ email: 104, cams: 21, "routed cams": 13 });
     // A question whose id is its page's id is renamed (#31), as is
     // driver-licence-renewal's `address`, from a block (#306), and one whose
     // field id is on an earlier step becomes `${stepId}-${fieldId}` (#307).
@@ -765,8 +766,10 @@ describe("recipe converter over the recipe files", () => {
     // The rest have a condition or conditional text on a question that
     // isn't alone with them, a rule bounded by an answer that isn't, a list
     // in a one-option checkbox's label, a lookup target that doesn't
-    // convert, or an upload with no file types (#312).
-    expect(counts).toEqual({ placed: 1633, refused: 97 });
+    // convert, or an upload with no file types (#312). nhc-rental-application's
+    // income-amount, a scaled max, now places with its frequency (#311):
+    // placed 1633 to 1634, refused 97 to 96.
+    expect(counts).toEqual({ placed: 1634, refused: 96 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -850,8 +853,10 @@ describe("recipe converter over the recipe files", () => {
     // The later steps of the five recipes with a field id on two steps add
     // their 55 fields (#307). Year rules on a number (#309): youthadvance's
     // your-education and qualifications, and temp teacher's qualifications
-    // add 19, 4 of them under an option.
-    expect(counts).toEqual({ page: 2459, opt: 288, sh: 17, indent: 3 });
+    // add 19, 4 of them under an option. nhc-rental-application's income
+    // page, the pages that read it, its other occupants and its uploads add
+    // 46 (#311): page 2459 to 2504, opt 288 to 289.
+    expect(counts).toEqual({ page: 2504, opt: 289, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -1135,13 +1140,18 @@ describe("recipe converter over the recipe files", () => {
     // duties-performed-exam-claim has no rules or block, so this test skips it.
     // Year rules on a number (#309): youthadvance's two pages join its part,
     // with 5 rules, and temp teacher's qualifications page joins its part.
+    // nhc-rental-application's part gains its income page, the pages that
+    // read it, its other occupants' repeat and its uploads, with their
+    // rules, conditional labels and hints, and entries, which moves every
+    // later part's draws too (#311): rules 412 to 436 (its 24), texts 1898
+    // to 2422, entries 15665 to 15985 and limits 1247 to 1254.
     expect(counts).toEqual({
       parts: 55,
-      rules: 412,
+      rules: 436,
       runs: 11000,
-      entries: 15665,
-      texts: 1898,
-      limits: 1247,
+      entries: 15985,
+      texts: 2422,
+      limits: 1254,
     });
   }, 120_000);
 
@@ -1980,6 +1990,198 @@ describe("recipe converter over the recipe files", () => {
       padded: 42,
       twice: 248,
       unreadYear: 383,
+    });
+  });
+
+  // nhc-rental-application (#311): each amount under each answer to how
+  // often it is paid, a max scaled by that answer's factor (validation.ts
+  // note 4), and an occupant's age, a whole number (#267's decision 1 of
+  // 12 Dec, extending #287 (a)), typed in each way. v1 runs as the API runs
+  // it. Only the differences decided are allowed, each counted on its own.
+  it("judges nhc-rental-application's scaled amounts and ages as v1 does", () => {
+    const recipe = recipes.find(
+      ({ formId }) => formId === "nhc-rental-application",
+    )!;
+    const placedForm = placeRefs(
+      convertRecipe(recipe).definition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const hydrated = hydrateForm(recipe).steps;
+    const fieldOf = (stepId: string, fieldId: string) =>
+      hydrated
+        .find((step) => step.stepId === stepId)!
+        .elements.find((field) => field.fieldId === fieldId)!;
+    const errorOf = (field: { validations?: Loose }, type: string) =>
+      (field.validations![type] as { error: string }).error;
+    // The pages the answers sit on show, and so do the co-applicant's.
+    const judged = (answers: Loose) =>
+      evaluateSubmission(
+        placedForm,
+        {
+          "application-type": { "application-type": "rental-home" },
+          "applying-with": { "applying-with": "with-another-person" },
+          household: { "anyone-else": "yes" },
+          ...answers,
+        } as never,
+        { today: "2026-10-04" },
+      ).errors as Record<
+        string,
+        | (Record<string, string[]> & {
+            instances?: Record<string, string[]>[];
+          })
+        | undefined
+      >;
+    const NUMBER = /^-?\d+(\.\d+)?$/;
+    const unreadable = (typed?: string) =>
+      !!typed?.trim() && !NUMBER.test(typed.trim());
+    const longer = (typed?: string) =>
+      typed !== undefined &&
+      NUMBER.test(typed.trim()) &&
+      String(Number(typed)) !== typed.trim();
+    const same = (a: string[], b: string[]) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    const differences: string[] = [];
+    const typings = {
+      unreadable: new Set<string>(),
+      crafted: new Set<string>(),
+      longer: new Set<string>(),
+      negative: new Set<string>(),
+    };
+    const counts = {
+      runs: 0,
+      failed: 0,
+      unreadable: 0,
+      crafted: 0,
+      longer: 0,
+      negative: 0,
+    };
+
+    // Around each factor's limit: 692.30 × 4.333333 is under 3,000 and
+    // 692.31 × 4.333333 over it.
+    const AMOUNTS = [
+      ...[undefined, "", " ", "0", "-1", "692.30", "692.31", "1500"],
+      ...["1500.00", "1500.01", " 1500 ", "3000", "3000.0", "3000.01"],
+      ...["12.345", "abc", "1e3"],
+    ];
+    const OFTEN = [undefined, "", "weekly", "twice-a-month", "monthly"];
+    const CRAFTED = ["yearly", "__proto__"];
+    for (const [amountId, oftenId] of [
+      ["income-amount", "income-frequency"],
+      ["co-applicant-income-amount", "co-applicant-income-frequency"],
+    ] as const) {
+      const field = fieldOf("income", amountId);
+      for (const often of [...OFTEN, ...CRAFTED])
+        for (const typed of AMOUNTS) {
+          counts.runs++;
+          const page: Loose = {};
+          if (typed !== undefined) page[amountId] = typed;
+          if (often !== undefined) page[oftenId] = often;
+          const was = validateField(field, typed, { income: page }, page);
+          const errors = judged({ income: page }).income ?? {};
+          const is = errors[amountId] ?? [];
+          if (was.length) counts.failed++;
+          if (same(was, is)) continue;
+          if (
+            unreadable(typed) &&
+            same(is, ["Enter a number, like 1250 or 0.50"])
+          ) {
+            // Text that isn't a number: one message, in the owner's
+            // wording (#112).
+            counts.unreadable++;
+            typings.unreadable.add(typed!);
+          } else if (
+            CRAFTED.includes(often!) &&
+            same(
+              was.filter((m) => !is.includes(m)),
+              [errorOf(field, "max")],
+            ) &&
+            is.every((m) => was.includes(m)) &&
+            (errors[oftenId]?.length ?? 0) > 0
+          ) {
+            // An answer no option has, which only a crafted request sends:
+            // v1 fails the max, and v2 skips it, as the answer read shows
+            // its own error (validation.ts's scaleBy row, #287).
+            counts.crafted++;
+            typings.crafted.add(often!);
+          } else
+            differences.push(
+              `${amountId} ${JSON.stringify(page)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+            );
+        }
+    }
+
+    const age = fieldOf("other-occupants", "occupant-age");
+    const AGES = [
+      ...[undefined, "", " ", "0", "9", "120", "121", "042", " 42 "],
+      ...["42.0", "42.5", "-0", "-1", "-5", "+5", ".5", "1e2", "abc"],
+    ];
+    for (const typed of AGES) {
+      counts.runs++;
+      const entry: Loose = typed === undefined ? {} : { "occupant-age": typed };
+      const was = validateField(
+        age,
+        typed,
+        { "other-occupants": [entry] },
+        entry,
+      );
+      const errors =
+        judged({ "other-occupants": [entry] })["other-occupants"]
+          ?.instances?.[0] ?? {};
+      const is = errors["occupant-age"] ?? [];
+      if (was.length) counts.failed++;
+      if (same(was, is)) continue;
+      if (unreadable(typed) && same(is, ["Enter a whole number, like 9"])) {
+        // As above (#112).
+        counts.unreadable++;
+        typings.unreadable.add(typed!);
+      } else if (
+        longer(typed) &&
+        is.length === 0 &&
+        same(was, [errorOf(age, "pattern")])
+      ) {
+        // A whole number typed in a longer form: v1's pattern tests the
+        // text, and v2's rules the number (#267's decision 1, #287 (a)).
+        counts.longer++;
+        typings.longer.add(typed!);
+      } else if (
+        Number(typed) < 0 &&
+        same(is, [errorOf(age, "min")]) &&
+        same(
+          was.filter((m) => m !== errorOf(age, "min")),
+          [errorOf(age, "pattern")],
+        )
+      ) {
+        // A negative number: both refuse it, and v2 says only "must be 0
+        // or more" (#267's decision 1).
+        counts.negative++;
+        typings.negative.add(typed!);
+      } else
+        differences.push(
+          `occupant-age ${JSON.stringify(typed)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+        );
+    }
+
+    expect(differences).toEqual([]);
+    expect({
+      unreadable: [...typings.unreadable].sort(),
+      crafted: [...typings.crafted].sort(),
+      longer: [...typings.longer].sort(),
+      negative: [...typings.negative].sort(),
+    }).toEqual({
+      unreadable: ["+5", ".5", "1e2", "1e3", "abc"],
+      crafted: ["__proto__", "yearly"],
+      longer: ["-0", "42.0"],
+      negative: ["-1", "-5"],
+    });
+    // Crafted: 2 answers × 2 amounts × the 12 amounts typed as numbers. A
+    // blank amount runs no max, and text that isn't a number is unreadable.
+    expect(counts).toEqual({
+      runs: 256,
+      failed: 177,
+      unreadable: 32,
+      crafted: 48,
+      longer: 2,
+      negative: 2,
     });
   });
 

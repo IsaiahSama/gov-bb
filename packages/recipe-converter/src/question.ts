@@ -10,8 +10,9 @@ import { markdownBlocks } from "./content";
  * ref, to an inline v2 question: form-types' v2/questions.ts field table and
  * v2/validation.ts rule table (#31 slice S1, #261), and its rules bounded by
  * another answer or a date's age or lead time (S6, #266), 4-digit years
- * (#287) and year rules on a number (#309). What a later feature under #29
- * converts, or nothing converts, is refused at its path.
+ * (#287), year rules on a number (#309), and a scaled max and a whole
+ * number (#311). What a later feature under #29 converts, or nothing
+ * converts, is refused at its path.
  */
 
 /** A path into the v1 recipe. */
@@ -147,6 +148,17 @@ export const isYear = (field: Primitive) =>
   ["text", "number"].includes(field.htmlType) &&
   YEAR.includes(field.validations?.pattern?.value as string);
 
+// A literal min of 0 or more, so neither judges a negative number whole.
+const wholeFloor = ({ validations }: Primitive) => {
+  const { min } = validations ?? {};
+  return (
+    !!min &&
+    Object.keys(min).every((key) => key === "value" || key === "error") &&
+    typeof min.value === "number" &&
+    min.value >= 0
+  );
+};
+
 const MB = 1_048_576;
 const today = { context: "today" } as const;
 
@@ -185,8 +197,12 @@ function convertRule(
         return ["maxDecimalPlaces", { value: 2 }, "Invalid format"];
       // A year's bounds follow in convertField.
       if (isYear(field)) return ["integer", {}, "Invalid format"];
-      // Other number patterns: no rules judge every typing as v1 does, which
-      // refuses "42.0" and "-5" for "^\d+$" (#266).
+      // A whole number, beside a min of 0 or more (#267 decision 1,
+      // extending #287 (a)): v2 accepts "42.0", which v1 refuses, and
+      // refuses "-5" in min's words alone.
+      if (htmlType === "number" && value === "^\\d+$" && wholeFloor(field))
+        return ["integer", {}, "Invalid format"];
+      // Other number patterns: no rules judge every typing as v1 does (#266).
       if (htmlType === "number")
         refuse(`pattern ${String(value)} on ${htmlType}`, path);
       return ["pattern", { pattern: value, flags: "u" }, "Invalid format"];
@@ -323,6 +339,42 @@ function transformRule(
   if (transform === "daysUntil" && type === "min" && n === 0)
     return ["dateAfter", { value: today }, fallback];
   return refuse(shape, path);
+}
+
+// A max scaled by the factor of a choice's answer (validation.ts note 4):
+// amount × factor <= v is amount <= v ÷ factor, for a factor above 0. An
+// option with no factor fails, as in v1: v2 divides by the fallback 0.
+// convertRecipe checks what the reference reads.
+function scaledRule(
+  type: string,
+  config: ValidationConfig,
+  field: Primitive,
+  path: Path,
+  answerId: (fieldId: string) => string,
+): Converted {
+  only(config, ["value", "scaleBy", "error"], path, `${type}.`);
+  const { value, scaleBy } = config;
+  const at = [...path, "scaleBy"];
+  only(scaleBy!, ["referenceFieldId", "factors"], at, `${type}.scaleBy.`);
+  const factors = Object.entries(scaleBy!.factors);
+  if (
+    type !== "max" ||
+    field.htmlType !== "number" ||
+    typeof value !== "number" ||
+    !factors.every(([, factor]) => Number.isFinite(factor) && factor > 0)
+  )
+    refuse(`${type} with scaleBy on ${field.htmlType}`, at);
+  const lookup = {
+    op: "lookup",
+    args: [{ answer: answerId(scaleBy!.referenceFieldId) }],
+    entries: factors.map(([key, factor]) => ({ key, value: factor })),
+    fallback: 0,
+  };
+  return [
+    "maximum",
+    { value: { op: "divide", args: [value, lookup] } },
+    `Must be at most ${value}`,
+  ];
 }
 
 // v1's date comparisons (rules/date.ts): v2's type, whether the bound itself
@@ -612,6 +664,8 @@ export function convertField(
       converted = referenceRule(type, config, field, label, path, answerId);
     else if (config.transform !== undefined)
       converted = transformRule(type, config, field, label, path);
+    else if (config.scaleBy !== undefined)
+      converted = scaledRule(type, config, field, path, answerId);
     else if (config.currentYear !== undefined) {
       // v1 reads the year when it validates (rules/date.ts), as v2's today.
       only(config, ["currentYear", "error"], path, `${type}.`);
