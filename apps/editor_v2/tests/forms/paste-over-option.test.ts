@@ -414,6 +414,28 @@ test.each([
   );
 });
 
+// A block next to inline text starts a new line on either side of it
+test.each([
+  ["a paragraph, then inline text", "<p>Alpha</p> rest", "OAlphane", "rest"],
+  ["inline text, then a paragraph", "<b>rest</b><p>Alpha</p>", "Orestne", "Alpha"],
+])(
+  "HTML with %s into an option's label starts an option at the block (#323)",
+  (_, html, label, next) => {
+    const at: End = [option("one"), 1];
+
+    expectExport(
+      edited(at, at, false, $paste({ "text/html": html })),
+      [
+        ["zero", "Zero"],
+        ["one", label],
+        [added, next],
+        ["two", "Two"],
+      ],
+      unmoved,
+    );
+  },
+);
+
 test.each(["insertFromDrop", "insertFromYank"])(
   "a tab from %s into an option's label exports as a pasted one does (#323)",
   (inputType) => {
