@@ -445,7 +445,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     // compares a blank answer it holds, or a hidden one, where v2 skips the
     // rule (validation.ts note 3). A year's lower bound may read an optional
     // year: v1 counts a blank one as 0, which every year passes. In a repeat,
-    // both read the entry's own answer (#298).
+    // v1's API and v2 read the entry's own answer; v1's browser reads another
+    // entry's when the answer was never typed, which the owner accepted v2
+    // fixing (#298, validation.ts note 3).
     for (const { field, at } of converted)
       for (const [type, config] of Object.entries(
         (field as Primitive).validations ?? {},
@@ -460,6 +462,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         // (resolve-reference.ts).
         if (repeat && config.targetStepId !== undefined)
           refuse("a reference to a repeat's first entry", path);
+        // No differential judges a date in a repeat yet, and no recipe has one.
+        if (repeat && field.htmlType === "date")
+          refuse("a date reference in a repeat", path);
         const required = bound.validations?.required;
         const optional = isYear(bound) && (type === "gt" || type === "min");
         if (

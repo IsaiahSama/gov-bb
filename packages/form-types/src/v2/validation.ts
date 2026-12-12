@@ -155,13 +155,16 @@ import { richTextSchema } from "./rich-text";
  *      only `integer`, which shows the minYear rule's message.
  * 3. v1 skips a rule only when its bound's answer is absent. A blank one is
  *    compared: a blank date fails the rule, and a blank number counts as 0.
- *    v2 skips both. No live verdict changes: every bound is required, except
- *    jobstart-plus-programme's `post-sec-start-year-1`, a year bounding a
- *    `gt`, where 0 and a skip give the same verdict for any year above 0000.
- *    A year below that fails its own rules in both, and v2 doesn't add the
- *    `gt` message. That year is in a repeat, where v1 and v2 both read the
- *    entry's own answer; with a `targetStepId`, v1 reads the first entry's,
- *    which doesn't convert (#298).
+ *    v2 skips both. Every bound is required, except jobstart-plus-programme's
+ *    `post-sec-start-year-1`, a year bounding a `gt`, where 0 and a skip give
+ *    the same verdict for any year above 0000. A year below that fails its
+ *    own rules in both, and v2 doesn't add the `gt` message. That year is in
+ *    a repeat (#298). v1's API and v2 read the entry's own answer. v1's
+ *    browser makes each entry its own step, and a year never typed has no
+ *    key, so it reads another entry's start year: "Must be greater than
+ *    2020" can block an end year of 2015. v2's fix is owner-accepted (#298).
+ *    With a `targetStepId`, v1 reads the first entry's, which doesn't
+ *    convert.
  * 4. v1 checks amount × factor <= 3000, and v2 amount <= 3000 ÷ factor.
  *    Floating point can split the two only at the exact limit, which no
  *    amount in cents reaches for nhc-rental-application's factors (4.333333,
