@@ -11,7 +11,10 @@ import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
-import { nativeSemanticEqual } from "../../src/forms/formats/native/schema";
+import {
+  nativeRoundTripDifference,
+  nativeSemanticEqual,
+} from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $depth, $isInput } from "../../src/forms/canvas/form-nodes";
 import { $hostOf, $moveOut } from "../../src/forms/canvas/nesting";
@@ -223,7 +226,7 @@ test("a copied show-hide reveals a copy of its question, under the copy (#280)",
 
 // Every choice presentation whose options are its lines on the canvas; an accordion's are one input
 test.each(["radio", "checkboxes", "declaration", "dropdown"])(
-  "a block under a %s question itself is refused at its anchor (#280)",
+  "a block under a %s question itself opens, and exports as it came in (#296)",
   (host) => {
     const form = nativeDefinition(structuredClone(bindings)),
       elements = form.steps[0]!.elements,
@@ -238,12 +241,18 @@ test.each(["radio", "checkboxes", "declaration", "dropdown"])(
     });
     const imported = formSchemaToLexical(form, govbbFormEditor);
 
-    expect(imported.status).toBe("blocked");
-    expect(imported.diagnostics).toEqual([
-      expect.objectContaining({
-        code: "layout-kind",
-        path: ["steps", 0, "elements", at, "layout", "under"],
-      }),
-    ]);
+    if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+    const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+    try {
+      const exported = save(editor);
+
+      expect(exported.diagnostics).toEqual([]);
+      expect(element(exported.schema, "under-choice")).toEqual(elements[at]);
+      // A follow-up under an option is written before it, which places every element the same
+      expect(nativeRoundTripDifference(form, exported.schema!)).toBeUndefined();
+    } finally {
+      editor.dispose();
+    }
   },
 );

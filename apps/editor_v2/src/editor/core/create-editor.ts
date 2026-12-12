@@ -1,8 +1,11 @@
 import { registerEditorEditability } from "./editability";
 import {
+  $isElementDOMSlot,
   createEditor,
   HISTORY_MERGE_TAG,
   mergeRegister,
+  type DOMSlotForNode,
+  type LexicalNode,
   type SerializedEditorState,
 } from "lexical";
 import type { EditorDefinition } from "./definition";
@@ -20,6 +23,7 @@ export function createHeadlessEditor(
     nodes: [...new Set(definition.nodes.map((item) => item.node))],
     // Lexical adds class-name caches to its theme; keep them local to this editor.
     theme: structuredClone(definition.theme),
+    dom: { $getDOMSlot: blockTagSlot },
     onError: (error) => {
       throw error;
     },
@@ -60,4 +64,20 @@ export function createHeadlessEditor(
     dispose();
     throw error;
   }
+}
+
+/**
+ * A block's state tag (data-block-tag), appended after its children by a projection such as markBlocks, stays after
+ * them: Lexical keeps its own children before it, as QuestionNode keeps its label's text before its tags.
+ */
+function blockTagSlot<N extends LexicalNode>(node: N, dom: HTMLElement) {
+  const slot = node.getDOMSlot(dom),
+    tag = dom.lastElementChild;
+
+  // SAFETY: Lexical's own default returns node.getDOMSlot(dom) as this type; withBefore keeps the slot's class
+  return (
+    $isElementDOMSlot(slot) && slot.element === dom && tag?.hasAttribute("data-block-tag")
+      ? slot.withBefore(tag)
+      : slot
+  ) as DOMSlotForNode<N>;
 }

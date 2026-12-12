@@ -20,6 +20,8 @@ export const container =
   "relative border-y border-transparent bg-clip-padding data-selected:bg-highlight data-selected:bg-clip-border data-selected:shadow-[-12px_0_0_var(--color-highlight),12px_0_0_var(--color-highlight),-15px_0_0_var(--color-blue-40)] " +
   // A hidden block keeps its full contrast and says so in words, on a line after its content
   "data-hidden:after:block data-hidden:after:w-fit data-hidden:after:pt-1 data-hidden:after:state-tag data-hidden:after:content-['Hidden']" +
+  // A block under a choice question itself says Hidden in its own tag (markBlocks), with "Shown for every answer" (#296)
+  " data-every-answer:data-hidden:after:hidden" +
   // A nested block's indent, set by markNesting (nesting.ts)
   " ml-(--nest) data-disabled:[&_[data-drawn]]:bg-grey-10 data-disabled:[&_[data-drawn]]:border-grey-60";
 
@@ -31,8 +33,8 @@ export const ghost = `${ghostBase} before:text-subtle`;
 
 export const placeholder = `${ghost} has-[>br:only-child]:before:content-[attr(data-placeholder)]`;
 
-/** An empty line's hint, from its data-line-hint (registerLineHint), which screen readers skip. */
-export const lineHint = `${ghost} has-[>br:only-child]:before:content-[attr(data-line-hint)_/_""]`;
+/** An empty line's hint, from its data-line-hint (registerLineHint), which screen readers skip; also before its state tag. */
+export const lineHint = `${ghost} has-[>br:only-child]:before:content-[attr(data-line-hint)_/_""] has-[>br:first-child+[data-block-tag]:last-child]:before:content-[attr(data-line-hint)_/_""]`;
 
 /** The empty line holding a collapsed caret. */
 export function $caretLine(): ElementNode | null {
