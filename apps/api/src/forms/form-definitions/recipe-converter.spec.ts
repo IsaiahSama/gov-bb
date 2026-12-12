@@ -2113,7 +2113,8 @@ describe("recipe converter over the recipe files", () => {
     const age = fieldOf("other-occupants", "occupant-age");
     const AGES = [
       ...[undefined, "", " ", "0", "9", "120", "121", "042", " 42 "],
-      ...["42.0", "42.5", "-0", "-1", "-5", "+5", ".5", "1e2", "abc"],
+      ...["42.0", "42.5", "-0", "-00", "-0.0", "-1", "-5", "+5", ".5"],
+      ...["1e2", "abc"],
     ];
     for (const typed of AGES) {
       counts.runs++;
@@ -2140,7 +2141,9 @@ describe("recipe converter over the recipe files", () => {
         same(was, [errorOf(age, "pattern")])
       ) {
         // A whole number typed in a longer form: v1's pattern tests the
-        // text, and v2's rules the number (#267's decision 1, #287 (a)).
+        // text, and v2's rules the number. "42.0" is #267's decision 1
+        // (extending #287 (a)); a signed zero ("-0", "-00", "-0.0") read as
+        // 0 is the owner's decision on #311 (12 Dec).
         counts.longer++;
         typings.longer.add(typed!);
       } else if (
@@ -2170,17 +2173,17 @@ describe("recipe converter over the recipe files", () => {
     }).toEqual({
       unreadable: ["+5", ".5", "1e2", "1e3", "abc"],
       crafted: ["__proto__", "yearly"],
-      longer: ["-0", "42.0"],
+      longer: ["-0", "-0.0", "-00", "42.0"],
       negative: ["-1", "-5"],
     });
     // Crafted: 2 answers × 2 amounts × the 12 amounts typed as numbers. A
     // blank amount runs no max, and text that isn't a number is unreadable.
     expect(counts).toEqual({
-      runs: 256,
-      failed: 177,
+      runs: 258,
+      failed: 179,
       unreadable: 32,
       crafted: 48,
-      longer: 2,
+      longer: 4,
       negative: 2,
     });
   });

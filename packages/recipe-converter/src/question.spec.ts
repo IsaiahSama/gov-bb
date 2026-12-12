@@ -930,6 +930,16 @@ describe("convertField: rules bounded by another answer or a transform", () => {
       ["validations", "max", "scaleBy"],
     ],
     [
+      "a scale with no factors",
+      field("number", {
+        validations: {
+          max: { value: 3000, scaleBy: { referenceFieldId: "f" } },
+        },
+      }),
+      "max with scaleBy on number",
+      ["validations", "max", "scaleBy"],
+    ],
+    [
       "a scale with a targetStepId",
       field("number", {
         validations: {

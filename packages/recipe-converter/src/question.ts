@@ -198,8 +198,9 @@ function convertRule(
       // A year's bounds follow in convertField.
       if (isYear(field)) return ["integer", {}, "Invalid format"];
       // A whole number, beside a min of 0 or more (#267 decision 1,
-      // extending #287 (a)): v2 accepts "42.0", which v1 refuses, and
-      // refuses "-5" in min's words alone.
+      // extending #287 (a)): v2 accepts "42.0", and a signed zero such as
+      // "-0" as 0 (owner decision on #311), which v1 refuse, and refuses
+      // "-5" in min's words alone.
       if (htmlType === "number" && value === "^\\d+$" && wholeFloor(field))
         return ["integer", {}, "Invalid format"];
       // Other number patterns: no rules judge every typing as v1 does (#266).
@@ -356,8 +357,9 @@ function scaledRule(
   const { value, scaleBy } = config;
   const at = [...path, "scaleBy"];
   only(scaleBy!, ["referenceFieldId", "factors"], at, `${type}.scaleBy.`);
-  const factors = Object.entries(scaleBy!.factors);
+  const factors = Object.entries(scaleBy!.factors ?? {});
   if (
+    !scaleBy!.factors ||
     type !== "max" ||
     field.htmlType !== "number" ||
     typeof value !== "number" ||
