@@ -10,8 +10,8 @@ import {
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
   KEY_BACKSPACE_COMMAND,
-  PASTE_COMMAND,
   mergeRegister,
+  type BaseSelection,
   type ElementNode,
   type LexicalEditor,
   type RangeSelection,
@@ -21,7 +21,7 @@ import { autoId } from "../model/identities";
 import { $depth, $setDepth, $settings } from "../canvas/block-state";
 import { nativeContent } from "../native";
 import { contentActions, type ContentEntry } from "./content-insertion";
-import { $paragraphBefore, $toText } from "./content-editing";
+import { $paragraphBefore, $toText, registerPlainInput } from "./content-editing";
 import { defineContent } from "./define-content";
 import { $createShowHideNode, $isShowHideNode, ShowHideNode } from "./details-node";
 
@@ -64,9 +64,7 @@ export function $exitDisclosure(block: ElementNode): boolean {
   return true;
 }
 
-export function $disclosureSelection() {
-  const selection = $getSelection();
-
+export function $disclosureSelection(selection: BaseSelection | null = $getSelection()) {
   // Where the selection starts, whichever way it was made (#313)
   const block = $isRangeSelection(selection)
     ? (selection.isBackward() ? selection.focus : selection.anchor).getNode().getTopLevelElement()
@@ -185,20 +183,15 @@ export function DisclosureModule({ browser = true, actions = true } = {}): Edito
                   () => !!$disclosureSelection(),
                   COMMAND_PRIORITY_NORMAL,
                 ),
-                editor.registerCommand(
-                  PASTE_COMMAND,
-                  (event) => {
-                    const target = $disclosureSelection();
+                // Every paste or drop into the summary goes in as one line of text (#320, #331)
+                registerPlainInput(
+                  editor,
+                  (selection, text) => {
+                    const target = $disclosureSelection(selection);
 
-                    const text =
-                      event instanceof ClipboardEvent
-                        ? event.clipboardData?.getData("text/plain")
-                        : undefined;
-
-                    if (!target || !text) return false;
-                    event.preventDefault();
-
-                    return $pasteDisclosure(target.selection, target.block, text);
+                    return (
+                      !!target && !!text && $pasteDisclosure(target.selection, target.block, text)
+                    );
                   },
                   COMMAND_PRIORITY_NORMAL,
                 ),

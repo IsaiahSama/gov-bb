@@ -6,7 +6,6 @@ import {
   $getRoot,
   $getSelection,
   $getState,
-  $isBlockElementNode,
   $isElementNode,
   $isNodeSelection,
   $isParagraphNode,
@@ -15,7 +14,6 @@ import {
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_NORMAL,
-  CONTROLLED_TEXT_INSERTION_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
@@ -23,9 +21,7 @@ import {
   KEY_DELETE_COMMAND,
   KEY_DOWN_COMMAND,
   mergeRegister,
-  PASTE_COMMAND,
   RootNode,
-  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   type ElementNode,
   type LexicalEditor,
   type LexicalNode,
@@ -33,6 +29,7 @@ import {
 import { $atEdge, $caretBlock } from "@/editor";
 import { $deleteAtHead, $enterInHead } from "../../form-pages/form-page-headings";
 import { $exitCallout } from "../../content/callouts";
+import { registerPlainInput } from "../../content/content-editing";
 import { $exitDisclosure, $pasteDisclosure } from "../../content/details";
 import { $enterHeading } from "../../content/headings";
 import { $enterList, $exitList } from "../../content/lists";
@@ -282,41 +279,10 @@ export function plainTextBlocks(editor: LexicalEditor) {
   return mergeRegister(
     editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(FORMAT_TEXT_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
-    editor.registerCommand(
-      PASTE_COMMAND,
-      (event) =>
-        event instanceof ClipboardEvent &&
-        $insert($plain(), event.clipboardData?.getData("text/plain")) &&
-        (event.preventDefault(), true),
-      COMMAND_PRIORITY_LOW,
-    ),
-    // Plain lines dropped from outside, which rich text would split at each line, or tabs, which it would make tab
-    // nodes (#323). Other text (a spelling replacement, a yank) goes in as rich text puts it
-    editor.registerCommand(
-      CONTROLLED_TEXT_INSERTION_COMMAND,
-      (input) => {
-        const text = input instanceof InputEvent ? input.dataTransfer?.getData("text/plain") : "";
-
-        return /\r?\n|\t/.test(text ?? "") && $insert($plain(), text);
-      },
-      COMMAND_PRIORITY_LOW,
-    ),
-    // Everything else rich text pastes or drops (HTML, a drag within the canvas) comes here as nodes, whose blocks
-    // would land between options or split the label: they go in as their text, a line per block (#323)
-    editor.registerCommand(
-      SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
-      ({ nodes, selection }) =>
-        $insert(
-          $plain(selection),
-          nodes
-            .map(
-              (node, i) =>
-                (i && ($isBlockElementNode(node) || $isBlockElementNode(nodes[i - 1]!))
-                  ? "\n"
-                  : "") + node.getTextContent(),
-            )
-            .join(""),
-        ),
+    // Every paste or drop goes in as text, a line per block, so no block lands between options (#323)
+    registerPlainInput(
+      editor,
+      (selection, text) => $insert($plain(selection), text),
       COMMAND_PRIORITY_LOW,
     ),
   );
