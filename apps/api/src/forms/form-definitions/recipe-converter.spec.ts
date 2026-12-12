@@ -505,6 +505,23 @@ describe("recipe converter over the recipe files", () => {
       "youth-opportunity-pathways",
       "youth-opportunity-ydp",
     ]);
+    // #9's receipt fixes (#308): the path each receipt reads, or none.
+    const RECEIPT_FIXES: Record<string, string | null> = {
+      "bssee-form-b-defer-examination parent-guardian-information.guardian-email":
+        null,
+      "community-elder-care-programme-application recipient-details.email":
+        "address-and-contact.email",
+      "request-assistance-transportation-disabilities applicant-details.applicant-email":
+        "applicant-contact-information.email",
+    };
+    const answers = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.flatMap(answers)
+        : value && typeof value === "object"
+          ? "answer" in value
+            ? [String(value.answer)]
+            : Object.values(value).flatMap(answers)
+          : [];
     // The gate (#31): each converts to a definition the schema and the
     // validator accept, the same bytes every time, with its id map.
     for (const part of parts) {
@@ -517,6 +534,53 @@ describe("recipe converter over the recipe files", () => {
         serializeRecipe(definition),
       );
       expect(ids.length).toBeGreaterThan(0);
+      // Each v1 field is the question on its step's page that keeps its
+      // field id as its key, and each processor path reads that question
+      // (#307).
+      const where = new Map(
+        definition.steps.flatMap(({ id, elements }) =>
+          elements.map((e) => [
+            v2.effectiveId(e),
+            `${id}.${v2.effectiveKey(e)}`,
+          ]),
+        ),
+      );
+      for (const { stepId, fieldId, id } of ids)
+        if (fieldId) expect(where.get(id)).toBe(`${stepId}.${fieldId}`);
+      const paths = (part.processors ?? []).flatMap((p): unknown[] => {
+        if (p.type === "email") {
+          const to = p.config.recipientField;
+          if (typeof to !== "string")
+            return [(to as { schoolEmail: { var: string } }).schoolEmail.var];
+          if (classifyRecipientField(to) !== "submitted") return [];
+          const fix = RECEIPT_FIXES[`${part.formId} ${to}`];
+          return fix === undefined ? [to] : fix === null ? [] : [fix];
+        }
+        const { mapping } = p.config as {
+          mapping?: { applicant?: Record<string, unknown> };
+        };
+        const { name, email, phone } = mapping?.applicant ?? {};
+        return [name, email, phone].flat();
+      });
+      const { coordinatesField, parishField } = part.catchmentRouting ?? {};
+      // A receipt's `{ answer }`; cams names its questions by id.
+      const read = (definition.processors ?? []).flatMap((p) => {
+        if (p.type === "email") return answers(p.config.recipient);
+        if (p.type !== "cams") return [];
+        const { applicant, catchmentRouting: routing } = p.config;
+        return [
+          ...applicant.name,
+          applicant.email,
+          applicant.phone,
+          ...(routing ? [routing.coordinates, routing.parish] : []),
+        ];
+      });
+      expect(read.map((id) => where.get(id)).sort()).toEqual(
+        [...paths, coordinatesField, parishField]
+          .filter((path) => path !== undefined)
+          .map((path) => String(path).replace(/^values\./, ""))
+          .sort(),
+      );
     }
     // The whole recipes' processors went through it too (#263).
     const kinds: Record<string, number> = {};
@@ -611,72 +675,6 @@ describe("recipe converter over the recipe files", () => {
       "youth-cultural-training-registration-2025: emergency-contact-email",
       "youth-cultural-training-registration-2025: emergency-contact-parish",
     ]);
-    // Each v1 field is the question on its step's page that keeps its field
-    // id as its key, and each processor path reads that question (#307).
-    const RECEIPT_FIXES: Record<string, string | null> = {
-      "bssee-form-b-defer-examination parent-guardian-information.guardian-email":
-        null,
-      "community-elder-care-programme-application recipient-details.email":
-        "address-and-contact.email",
-      "request-assistance-transportation-disabilities applicant-details.applicant-email":
-        "applicant-contact-information.email",
-    };
-    const answers = (value: unknown): string[] =>
-      Array.isArray(value)
-        ? value.flatMap(answers)
-        : value && typeof value === "object"
-          ? "answer" in value
-            ? [String(value.answer)]
-            : Object.values(value).flatMap(answers)
-          : [];
-    for (const part of parts) {
-      const { definition, ids } = convertRecipe(part);
-      const where = new Map(
-        definition.steps.flatMap(({ id, elements }) =>
-          elements.map((e) => [
-            v2.effectiveId(e),
-            `${id}.${v2.effectiveKey(e)}`,
-          ]),
-        ),
-      );
-      for (const { stepId, fieldId, id } of ids)
-        if (fieldId) expect(where.get(id)).toBe(`${stepId}.${fieldId}`);
-      const paths = (part.processors ?? []).flatMap((p): unknown[] => {
-        if (p.type === "email") {
-          const to = p.config.recipientField;
-          if (typeof to !== "string")
-            return [(to as { schoolEmail: { var: string } }).schoolEmail.var];
-          if (classifyRecipientField(to) !== "submitted") return [];
-          // #9's receipt fixes (#308): the path it reads, or none.
-          const fix = RECEIPT_FIXES[`${part.formId} ${to}`];
-          return fix === undefined ? [to] : fix === null ? [] : [fix];
-        }
-        const { mapping } = p.config as {
-          mapping?: { applicant?: Record<string, unknown> };
-        };
-        const { name, email, phone } = mapping?.applicant ?? {};
-        return [name, email, phone].flat();
-      });
-      const { coordinatesField, parishField } = part.catchmentRouting ?? {};
-      // A receipt's `{ answer }`; cams names its questions by id.
-      const read = (definition.processors ?? []).flatMap((p) => {
-        if (p.type === "email") return answers(p.config.recipient);
-        if (p.type !== "cams") return [];
-        const { applicant, catchmentRouting: routing } = p.config;
-        return [
-          ...applicant.name,
-          applicant.email,
-          applicant.phone,
-          ...(routing ? [routing.coordinates, routing.parish] : []),
-        ];
-      });
-      expect(read.map((id) => where.get(id)).sort()).toEqual(
-        [...paths, coordinatesField, parishField]
-          .filter((path) => path !== undefined)
-          .map((path) => String(path).replace(/^values\./, ""))
-          .sort(),
-      );
-    }
   });
 
   // prove-8 (#8, from v2-parity-prototypes): each named component ref the
