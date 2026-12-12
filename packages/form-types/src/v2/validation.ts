@@ -52,7 +52,7 @@ import { richTextSchema } from "./rich-text";
  *   outside the repeat. A bound that is missing (unanswered or hidden) skips
  *   the rule. One that is invalid fails it, unless an answer it names is
  *   blank or can't be read: then the rule is skipped, and that answer shows
- *   its own error (#287). A division by zero of readable answers still fails.
+ *   its own error (#287).
  *
  * Rules
  * - minLength, maxLength: the text's length in code points ("😀" is 1),

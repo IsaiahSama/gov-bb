@@ -1021,7 +1021,7 @@ describe("ported from rules/number.spec.ts", () => {
       expect(check(lt, 749, at("weekly"))).toEqual([]);
     });
 
-    // v2: [] isn't a radio's answer, so it is Invalid and fails, as below.
+    // v2: [] isn't a radio's answer, so it is Invalid and skips, as below.
     it("is skipped when the referenced answer is empty or missing", () => {
       const max = bounded("maximum", scaled(-1));
       for (const frequency of ["", undefined, null, "  "])
