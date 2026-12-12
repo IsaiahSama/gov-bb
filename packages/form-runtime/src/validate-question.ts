@@ -39,8 +39,13 @@ import {
  *   converted rule meets one.
  * - Bounds of minimum, maximum, equals, dateBefore and dateAfter are
  *   expressions (#107), evaluated once per run: inside a page repeat, pass
- *   the entry's resolvers in `context.entry`. A Missing bound skips its rule;
- *   an Invalid one, or one of the wrong type, fails it. minAge and maxAge
+ *   the entry's resolvers in `context.entry`. A Missing bound skips its rule.
+ *   So does an Invalid one when any answer the bound names, at any depth
+ *   (inside addMonths, lookup or divide too, and in a branch the evaluation
+ *   didn't take), is blank or can't be read: that answer shows its own error
+ *   (owner decisions on #287). Calculated values (`{ value }`) are not
+ *   followed. Any other Invalid bound, such as ÷ 0 when every answer it
+ *   names is readable, or one of the wrong type, fails it. minAge and maxAge
  *   count wholeYearsBetween(answer, today) (D6, E3).
  *
  * Dates (#113). A date question shows at most one error, as today: its
@@ -79,7 +84,7 @@ import {
  * | Text rules check each item of a list, skipping blanks | each value; the parser drops blanks | Kept |
  * | equal: case-insensitive, or numeric when both sides read as numbers | equals, typed | Kept for the one radio's values |
  * | A reference that is absent skips the rule; a blank one is compared | a Missing bound skips | Kept, see validation.ts note 3 |
- * | scaleBy: value × factor against the bound; no answer skips, no factor fails | the bound divides by a lookup | Kept, see validation.ts note 4 |
+ * | scaleBy: value × factor against the bound; no answer skips, no factor fails | the bound divides by a lookup | Kept for an option with no factor, see validation.ts note 4 |
  * | itemMaxSize, maxSize in bytes          | maxFileSize, maxTotalFileSize in MB of 1,048,576 bytes | Kept |
  * | fileTypes: the extension, or the MIME type verbatim; jpg and jpeg match | the same, and `isAllowedFileType` checks one file | Kept: `application/octet-stream` proves nothing, as no list names it |
  * | `validateDateField`: one error, the input's, else the first failing rule's | the same, in list order | Kept |
@@ -89,7 +94,9 @@ import {
  * | Date parts as numbers or digit text (#815) | text, as the v2 browser stores it | Kept: `Number()` reads both alike |
  * | GOV.UK wording for a date rule with no `error` | the rule's message: the converter writes v1's sentence | Kept (E5) |
  * | `today` in America/Barbados            | today in the form's `timeZone`      | Kept (E3): America/Barbados in converted forms |
- * | A date reference that is absent skips the rule; a blank or unreadable one fails it | a Missing bound skips; an Invalid one fails | Kept, see validation.ts note 3 |
+ * | A date reference that is absent skips the rule; a blank or unreadable one fails it | the rule is skipped when any answer its bound names, at any depth, is blank or unreadable | Kept, see validation.ts note 3; the browser sends only readable dates, so the skip changes crafted requests only |
+ * | A number reference that can't be read (`Number()` gives NaN) fails the rule, its message showing the reference as typed | the rule is skipped; the reference shows its own error | Changed (owner decision on #287): "Must be greater than abc" no longer shows beside the start year's own error |
+ * | scaleBy with an answer that isn't an option fails the rule | the rule is skipped: the answer is unreadable and shows its own error | Changed for crafted requests only (owner decision on #287) |
  * | offsetMonths, clamped to the end of the month | addMonths in the bound      | Kept (D7) |
  * | min, max, gt, lt with transform yearsSince (Luxon's diff) | minAge, maxAge | Kept, 29 February included (D6) |
  * | min 0 with transform daysUntil         | dateAfter today                     | Kept |
@@ -217,6 +224,14 @@ export const decimalPlaces = (n: number) => {
   const [digits, exponent = "0"] = String(n).split("e");
   return Math.max(0, (digits.split(".")[1]?.length ?? 0) - Number(exponent));
 };
+
+// The answers an expression names, at any depth, in every branch.
+const answersIn = (expression: unknown): v2.Expression[] =>
+  typeof expression !== "object" || expression === null
+    ? []
+    : "answer" in expression
+      ? [expression as v2.Expression]
+      : Object.values(expression).flatMap(answersIn);
 
 // Whether one answer, or one entry of a repeated question's, passes a rule.
 const passes = (
@@ -365,7 +380,16 @@ export const validateQuestion = (
         : rule.type === "minAge" || rule.type === "maxAge"
           ? evaluateExpression({ context: "today" }, context)
           : undefined;
-    if (bound === Missing) return [];
+    // A blank or unreadable answer the bound names shows its own error
+    // (owner decisions on #287).
+    const unread =
+      bound === Invalid &&
+      "value" in rule &&
+      answersIn(rule.value).some((read) => {
+        const answer = evaluateExpression(read, context);
+        return answer === Missing || answer === Invalid;
+      });
+    if (bound === Missing || unread) return [];
     return entries.every((entry) => passes(rule, entry, bound))
       ? []
       : [{ ruleId: rule.id, message: rule.message }];

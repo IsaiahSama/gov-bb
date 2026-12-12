@@ -1474,6 +1474,43 @@ describe("convertRecipe: rules bounded by another answer", () => {
       }),
     );
   });
+
+  // A year (#287) reads a year: v1 shows a number bound with no error as
+  // typed, which only a year shows as v2 does.
+  const year = { value: "^\\d{4}$", error: "A year" };
+  const later = (start: object, end: object) =>
+    form(
+      page(
+        [start, end].map((validations, i) => ({
+          ref: "components/generic-number",
+          overrides: {
+            fieldId: i ? "end" : "start",
+            label: "Year",
+            validations: {
+              required,
+              ...validations,
+              ...(i && { gt: { referenceFieldId: "start", error: "Later" } }),
+            },
+          },
+        })),
+      ),
+    );
+  it("reads a year from a year (temp-teacher-application-barbados)", () => {
+    expect(() =>
+      convertRecipe(later({ pattern: year }, { pattern: year })),
+    ).not.toThrow();
+  });
+  it.each([
+    ["a year bounded by a number", {}, { pattern: year }],
+    ["a number bounded by a year", { pattern: year }, {}],
+  ])("refuses %s", (_, start, end) => {
+    expect(() => convertRecipe(later(start, end))).toThrow(
+      expect.objectContaining({
+        construct: blank,
+        path: [...path(1).slice(0, -2), "gt", "referenceFieldId"],
+      }),
+    );
+  });
 });
 
 // Confirmation passages (#284): rich-text.ts's and logic.ts's

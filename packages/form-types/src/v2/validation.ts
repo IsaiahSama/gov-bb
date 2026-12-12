@@ -50,7 +50,9 @@ import { richTextSchema } from "./rich-text";
  * - A bound may be an expression (#68). On a repeating page it is evaluated
  *   per entry: a reference reads the current entry, and `scope: "form"` reads
  *   outside the repeat. A bound that is missing (unanswered or hidden) skips
- *   the rule. One that is invalid (a bad date, a division by zero) fails it.
+ *   the rule. One that is invalid fails it, unless an answer it names is
+ *   blank or can't be read: then the rule is skipped, and that answer shows
+ *   its own error (#287).
  *
  * Rules
  * - minLength, maxLength: the text's length in code points ("😀" is 1),
@@ -100,7 +102,7 @@ import { richTextSchema } from "./rich-text";
  * | gt, lt n                                    | minimum, maximum n, inclusive false                  | Kept |
  * | equal v (one radio)                         | equals v                                             | Kept for the radio's values; v1 ignores case |
  * | referenceFieldId on min, max, gt, lt        | the bound is f                                       | Kept, see note 3 |
- * | max v with scaleBy                          | maximum divide(v, lookup(f, factors, fallback 0))    | Kept: an unanswered f skips, an unknown one fails (÷ 0). See note 4 |
+ * | max v with scaleBy                          | maximum divide(v, lookup(f, factors, fallback 0))    | Kept: an unanswered f, or one that isn't an option, skips; an option with no factor fails (÷ 0). Changed for crafted requests only (#287). See note 4 |
  * | min n, transform yearsSince                 | minAge n                                             | Kept |
  * | gt n, transform yearsSince                  | minAge n + 1                                         | Kept: whole years |
  * | max n, transform yearsSince                 | maxAge n                                             | Kept |

@@ -276,7 +276,7 @@ describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct after slice S6 (#266): a pattern on the text
     // of a number (question.ts), a block, a rule bounded by an answer on
-    // another page or scaled, an email to a field that isn't on the step
+    // another page, in a repeat or scaled, an email to a field that isn't on the step
     // named (#267), or a list in a one-option checkbox's label.
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
@@ -687,7 +687,7 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 2291, opt: 284, sh: 17, indent: 3 });
+    expect(counts).toEqual({ page: 2297, opt: 284, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -961,9 +961,9 @@ describe("recipe converter over the recipe files", () => {
       parts: 51,
       rules: 407,
       runs: 10200,
-      entries: 13307,
+      entries: 13335,
       texts: 1898,
-      limits: 985,
+      limits: 980,
     });
   }, 120_000);
 
@@ -1204,6 +1204,8 @@ describe("recipe converter over the recipe files", () => {
             const reference = rules.find(
               (c) => c?.referenceFieldId,
             )?.referenceFieldId;
+            // A year a year bounds is the typed-years test's (#287).
+            if (field.htmlType !== "date") continue;
             if (!reference && !rules.some((c) => c?.transform)) continue;
             const page = step.stepId;
             judged.push(`${part.formId} ${page}.${field.fieldId}`);
@@ -1393,6 +1395,198 @@ describe("recipe converter over the recipe files", () => {
       failed: 165,
       blank: 30,
       whitespace: 7,
+    });
+  });
+
+  // 4-digit years (#287): jobstart-plus-programme's text years where they
+  // convert, and temp-teacher-application-barbados's number years with
+  // their pages' repeats taken off, typed in each way, and the year a rule
+  // reads typed in each way. Only the differences decided are allowed.
+  it("judges each 4-digit year typed as v1 does", () => {
+    const teacher = recipes.find(
+      ({ formId }) => formId === "temp-teacher-application-barbados",
+    )!;
+    const unrepeated = {
+      formId: teacher.formId,
+      title: teacher.title,
+      steps: [
+        ...teacher.steps
+          .filter(({ stepId }) =>
+            ["educational-record", "work-experience"].includes(stepId),
+          )
+          .map(({ behaviours: _, ...step }) => step),
+        CONFIRMATION,
+      ],
+    } as ServiceContractRecipe;
+    const YEARS = ["^[0-9]{4}$", "^\\d{4}$"];
+    const TYPED = [
+      ...[undefined, "", " ", "2015", " 2015 ", "1000", "9999", "999"],
+      ...["10000", "0", "-2015", "2015.5", "12.5", "99999.5"],
+      ...["0999", "0000", "02015", "2008.0", "2008.00"],
+      ...["abc", "2015a", "1e3", "+2015", ".5", "2,015"],
+    ];
+    const BOUNDS = [undefined, "", " ", "2014", "2015", "2016", "999"];
+    const BOUND_TYPED = [
+      ...new Set([...BOUNDS, "0999", "02015", "2015.0", "abc", ...TYPED]),
+    ];
+    const NUMBER = /^-?\d+(\.\d+)?$/;
+    // A number typed in a longer form than its shortest: v1's pattern tests
+    // the text, and v2's rules the number (owner decision (a) on #287).
+    const longer = (typed?: string) =>
+      typed !== undefined &&
+      NUMBER.test(typed.trim()) &&
+      String(Number(typed)) !== typed.trim();
+    const shortest = (typed?: string) =>
+      longer(typed) ? String(Number(typed)) : typed;
+    const unreadable = (typed?: string) =>
+      !!typed?.trim() && !NUMBER.test(typed.trim());
+    const WHOLE_NUMBER = "Enter a whole number, like 9";
+    const once = (messages: string[]) => [...new Set(messages)];
+    const same = (a: string[], b: string[]) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    const differences: string[] = [];
+    const typings = {
+      longer: new Set<string>(),
+      unreadable: new Set<string>(),
+    };
+    const counts = {
+      runs: 0,
+      failed: 0,
+      longer: 0,
+      unreadable: 0,
+      unreadableBound: 0,
+      blank: 0,
+      padded: 0,
+      twice: 0,
+    };
+    const judged: string[] = [];
+    const parts = [...recipes.map(convertibleSteps), unrepeated];
+    for (const part of parts) {
+      if (part.steps.length < 2) continue;
+      const { definition, ids } = convertRecipe(part);
+      const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
+      for (const step of hydrateForm(part).steps)
+        for (const field of step.elements) {
+          const { pattern, ...rules } = field.validations ?? {};
+          if (!YEARS.includes(pattern?.value as string)) continue;
+          const page = step.stepId;
+          judged.push(`${part.formId} ${page}.${field.fieldId}`);
+          const id = ids.find(
+            (e) => e.stepId === page && e.fieldId === field.fieldId,
+          )!.key;
+          const reference = Object.values(rules).find(
+            (c) => c?.referenceFieldId,
+          )?.referenceFieldId;
+          const boundField = step.elements.find((f) => f.fieldId === reference);
+          const boundKey = ids.find(
+            (e) => e.stepId === page && e.fieldId === reference,
+          )?.key;
+          for (const bound of reference ? BOUND_TYPED : [undefined])
+            for (const typed of TYPED) {
+              counts.runs++;
+              const answers: Loose = {};
+              if (typed !== undefined) answers[field.fieldId] = typed;
+              if (bound !== undefined) answers[reference!] = bound;
+              const v1 = (given: Loose, id: string, at = field) =>
+                validateField(at, given[id], { [page]: given }, given);
+              const asTyped = v1(answers, field.fieldId);
+              // Decision (a): v2 judges a longer form as v1 judges its
+              // shortest, so v1 is run on the shortest forms.
+              const read = longer(typed) || longer(bound);
+              const short: Loose = Object.fromEntries(
+                Object.entries(answers).map(([k, v]) => [
+                  k,
+                  shortest(v as string),
+                ]),
+              );
+              const was = read ? v1(short, field.fieldId) : asTyped;
+              const errors = evaluateSubmission(
+                placedForm,
+                { [page]: answers },
+                { today: "2026-10-04" },
+              ).errors[page] as Record<string, string[]> | undefined;
+              const is = errors?.[id] ?? [];
+              if (asTyped.length) counts.failed++;
+              if (same(was, is)) {
+                if (read && !same(asTyped, is)) {
+                  counts.longer++;
+                  typings.longer.add((longer(typed) ? typed : bound)!);
+                }
+                continue;
+              }
+              // The rule on the year read is skipped: one message fewer,
+              // and the year read fails in both.
+              const skipped =
+                !!boundField &&
+                was.length === once(is).length + 1 &&
+                once(is).every((m) => was.includes(m)) &&
+                v1(short, reference!, boundField).length > 0 &&
+                (errors?.[boundKey!]?.length ?? 0) > 0;
+              if (same(once(is), was)) {
+                // A rule that became several shows its message once for
+                // each that fails (#160's parity run).
+                counts.twice++;
+              } else if (unreadable(typed) && same(is, [WHOLE_NUMBER])) {
+                // Text that isn't a number: one message, in the wording the
+                // owner chose on #112.
+                counts.unreadable++;
+                typings.unreadable.add(typed!);
+              } else if (unreadable(bound) && skipped) {
+                // A year read that isn't a number: v1 compares it as NaN,
+                // and v2 skips the rule, as the year read shows its own
+                // error (owner decision on #287).
+                counts.unreadableBound++;
+              } else if (bound?.trim() === "" && skipped) {
+                // A blank year read: v1 compares it as 0, and v2 skips the
+                // rule; the year read shows its required message
+                // (validation.ts note 3).
+                counts.blank++;
+              } else if (
+                bound !== undefined &&
+                bound !== bound.trim() &&
+                same(
+                  once(is),
+                  was.map((m) => m.replace(bound, bound.trim())),
+                )
+              ) {
+                // A year read with spaces round it: v1's sentence shows them,
+                // and v2 the number; HTML shows both alike.
+                counts.padded++;
+              } else
+                differences.push(
+                  `${part.formId} ${page}.${field.fieldId} ${JSON.stringify(answers)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+                );
+            }
+        }
+    }
+    expect(differences.slice(0, 5)).toEqual([]);
+    expect(judged).toEqual([
+      "jobstart-plus-programme primary-education.primary-start-year",
+      "jobstart-plus-programme primary-education.primary-end-year",
+      "jobstart-plus-programme secondary-education.secondary-start-year",
+      "jobstart-plus-programme secondary-education.secondary-end-year",
+      "temp-teacher-application-barbados educational-record.education-start-year",
+      "temp-teacher-application-barbados educational-record.education-end-year",
+      "temp-teacher-application-barbados work-experience.work-start-year",
+      "temp-teacher-application-barbados work-experience.work-end-year",
+    ]);
+    expect({
+      longer: [...typings.longer].sort(),
+      unreadable: [...typings.unreadable].sort(),
+    }).toEqual({
+      // As the year or the year a rule reads.
+      longer: ["0000", "02015", "0999", "2008.0", "2008.00", "2015.0"],
+      unreadable: ["+2015", ".5", "1e3", "2,015", "2015a", "abc"],
+    });
+    expect(counts).toEqual({
+      runs: 2900,
+      failed: 2588,
+      longer: 520,
+      unreadable: 696,
+      unreadableBound: 280,
+      blank: 24,
+      padded: 24,
+      twice: 198,
     });
   });
 

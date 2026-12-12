@@ -572,10 +572,15 @@ describe("convertField: the questions.ts field table", () => {
       ["validations", "minLength"],
     ],
     [
-      "jobstart's text years (#266)",
-      field("text", { validations: { pattern: { value: "^[0-9]{4}$" } } }),
-      "pattern ^[0-9]{4}$ on text",
-      ["validations", "pattern"],
+      "a text rule on a text year, which v2 would run on the number (#287)",
+      field("text", {
+        validations: {
+          pattern: { value: "^[0-9]{4}$" },
+          maxLength: { value: 4 },
+        },
+      }),
+      "on a text year: maxLength",
+      ["validations", "maxLength"],
     ],
     [
       "groups on a radio",
@@ -845,15 +850,81 @@ describe("convertField: rules bounded by another answer or a transform", () => {
   });
 });
 
+// 4-digit years (#287), beyond v1ToV2's rows: either pattern, on a number
+// or on text, and each bound on another year with v1's sentence.
+describe("convertField: 4-digit years", () => {
+  const year = (htmlType: string, value: string, rules: object = {}) =>
+    field(htmlType, { validations: { pattern: { value }, ...rules } });
+  const whole = [
+    { id: "pattern", type: "integer", message: "Invalid format" },
+    {
+      id: "pattern-min",
+      type: "minimum",
+      message: "Invalid format",
+      value: 1000,
+    },
+    {
+      id: "pattern-max",
+      type: "maximum",
+      message: "Invalid format",
+      value: 9999,
+    },
+  ];
+
+  it.each([
+    ["text", "^[0-9]{4}$"],
+    ["text", "^\\d{4}$"],
+    ["number", "^[0-9]{4}$"],
+    ["number", "^\\d{4}$"],
+  ])("%s with %s → a whole number from 1000 to 9999", (htmlType, value) => {
+    expect(convertField(year(htmlType, value))).toEqual(
+      question("number", { validation: whole }),
+    );
+  });
+
+  it("keeps the pattern on other text, which both test as typed", () => {
+    expect(convertField(year("textarea", "^[0-9]{4}$"))).toEqual(
+      question("long-text", {
+        validation: [
+          {
+            id: "pattern",
+            type: "pattern",
+            message: "Invalid format",
+            pattern: "^[0-9]{4}$",
+            flags: "u",
+          },
+        ],
+      }),
+    );
+  });
+
+  const a = { answer: "start" };
+  it.each([
+    ["min", "minimum", "Must be at least ", {}],
+    ["max", "maximum", "Must be at most ", {}],
+    ["lt", "maximum", "Must be less than ", { inclusive: false }],
+  ])(
+    "%s f with no error → %s f, v1's sentence",
+    (type, ruleType, words, rest) => {
+      const v1 = year("text", "^[0-9]{4}$", {
+        [type]: { referenceFieldId: "start" },
+      });
+      expect(convertField(v1)).toHaveProperty("validation", [
+        ...whole,
+        { id: type, type: ruleType, message: [words, a], value: a, ...rest },
+      ]);
+    },
+  );
+});
+
 // The rule rows of form-runtime's parity table (#116). S1 converts the
 // literal-bound ones, S2 money-bds's two-decimals pattern (#262), and S6
-// the rules bounded by another answer or a transform (#266). Refused: the
-// number patterns, which no v2 rules judge as v1 judges the text typed
-// (question.ts), and scaleBy and the number years, which #267 converts.
+// the rules bounded by another answer or a transform (#266), and 4-digit
+// years (#287). Refused: the other number pattern, which no v2 rules judge
+// as v1 judges the text typed (question.ts), and scaleBy and the number
+// years, which #267 converts.
 const LATER = new Set([
   'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
-  'pattern "^\\d{4}$" on a number → integer, minimum 1000 and maximum 9999, each with its message (temp-teacher-application-barbados)',
-  'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)',
   "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",
   "minYear n and maxYear with currentYear on a number → minimum n, maximum year(today), and an integer rule with minYear's message (apply-to-the-barbados-youthadvance-corps)",
 ]);

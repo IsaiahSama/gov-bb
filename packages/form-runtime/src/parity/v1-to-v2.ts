@@ -643,8 +643,7 @@ const rules: Record<string, RuleRow> = {
         // An option with no factor: v1 multiplies by NaN, and v2 divides by
         // the fallback 0, so both fail every amount.
         { "income-frequency": "yearly" },
-        // Not an option: v1 has no factor, and v2 reads it as Invalid.
-        { "income-frequency": "fortnightly" },
+        // Not an option: parity.spec.ts records the difference (#287).
       ],
     },
   "min, max n, transform yearsSince → minAge, maxAge n (apply-for-national-summer-camp-programme)":

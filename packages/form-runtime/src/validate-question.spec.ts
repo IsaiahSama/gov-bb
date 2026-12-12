@@ -449,10 +449,25 @@ describe("bounds", () => {
     expect(check(end, "1", { "start-year": "  " })).toEqual([]);
   });
 
-  it("fails the rule when the bound is Invalid or not a number", () => {
-    expect(check(end, "2020", { "start-year": "abc" })).toEqual(
-      failed("minimum"),
-    );
+  // The start year shows its own error (owner decision on #287).
+  it("skips the rule when the answer it names can't be read", () => {
+    expect(check(end, "2020", { "start-year": "abc" })).toEqual([]);
+    expect(check(end, "2020", { "start-year": "1e3" })).toEqual([]);
+  });
+
+  it("skips the rule when a blank answer it reads leaves the bound Invalid", () => {
+    const either = ask("number", [
+      rule("maximum", {
+        value: {
+          op: "coalesce",
+          args: [{ answer: "start-year" }, { op: "divide", args: [1, 0] }],
+        },
+      }),
+    ]);
+    expect(check(either, "1", { "start-year": " " })).toEqual([]);
+  });
+
+  it("fails the rule when another bound is Invalid, or not a number", () => {
     const byName = ask("number", [
       rule("maximum", { value: { answer: "country" } }),
     ]);
@@ -543,10 +558,9 @@ describe("nhc-rental-application's income limit", () => {
     expect(check(amount, "1000000", { "income-frequency": "" })).toEqual([]);
   });
 
-  it("fails a frequency that isn't an option, as v1 fails one with no factor", () => {
-    expect(check(amount, "1", { "income-frequency": "yearly" })).toEqual(
-      failed("max"),
-    );
+  // v1 fails it; the frequency shows its own error (owner decision on #287).
+  it("skips the limit on a frequency that isn't an option", () => {
+    expect(check(amount, "1", { "income-frequency": "yearly" })).toEqual([]);
   });
 });
 
@@ -868,10 +882,10 @@ describe("ported from rules/number.spec.ts", () => {
       expect(check(gt({ answer: "min-age" }), 1)).toEqual([]);
     });
 
-    it("returns an error when the referenced value is non-numeric (v2: Invalid)", () => {
+    it("skips when the referenced value is non-numeric (v2: Invalid, which shows its own error; #287)", () => {
       expect(
         check(gt({ answer: "min-age" }), 10, { "min-age": "not-a-number" }),
-      ).toEqual(failed("minimum"));
+      ).toEqual([]);
     });
   });
 
@@ -1007,17 +1021,18 @@ describe("ported from rules/number.spec.ts", () => {
       expect(check(lt, 749, at("weekly"))).toEqual([]);
     });
 
-    // v2: [] isn't a radio's answer, so it is Invalid and fails, as below.
+    // v2: [] isn't a radio's answer, so it is Invalid and skips, as below.
     it("is skipped when the referenced answer is empty or missing", () => {
       const max = bounded("maximum", scaled(-1));
       for (const frequency of ["", undefined, null, "  "])
         expect(check(max, 1_000_000, at(frequency))).toEqual([]);
     });
 
-    it("fails when the referenced answer has no factor (v2: not an option, so Invalid)", () => {
+    // A crafted request only: the answer shows its own error (#287).
+    it("skips when the referenced answer has no factor (v2: not an option, so Invalid)", () => {
       const max = bounded("maximum", scaled(1_000_000_000));
       for (const frequency of ["yearly", "__proto__", "constructor", []])
-        expect(check(max, 1000, at(frequency))).toEqual(failed("maximum"));
+        expect(check(max, 1000, at(frequency))).toEqual([]);
     });
 
     it("fails on the fallback factor of 0 (÷ 0 is Invalid)", () => {
@@ -1974,10 +1989,11 @@ describe("ported from rules/date.spec.ts", () => {
       expect(check(after(START), "2020-01-01", {})).toEqual([]);
     });
 
-    it("returns an error when referenced field resolves to a non-date string", () => {
+    // Only a crafted request sends one: the browser sends ISO dates.
+    it("skips when the referenced field can't be read as a date (v2: Invalid, which shows its own error; #287)", () => {
       expect(
         check(after(START), "2020-06-01", { "start-date": "not-a-date" }),
-      ).toEqual(failed("after"));
+      ).toEqual([]);
     });
   });
 
@@ -2090,6 +2106,13 @@ describe("ported from rules/date.spec.ts", () => {
       );
       expect(check(after, "2020-02-02")).toEqual([]);
       expect(check(after, "2020-02-01")).toEqual(failed("after"));
+    });
+
+    // Only a crafted request sends one (owner decision on #287).
+    it("skips when the reference can't be read as a date", () => {
+      const limit = onOrBefore(plus(START, 6));
+      const others = { "start-date": "not-a-date" };
+      expect(check(limit, "2020-07-11", others)).toEqual([]);
     });
 
     it("leaves the bound unchanged when offsetMonths is absent", () => {
