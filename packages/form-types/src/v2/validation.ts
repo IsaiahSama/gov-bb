@@ -158,6 +158,10 @@ import { richTextSchema } from "./rich-text";
  *    v2 skips both. No live verdict changes: every bound is required, except
  *    jobstart-plus-programme's `post-sec-start-year-1`, a year bounding a
  *    `gt`, where 0 and a skip give the same verdict for any year above 0000.
+ *    A year below that fails its own rules in both, and v2 doesn't add the
+ *    `gt` message. That year is in a repeat, where v1 and v2 both read the
+ *    entry's own answer; with a `targetStepId`, v1 reads the first entry's,
+ *    which doesn't convert (#298).
  * 4. v1 checks amount × factor <= 3000, and v2 amount <= 3000 ÷ factor.
  *    Floating point can split the two only at the exact limit, which no
  *    amount in cents reaches for nhc-rental-application's factors (4.333333,
