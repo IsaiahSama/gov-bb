@@ -377,8 +377,11 @@ export const $isPlainText = (node: LexicalNode) =>
   $isShowHideNode(node) ||
   ($isPageHead(node) && !$native($headStart(node)).page);
 
-// Text that can sit inside a question, between its title and its inputs, without breaking it up
-const $isInner = (node: LexicalNode) => $isParagraphNode(node) || $isHeadingNode(node);
+// Text that can sit inside a question, between its title and its inputs, without breaking it up: a paragraph or
+// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341)
+const $isInner = (node: LexicalNode, depth: number) =>
+  ($depth(node) === depth && ($isParagraphNode(node) || $isHeadingNode(node))) ||
+  ($depth(node) >= depth && !!$native(node).hintOwner);
 
 /** Finer than getType(): the widget, heading tag, or input/choice kind. */
 export function $blockKind(node: LexicalNode): string {
@@ -441,7 +444,7 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
   if (input) {
     let prev = $prevBlock(input);
 
-    while (prev && $depth(prev) === $depth(input) && $isInner(prev)) prev = $prevBlock(prev);
+    while (prev && $isInner(prev, $depth(input))) prev = $prevBlock(prev);
 
     if ($isQuestionNode(prev) && $depth(prev) === $depth(input)) title = prev;
   }
@@ -453,8 +456,7 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
     const text: LexicalNode[] = [];
     let next = $nextBlock(title);
 
-    for (; next && $depth(next) === $depth(title) && $isInner(next); next = $nextBlock(next))
-      text.push(next);
+    for (; next && $isInner(next, $depth(title)); next = $nextBlock(next)) text.push(next);
 
     if (!next || !$isInput(next) || $depth(next) !== $depth(title)) return group;
     group.push(...text);

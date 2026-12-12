@@ -405,13 +405,18 @@ const hintLine = () =>
     .getChildren()
     .find((node) => $native(node).part === "hint")!;
 
-/** Enter at the end of a block, as the canvas runs it, then a typed word. */
-const enterAfter = (node: LexicalNode) => {
-  node.selectEnd();
+/** Enter where the selection is, as the canvas runs it. */
+const enter = () => {
   const selection = $getSelection();
 
   if (!$enter() && $isRangeSelection(selection)) selection.insertParagraph();
   $normalizeDepths($getRoot());
+};
+
+/** Enter at the end of a block, then a typed word. */
+const enterAfter = (node: LexicalNode) => {
+  node.selectEnd();
+  enter();
   $getSelection()!.insertText("Typed");
 };
 
@@ -561,6 +566,179 @@ test("a hint's list written outside the hint is refused by name, not dropped fro
       message: "This list has moved out of its question's hint. Undo your change.",
     }),
   ]);
+});
+
+/** Enter at the end of a block, Enter again as often as it takes to leave it, then a typed word. */
+const typeAfter = (line: () => LexicalNode, enters: number): Change[] => [
+  () => {
+    line().selectEnd();
+    enter();
+  },
+  ...Array<Change>(enters - 1).fill(enter),
+  () => $getSelection()!.insertText("Typed"),
+];
+
+const content = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).content?.id === id)!;
+
+const typed = { id: expect.any(String), type: "content", kind: "paragraph", content: "Typed" };
+
+const list = (id: string, items: string[]) => ({
+  id,
+  type: "content",
+  kind: "list",
+  content: "",
+  config: { ordered: false, items: items.map((i) => ({ id: i, content: i.toUpperCase() })) },
+});
+
+// A line typed after a hint's list or callout stays in the hint, as a paragraph (#341)
+test.each<[string, unknown[], () => LexicalNode, number]>([
+  ["a list", [list("h-l", ["a", "b"])], () => item("b"), 2],
+  [
+    "a callout",
+    [{ id: "h-c", type: "content", kind: "callout", content: "Read", config: { tone: "warning" } }],
+    () => content("h-c"),
+    1,
+  ],
+  [
+    "a callout's further paragraph",
+    [
+      {
+        id: "h-c",
+        type: "content",
+        kind: "callout",
+        content: "Read",
+        config: {
+          tone: "warning",
+          blocks: [{ id: "h-c1", type: "content", kind: "paragraph", content: "More" }],
+        },
+      },
+    ],
+    () => content("h-c1"),
+    2,
+  ],
+])("a line typed after %s in a hint stays in the hint (#341)", (_, hint, line, enters) => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { hint });
+  const exported = turned(typeAfter(line, enters), definition);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(definition).map((e) => (e.id === "email" ? { ...e, hint: [...hint, typed] } : e)),
+  );
+});
+
+// The hint of blocks ends at the question's input: nothing else is taken into it (#341)
+const neighbours = (): AnyFormDefinition =>
+  nativeDefinition({
+    schemaVersion: 2,
+    id: "neighbours",
+    title: "Neighbours",
+    mode: "application",
+    locale: "en-BB",
+    timeZone: "America/Barbados",
+    settings: { visibility: "preview", hiddenAnswers: "retain" },
+    steps: [
+      {
+        id: "page",
+        role: "questions",
+        title: "Questions",
+        elements: [
+          // Two questions in a row, each with a list hint
+          {
+            id: "first",
+            type: "question",
+            kind: "text",
+            label: "First",
+            hint: [list("f-l", ["a"])],
+          },
+          {
+            id: "second",
+            type: "question",
+            kind: "text",
+            label: "Second",
+            hint: [list("s-l", ["b"])],
+          },
+          { id: "texted", type: "question", kind: "text", label: "Texted", hint: "Text hint" },
+          // A standalone list after a question with no hint
+          { id: "bare", type: "question", kind: "text", label: "Bare" },
+          list("loose", ["c"]),
+          {
+            id: "radio",
+            type: "question",
+            kind: "choice",
+            label: "Radio",
+            config: { selection: "single", presentation: "radio" },
+            options: [
+              { id: "yes", value: "yes", label: "Yes" },
+              { id: "no", value: "no", label: "No" },
+            ],
+          },
+          // An option's follow-up with a list hint
+          {
+            id: "follow",
+            type: "question",
+            kind: "text",
+            label: "Follow",
+            hint: [list("fu-l", ["d"])],
+            layout: { under: { question: "radio", option: "yes" } },
+          },
+          { id: "after", type: "content", kind: "paragraph", content: "After" },
+        ],
+      },
+      { id: "check", role: "review", title: "Check your answers", elements: [] },
+      { id: "done", role: "confirmation", title: "Confirmation", elements: [] },
+    ],
+  });
+
+test("the neighbours fixture saves unchanged", () => {
+  const exported = turned(() => {}, neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema).toEqual(neighbours());
+});
+
+// `at` is the question whose hint takes the line, or, with no hint given, the block the line stands after
+test.each<[string, () => LexicalNode, number, string, unknown[] | null]>([
+  [
+    "the first of two questions' hint lists",
+    () => item("a"),
+    2,
+    "first",
+    [list("f-l", ["a"]), typed],
+  ],
+  [
+    "the second of two questions' hint lists",
+    () => item("b"),
+    2,
+    "second",
+    [list("s-l", ["b"]), typed],
+  ],
+  [
+    "a text hint",
+    () =>
+      $getRoot()
+        .getChildren()
+        .find((node) => node.getTextContent() === "Text hint")!,
+    1,
+    "texted",
+    ["Text hint", { break: true }, "Typed"],
+  ],
+  ["a standalone list after a question with no hint", () => item("c"), 2, "loose", null],
+  ["a follow-up's hint list", () => item("d"), 2, "follow", [list("fu-l", ["d"]), typed]],
+  ["the question's next content", () => content("after"), 1, "after", null],
+])("a line typed after %s goes there and nowhere else (#341)", (_, line, enters, at, hint) => {
+  const exported = turned(typeAfter(line, enters), neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(neighbours()).flatMap<unknown>((e) =>
+      e.id !== at ? [e] : hint ? [{ ...e, hint }] : [e, typed],
+    ),
+  );
 });
 
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
