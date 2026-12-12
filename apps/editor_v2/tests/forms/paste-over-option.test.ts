@@ -5,6 +5,7 @@ import {
   $getEditor,
   $createRangeSelection,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isTextNode,
   $setSelection,
@@ -482,34 +483,57 @@ test.each(["insertFromDrop", "insertFromYank"])(
   },
 );
 
-test("text dragged within the canvas into an option's label (#323)", () => {
-  // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
-  const change = () => {
-    const editor = $getEditor();
-    const data: Record<string, string> = {};
-    const [key, offset] = $point([option("one"), 1]);
-    const range = document.createRange();
+/** What a drag carries, as Lexical's drag start and drop read and write it. */
+type Dragged = PastedData & {
+  setData(type: string, value: string): void;
+  clearData(): void;
+  effectAllowed: string;
+};
 
-    // What Lexical's own drag start writes
-    const dragged = {
-      ...transfer(data),
-      get types() {
-        return Object.keys(data);
-      },
-      setData: (type: string, value: string) => void (data[type] = value),
-    };
+/** Drag the selection, through Lexical's own drag start, and drop it at a point. What the drag carried. */
+function $drag(at: End): Dragged {
+  const editor = $getEditor();
+  const selection = $getSelection()!;
+  const [key, offset] = $point(at);
+  const range = document.createRange();
 
-    range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
-    // jsdom has no layout: the drop point is the caret
-    document.caretRangeFromPoint = () => range;
-    // SAFETY: a DragEvent as far as Lexical's drag start reads it
-    editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
-    // SAFETY: a DragEvent as far as Lexical's drop reads it
-    editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  const data: Record<string, string> = {};
+
+  const dragged: Dragged = {
+    ...transfer(data),
+    get types() {
+      return Object.keys(data);
+    },
+    setData: (type, value) => void (data[type] = value),
+    clearData: () => {
+      for (const type of Object.keys(data)) delete data[type];
+    },
+    effectAllowed: "all",
   };
 
+  // What the browser writes for the selected text before Lexical's drag start adds to it
+  dragged.setData("text/plain", selection.getTextContent());
+  dragged.setData(
+    "text/html",
+    [...new Set(selection.getNodes().map((node) => node.getTopLevelElementOrThrow()))]
+      .map((block) => editor.getElementByKey(block.getKey())!.outerHTML)
+      .join(""),
+  );
+  range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
+  // jsdom has no layout: the drop point is the caret
+  document.caretRangeFromPoint = () => range;
+  // SAFETY: a DragEvent as far as Lexical's drag start reads it
+  editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  // SAFETY: a DragEvent as far as Lexical's drop reads it
+  editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+
+  return dragged;
+}
+
+test("text dragged within the canvas into an option's label (#323)", () => {
+  // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
   const elements = expectExport(
-    edited([content("two-note"), 2], [content("after"), 2], false, change),
+    edited([content("two-note"), 2], [content("after"), 2], false, () => $drag([option("one"), 1])),
     [
       ["zero", "Zero"],
       ["one", "Oder twone"],
@@ -523,6 +547,72 @@ test("text dragged within the canvas into an option's label (#323)", () => {
   expect(elements.find((element) => "id" in element && element.id === "two-note")).toMatchObject({
     content: "Unter",
   });
+});
+
+/*
+ * A drag that spans options copies its text, a line per block, as a cut copies it. Moving it would remove the range as
+ * typing over it does, which merges the options and moves their follow-ups (#333).
+ */
+
+const unchanged: [unknown, string][] = [
+  ["zero", "Zero"],
+  ["one", "One"],
+  ["two", "Two"],
+];
+
+test.each([false, true])(
+  "text dragged from option one through option two into a paragraph is copied as lines, backwards: %s (#333)",
+  (backward) => {
+    const elements = expectExport(
+      edited([option("one"), 0], [option("two"), 3], backward, () => $drag([content("after"), 2])),
+      unchanged,
+      ["radio", "zero-note", "two-note", "after", added, "about"],
+    );
+
+    expect(elements.slice(3, 5)).toMatchObject([{ content: "AfOne" }, { content: "Twoter" }]);
+  },
+);
+
+test("text dragged from option one through option two into an option's label is copied as options (#333)", () => {
+  expectExport(
+    edited([option("one"), 0], [option("two"), 3], false, () => $drag([option("zero"), 2])),
+    [["zero", "ZeOnero"], [added, "Two"], ...unchanged.slice(1)],
+    unmoved,
+  );
+});
+
+// Only text leaves the canvas, and as a copy, so a drop anywhere else can't take the options either
+test("a drag that spans options carries only its text, as a copy (#333)", () => {
+  let dragged: Dragged | undefined;
+
+  expectExport(
+    edited([option("one"), 1], [content("two-note"), 2], false, () => {
+      dragged = $drag([content("after"), 2]);
+    }),
+    unchanged,
+    ["radio", "zero-note", "two-note", "after", added, added, "about"],
+  );
+  expect(dragged!.types).toEqual(["text/plain"]);
+  expect(dragged!.getData("text/plain")).toBe("ne\nTwo\nUn");
+  expect(dragged!.effectAllowed).toBe("copy");
+});
+
+// Within one label a drag still moves, as on the base: it takes the text from that label only
+test.each([
+  ["part of the label", 1, 2, "Oe", "Afnter"],
+  ["the whole label", 0, 3, "", "AfOneter"],
+])("%s dragged into a paragraph moves there (#333)", (_, start, end, label, after) => {
+  const elements = expectExport(
+    edited([option("one"), start], [option("one"), end], false, () => $drag([content("after"), 2])),
+    [
+      ["zero", "Zero"],
+      ["one", label],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+
+  expect(elements[3]).toMatchObject({ content: after });
 });
 
 /*

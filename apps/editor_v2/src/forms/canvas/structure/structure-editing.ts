@@ -1,3 +1,4 @@
+import { $insertDataTransferForRichText, caretFromPoint } from "@lexical/clipboard";
 import {
   $createParagraphNode,
   $createRangeSelectionFromDom,
@@ -10,10 +11,13 @@ import {
   $isNodeSelection,
   $isParagraphNode,
   $isRangeSelection,
+  $isTextNode,
   $setSelection,
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_NORMAL,
+  DRAGSTART_COMMAND,
+  DROP_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
@@ -25,6 +29,7 @@ import {
   type ElementNode,
   type LexicalEditor,
   type LexicalNode,
+  type RangeSelection,
 } from "lexical";
 import { $atEdge, $caretBlock } from "@/editor";
 import { $deleteAtHead, $enterInHead } from "../../form-pages/form-page-headings";
@@ -276,7 +281,51 @@ export function plainTextBlocks(editor: LexicalEditor) {
     return true;
   };
 
+  // A range over more than one block, one of them an option: removing it would merge options and move follow-ups
+  const $spansOptions = (selection = $getSelection()): selection is RangeSelection =>
+    $isRangeSelection(selection) &&
+    new Set(selection.getNodes().map((node) => node.getTopLevelElement())).size > 1 &&
+    selection.getNodes().some((node) => $isOptionNode(node.getTopLevelElement()));
+
   return mergeRegister(
+    // So a drag that spans options copies its text, a line per block, and leaves the options as they are, as a cut
+    // copies it. Without Lexical's payload and drag marker, no drop removes the source or inserts the options (#333)
+    editor.registerCommand(
+      DRAGSTART_COMMAND,
+      (event) => {
+        const selection = $getSelection();
+
+        if (!$spansOptions(selection) || !event.dataTransfer) return false;
+        event.dataTransfer.clearData();
+        event.dataTransfer.setData("text/plain", selection.getTextContent());
+        event.dataTransfer.effectAllowed = "copy";
+
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    ),
+    // Its drop puts the text in at the drop point, as a drop from outside goes in (#323). The selection is still the
+    // dragged range, which the browser's own drop would replace.
+    // ponytail: a drop that lands on no text (an empty line) is refused; resolve element points as Lexical's drop does
+    // if authors need it
+    editor.registerCommand(
+      DROP_COMMAND,
+      (event) => {
+        if (!$spansOptions()) return false;
+        event.preventDefault();
+        const hit = caretFromPoint(event.clientX, event.clientY, editor.getRootElement());
+        const node = hit && $getNearestNodeFromDOMNode(hit.node);
+
+        if (!$isTextNode(node) || !event.dataTransfer) return true;
+        const at = node.select(hit!.offset, hit!.offset);
+
+        if (!$insert($plain(at), event.dataTransfer.getData("text/plain")))
+          $insertDataTransferForRichText(event.dataTransfer, at);
+
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    ),
     editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(FORMAT_TEXT_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     // A paste or drop into a plain-text block goes in as text, so no block lands between options (#323)
