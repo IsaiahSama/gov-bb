@@ -891,17 +891,16 @@ export function $turnInto(node: LexicalNode, kind: string) {
   // metadata too
   const listing = $isListLine(node) && (kind === "bullet" || kind === "number"),
     run = listing ? $listRun(node) : [node],
-    lists = new Set(listing ? run.flatMap((line) => $native(line).owner ?? []) : []);
+    lists = new Set(run.flatMap((line) => $native(line).owner ?? [])),
+    listed = (n: LexicalNode) => lists.has($native(n).owner ?? "");
 
   const blocks = listing
-    ? $formBlocks().filter(
-        (n) => run.some((line) => line.is(n)) || ($isListLine(n) && lists.has($native(n).owner!)),
-      )
+    ? $formBlocks().filter((n) => run.some((line) => line.is(n)) || ($isListLine(n) && listed(n)))
     : run;
 
   for (const intro of $formBlocks()) {
-    const { part, owner, content } = $native(intro),
-      retyped = part === "list-content" && lists.has(owner) && content && retype(content);
+    const { part, content } = $native(intro),
+      retyped = part === "list-content" && listed(intro) && content && retype(content);
 
     if (retyped) $setNative(intro, { content: retyped });
   }
@@ -915,8 +914,8 @@ export function $turnInto(node: LexicalNode, kind: string) {
 
     // A question keeps what its settings can't hold, such as a rich-text message or a bound on another answer
     // (#272); authoring then changes its kind. Turn into is offered only within a group, whose kinds share a config
-    // and rules. A ref becomes an inline question: no override changes a kind.
-    // A list's introduction turned on its own leaves the list
+    // and rules. A ref becomes an inline question: no override changes a kind. A list's introduction turned on its
+    // own leaves the list, with a new id.
     const { question, content, ...native } = $native(block),
       retyped = native.part !== "list-content" && content && retype(content);
 

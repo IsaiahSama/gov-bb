@@ -219,20 +219,23 @@ const element = (schema: AnyFormDefinition | null, id: string) =>
   elements(schema).find((e) => e.id === id);
 
 // A held block keeps its container where its new kind fits it, and is placed like an unmarked line where it doesn't
-test("a block held in a show/hide turned into a heading stays held, with its id (#291)", () => {
-  const exported = turned((block) => $turnInto(block("d-1"), "h2"));
-
-  expect(exported.diagnostics).toEqual([]);
-  expect(element(exported.schema, "d")).toEqual({
-    ...element(form(), "d"),
-    config: {
-      blocks: [
-        { id: "d-1", type: "content", kind: "heading", content: "Held", config: { level: 2 } },
+test.each([0, 1])(
+  "the show/hide's held block %i turned into a heading stays held, with its id (#291)",
+  (at) => {
+    const held: object[] = [
+        { id: "d-1", type: "content", kind: "paragraph", content: "Held" },
         { id: "d-2", type: "content", kind: "paragraph", content: "Also held" },
       ],
-    },
-  });
-});
+      exported = turned((block) => $turnInto(block(`d-${at + 1}`), "h2"));
+
+    held[at] = { ...held[at], kind: "heading", config: { level: 2 } };
+    expect(exported.diagnostics).toEqual([]);
+    expect(element(exported.schema, "d")).toEqual({
+      ...element(form(), "d"),
+      config: { blocks: held },
+    });
+  },
+);
 
 test.each([
   [
