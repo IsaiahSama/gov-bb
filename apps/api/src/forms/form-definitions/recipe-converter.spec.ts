@@ -623,7 +623,7 @@ describe("recipe converter over the recipe files", () => {
     // isn't alone with them, a rule bounded by an answer that isn't, a list
     // in a one-option checkbox's label, or a lookup target that doesn't
     // convert.
-    expect(counts).toEqual({ placed: 1527, refused: 96 });
+    expect(counts).toEqual({ placed: 1528, refused: 96 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each

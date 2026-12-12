@@ -69,7 +69,7 @@
           }
         },
         {
-          "ref": "components/generic-text",
+          "ref": "components/email",
           "overrides": {
             "label": "Candidate Email",
             "fieldId": "candidate-email",
