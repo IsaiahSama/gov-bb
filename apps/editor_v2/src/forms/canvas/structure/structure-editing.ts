@@ -6,6 +6,7 @@ import {
   $getRoot,
   $getSelection,
   $getState,
+  $isBlockElementNode,
   $isElementNode,
   $isNodeSelection,
   $isParagraphNode,
@@ -289,23 +290,33 @@ export function plainTextBlocks(editor: LexicalEditor) {
         (event.preventDefault(), true),
       COMMAND_PRIORITY_LOW,
     ),
-    // Plain lines dropped from outside, which rich text would split at each line (#323). One line (a spelling
-    // replacement, a yank) goes in as rich text puts it
+    // Plain lines dropped from outside, which rich text would split at each line, or tabs, which it would make tab
+    // nodes (#323). Other text (a spelling replacement, a yank) goes in as rich text puts it
     editor.registerCommand(
       CONTROLLED_TEXT_INSERTION_COMMAND,
       (input) => {
         const text = input instanceof InputEvent ? input.dataTransfer?.getData("text/plain") : "";
 
-        return /\r?\n/.test(text ?? "") && $insert($plain(), text);
+        return /\r?\n|\t/.test(text ?? "") && $insert($plain(), text);
       },
       COMMAND_PRIORITY_LOW,
     ),
-    // Everything else rich text pastes or drops (HTML with no plain text, a drag within the canvas) comes here as
-    // blocks, which would land between options or split the label: they go in as their text (#323)
+    // Everything else rich text pastes or drops (HTML, a drag within the canvas) comes here as nodes, whose blocks
+    // would land between options or split the label: they go in as their text, a line per block (#323)
     editor.registerCommand(
       SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
       ({ nodes, selection }) =>
-        $insert($plain(selection), nodes.map((node) => node.getTextContent()).join("\n")),
+        $insert(
+          $plain(selection),
+          nodes
+            .map(
+              (node, i) =>
+                (i && ($isBlockElementNode(node) || $isBlockElementNode(nodes[i - 1]!))
+                  ? "\n"
+                  : "") + node.getTextContent(),
+            )
+            .join(""),
+        ),
       COMMAND_PRIORITY_LOW,
     ),
   );

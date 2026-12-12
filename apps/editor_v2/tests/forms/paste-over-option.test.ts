@@ -386,6 +386,48 @@ test.each([
   );
 });
 
+// One line of inline HTML, as from a web page, is one label: only blocks start new lines
+test.each([
+  [
+    "dropped with its text",
+    $input("insertFromDrop", { "text/html": "<b>Bold</b> rest", "text/plain": "Bold rest" }),
+  ],
+  ["pasted without its text", $paste({ "text/html": "<b>Bold</b> rest" })],
+  [
+    "with a link, dropped",
+    $input("insertFromDrop", {
+      "text/html": '<a href="https://example.com">Bold</a> rest',
+      "text/plain": "Bold rest",
+    }),
+  ],
+])("one line of inline HTML %s into an option's label stays one label (#323)", (_, change) => {
+  const at: End = [option("one"), 1];
+
+  expectExport(
+    edited(at, at, false, change),
+    [
+      ["zero", "Zero"],
+      ["one", "OBold restne"],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+});
+
+test.each(["insertFromDrop", "insertFromYank"])(
+  "a tab from %s into an option's label exports as a pasted one does (#323)",
+  (inputType) => {
+    const at: End = [option("one"), 1];
+    const tab = { "text/plain": "a\tb" };
+    const pasted = edited(at, at, false, $paste(tab));
+    const { schema, diagnostics } = edited(at, at, false, $input(inputType, tab));
+
+    expect(pasted.diagnostics).toEqual([]);
+    expect(diagnostics).toEqual([]);
+    expect(schema).toEqual(pasted.schema);
+  },
+);
+
 test("text dragged within the canvas into an option's label (#323)", () => {
   // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
   const change = () => {
