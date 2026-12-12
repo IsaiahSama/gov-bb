@@ -153,7 +153,9 @@ const linkSchema = z.strictObject({
     z.string().regex(SAFE_LINK_PATTERN),
     z.strictObject({
       context: z.literal("landingUrl"),
-      path: z.string().startsWith("/"),
+      // One leading `/`, no whitespace, so the resolved href passes
+      // SAFE_LINK_PATTERN. `//host` is another host, not a landing path.
+      path: z.string().regex(/^\/(?!\/)\S*$/),
     }),
   ]),
   content: z.union([z.string(), z.array(inlineSchema)]),
