@@ -1,5 +1,7 @@
-import { expect, test } from "vitest";
-import { $getRoot, type LexicalNode } from "lexical";
+import { describe, expect, test } from "vitest";
+import { $getRoot, $getSelection, $isRangeSelection, type LexicalNode } from "lexical";
+import { $enter } from "../../src/forms/canvas/structure/structure-editing";
+import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -111,24 +113,28 @@ const form = (): AnyFormDefinition =>
     ],
   });
 
-function turned(change: (block: (id: string) => LexicalNode) => void, definition = form()) {
+type Change = (block: (id: string) => LexicalNode) => void;
+
+/** Runs each change as its own edit, so the canvas binds what one adds before the next. */
+function turned(change: Change | Change[], definition = form()) {
   const imported = formSchemaToLexical(definition, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
   const editor = createHeadlessEditor(govbbFormEditor, imported.state);
 
   try {
-    editor.update(
-      () =>
-        change((id) =>
-          $getRoot()
-            .getChildren()
-            .find(
-              (node) => $native(node).content?.id === id && $native(node).part !== "list-content",
-            )!,
-        ),
-      { discrete: true },
-    );
+    for (const step of [change].flat())
+      editor.update(
+        () =>
+          step((id) =>
+            $getRoot()
+              .getChildren()
+              .find(
+                (node) => $native(node).content?.id === id && $native(node).part !== "list-content",
+              )!,
+          ),
+        { discrete: true },
+      );
 
     return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
   } finally {
@@ -381,6 +387,83 @@ test("a hint's paragraph turned into warning text stays in the hint, with its id
         content: "We reply",
         config: { tone: "warning" },
       },
+    ],
+  });
+});
+
+// A v2 hint holds content blocks, lists too (#81), so a hint's line turned into a list stays in it (#321)
+const textHint = () => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { hint: "We reply" });
+
+  return definition;
+};
+
+const hintLine = () =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).part === "hint")!;
+
+/** Enter at the end of a block, as the canvas runs it, then a typed word. */
+const enterAfter = (node: LexicalNode) => {
+  node.selectEnd();
+  const selection = $getSelection();
+
+  if (!$enter() && $isRangeSelection(selection)) selection.insertParagraph();
+  $normalizeDepths($getRoot());
+  $getSelection()!.insertText("Typed");
+};
+
+describe.each([
+  ["bullet", false],
+  ["number", true],
+])("a hint's line turned into a %s list", (kind, ordered) => {
+  const list = {
+    type: "content",
+    kind: "list",
+    content: "",
+    config: { ordered, items: [{ id: expect.any(String), content: "We reply" }] },
+  };
+
+  test.each([
+    ["block", form, (block: (id: string) => LexicalNode) => block("email-hint")],
+    ["text", textHint, hintLine],
+  ])("stays in the hint when the hint is a %s (#321)", (_, definition, line) => {
+    const exported = turned((block) => $turnInto(line(block), kind), definition());
+
+    expect(exported.diagnostics).toEqual([]);
+    // Nothing is placed before the question
+    expect(elements(exported.schema).map((e) => e.id)).toEqual(elements(form()).map((e) => e.id));
+    expect(element(exported.schema, "email")).toMatchObject({
+      hint: [{ ...list, id: expect.any(String) }],
+    });
+  });
+
+  test("is refused by name, with the list's id, when the hint is text of more than one line (#321)", () => {
+    const exported = turned(
+      [() => enterAfter(hintLine()), () => $turnInto(hintLine(), kind)],
+      textHint(),
+    );
+
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({
+        // A new list's id, as authoring gives it
+        blockId: "list",
+        message: "This hint is text, so this list can't sit among its lines. Undo your change.",
+      }),
+    ]);
+  });
+});
+
+test("a line added to a hint of blocks stays in the hint, as a paragraph (#321)", () => {
+  const exported = turned((block) => enterAfter(block("email-hint")));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toMatchObject({
+    hint: [
+      { id: "email-hint", content: "We reply" },
+      { type: "content", kind: "paragraph", content: "Typed" },
     ],
   });
 });

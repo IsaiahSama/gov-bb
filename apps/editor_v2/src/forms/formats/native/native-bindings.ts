@@ -826,14 +826,27 @@ export function serializedToNativeForm(
     readLayout(label ?? node, result);
 
     if (hints.length) {
-      if (rawNative(hints[0]!).hintShape === "blocks")
+      // A hint is either text or blocks: Turn into made a line of a text hint a block (#321)
+      const block = hints.find((n) => rawNative(n).hintShape === "blocks");
+
+      if (block && hints.some((n) => rawNative(n).hintShape !== "blocks")) {
+        const { content } = rawNative(block);
+
+        fail(
+          `This hint is text, so this ${blockNames.get(content!.kind) ?? "block"} can't sit among its lines. Undo your change.`,
+          content!.id,
+        );
+      }
+
+      if (block)
+        // A list's first line, or its introduction, writes the whole list, so its other lines are skipped
         // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
-        result.hint = hints
-          .filter(
-            (n) => rawNative(n).content && !containers.has(n) && rawNative(n).part !== "list-item",
-          )
-          // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
-          .map((n) => exportContent(n) as ContentBase) as QuestionBase["hint"];
+        result.hint = hints.flatMap((n) =>
+          rawNative(n).content && !containers.has(n) && !consumed.has(n)
+            ? // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
+              [exportContent(n) as ContentBase]
+            : [],
+        ) as QuestionBase["hint"];
       else
         result.hint = nodesToNativeText(
           hints.flatMap((n, index) => [

@@ -918,13 +918,19 @@ export function $turnInto(node: LexicalNode, kind: string) {
     // and rules. A ref becomes an inline question: no override changes a kind. A list's introduction turned on its
     // own leaves the list, with a new id.
     const { question, content, ...native } = $native(block),
-      retyped = native.part !== "list-content" && content && retype(content);
+      retyped = native.part !== "list-content" && content && retype(content),
+      // A hint's line, whether a block or the hint's text
+      hintOwner = native.hintOwner ?? (native.part === "hint" ? native.owner : undefined);
 
     if (question) {
       const { component: _, ...inline } = question;
 
       $setNative(next, { ...$native(block), question: inline });
     } else if (retyped) $setNative(next, { ...native, content: retyped });
+    // Where it takes a new id, a hint's block stays in the hint, as a block: a v2 hint holds lists too (#81, #321)
+    else if (hintOwner && into && into.kind !== "question-label")
+      // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+      $setNative(next, { hintOwner, hintShape: "blocks" });
     else if (native.under) $setNative(next, { under: native.under });
 
     block.replace(next, true);
