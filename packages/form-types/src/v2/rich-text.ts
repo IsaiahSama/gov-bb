@@ -153,7 +153,7 @@ export const SAFE_LINK_PATTERN = /^(?:https?:\/\/|mailto:|tel:)\S+$/;
  * resolved href passes SAFE_LINK_PATTERN. `//host` is another host, not a
  * landing path, and a URL parser reads `\` as `/`, so no `\` either.
  */
-export const LANDING_PATH_PATTERN = /^\/(?![/\\])[^\s\\]*$/;
+export const LANDING_PATH_PATTERN = /^\/(?!\/)[^\s\\]*$/;
 
 const linkSchema = z.strictObject({
   link: z.union([

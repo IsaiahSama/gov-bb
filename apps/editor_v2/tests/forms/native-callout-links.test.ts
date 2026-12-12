@@ -652,7 +652,7 @@ test.each(["//www.gov.bb", "/\\www.gov.bb", "/my page"])(
 
     expect(exported.schema).toBeNull();
     expect(exported.diagnostics).not.toEqual([]);
-    expect(JSON.stringify(exported.diagnostics)).not.toContain("landingUrl");
+    expect(exported.diagnostics.map(({ path }) => path?.at(-1))).toEqual(["link"]);
   },
 );
 
