@@ -116,7 +116,7 @@ import { richTextSchema } from "./rich-text";
  * | onOrBefore f, offsetMonths n                | dateBefore addMonths(f, n)                           | Kept, see note 3 |
  * | minYear, maxYear n on a date                | dateAfter "n-01-01", dateBefore "n-12-31"            | Kept |
  * | minYear, maxYear n on a number              | minimum, maximum n, and an integer rule (id integer) with the minYear rule's message, unless a pattern row gave one | Changed for some answers, and one wording, see note 2 |
- * | maxYear with currentYear                    | maximum year(today)                                  | Kept |
+ * | maxYear with currentYear                    | maximum year(today)                                  | Kept, see note 2 |
  * | minItems, maxItems n (files only)           | minFiles, maxFiles n                                 | Kept |
  * | fileTypes                                   | fileTypes                                            | Kept |
  * | itemMaxSize bytes                           | maxFileSize bytes / 1,048,576, unit "MB"             | Kept: 5 or 10 MB |
@@ -152,7 +152,10 @@ import { richTextSchema } from "./rich-text";
  *      `maximum` rejects them, which fixes that v1 bug.
  *    - Wording: for a year that isn't whole, such as 2015.5, v1 fails maxYear
  *      and minYear and the field shows the first, maxYear's message. v2 fails
- *      only `integer`, which shows the minYear rule's message.
+ *      only `integer`, which shows the minYear rule's message. And when a
+ *      number can't be read as a year, such as 999, 0, -2015 or 12.5, v1 adds
+ *      maxYear's "cannot be in the future" to the pattern or in-full message.
+ *      v2 drops it (owner decision on #309, 12 Dec, extending #116's of 10 Dec).
  * 3. v1 skips a rule only when its bound's answer is absent. A blank one is
  *    compared: a blank date fails the rule, and a blank number counts as 0.
  *    v2 skips both. Every bound is required, except jobstart-plus-programme's

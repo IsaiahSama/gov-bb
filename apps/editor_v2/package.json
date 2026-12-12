@@ -104,7 +104,9 @@
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/national-id-application.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/project-dawn-application.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/ydp-performing-arts-registration-2025-2026.json",
-          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/youth-cultural-training-registration-2025.json"
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/youth-cultural-training-registration-2025.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-to-the-barbados-youthadvance-corps.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/temp-teacher-application-barbados.json"
         ]
       },
       "test:types": {
