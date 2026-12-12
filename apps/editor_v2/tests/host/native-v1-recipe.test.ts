@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import { nativeSemanticEqual } from "../../src/forms/formats/native/schema";
+import { nativePlacementOrder, nativeSemanticEqual } from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import {
@@ -166,6 +166,41 @@ test.each([
   expect(pending.diagnostics).toEqual([]);
   expect(pending.status).toBe("ready");
 });
+
+test.each(["apply-to-the-barbados-youthadvance-corps", "temp-teacher-application-barbados"])(
+  "%s, with year rules on a number, opens and exports its conversion (#309)",
+  async (formId) => {
+    const source = recipeFile(formId);
+    const pending = open(source);
+
+    expect(pending.diagnostics).toEqual([]);
+    expect(pending.status).toBe("ready");
+
+    const start = formSchemaToLexical(pension, govbbFormEditor);
+
+    if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
+
+    const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
+      editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
+      disconnect = store.connect(draftEditorConnection(editor));
+
+    try {
+      const token = beginNativeImport(store, editor).token!;
+      expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
+      await Promise.resolve();
+
+      // youthadvance lists its no-ID notice before the question placed under the other option (#281)
+      const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
+      const converted = convertRecipe(JSON.parse(source)).definition;
+      expect(
+        nativeSemanticEqual(nativePlacementOrder(exported), nativePlacementOrder(converted)),
+      ).toBe(true);
+    } finally {
+      disconnect();
+      editor.dispose();
+    }
+  },
+);
 
 test("duties-performed-exam-claim converts, but its receipt goes to a text question, so the canvas refuses it (#307, as #295)", () => {
   const pending = open(recipeFile("duties-performed-exam-claim"));
