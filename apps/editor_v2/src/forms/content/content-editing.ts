@@ -36,7 +36,8 @@ export function $toText(block: ElementNode): ParagraphNode {
 
 /**
  * Hand `$insert` the text of every paste or drop, with the selection it goes in at, for blocks that take plain text
- * (#320, #323). `$insert` returns false to leave the input to rich text.
+ * (#320, #323). `$insert` returns false to leave the input to rich text. Text can be empty, as from an empty paragraph:
+ * the input then goes in as nothing.
  */
 export const registerPlainInput = (
   editor: LexicalEditor,
@@ -44,12 +45,15 @@ export const registerPlainInput = (
   priority: CommandListenerPriority,
 ) =>
   mergeRegister(
+    // A paste with no text/plain goes on to rich text, which hands any HTML to the clipboard-nodes handler below
     editor.registerCommand(
       PASTE_COMMAND,
-      (event) =>
-        event instanceof ClipboardEvent &&
-        $insert($getSelection(), event.clipboardData?.getData("text/plain") ?? "") &&
-        (event.preventDefault(), true),
+      (event) => {
+        const text =
+          (event instanceof ClipboardEvent && event.clipboardData?.getData("text/plain")) || "";
+
+        return !!text && $insert($getSelection(), text) && (event.preventDefault(), true);
+      },
       priority,
     ),
     // Plain lines dropped from outside, which rich text would split at each line, or tabs, which it would make tab

@@ -238,8 +238,8 @@ export function plainTextBlocks(editor: LexicalEditor) {
   };
 
   /** Pasted or dropped text, where the selection starts in a plain-text block. */
-  const $insert = (target: ReturnType<typeof $plain>, text = "") => {
-    if (!target || !text) return false;
+  const $insert = (target: ReturnType<typeof $plain>, text: string) => {
+    if (!target) return false;
     const { selection, block } = target;
 
     const lines = text
@@ -279,7 +279,7 @@ export function plainTextBlocks(editor: LexicalEditor) {
   return mergeRegister(
     editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(FORMAT_TEXT_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
-    // Every paste or drop goes in as text, a line per block, so no block lands between options (#323)
+    // A paste or drop into a plain-text block goes in as text, so no block lands between options (#323)
     registerPlainInput(
       editor,
       (selection, text) => $insert($plain(selection), text),

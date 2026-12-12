@@ -189,9 +189,7 @@ export function DisclosureModule({ browser = true, actions = true } = {}): Edito
                   (selection, text) => {
                     const target = $disclosureSelection(selection);
 
-                    return (
-                      !!target && !!text && $pasteDisclosure(target.selection, target.block, text)
-                    );
+                    return !!target && $pasteDisclosure(target.selection, target.block, text);
                   },
                   COMMAND_PRIORITY_NORMAL,
                 ),

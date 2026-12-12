@@ -72,11 +72,14 @@ const block = (index: number) => $getRoot().getChildAtIndex<ElementNode>(index)!
 const $point = (index: number, offset: number) =>
   [block(index).getFirstDescendant()!.getKey(), offset, "text"] as const;
 
+/** A point in a block's text: the block's index and an offset. */
+type At = readonly [index: number, offset: number];
+
 /**
- * Make a change at `Mo|re` in a summary, with the content editor's own browser behaviours. The blocks after it: what
- * type, depth and text each has, and whether any text is formatted.
+ * Make a change at a caret, by default `Mo|re` in a summary, with the content editor's own browser behaviours. The
+ * blocks after it: what type, depth and text each has, and whether any text is formatted.
  */
-function edited(change: () => void) {
+function edited(change: () => void, at: At = [0, 2]) {
   const editor = createHeadlessEditor(contentEditor),
     root = document.createElement("div");
 
@@ -103,8 +106,8 @@ function edited(change: () => void) {
           );
         const selection = $createRangeSelection();
 
-        selection.anchor.set(...$point(0, 2));
-        selection.focus.set(...$point(0, 2));
+        selection.anchor.set(...$point(...at));
+        selection.focus.set(...$point(...at));
         $setSelection(selection);
       },
       { discrete: true },
@@ -146,6 +149,36 @@ const $input = (inputType: string, data: Record<string, string>) => () =>
     }),
   );
 
+/** Drag "ter" and "La", from "Af|ter" to "La|st", and drop them at a point. */
+const $drag = (at: At) => () => {
+  const editor = $getEditor();
+  const data: Record<string, string> = {};
+  const [key, offset] = $point(...at);
+  const range = document.createRange();
+
+  // What Lexical's own drag start writes
+  const dragged = {
+    ...transfer(data),
+    get types() {
+      return Object.keys(data);
+    },
+    setData: (type: string, value: string) => void (data[type] = value),
+  };
+
+  const selection = $createRangeSelection();
+
+  selection.anchor.set(...$point(2, 2));
+  selection.focus.set(...$point(3, 2));
+  $setSelection(selection);
+  range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
+  // jsdom has no layout: the drop point is the caret
+  document.caretRangeFromPoint = () => range;
+  // SAFETY: a DragEvent as far as Lexical's drag start reads it
+  editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  // SAFETY: a DragEvent as far as Lexical's drop reads it
+  editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+};
+
 const summary = (text: string) => ({
   blocks: [
     ["show-hide", 0, text],
@@ -175,38 +208,8 @@ test.each([
 });
 
 test("text dragged within the content editor into a show/hide summary goes in as one line (#331)", () => {
-  // Drag "ter" and "La", from "Af|ter" to "La|st", and drop them at "Mo|re"
-  const change = () => {
-    const editor = $getEditor();
-    const data: Record<string, string> = {};
-    const [key, offset] = $point(0, 2);
-    const range = document.createRange();
-
-    // What Lexical's own drag start writes
-    const dragged = {
-      ...transfer(data),
-      get types() {
-        return Object.keys(data);
-      },
-      setData: (type: string, value: string) => void (data[type] = value),
-    };
-
-    const selection = $createRangeSelection();
-
-    selection.anchor.set(...$point(2, 2));
-    selection.focus.set(...$point(3, 2));
-    $setSelection(selection);
-    range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
-    // jsdom has no layout: the drop point is the caret
-    document.caretRangeFromPoint = () => range;
-    // SAFETY: a DragEvent as far as Lexical's drag start reads it
-    editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
-    // SAFETY: a DragEvent as far as Lexical's drop reads it
-    editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
-  };
-
   // The dragged text left the two paragraphs, which join, as deleting it would join them
-  expect(edited(change)).toEqual({
+  expect(edited($drag([0, 2]))).toEqual({
     blocks: [
       ["show-hide", 0, "Moter Lare"],
       ["paragraph", 1, "Inside"],
@@ -234,5 +237,55 @@ test.each(["insertFromYank", "insertReplacementText"])(
   "one line from %s into a show/hide summary keeps its spaces (#331)",
   (inputType) => {
     expect(edited($input(inputType, { "text/plain": " rest " }))).toEqual(summary("Mo rest re"));
+  },
+);
+
+// An empty payload goes in as nothing, and doesn't split the summary
+test.each([
+  ["pasted", $paste({ "text/html": "<p></p>" })],
+  ["dropped", $input("insertFromDrop", { "text/html": "<p></p>" })],
+])("an empty HTML paragraph %s into a show/hide summary changes nothing (#331)", (_, change) => {
+  expect(edited(change)).toEqual(summary("More"));
+});
+
+// Outside a summary, rich text inserts as it always has
+const outside = (...blocks: (readonly [string, number, string])[]) => ({
+  blocks: [["show-hide", 0, "More"], ...blocks],
+  formatted: false,
+});
+
+const split = outside(
+  ["paragraph", 1, "Inside"],
+  ["paragraph", 0, "AfAlpha"],
+  ["paragraph", 0, "Betater"],
+  ["paragraph", 0, "Last"],
+);
+
+test.each([
+  ["an HTML-only paste", $paste({ "text/html": paragraphs }), [2, 2], split],
+  ["a plain-lines drop", $input("insertFromDrop", { "text/plain": "Alpha\nBeta" }), [2, 2], split],
+  [
+    "one line of inline HTML",
+    $paste({ "text/html": "<b>Bold</b> rest" }),
+    [2, 2],
+    {
+      ...outside(
+        ["paragraph", 1, "Inside"],
+        ["paragraph", 0, "AfBold restter"],
+        ["paragraph", 0, "Last"],
+      ),
+      formatted: true,
+    },
+  ],
+  [
+    "a drag within the editor",
+    $drag([1, 3]),
+    [1, 3],
+    outside(["paragraph", 1, "Inster"], ["paragraph", 0, "Laide"], ["paragraph", 0, "Afst"]),
+  ],
+] as const)(
+  "%s outside a show/hide summary goes in as rich text puts it (#331)",
+  (_, change, at, after) => {
+    expect(edited(change, at)).toEqual(after);
   },
 );

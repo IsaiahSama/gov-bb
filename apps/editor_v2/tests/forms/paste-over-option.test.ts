@@ -436,6 +436,23 @@ test.each([
   },
 );
 
+test.each([
+  ["pasted", $paste({ "text/html": "<p></p>" })],
+  ["dropped", $input("insertFromDrop", { "text/html": "<p></p>" })],
+])("an empty HTML paragraph %s into an option's label changes nothing (#331)", (_, change) => {
+  const at: End = [option("one"), 1];
+
+  expectExport(
+    edited(at, at, false, change),
+    [
+      ["zero", "Zero"],
+      ["one", "One"],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+});
+
 test.each(["insertFromDrop", "insertFromYank"])(
   "a tab from %s into an option's label exports as a pasted one does (#323)",
   (inputType) => {
