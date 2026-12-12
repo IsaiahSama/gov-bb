@@ -114,7 +114,8 @@ function normalizeTextPositions(value: unknown): unknown {
 
   if (input.schemaVersion === 2) rich("description");
 
-  if (input.type === "page") {
+  // A form's page has a role and no type (#292); the editing document's page boundary has both
+  if (input.type === "page" || "role" in input) {
     rich("title");
     rich("description");
   }
