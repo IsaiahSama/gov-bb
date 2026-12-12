@@ -152,6 +152,28 @@ test("the school uniform grant's receipt goes to an email question, so the canva
   expect(pending.status).toBe("ready");
 });
 
+const recipeFile = (formId: string) =>
+  readFileSync(resolve(`../api/src/forms/form-definitions/recipes/${formId}.json`), "utf8");
+
+test.each([
+  "national-id-application",
+  "project-dawn-application",
+  "ydp-performing-arts-registration-2025-2026",
+  "youth-cultural-training-registration-2025",
+])("%s, with a field id on two steps, opens (#307)", (formId) => {
+  const pending = open(recipeFile(formId));
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+});
+
+test("duties-performed-exam-claim converts, but its receipt goes to a text question, so the canvas refuses it (#307, as #295)", () => {
+  const pending = open(recipeFile("duties-performed-exam-claim"));
+
+  expect(pending.status).toBe("blocked");
+  expect(pending.diagnostics.map(({ code }) => code)).toEqual(["notification-recipient"]);
+});
+
 test("a converted recipe the canvas can't hold shows the canvas's own diagnostic (#268)", () => {
   // The applicant's receipt goes to a text question
   const [email, ...processors] = recipe.processors;

@@ -48,7 +48,7 @@ import { componentRef } from "./ref";
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
  * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
  * another answer or a date's age or lead time (S6, #266, see question.ts);
- * blocks (#306).
+ * blocks (#306); a field id on two steps (#307).
  * Every other construct is refused at its path, so a recipe is converted
  * whole or not at all; a later slice (#267) takes the rest.
  *
@@ -89,8 +89,13 @@ import { componentRef } from "./ref";
  *   today, before `declaration`, else before `submission-confirmation`.
  * - Ids (#64): a page keeps its step id, a question its field id. A field id
  *   that equals its step's id becomes `${fieldId}-question`, keeping the
- *   field id as its key (owner decision, 11 Dec 2026). An option value that
- *   isn't kebab-case gets a kebab-case id (A4) and keeps its value.
+ *   field id as its key (owner decision, 11 Dec 2026). A field id on an
+ *   earlier step becomes `${stepId}-${fieldId}`, keeping the field id as its
+ *   key (#307), so processor paths, a `targetStepId` and a reference on its
+ *   page read the question on the step they name. A condition or reference
+ *   with no `targetStepId` to such a field id is refused: v1 reads it from
+ *   every step's answers. An option value that isn't kebab-case gets a
+ *   kebab-case id (A4) and keeps its value.
  * - Money (owner decision on #31, 10 Dec 2026): every money question gets
  *   `step: 0.01`. `components/money-bds` has it; MONEY names the inline
  *   ones, which v1 doesn't mark.
@@ -208,11 +213,20 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
 
   const ids: IdMapEntry[] = [];
   const renames: Rename[] = [];
-  const fieldSteps = new Map<string, string>();
-  // The questions conditions read, by v1 field id, and the rules to write
-  // once every question is known: a condition may read a later one.
-  // Each with its place in document order.
+  // Each field id's steps, in order (#307).
+  const fieldSteps = new Map<string, string[]>();
+  // A question's id: `questionId`'s, or `${stepId}-${fieldId}` where its
+  // field id is on an earlier step (#307). Its key stays the field id.
+  const idOf = (stepId: string, fieldId: string) =>
+    fieldId !== stepId && (fieldSteps.get(fieldId)?.[0] ?? stepId) !== stepId
+      ? `${stepId}-${fieldId}`
+      : questionId(stepId, fieldId);
+  // The questions conditions read, by `${stepId} ${fieldId}`, and the rules
+  // to write once every question is known: a condition may read a later
+  // one. Each with its place in document order.
   const targets = new Map<string, Target & { order: number }>();
+  // References with no targetStepId, checked once every step is known.
+  const unscoped: [string, Path][] = [];
   const pending: Pending[] = [];
   const repeats = new Set<string>();
   // The confirmation page's passages.
@@ -294,16 +308,14 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
       overrides as Parameters<typeof applyFieldOverrides>[1],
     );
     const { fieldId } = field;
-    // Keys for a field id on two steps are #7's (#267).
-    if ((fieldSteps.get(fieldId) ?? stepId) !== stepId)
-      refuse("field id on two steps", [...at2, "fieldId"]);
-    fieldSteps.set(fieldId, stepId);
+    const steps = fieldSteps.get(fieldId) ?? [];
+    if (!steps.includes(stepId)) fieldSteps.set(fieldId, [...steps, stepId]);
 
     // A rule's reference reads a question on this page (below).
-    let question = convertField(field, at2, (id) => questionId(stepId, id));
+    let question = convertField(field, at2, (id) => idOf(stepId, id));
     if (question.kind === "number" && MONEY[recipe.formId]?.includes(fieldId))
       question = { ...question, config: { ...question.config, step: 0.01 } };
-    const id = questionId(stepId, fieldId);
+    const id = idOf(stepId, fieldId);
     if (question.id !== id) {
       question = { ...question, id, key: fieldId };
       renames.push({ what: "question", stepId, fieldId, id: question.id });
@@ -320,7 +332,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             id,
           });
     const order = targets.size;
-    targets.set(fieldId, { stepId, question, order });
+    targets.set(`${stepId} ${fieldId}`, { stepId, question, order });
     for (const key of ["conditionalLabel", "conditionalHint"] as const)
       conditionalText(key, field[key], stepId, question.id, order, [
         ...at2,
@@ -484,6 +496,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         const bound = fields.find((f) => f.fieldId === id) as Primitive;
         if (!bound || (config.targetStepId ?? stepId) !== stepId)
           refuse("a reference to no question on its page", path);
+        if (config.targetStepId === undefined) unscoped.push([id, path]);
         // With a targetStepId, v1 reads the repeat's first entry
         // (resolve-reference.ts).
         if (repeat && config.targetStepId !== undefined)
@@ -542,7 +555,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             });
         const under = layout(
           placement(field, fields, [...at, "behaviours"]),
-          (fieldId) => questionId(stepId, fieldId),
+          (fieldId) => idOf(stepId, fieldId),
         );
         return elements.map((e) => ({
           ...e,
@@ -586,6 +599,27 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     });
   }
 
+  // With no targetStepId, v1 reads a field id from every step's answers
+  // (resolve-reference.ts, flattenStepValues): on two steps, either one's.
+  const twice = (fieldId: string) => (fieldSteps.get(fieldId)?.length ?? 0) > 1;
+  for (const [fieldId, path] of unscoped)
+    if (twice(fieldId)) refuse("a reference to a field id on two steps", path);
+  // The question a condition reads.
+  const targetOf = (c: Condition, path: Path) => {
+    if (c.targetStepId === undefined && twice(c.targetFieldId))
+      refuse("a condition on a field id on two steps", [
+        ...path,
+        "targetFieldId",
+      ]);
+    const step = c.targetStepId ?? fieldSteps.get(c.targetFieldId)?.[0];
+    // v1 reads nothing there, so the condition is false; or, with no
+    // targetStepId, an answer this conversion doesn't hold.
+    return (
+      targets.get(`${step} ${c.targetFieldId}`) ??
+      refuse("a condition on no question", [...path, "targetFieldId"])
+    );
+  };
+
   // One rule per target and kind; several conditions are one `all` (v1
   // ANDs them). A page's elements a condition shows together share a rule,
   // as a content body's blocks do.
@@ -596,11 +630,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     scope = "",
     before = Infinity,
   ) => {
-    const target = targets.get(c.targetFieldId);
-    // v1 reads nothing there, so the condition is false; or, with no
-    // targetStepId, an answer this conversion doesn't hold.
-    if (!target || (c.targetStepId ?? target.stepId) !== target.stepId)
-      return refuse("a condition on no question", [...path, "targetFieldId"]);
+    const target = targetOf(c, path);
     const home = repeats.has(target.stepId) ? target.stepId : "";
     // v1 reads a repeat's first entry through targetStepId, and from
     // outside the repeat nothing in it; v2 reads it only per entry.
@@ -671,7 +701,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     const at = [...confirmation!.at, i, "variants"];
     const conditions = variants.map(({ content, ...c }, j) => {
       const when = read([c, [...at, j]]);
-      return { when, question: targets.get(c.targetFieldId)!.question };
+      return { when, question: targetOf(c, [...at, j]).question };
     });
     if (blocks) {
       const rules = blocks.variants.map((show, j): v2.LogicRule => {

@@ -781,48 +781,6 @@ describe("convertRecipe", () => {
           "referenceFieldId",
         ],
       ],
-      [
-        "a field id on two steps (#267)",
-        recipe({
-          steps: [
-            questions!,
-            {
-              stepId: "more",
-              title: "More",
-              elements: [
-                {
-                  ref: "components/generic-text",
-                  overrides: { fieldId: "notes" },
-                },
-              ],
-            },
-            declaration!,
-            confirmation!,
-          ],
-        }),
-        "field id on two steps",
-        ["steps", 1, "elements", 0, "overrides", "fieldId"],
-      ],
-      [
-        "a block child's field id on two steps, at the child's overrides (#307)",
-        recipe({
-          steps: [
-            {
-              ...questions!,
-              elements: [{ ref: "components/town" }],
-            },
-            {
-              stepId: "more",
-              title: "More",
-              elements: [{ ref: "blocks/physical-address" }],
-            },
-            declaration!,
-            confirmation!,
-          ],
-        }),
-        "field id on two steps",
-        ["steps", 1, "elements", 0, "overrides", "town", "fieldId"],
-      ],
     ])("%s", (_, r, construct, path) => {
       expect(() => convertRecipe(r)).toThrow(
         expect.objectContaining({
@@ -957,6 +915,257 @@ describe("convertRecipe: blocks", () => {
     } finally {
       block.elements = elements;
     }
+  });
+});
+
+// A field id on two steps (#307): keys stay field ids, grouped by page (#7),
+// so a later step's question takes a new id and keeps its key.
+describe("convertRecipe: a field id on two steps", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const [, declaration, confirmation] = recipe().steps;
+  const text = (fieldId: string, overrides: object = {}) => ({
+    ref: "components/generic-text",
+    overrides: {
+      fieldId,
+      label: fieldId,
+      validations: { required: { value: true, error: "Enter it" } },
+      ...overrides,
+    },
+  });
+  const step = (stepId: string, elements: object[], rest: object = {}) =>
+    ({ stepId, title: stepId, elements, ...rest }) as Step;
+  const form = (steps: Step[], rest: Partial<ServiceContractRecipe> = {}) =>
+    recipe({ steps: [...steps, declaration!, confirmation!], ...rest });
+  const on = (targetFieldId: string, rest: object = {}) => ({
+    type: "fieldConditionalOn",
+    targetFieldId,
+    operator: "equal",
+    value: "x",
+    ...rest,
+  });
+  const date = (fieldId: string, validations: object = {}) => ({
+    ref: "components/generic-date",
+    overrides: {
+      fieldId,
+      label: fieldId,
+      validations: {
+        required: { value: true, error: "Enter" },
+        ...validations,
+      },
+    },
+  });
+  const ids = (definition: v2.FormDefinition) =>
+    definition.steps.map(({ id, elements }) => [
+      id,
+      elements.map((e) => [v2.effectiveId(e), v2.effectiveKey(e)].join(" ")),
+    ]);
+
+  it("gives each later step's question `${stepId}-${fieldId}`, keeping the field id as its key, and reports it", () => {
+    const {
+      definition,
+      ids: map,
+      renames,
+    } = convertRecipe(
+      form([
+        step("you", [text("name"), text("email")]),
+        step("contact", [text("name")]),
+        step("other", [text("name"), text("email")]),
+      ]),
+    );
+    expect(ids(definition).slice(0, 3)).toEqual([
+      ["you", ["name name", "email email"]],
+      ["contact", ["contact-name name"]],
+      ["other", ["other-name name", "other-email email"]],
+    ]);
+    expect(renames).toEqual([
+      {
+        what: "question",
+        stepId: "contact",
+        fieldId: "name",
+        id: "contact-name",
+      },
+      { what: "question", stepId: "other", fieldId: "name", id: "other-name" },
+      {
+        what: "question",
+        stepId: "other",
+        fieldId: "email",
+        id: "other-email",
+      },
+    ]);
+    expect(map).toContainEqual({
+      stepId: "other",
+      fieldId: "email",
+      id: "other-email",
+      key: "email",
+    });
+  });
+
+  it("renames a block's child as the child written as a ref (#306)", () => {
+    const { definition } = convertRecipe(
+      form([
+        step("home", [{ ref: "components/town" }]),
+        step("work", [{ ref: "blocks/physical-address" }]),
+      ]),
+    );
+    expect(definition.steps[1]!.elements).toContainEqual({
+      type: "question",
+      ref: "components/town",
+      id: "work-town",
+      key: "town",
+    });
+  });
+
+  it("reads each processor path's question on the step it names", () => {
+    const email = (recipientField: string) => ({
+      type: "email" as const,
+      config: { recipientField },
+    });
+    const { definition } = convertRecipe(
+      form([step("you", [text("email")]), step("other", [text("email")])], {
+        processors: [email("you.email"), email("other.email")],
+      }),
+    );
+    expect(
+      definition.processors!.map(
+        (p) => p.type === "email" && p.config.recipient,
+      ),
+    ).toEqual([{ answer: "email" }, { answer: "other-email" }]);
+  });
+
+  it("reads a condition with a targetStepId on that step, and places a question under the one on its page", () => {
+    const radio = {
+      ref: "components/generic-radio",
+      overrides: {
+        fieldId: "has",
+        label: "Has",
+        options: [
+          { label: "Yes", value: "yes" },
+          { label: "No", value: "no" },
+        ],
+        validations: { required: { value: true, error: "Choose" } },
+      },
+    };
+    const { definition } = convertRecipe(
+      form([
+        step("you", [radio, text("name")]),
+        step("other", [
+          radio,
+          text("why", {
+            behaviours: [on("has", { targetStepId: "other", value: "yes" })],
+          }),
+          text("when", {
+            behaviours: [on("has", { targetStepId: "you", value: "no" })],
+          }),
+        ]),
+      ]),
+    );
+    expect(definition.logic).toEqual([
+      {
+        id: "show-why",
+        when: { op: "selected", question: "other-has", option: "yes" },
+        actions: [{ type: "setVisible", targets: ["why"], value: true }],
+      },
+      {
+        id: "show-when",
+        when: { op: "selected", question: "has", option: "no" },
+        actions: [{ type: "setVisible", targets: ["when"], value: true }],
+      },
+    ]);
+    const why = definition.steps[1]!.elements.find(({ id }) => id === "why");
+    expect(why).toMatchObject({
+      layout: { under: { question: "other-has", option: "yes" } },
+    });
+  });
+
+  it("reads a reference on its page by the id the question took", () => {
+    const { definition } = convertRecipe(
+      form([
+        step("first", [date("start")]),
+        step("second", [
+          date("start"),
+          date("end", {
+            onOrAfter: {
+              referenceFieldId: "start",
+              targetStepId: "second",
+              error: "Too soon",
+            },
+          }),
+        ]),
+      ]),
+    );
+    expect(definition.steps[1]!.elements[1]).toMatchObject({
+      validation: [{ id: "onOrAfter", value: { answer: "second-start" } }],
+    });
+  });
+
+  // v1 reads a field id with no targetStepId from every step's answers
+  // (flattenStepValues, resolve-reference.ts): the step it reads isn't the
+  // recipe's to say.
+  it.each<[string, Step[], string, (string | number)[]]>([
+    [
+      "a condition with no targetStepId",
+      [
+        step("you", [text("name")]),
+        step("other", [
+          text("name"),
+          text("why", { behaviours: [on("name")] }),
+        ]),
+      ],
+      "a condition on a field id on two steps",
+      [
+        "steps",
+        1,
+        "elements",
+        1,
+        "overrides",
+        "behaviours",
+        0,
+        "targetFieldId",
+      ],
+    ],
+    [
+      "a page's condition on a later step's field id",
+      [
+        step("you", [text("name")]),
+        step("then", [text("x")], {
+          behaviours: [{ ...on("name"), type: "stepConditionalOn" }],
+        }),
+        step("other", [text("name")]),
+      ],
+      "a condition on a field id on two steps",
+      ["steps", 1, "behaviours", 0, "targetFieldId"],
+    ],
+    [
+      "a reference with no targetStepId",
+      [
+        step("you", [date("start")]),
+        step("other", [
+          date("start"),
+          date("end", {
+            onOrAfter: { referenceFieldId: "start", error: "Too soon" },
+          }),
+        ]),
+      ],
+      "a reference to a field id on two steps",
+      [
+        "steps",
+        1,
+        "elements",
+        1,
+        "overrides",
+        "validations",
+        "onOrAfter",
+        "referenceFieldId",
+      ],
+    ],
+  ])("refuses %s to it, at its path", (_, steps, construct, path) => {
+    expect(() => convertRecipe(form(steps))).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path,
+      }),
+    );
   });
 });
 
