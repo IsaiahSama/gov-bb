@@ -99,7 +99,12 @@
           "{workspaceRoot}/apps/api_v2/src/seed-data/estate.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/request-an-environmental-health-officer.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/school-uniform-grant-barbados.json",
-          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-offensive-waste-licence.json"
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-offensive-waste-licence.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/duties-performed-exam-claim.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/national-id-application.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/project-dawn-application.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/ydp-performing-arts-registration-2025-2026.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/youth-cultural-training-registration-2025.json"
         ]
       },
       "test:types": {
