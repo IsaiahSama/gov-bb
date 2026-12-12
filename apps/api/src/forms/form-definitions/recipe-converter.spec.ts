@@ -277,9 +277,10 @@ function nesting(
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct a sibling of #309 under #29 converts: a list
-    // in a one-option checkbox's label (#294). driver-licence-renewal's
-    // upload now lists its file types (#312).
+    // The rest use a construct a sibling of #309 under #29 converts.
+    // driver-licence-renewal's upload now lists its file types (#312). The
+    // two summer-camp recipes, whose declaration holds a list in a one-option
+    // checkbox's label, now convert (#294).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -291,6 +292,8 @@ describe("recipe converter over the recipe files", () => {
       "apply-for-hairdresser-licence",
       "apply-for-hotel-licence",
       "apply-for-lodging-barracks-licence",
+      "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
+      "apply-for-national-summer-camp-programme",
       "apply-for-offensive-matter-licence",
       "apply-for-offensive-waste-licence",
       "apply-for-restaurant-licence",
@@ -624,8 +627,11 @@ describe("recipe converter over the recipe files", () => {
     // a cams, and temp teacher two receipts. nhc-rental-application, now
     // whole, adds its two emails (#311): email 102 to 104.
     // apply-for-lodging-barracks-licence, now whole, adds its email and its
-    // routed cams (#310): email 105, routed cams 14.
-    expect(kinds).toEqual({ email: 105, cams: 21, "routed cams": 14 });
+    // routed cams (#310): email 105, routed cams 14. The two summer-camp
+    // recipes, now whole, add their processors (#294): the programme an
+    // email, the science camp two and a cams: email 105 to 108, cams 21 to
+    // 22.
+    expect(kinds).toEqual({ email: 108, cams: 22, "routed cams": 14 });
     // A question whose id is its page's id is renamed (#31), as is
     // driver-licence-renewal's `address`, from a block (#306), and one whose
     // field id is on an earlier step becomes `${stepId}-${fieldId}` (#307).
@@ -791,13 +797,15 @@ describe("recipe converter over the recipe files", () => {
     }
     expect(differences).toEqual([]);
     // The rest have a condition or conditional text on a question that
-    // isn't alone with them, a rule bounded by an answer that isn't, a list
-    // in a one-option checkbox's label, a lookup target that doesn't
-    // convert. nhc-rental-application's income-amount, a scaled max, now
-    // places with its frequency (#311): placed 1633 to 1634, refused 97 to
-    // 96. driver-licence-renewal's upload-document, now with its file types,
-    // places (#312): placed 1635, refused 95.
-    expect(counts).toEqual({ placed: 1635, refused: 95 });
+    // isn't alone with them, a rule bounded by an answer that isn't, a
+    // lookup target that doesn't convert. nhc-rental-application's
+    // income-amount, a scaled max, now places with its frequency (#311):
+    // placed 1633 to 1634, refused 97 to 96. driver-licence-renewal's
+    // upload-document, now with its file types, places (#312): placed 1635,
+    // refused 95. The two summer-camp parent-guardian-confirmed
+    // declarations, a list in a one-option checkbox's label, now place
+    // (#294): placed 1635 to 1637, refused 95 to 93.
+    expect(counts).toEqual({ placed: 1637, refused: 93 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -886,8 +894,9 @@ describe("recipe converter over the recipe files", () => {
     // 46 (#311): page 2459 to 2504, opt 288 to 289.
     // apply-for-lodging-barracks-licence's room-sizes page adds its 8 (#310):
     // page 2512. driver-licence-renewal's documents page adds its upload
-    // (#312): page 2513.
-    expect(counts).toEqual({ page: 2513, opt: 289, sh: 17, indent: 3 });
+    // (#312): page 2513. The two summer-camp declaration pages, now whole,
+    // add their 2 fields each (#294): page 2513 to 2517.
+    expect(counts).toEqual({ page: 2517, opt: 289, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -1180,13 +1189,17 @@ describe("recipe converter over the recipe files", () => {
     // with its 2 rules showing the metres and the feet, and its entries,
     // which moves every later part's draws (#310): rules 438, entries 17035,
     // texts 2420 and limits 1246.
+    // The two summer-camp parts gain their declaration page, with no rules
+    // (#294). Its two questions draw answers, which moves every later
+    // part's draws: entries 17035 to 17015, texts 2420 to 2416 and limits
+    // 1246 to 1255.
     expect(counts).toEqual({
       parts: 55,
       rules: 438,
       runs: 11000,
-      entries: 17035,
-      texts: 2420,
-      limits: 1246,
+      entries: 17015,
+      texts: 2416,
+      limits: 1255,
     });
   }, 120_000);
 
@@ -2418,6 +2431,156 @@ describe("recipe converter over the recipe files", () => {
       unreadableBound: 11,
       max: 36,
     });
+  });
+
+  // The summer-camp declarations (owner decision on #262, applied by #294):
+  // the list in the one-option checkbox's label moves to content blocks just
+  // above the question, which read as remark-gfm (v1's renderer) reads the
+  // label, and the option reads "I agree to the statements above". The tick
+  // is required, kept and judged as v1 judges it (v1 runs as the API runs
+  // it).
+  it.each([
+    "apply-for-national-summer-camp-programme",
+    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
+  ])(
+    "moves %s's declaration bullets above the tick, as v1 shows them",
+    (formId) => {
+      const recipe = recipes.find((r) => r.formId === formId)!;
+      const field = hydrateForm(recipe)
+        .steps.find(({ stepId }) => stepId === "declaration")!
+        .elements.find(
+          ({ fieldId }) => fieldId === "parent-guardian-confirmed",
+        )!;
+      const [option] = field.options!;
+      const placedForm = placeRefs(
+        convertRecipe(recipe).definition,
+        REGISTRY_COMPONENTS_V2,
+      );
+      const { elements } = placedForm.steps.find(
+        ({ id }) => id === "declaration",
+      )!;
+      const at = elements.findIndex(({ id }) => id === field.fieldId);
+      const question = elements[at] as v2.Question & { kind: "choice" };
+      // The blocks just above the question are the label's, whole.
+      const moved = elements
+        .slice(0, at)
+        .filter(({ id }) => id.startsWith(`${field.fieldId}-statements`));
+      expect(elements.slice(at - moved.length, at)).toEqual(moved);
+      expect(JSON.stringify(moved.map((b) => ourBlock(b as OurBlock)))).toBe(
+        JSON.stringify(
+          unified()
+            .use(remarkParse)
+            .use(remarkGfm)
+            .parse(option!.label)
+            .children.map(remarkBlock),
+        ),
+      );
+      expect(question.options).toEqual([
+        {
+          id: option!.value,
+          label: "I agree to the statements above",
+          value: option!.value,
+        },
+      ]);
+      expect(field.validations?.required?.value).toBe(true);
+      for (const ticked of [undefined, "", option!.value]) {
+        const page = ticked === undefined ? {} : { [field.fieldId]: ticked };
+        const was = validateField(field, ticked, { declaration: page }, page);
+        const { errors, answers } = evaluateSubmission(
+          placedForm,
+          { declaration: page } as never,
+          { today: "2026-10-04" },
+        ) as {
+          errors: Record<string, Record<string, string[]> | undefined>;
+          answers: Record<string, Loose | undefined>;
+        };
+        expect(errors.declaration?.[field.fieldId] ?? []).toEqual(was);
+        expect(was.length > 0).toBe(ticked !== option!.value);
+        expect(answers.declaration?.[field.fieldId]).toEqual(
+          ticked || undefined,
+        );
+      }
+    },
+  );
+
+  // statement-of-travelling-form (owner decision on #262, applied in #274
+  // and checked by #294): its two money fields take the money setting, and
+  // its three distances, in kilometres, stay plain numbers. The setting is
+  // the input's increment and a decimal keyboard (v2/questions.ts): no rule
+  // reads it. v1 checks each is answered and at least 0 (the API, and the
+  // forms app, which renders a number input with no form to block a step
+  // mismatch), so each takes what v1 takes, decimals included. The one
+  // difference is text v2 doesn't read as a number, which it refuses in
+  // one message (owner decisions on #112: numbers read strictly): v1 takes
+  // ".5" and "1e3", and refuses "abc" and "1,000" under its min.
+  it("takes statement-of-travelling-form's amounts and distances as v1 does", () => {
+    const recipe = recipes.find(
+      ({ formId }) => formId === "statement-of-travelling-form",
+    )!;
+    const placedForm = placeRefs(
+      convertRecipe(recipe).definition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const page = hydrateForm(recipe).steps.find(
+      ({ stepId }) => stepId === "travel-rates",
+    )!;
+    const steps = Object.fromEntries(
+      placedForm.steps
+        .find(({ id }) => id === "travel-rates")!
+        .elements.map((e) => [e.id, (e as Loose).config as Loose | undefined]),
+    );
+    const FIELDS = {
+      "passenger-subtotal": 0.01,
+      "total-claimed": 0.01,
+      "total-distance-travelled": undefined,
+      "first320km-or-less": undefined,
+      "remainder-over320km": undefined,
+    };
+    expect(
+      Object.fromEntries(
+        Object.keys(FIELDS).map((id) => [id, steps[id]?.step]),
+      ),
+    ).toEqual(FIELDS);
+    const TYPED = [
+      ...[undefined, "", " ", "0", "12", "12.5", "12.34", "12.345"],
+      ...["0.01", "1250.50", " 12.34 ", "-1", ".5", "1e3", "abc", "1,000"],
+    ];
+    const NUMBER = /^-?\d+(\.\d+)?$/;
+    const differences: string[] = [];
+    const unreadable = new Set<string>();
+    for (const fieldId of Object.keys(FIELDS)) {
+      const field = page.elements.find((f) => f.fieldId === fieldId)!;
+      for (const typed of TYPED) {
+        const values = typed === undefined ? {} : { [fieldId]: typed };
+        const was = validateField(
+          field,
+          typed,
+          { "travel-rates": values },
+          values,
+        );
+        const is =
+          (
+            evaluateSubmission(
+              placedForm,
+              { "travel-rates": values } as never,
+              { today: "2026-10-04" },
+            ).errors as Record<string, Record<string, string[]> | undefined>
+          )["travel-rates"]?.[fieldId] ?? [];
+        if (JSON.stringify(was) === JSON.stringify(is)) continue;
+        if (
+          !NUMBER.test(typed!.trim()) &&
+          JSON.stringify(is) ===
+            JSON.stringify(["Enter a number, like 1250 or 0.50"])
+        )
+          unreadable.add(typed!);
+        else
+          differences.push(
+            `${fieldId} ${JSON.stringify(typed)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+          );
+      }
+    }
+    expect(differences).toEqual([]);
+    expect([...unreadable].sort()).toEqual([".5", "1,000", "1e3", "abc"]);
   });
 
   // The dev check on the hand-written markdown subset (#262): every body

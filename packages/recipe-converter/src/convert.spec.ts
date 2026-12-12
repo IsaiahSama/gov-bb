@@ -467,6 +467,112 @@ describe("convertRecipe", () => {
     });
   });
 
+  // Owner decision on #262 (11 Dec 2026), applied by #294.
+  describe("a list in a one-option checkbox's label", () => {
+    const LABEL =
+      "I confirm that:\n\n* I am **the parent**\n* I read the rules";
+    // The checkbox last on the declaration page, or on page `on`.
+    const withTick = (overrides: object, on = 1) =>
+      recipe({
+        steps: recipe().steps.map((step, i) =>
+          i === on
+            ? {
+                ...step,
+                elements: [
+                  ...step.elements,
+                  {
+                    ref: "components/generic-checkbox",
+                    overrides: {
+                      fieldId: "statements",
+                      label: "Statements",
+                      options: [{ label: LABEL, value: "agreed" }],
+                      validations: {
+                        required: { value: true, error: "Agree to continue" },
+                      },
+                      ...overrides,
+                    },
+                  },
+                ],
+              }
+            : step,
+        ) as ServiceContractRecipe["steps"],
+      });
+
+    it("moves to content blocks just above the question, which reads the agreed label", () => {
+      const { definition } = convertRecipe(withTick({}));
+      expect(definition.steps.at(-2)!.elements.slice(1)).toEqual([
+        {
+          id: "statements-statements",
+          type: "content",
+          kind: "paragraph",
+          content: "I confirm that:",
+        },
+        {
+          id: "statements-statements-2",
+          type: "content",
+          kind: "list",
+          content: "",
+          config: {
+            items: [
+              {
+                id: "item-1",
+                content: ["I am ", { text: "the parent", marks: ["bold"] }],
+              },
+              { id: "item-2", content: "I read the rules" },
+            ],
+          },
+        },
+        {
+          type: "question",
+          id: "statements",
+          kind: "choice",
+          label: "Statements",
+          options: [
+            {
+              id: "agreed",
+              label: "I agree to the statements above",
+              value: "agreed",
+            },
+          ],
+          config: { selection: "single", presentation: "checkboxes" },
+          required: { value: true, message: "Agree to continue" },
+        },
+      ]);
+    });
+
+    // The blocks don't hide with the question.
+    it.each([
+      [
+        "shown by a condition",
+        {
+          behaviours: [
+            {
+              type: "fieldConditionalOn",
+              targetFieldId: "bedrooms",
+              operator: "equal",
+              value: "other",
+            },
+          ],
+        },
+      ],
+      ["hidden", { isHidden: true }],
+    ])("is refused on a question %s", (_, overrides) => {
+      expect(() =>
+        convertRecipe(
+          withTick(
+            { ...overrides, validations: { required: { value: false } } },
+            0,
+          ),
+        ),
+      ).toThrow(
+        new UnsupportedConstructError(
+          "a moved label on a question that can hide",
+          ["steps", 0, "elements", 2, "overrides"],
+        ),
+      );
+    });
+  });
+
   it("reads empty behaviours as none, as empty processors", () => {
     const [questions, ...rest] = recipe().steps;
     const steps = [{ ...questions!, behaviours: [] }, ...rest];

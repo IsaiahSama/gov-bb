@@ -32,6 +32,7 @@ import {
 import {
   convertField,
   isYear,
+  oneTickLabel,
   only,
   refuse,
   text,
@@ -49,7 +50,8 @@ import { componentRef } from "./ref";
  * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
  * another answer or a date's age or lead time (S6, #266, see question.ts);
  * blocks (#306); a field id on two steps (#307); a scaled max (#311); a
- * bound on another page's answer (#310).
+ * bound on another page's answer (#310); a list in a one-option
+ * checkbox's label (#294, see question.ts).
  * Every other construct is refused at its path, so a recipe is converted
  * whole or not at all; a later slice (#267) takes the rest.
  *
@@ -357,9 +359,24 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         ...at2,
         key,
       ]);
+    // A one-option checkbox's label holding a list moves to content blocks
+    // just above it (question.ts). They don't hide with it, so one that can
+    // is refused (convertField refuses an indent with no condition).
+    const [option] = field.htmlType === "checkbox" ? (field.options ?? []) : [];
+    const moved =
+      option && field.options!.length === 1
+        ? oneTickLabel(
+            option.label,
+            [...at2, "options", 0, "label"],
+            `${question.id}-statements`,
+          ).moved
+        : [];
+    if (moved.length && (field.behaviours?.length || field.isHidden))
+      refuse("a moved label on a question that can hide", at2);
     return {
       field,
       elements: [
+        ...moved,
         component
           ? componentRef(ref, component, question, field, at2)
           : question,

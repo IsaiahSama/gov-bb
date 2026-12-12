@@ -47,13 +47,21 @@ export function only(
 /** v1 plain text renders as React text: whitespace runs show as one space. */
 export const text = (s: string) => s.replace(/\s+/g, " ").trim();
 
-// A one-option checkbox's option label is markdown in v1 (remark-gfm). It
-// converts when it is one paragraph: v2's option label is inline rich text.
-function markdownLabel(label: string, path: Path): v2.RichText {
-  const [block, ...rest] = markdownBlocks(label, "label", path);
-  if (rest.length || block?.kind !== "paragraph")
+/**
+ * A one-option checkbox's option label, markdown in v1 (remark-gfm), as v2's
+ * inline rich text when it is one paragraph. One holding a list moves whole
+ * to content blocks `id`, `${id}-2`, … just above its question (convert.ts),
+ * and the option reads "I agree to the statements above" (#84, owner
+ * decision on #262, 11 Dec 2026). Any other markdown is refused.
+ */
+export function oneTickLabel(label: string, path: Path, id = "label") {
+  const blocks = markdownBlocks(label, id, path);
+  const [block] = blocks;
+  if (blocks.length === 1 && block?.kind === "paragraph")
+    return { label: block.content, moved: [] };
+  if (!blocks.some(({ kind }) => kind === "list"))
     return refuse("markdown in a one-option checkbox's label", path);
-  return block.content;
+  return { label: "I agree to the statements above", moved: blocks };
 }
 
 /**
@@ -537,7 +545,7 @@ export function convertField(
     const option = (o: { label: string; value: string }, path: Path) => {
       only(o, ["label", "value", "disabled"], path);
       const label = oneTick
-        ? markdownLabel(o.label, [...path, "label"])
+        ? oneTickLabel(o.label, [...path, "label"]).label
         : text(o.label);
       return { id: optionId(o.value), label, value: o.value };
     };

@@ -56,6 +56,22 @@ describe("convertField: the questions.ts field table", () => {
       }),
     ],
     [
+      "bullets in a one-option checkbox's label → the option reads the agreed label; the bullets move (convertRecipe, owner decision on #262)",
+      field("checkbox", {
+        options: [{ label: "I confirm that:\n\n- a\n- b", value: "agree" }],
+      }),
+      question("choice", {
+        options: [
+          {
+            id: "agree",
+            label: "I agree to the statements above",
+            value: "agree",
+          },
+        ],
+        config: { selection: "single", presentation: "checkboxes" },
+      }),
+    ],
+    [
       "checkbox with no options (jobstart's previous-working-here) → a one-option checkbox, its label hidden",
       {
         fieldId: "previous-working-here",
@@ -404,8 +420,8 @@ describe("convertField: the questions.ts field table", () => {
       ["content"],
     ],
     [
-      "bullets in a one-option checkbox's label (#262)",
-      field("checkbox", { options: [{ label: "- a\n- b", value: "a" }] }),
+      "two paragraphs in a one-option checkbox's label, with no list (#294)",
+      field("checkbox", { options: [{ label: "a\n\nb", value: "a" }] }),
       "markdown in a one-option checkbox's label",
       ["options", 0, "label"],
     ],
