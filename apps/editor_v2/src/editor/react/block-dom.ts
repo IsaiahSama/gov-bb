@@ -18,12 +18,8 @@ import { cn } from "../../cn";
 // start: the pale highlight alone is barely there on white, the edge is over 3:1.
 export const container =
   "relative border-y border-transparent bg-clip-padding data-selected:bg-highlight data-selected:bg-clip-border data-selected:shadow-[-12px_0_0_var(--color-highlight),12px_0_0_var(--color-highlight),-15px_0_0_var(--color-blue-40)] " +
-  // A hidden block keeps its full contrast and says so in words, on a line after its content
-  "data-hidden:after:block data-hidden:after:w-fit data-hidden:after:pt-1 data-hidden:after:state-tag data-hidden:after:content-['Hidden']" +
-  // A block under a choice question itself says Hidden in its own tag (markBlocks), with "Shown for every answer" (#296)
-  " data-every-answer:data-hidden:after:hidden" +
   // A nested block's indent, set by markNesting (nesting.ts)
-  " ml-(--nest) data-disabled:[&_[data-drawn]]:bg-grey-10 data-disabled:[&_[data-drawn]]:border-grey-60";
+  "ml-(--nest) data-disabled:[&_[data-drawn]]:bg-grey-10 data-disabled:[&_[data-drawn]]:border-grey-60";
 
 // Empty blocks show a placeholder. Lexical keeps a lone <br> in an empty element; the text is
 // floated so the caret stays at the start (the ProseMirror trick).

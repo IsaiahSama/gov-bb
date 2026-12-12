@@ -235,8 +235,8 @@
   --form-gap: 1rem; /* space under a question's answer; the next label's 24px top padding adds to it */
 }
 
-/* A block's state in words on the canvas, such as Hidden or Disabled, so it is never a picture alone. One look for the
-   tags block-dom.ts builds and for a hidden block's own (its container's after:state-tag) */
+/* A block's state in words on the canvas, such as Hidden or Disabled, so it is never a picture alone: the tags
+   block-dom.ts builds */
 @utility state-tag {
   font-family: var(--font-sans);
   font-size: var(--text-12);

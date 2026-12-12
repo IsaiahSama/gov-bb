@@ -1,5 +1,6 @@
 import {
   $getSelection,
+  $isDecoratorNode,
   $isParagraphNode,
   $isRangeSelection,
   COMMAND_PRIORITY_CRITICAL,
@@ -101,28 +102,37 @@ export function markBlocks(editor: LexicalEditor) {
           if (!dom) continue;
 
           if (!$isPageBreak(block)) dom.hidden = $isFoldedAway(block);
-          dom.toggleAttribute("data-hidden", !!$settings(block).hidden);
+          const hidden = !!$settings(block).hidden;
+          dom.toggleAttribute("data-hidden", hidden);
           dom.toggleAttribute("data-hint", hints.has(block.getKey()));
 
           const everyAnswer =
             !hints.has(block.getKey()) && block.is($blockGroup(block)[0]) && $underItself(block);
 
-          dom.toggleAttribute("data-every-answer", everyAnswer);
+          // Hidden (#304) and Shown for every answer (#296) in words: real text after the block's own, which the editor
+          // keeps its children before (data-block-tag). React draws a widget after whatever its block holds when it
+          // renders, so a widget's tag goes first: the same place whichever is drawn first
+          const words = [hidden && "Hidden", everyAnswer && "Shown for every answer"]
+            .filter(Boolean)
+            .join(". ");
 
-          // Real text after the block's own (#296), which the editor keeps its children before (data-block-tag)
-          let answerTag = dom.querySelector<HTMLElement>(":scope > [data-block-tag]");
+          let blockTag = dom.querySelector<HTMLElement>(":scope > [data-block-tag]");
 
-          if (everyAnswer && !answerTag) {
-            answerTag = $stateTag("", "flex w-fit pt-1");
-            answerTag.dataset.blockTag = "";
-            dom.append(answerTag);
+          if (words && !blockTag) {
+            blockTag = $stateTag("", "flex w-fit pt-1");
+            blockTag.dataset.blockTag = "";
+
+            // After a widget's Disabled tag, which is prepended, so they read Disabled, Hidden whichever came first
+            const disabledTag = dom.querySelector(":scope > [data-disabled-tag]");
+
+            if (!$isDecoratorNode(block)) dom.append(blockTag);
+            else if (disabledTag) disabledTag.after(blockTag);
+            else dom.prepend(blockTag);
           }
 
-          if (answerTag) {
-            answerTag.hidden = !everyAnswer;
-            answerTag.firstChild!.textContent = $settings(block).hidden
-              ? "Hidden. Shown for every answer"
-              : "Shown for every answer";
+          if (blockTag) {
+            blockTag.hidden = !words;
+            blockTag.firstChild!.textContent = words;
           }
 
           const width = widths.get(block.getKey());

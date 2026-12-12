@@ -423,9 +423,15 @@ test("a rule the canvas's order would change is refused by name, not reordered (
 
 type Change = (() => void) | (() => void)[];
 
-/** A block's "Shown for every answer" tag, as drawn: real text in the block (markBlocks), or null. */
-const tagOf = (dom: HTMLElement) =>
-  dom.querySelector<HTMLElement>(":scope > [data-block-tag]:not([hidden])");
+/**
+ * A block's "Shown for every answer" tag, as drawn: real text in the block (markBlocks), or null. A hidden block's tag
+ * that says Hidden alone (#304) isn't one.
+ */
+const tagOf = (dom: HTMLElement) => {
+  const tag = dom.querySelector<HTMLElement>(":scope > [data-block-tag]:not([hidden])");
+
+  return tag?.textContent?.endsWith("Shown for every answer") ? tag : null;
+};
 
 /**
  * A change made as the canvas would, each step its own edit, with the canvas's behaviours and rich text, on the canvas

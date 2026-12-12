@@ -83,10 +83,11 @@ export function $enterHeading(
   return true;
 }
 
+// An empty heading says which it is, also before its state tag (markBlocks)
 export const headingTheme = {
-  h1: `${container} ${ghost} pt-8 pb-3 text-32 leading-[1.25] font-semibold tracking-[-0.015em] max-md:text-28 has-[>br:only-child]:before:content-['Heading_1']`,
-  h2: `${container} ${ghost} pt-7 pb-2 text-24 leading-[1.333] font-semibold max-md:text-22 has-[>br:only-child]:before:content-['Heading_2']`,
-  h3: `${container} ${ghost} pt-6 pb-2 text-20 leading-[1.4] font-semibold has-[>br:only-child]:before:content-['Heading_3']`,
+  h1: `${container} ${ghost} pt-8 pb-3 text-32 leading-[1.25] font-semibold tracking-[-0.015em] max-md:text-28 has-[>br:only-child]:before:content-['Heading_1'] has-[>br:first-child+[data-block-tag]:last-child]:before:content-['Heading_1']`,
+  h2: `${container} ${ghost} pt-7 pb-2 text-24 leading-[1.333] font-semibold max-md:text-22 has-[>br:only-child]:before:content-['Heading_2'] has-[>br:first-child+[data-block-tag]:last-child]:before:content-['Heading_2']`,
+  h3: `${container} ${ghost} pt-6 pb-2 text-20 leading-[1.4] font-semibold has-[>br:only-child]:before:content-['Heading_3'] has-[>br:first-child+[data-block-tag]:last-child]:before:content-['Heading_3']`,
 };
 
 export function HeadingsModule({ browser = true, actions = true } = {}): EditorModule {
