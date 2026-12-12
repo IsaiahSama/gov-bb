@@ -443,7 +443,11 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     // A rule bounded by another answer (#266) reads one of the same kind on
     // its page, required and shown whenever the rule's question is. v1
     // compares a blank answer it holds, or a hidden one, where v2 skips the
-    // rule (validation.ts note 3).
+    // rule (validation.ts note 3). A year's lower bound may read an optional
+    // year: v1 counts a blank one as 0, which every year passes. In a repeat,
+    // v1's API and v2 read the entry's own answer; v1's browser reads another
+    // entry's when the answer was never typed, which the owner accepted v2
+    // fixing (#298, validation.ts note 3).
     for (const { field, at } of converted)
       for (const [type, config] of Object.entries(
         (field as Primitive).validations ?? {},
@@ -454,8 +458,15 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         const bound = fields.find((f) => f.fieldId === id) as Primitive;
         if (!bound || (config.targetStepId ?? stepId) !== stepId)
           refuse("a reference to no question on its page", path);
-        if (repeat) refuse("a reference in a repeat", path);
+        // With a targetStepId, v1 reads the repeat's first entry
+        // (resolve-reference.ts).
+        if (repeat && config.targetStepId !== undefined)
+          refuse("a reference to a repeat's first entry", path);
+        // No differential judges a date in a repeat yet, and no recipe has one.
+        if (repeat && field.htmlType === "date")
+          refuse("a date reference in a repeat", path);
         const required = bound.validations?.required;
+        const optional = isYear(bound) && (type === "gt" || type === "min");
         if (
           bound.htmlType !== field.htmlType ||
           isYear(bound) !== isYear(field as Primitive) ||
@@ -467,8 +478,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
                 JSON.stringify((field as Primitive).behaviours))) ||
           bound.isHidden ||
           // Also refuses a hidden field: convertField refuses it required.
-          !required ||
-          required.value === false
+          (!optional && (!required || required.value === false))
         )
           refuse("a reference to an answer that can be blank or hidden", path);
       }

@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   isSubmittableValue,
+  valueIsEmpty,
   serializeRecipe,
   type Behaviour,
   v2,
@@ -276,7 +277,7 @@ describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct after slice S6 (#266): a pattern on the text
     // of a number (question.ts), a block, a rule bounded by an answer on
-    // another page, in a repeat or scaled, an email to a field that isn't on the step
+    // another page or scaled, an email to a field that isn't on the step
     // named (#267), or a list in a one-option checkbox's label.
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
@@ -311,6 +312,7 @@ describe("recipe converter over the recipe files", () => {
       "get-marriage-certificate",
       "home-care-programme-services",
       "homeschooling-application-2024",
+      "jobstart-plus-programme",
       "mission-barbados",
       "mohlm-application-use-state-land",
       "multiple-birth-benefit-application",
@@ -479,7 +481,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 90, cams: 19, "routed cams": 13 });
+    expect(kinds).toEqual({ email: 92, cams: 19, "routed cams": 13 });
     // A question whose id is its page's id is renamed (#31).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
@@ -687,7 +689,7 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 2297, opt: 284, sh: 17, indent: 3 });
+    expect(counts).toEqual({ page: 2311, opt: 284, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -961,9 +963,9 @@ describe("recipe converter over the recipe files", () => {
       parts: 51,
       rules: 407,
       runs: 10200,
-      entries: 13335,
+      entries: 14698,
       texts: 1898,
-      limits: 980,
+      limits: 1186,
     });
   }, 120_000);
 
@@ -1398,26 +1400,15 @@ describe("recipe converter over the recipe files", () => {
     });
   });
 
-  // 4-digit years (#287): jobstart-plus-programme's text years where they
-  // convert, and temp-teacher-application-barbados's number years with
-  // their pages' repeats taken off, typed in each way, and the year a rule
-  // reads typed in each way. Only the differences decided are allowed.
+  // 4-digit years (#287): jobstart-plus-programme's text years and
+  // temp-teacher-application-barbados's number years, typed in each way,
+  // and the year a rule reads typed in each way. Only the differences
+  // decided are allowed. On a repeating page (#298) the answers are the
+  // middle of three entries, between entries whose years would change the
+  // verdict if the rule read them. v1 runs as the API runs it, and also as
+  // the browser does, which reads the last entry's start year when this
+  // entry's was never typed (owner-accepted v2 fix, #298).
   it("judges each 4-digit year typed as v1 does", () => {
-    const teacher = recipes.find(
-      ({ formId }) => formId === "temp-teacher-application-barbados",
-    )!;
-    const unrepeated = {
-      formId: teacher.formId,
-      title: teacher.title,
-      steps: [
-        ...teacher.steps
-          .filter(({ stepId }) =>
-            ["educational-record", "work-experience"].includes(stepId),
-          )
-          .map(({ behaviours: _, ...step }) => step),
-        CONFIRMATION,
-      ],
-    } as ServiceContractRecipe;
     const YEARS = ["^[0-9]{4}$", "^\\d{4}$"];
     const TYPED = [
       ...[undefined, "", " ", "2015", " 2015 ", "1000", "9999", "999"],
@@ -1444,6 +1435,9 @@ describe("recipe converter over the recipe files", () => {
     const once = (messages: string[]) => [...new Set(messages)];
     const same = (a: string[], b: string[]) =>
       JSON.stringify(a) === JSON.stringify(b);
+    const optional = ({ validations }: { validations?: Loose }) =>
+      (validations?.required as { value?: boolean } | undefined)?.value ===
+      false;
     const differences: string[] = [];
     const typings = {
       longer: new Set<string>(),
@@ -1456,12 +1450,14 @@ describe("recipe converter over the recipe files", () => {
       unreadable: 0,
       unreadableBound: 0,
       blank: 0,
+      blankOptional: 0,
+      otherEntry: 0,
+      spaces: 0,
       padded: 0,
       twice: 0,
     };
     const judged: string[] = [];
-    const parts = [...recipes.map(convertibleSteps), unrepeated];
-    for (const part of parts) {
+    for (const part of recipes.map(convertibleSteps)) {
       if (part.steps.length < 2) continue;
       const { definition, ids } = convertRecipe(part);
       const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
@@ -1470,6 +1466,34 @@ describe("recipe converter over the recipe files", () => {
           const { pattern, ...rules } = field.validations ?? {};
           if (!YEARS.includes(pattern?.value as string)) continue;
           const page = step.stepId;
+          // The entries round the one judged: each year on the page, a
+          // later one where it reads another.
+          const repeats = step.behaviours?.some(
+            ({ type }) => type === "repeatable",
+          );
+          const entry = (start: string, end: string) =>
+            Object.fromEntries(
+              step.elements.flatMap((f) =>
+                YEARS.includes(f.validations?.pattern?.value as string)
+                  ? [
+                      [
+                        f.fieldId,
+                        Object.values(f.validations!).some(
+                          (c) => c?.referenceFieldId,
+                        )
+                          ? end
+                          : start,
+                      ],
+                    ]
+                  : [],
+              ),
+            );
+          const [before, after] = [
+            entry("1000", "1001"),
+            entry("2020", "2021"),
+          ];
+          const all = (given: Loose) =>
+            repeats ? [before, given, after] : given;
           judged.push(`${part.formId} ${page}.${field.fieldId}`);
           const id = ids.find(
             (e) => e.stepId === page && e.fieldId === field.fieldId,
@@ -1481,14 +1505,20 @@ describe("recipe converter over the recipe files", () => {
           const boundKey = ids.find(
             (e) => e.stepId === page && e.fieldId === reference,
           )?.key;
+          // The message of the `gt` reading a year typed as `read`.
+          const gt = (read: unknown) =>
+            (rules.gt as { error?: string } | undefined)?.error ??
+            `Must be greater than ${read}`;
           for (const bound of reference ? BOUND_TYPED : [undefined])
             for (const typed of TYPED) {
               counts.runs++;
               const answers: Loose = {};
               if (typed !== undefined) answers[field.fieldId] = typed;
               if (bound !== undefined) answers[reference!] = bound;
+              // As the API runs it: a repeat's entries as a list, and the
+              // entry's answers as the step's.
               const v1 = (given: Loose, id: string, at = field) =>
-                validateField(at, given[id], { [page]: given }, given);
+                validateField(at, given[id], { [page]: all(given) }, given);
               const asTyped = v1(answers, field.fieldId);
               // Decision (a): v2 judges a longer form as v1 judges its
               // shortest, so v1 is run on the shortest forms.
@@ -1500,13 +1530,70 @@ describe("recipe converter over the recipe files", () => {
                 ]),
               );
               const was = read ? v1(short, field.fieldId) : asTyped;
-              const errors = evaluateSubmission(
+              const judgedPage = evaluateSubmission(
                 placedForm,
-                { [page]: answers },
+                { [page]: all(answers) },
                 { today: "2026-10-04" },
-              ).errors[page] as Record<string, string[]> | undefined;
+              ).errors[page] as
+                | (Record<string, string[]> & {
+                    instances?: Record<string, string[]>[];
+                  })
+                | undefined;
+              const errors = repeats ? judgedPage?.instances?.[1] : judgedPage;
               const is = errors?.[id] ?? [];
+              // The entries round it pass.
+              if (
+                repeats &&
+                (judgedPage?.instances?.[0]?.[id] ||
+                  judgedPage?.instances?.[2]?.[id])
+              )
+                differences.push(
+                  `${part.formId} ${page}.${field.fieldId} ${JSON.stringify(answers)}: another entry fails`,
+                );
               if (asTyped.length) counts.failed++;
+              // As the browser runs it: each entry its own step
+              // (`post-secondary`, `post-secondary~1`, …), the field judged
+              // as the form holds it, and a year never typed with no key.
+              if (repeats) {
+                const held: Loose = {
+                  ...answers,
+                  [field.fieldId]: valueIsEmpty(typed ?? "")
+                    ? field.htmlType === "number"
+                      ? undefined
+                      : ""
+                    : typed,
+                };
+                const steps = Object.fromEntries(
+                  [before, held, after].map((e, i) => [
+                    i ? `${page}~${i}` : page,
+                    e,
+                  ]),
+                );
+                const browser = validateField(
+                  field,
+                  held[field.fieldId],
+                  steps,
+                  held,
+                );
+                if (!same(browser, asTyped)) {
+                  // A start year never typed: v1's browser reads the last
+                  // entry's, where v1's API and v2 skip the rule. The owner
+                  // accepted v2's fix (#298).
+                  const extra = gt(after[reference!]);
+                  if (
+                    bound === undefined &&
+                    browser.length === asTyped.length + 1 &&
+                    asTyped.every((m) => browser.includes(m)) &&
+                    browser.includes(extra) &&
+                    !is.includes(extra)
+                  )
+                    counts.otherEntry++;
+                  else
+                    differences.push(
+                      `${part.formId} ${page}.${field.fieldId} ${JSON.stringify(answers)}: browser ${JSON.stringify(browser)}, API ${JSON.stringify(asTyped)}`,
+                    );
+                }
+              }
               if (same(was, is)) {
                 if (read && !same(asTyped, is)) {
                   counts.longer++;
@@ -1516,11 +1603,13 @@ describe("recipe converter over the recipe files", () => {
               }
               // The rule on the year read is skipped: one message fewer,
               // and the year read fails in both.
-              const skipped =
+              const fewer =
                 !!boundField &&
                 was.length === once(is).length + 1 &&
-                once(is).every((m) => was.includes(m)) &&
-                v1(short, reference!, boundField).length > 0 &&
+                once(is).every((m) => was.includes(m));
+              const skipped =
+                fewer &&
+                v1(short, reference!, boundField!).length > 0 &&
                 (errors?.[boundKey!]?.length ?? 0) > 0;
               if (same(once(is), was)) {
                 // A rule that became several shows its message once for
@@ -1541,6 +1630,31 @@ describe("recipe converter over the recipe files", () => {
                 // rule; the year read shows its required message
                 // (validation.ts note 3).
                 counts.blank++;
+              } else if (
+                bound?.trim() === "" &&
+                fewer &&
+                is.length > 0 &&
+                same(
+                  was.filter((m) => !is.includes(m)),
+                  [gt(bound)],
+                ) &&
+                optional(boundField!)
+              ) {
+                // A blank optional year read (jobstart-plus-programme's
+                // post-sec-start-year-1, #298): v1 compares it as 0, which
+                // only a year failing its own rules fails, and v2 skips the
+                // rule (owner decision 3 on #287).
+                counts.blankOptional++;
+              } else if (
+                typed?.trim() === "" &&
+                typed !== "" &&
+                is.length === 0 &&
+                optional(field)
+              ) {
+                // Only spaces in an optional year: v2 reads them as no
+                // answer, where v1 runs the year's rules (parse-answer.ts,
+                // #106).
+                counts.spaces++;
               } else if (
                 bound !== undefined &&
                 bound !== bound.trim() &&
@@ -1565,6 +1679,8 @@ describe("recipe converter over the recipe files", () => {
       "jobstart-plus-programme primary-education.primary-end-year",
       "jobstart-plus-programme secondary-education.secondary-start-year",
       "jobstart-plus-programme secondary-education.secondary-end-year",
+      "jobstart-plus-programme post-secondary.post-sec-start-year-1",
+      "jobstart-plus-programme post-secondary.post-sec-end-year-1",
       "temp-teacher-application-barbados educational-record.education-start-year",
       "temp-teacher-application-barbados educational-record.education-end-year",
       "temp-teacher-application-barbados work-experience.work-start-year",
@@ -1579,14 +1695,20 @@ describe("recipe converter over the recipe files", () => {
       unreadable: ["+2015", ".5", "1e3", "2,015", "2015a", "abc"],
     });
     expect(counts).toEqual({
-      runs: 2900,
-      failed: 2588,
-      longer: 520,
-      unreadable: 696,
-      unreadableBound: 280,
+      runs: 3625,
+      failed: 3177,
+      longer: 660,
+      unreadable: 870,
+      unreadableBound: 350,
       blank: 24,
-      padded: 24,
-      twice: 198,
+      blankOptional: 6,
+      // v1's browser reading another entry's start year (#298): 20 on
+      // JobStart, 5 of them an end year the API accepts; 19 on each of temp
+      // teacher's pages, where the start year is required.
+      otherEntry: 58,
+      spaces: 29,
+      padded: 36,
+      twice: 247,
     });
   });
 

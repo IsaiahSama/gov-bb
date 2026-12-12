@@ -1384,6 +1384,7 @@ describe("convertRecipe: rules bounded by another answer", () => {
     "referenceFieldId",
   ];
   const blank = "a reference to an answer that can be blank or hidden";
+  const repeats = { behaviours: [{ type: "repeatable", min: 1, max: 3 }] };
   it.each<[string, Step[], string, (string | number)[]]>([
     [
       "a reference to another page, which v1 reads even when it's hidden",
@@ -1456,14 +1457,16 @@ describe("convertRecipe: rules bounded by another answer", () => {
       path(1),
     ],
     [
-      "a reference in a repeat",
-      [
-        page([date("start"), until()], {
-          behaviours: [{ type: "repeatable", min: 1, max: 3 }],
-        }),
-      ],
-      "a reference in a repeat",
+      "a date reference in a repeat, which no differential judges",
+      [page([date("start"), until()], repeats)],
+      "a date reference in a repeat",
       path(1),
+    ],
+    [
+      "a reference out of a repeat",
+      [page([until()], repeats), page([date("start")], { stepId: "b" })],
+      "a reference to no question on its page",
+      path(0),
     ],
   ])("refuses %s", (_, steps, construct, where) => {
     expect(() => convertRecipe(form(...steps))).toThrow(
@@ -1478,7 +1481,13 @@ describe("convertRecipe: rules bounded by another answer", () => {
   // A year (#287) reads a year: v1 shows a number bound with no error as
   // typed, which only a year shows as v2 does.
   const year = { value: "^\\d{4}$", error: "A year" };
-  const later = (start: object, end: object) =>
+  const later = (
+    start: object,
+    end: object,
+    type = "gt",
+    rest: object = {},
+    rule: object = {},
+  ) =>
     form(
       page(
         [start, end].map((validations, i) => ({
@@ -1489,10 +1498,13 @@ describe("convertRecipe: rules bounded by another answer", () => {
             validations: {
               required,
               ...validations,
-              ...(i && { gt: { referenceFieldId: "start", error: "Later" } }),
+              ...(i && {
+                [type]: { referenceFieldId: "start", error: "L", ...rule },
+              }),
             },
           },
         })),
+        rest,
       ),
     );
   it("reads a year from a year (temp-teacher-application-barbados)", () => {
@@ -1500,14 +1512,52 @@ describe("convertRecipe: rules bounded by another answer", () => {
       convertRecipe(later({ pattern: year }, { pattern: year })),
     ).not.toThrow();
   });
+  // In a repeat, v1's API and v2 read the entry's own answer (#298).
+  it("reads the entry's own year in a repeat (#298)", () => {
+    const end = convertRecipe(
+      later({ pattern: year }, { pattern: year }, "gt", repeats),
+    )
+      .definition.steps.find((s) => s.id === "dates")!
+      .elements.find((e) => e.type === "question" && e.id === "end");
+    expect(end).toMatchObject({
+      validation: expect.arrayContaining([
+        expect.objectContaining({ id: "gt", value: { answer: "start" } }),
+      ]),
+    });
+  });
+  it("refuses a repeat's first entry, which v1 reads with a targetStepId", () => {
+    expect(() =>
+      convertRecipe(
+        later({ pattern: year }, { pattern: year }, "gt", repeats, {
+          targetStepId: "dates",
+        }),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        construct: "a reference to a repeat's first entry",
+        path: [...path(1).slice(0, -2), "gt", "referenceFieldId"],
+      }),
+    );
+  });
+  // v1 counts a blank year as 0, which a lower bound passes, and v2 skips
+  // the rule (jobstart-plus-programme's post-sec-start-year-1, #298).
+  const optional = { pattern: year, required: { value: false } };
+  it.each(["gt", "min"])("reads an optional year under %s", (type) => {
+    expect(() =>
+      convertRecipe(later(optional, { pattern: year }, type)),
+    ).not.toThrow();
+  });
   it.each([
-    ["a year bounded by a number", {}, { pattern: year }],
-    ["a number bounded by a year", { pattern: year }, {}],
-  ])("refuses %s", (_, start, end) => {
-    expect(() => convertRecipe(later(start, end))).toThrow(
+    ["a year bounded by a number", {}, { pattern: year }, "gt"],
+    ["a number bounded by a year", { pattern: year }, {}, "gt"],
+    ["an optional year under lt", optional, { pattern: year }, "lt"],
+    ["an optional year under max", optional, { pattern: year }, "max"],
+    ["an optional number under gt", { required: { value: false } }, {}, "gt"],
+  ])("refuses %s", (_, start, end, type) => {
+    expect(() => convertRecipe(later(start, end, type))).toThrow(
       expect.objectContaining({
         construct: blank,
-        path: [...path(1).slice(0, -2), "gt", "referenceFieldId"],
+        path: [...path(1).slice(0, -2), type, "referenceFieldId"],
       }),
     );
   });
