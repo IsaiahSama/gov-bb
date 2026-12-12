@@ -111,8 +111,8 @@ const form = (): AnyFormDefinition =>
     ],
   });
 
-function turned(change: (block: (id: string) => LexicalNode) => void) {
-  const imported = formSchemaToLexical(form(), govbbFormEditor);
+function turned(change: (block: (id: string) => LexicalNode) => void, definition = form()) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
   const editor = createHeadlessEditor(govbbFormEditor, imported.state);
@@ -202,6 +202,107 @@ test.each(["number", "bullet"])(
     expect(exported.schema!.logic).toEqual(form().logic);
   },
 );
+
+/** Two bullet lists in place of the fixture's list, the second with items of its own items. */
+function twoLists(): AnyFormDefinition {
+  const definition = form(),
+    page = definition.steps[0]!.elements,
+    at = page.findIndex((element) => element.id === "l");
+
+  page.splice(
+    at,
+    1,
+    {
+      id: "la",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        items: [
+          { id: "a1", content: "A1" },
+          { id: "a2", content: "A2" },
+        ],
+      },
+    },
+    {
+      id: "lb",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        items: [
+          { id: "b1", content: "B1", items: [{ id: "b1-1", content: "B1.1" }] },
+          { id: "b2", content: "B2" },
+        ],
+      },
+    },
+  );
+  definition.logic![0]!.actions = [{ type: "setVisible", targets: ["p", "w"], value: false }];
+
+  return definition;
+}
+
+test("a list run that spans two lists turns both, every line of each, keeping their ids (#291)", () => {
+  let types: string[] = [];
+
+  const lines = () =>
+    $getRoot()
+      .getChildren()
+      .filter(
+        (node) =>
+          ["la", "lb"].includes($native(node).owner ?? "") && $native(node).part === "list-item",
+      );
+
+  const exported = turned(() => {
+    // Without the second list's empty introduction, the two lists touch
+    $getRoot()
+      .getChildren()
+      .find((node) => $native(node).owner === "lb" && $native(node).part === "list-content")!
+      .remove();
+    $turnInto(lines()[0]!, "number");
+    types = lines().map((line) => line.getType());
+  }, twoLists());
+
+  expect(types).toEqual(Array(5).fill("number"));
+  expect(exported.diagnostics).toEqual([]);
+
+  expect(
+    elements(exported.schema).flatMap((element) =>
+      element.id === "la" || element.id === "lb"
+        ? [
+            {
+              id: element.id,
+              kind: "kind" in element && element.kind,
+              config: "config" in element && element.config,
+            },
+          ]
+        : [],
+    ),
+  ).toEqual([
+    {
+      id: "la",
+      kind: "list",
+      config: {
+        ordered: true,
+        items: [
+          { id: "a1", content: "A1" },
+          { id: "a2", content: "A2" },
+        ],
+      },
+    },
+    {
+      id: "lb",
+      kind: "list",
+      config: {
+        ordered: true,
+        items: [
+          { id: "b1", content: "B1", items: [{ id: "b1-1", content: "B1.1" }] },
+          { id: "b2", content: "B2" },
+        ],
+      },
+    },
+  ]);
+});
 
 // A list's id is its lines', so the rule isn't dropped: export refuses it, and the author can undo
 test("a paragraph turned into a bullet takes a new id, and export reports the rule still naming the old one (#291)", () => {

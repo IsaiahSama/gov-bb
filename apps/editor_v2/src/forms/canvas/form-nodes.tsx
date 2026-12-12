@@ -898,12 +898,13 @@ export function $turnInto(node: LexicalNode, kind: string) {
     ? $formBlocks().filter((n) => run.some((line) => line.is(n)) || ($isListLine(n) && listed(n)))
     : run;
 
-  for (const intro of $formBlocks()) {
-    const { part, content } = $native(intro),
-      retyped = part === "list-content" && listed(intro) && content && retype(content);
+  if (listing)
+    for (const intro of $formBlocks()) {
+      const { part, content } = $native(intro),
+        retyped = part === "list-content" && listed(intro) && content && retype(content);
 
-    if (retyped) $setNative(intro, { content: retyped });
-  }
+      if (retyped) $setNative(intro, { content: retyped });
+    }
 
   for (const block of blocks) {
     const next = $setState(
