@@ -1436,6 +1436,8 @@ describe("recipe converter over the recipe files", () => {
       typed !== undefined &&
       NUMBER.test(typed.trim()) &&
       String(Number(typed)) !== typed.trim();
+    const shortest = (typed?: string) =>
+      longer(typed) ? String(Number(typed)) : typed;
     const unreadable = (typed?: string) =>
       !!typed?.trim() && !NUMBER.test(typed.trim());
     const WHOLE_NUMBER = "Enter a whole number, like 9";
@@ -1485,36 +1487,45 @@ describe("recipe converter over the recipe files", () => {
               const answers: Loose = {};
               if (typed !== undefined) answers[field.fieldId] = typed;
               if (bound !== undefined) answers[reference!] = bound;
-              const was = validateField(
-                field,
-                answers[field.fieldId],
-                { [page]: answers },
-                answers,
+              const v1 = (given: Loose, id: string, at = field) =>
+                validateField(at, given[id], { [page]: given }, given);
+              const asTyped = v1(answers, field.fieldId);
+              // Decision (a): v2 judges a longer form as v1 judges its
+              // shortest, so v1 is run on the shortest forms.
+              const read = longer(typed) || longer(bound);
+              const short: Loose = Object.fromEntries(
+                Object.entries(answers).map(([k, v]) => [
+                  k,
+                  shortest(v as string),
+                ]),
               );
+              const was = read ? v1(short, field.fieldId) : asTyped;
               const errors = evaluateSubmission(
                 placedForm,
                 { [page]: answers },
                 { today: "2026-10-04" },
               ).errors[page] as Record<string, string[]> | undefined;
               const is = errors?.[id] ?? [];
-              if (was.length) counts.failed++;
-              if (JSON.stringify(was) === JSON.stringify(is)) continue;
+              if (asTyped.length) counts.failed++;
+              if (same(was, is)) {
+                if (read && !same(asTyped, is)) {
+                  counts.longer++;
+                  typings.longer.add((longer(typed) ? typed : bound)!);
+                }
+                continue;
+              }
               // The rule on the year read is skipped: one message fewer,
               // and the year read fails in both.
               const skipped =
                 !!boundField &&
                 was.length === once(is).length + 1 &&
                 once(is).every((m) => was.includes(m)) &&
-                validateField(boundField!, bound, { [page]: answers }, answers)
-                  .length > 0 &&
+                v1(short, reference!, boundField).length > 0 &&
                 (errors?.[boundKey!]?.length ?? 0) > 0;
               if (same(once(is), was)) {
                 // A rule that became several shows its message once for
                 // each that fails (#160's parity run).
                 counts.twice++;
-              } else if (longer(typed) || longer(bound)) {
-                counts.longer++;
-                typings.longer.add((longer(typed) ? typed : bound)!);
               } else if (unreadable(typed) && same(is, [WHOLE_NUMBER])) {
                 // Text that isn't a number: one message, in the wording the
                 // owner chose on #112.
@@ -1570,12 +1581,12 @@ describe("recipe converter over the recipe files", () => {
     expect(counts).toEqual({
       runs: 2900,
       failed: 2588,
-      longer: 784,
-      unreadable: 552,
-      unreadableBound: 188,
-      blank: 16,
-      padded: 14,
-      twice: 188,
+      longer: 520,
+      unreadable: 696,
+      unreadableBound: 280,
+      blank: 24,
+      padded: 24,
+      twice: 198,
     });
   });
 

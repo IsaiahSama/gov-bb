@@ -431,6 +431,24 @@ describe("#116's table: each difference, and the decision behind it", () => {
     });
   });
 
+  it("a rule whose bound reads an answer that can't be read fails in v1 and is skipped in v2, where that answer shows its own error (owner decisions on #287)", () => {
+    const income =
+      rules[
+        "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)"
+      ];
+    expect(
+      messages(income, "1", { "income-frequency": "fortnightly" }),
+    ).toEqual({ v1: ["max"], v2: [] });
+    const endYear =
+      rules[
+        'text years with pattern "^[0-9]{4}$", and gt f with no error → number questions: the pattern as above, and minimum f, inclusive false, with the sentence v1 shows (jobstart-plus-programme)'
+      ];
+    expect(messages(endYear, "2020", { "primary-start-year": "abc" })).toEqual({
+      v1: ["Must be greater than abc"],
+      v2: [],
+    });
+  });
+
   it("whitespace-only text is an answer in v1 and Missing in v2 (#106, B5): exists no longer matches, and an optional question's rules don't run on it", () => {
     expect(judge(conditions["exists → not(empty(a))"], "   ")).toEqual({
       v1: true,

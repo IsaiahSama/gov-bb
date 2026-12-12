@@ -39,10 +39,12 @@ import {
  *   converted rule meets one.
  * - Bounds of minimum, maximum, equals, dateBefore and dateAfter are
  *   expressions (#107), evaluated once per run: inside a page repeat, pass
- *   the entry's resolvers in `context.entry`. A Missing bound skips its rule,
- *   as does an answer it names that can't be read (Invalid): that answer
- *   shows its own error (owner decision on #287). Any other Invalid bound,
- *   such as ÷ 0, or one of the wrong type, fails it. minAge and maxAge
+ *   the entry's resolvers in `context.entry`. A Missing bound skips its rule.
+ *   So does an Invalid one when an answer it reads, at any depth (inside
+ *   addMonths, lookup or divide too), is blank or can't be read: that answer
+ *   shows its own error (owner decisions on #287). Any other Invalid bound,
+ *   such as ÷ 0 of readable answers, or one of the wrong type, fails it.
+ *   minAge and maxAge
  *   count wholeYearsBetween(answer, today) (D6, E3).
  *
  * Dates (#113). A date question shows at most one error, as today: its
@@ -91,8 +93,9 @@ import {
  * | Date parts as numbers or digit text (#815) | text, as the v2 browser stores it | Kept: `Number()` reads both alike |
  * | GOV.UK wording for a date rule with no `error` | the rule's message: the converter writes v1's sentence | Kept (E5) |
  * | `today` in America/Barbados            | today in the form's `timeZone`      | Kept (E3): America/Barbados in converted forms |
- * | A date reference that is absent skips the rule; a blank or unreadable one fails it | a Missing bound skips, and so does an unreadable answer it names | Kept, see validation.ts note 3; the browser sends only readable dates, so the skip changes crafted requests only |
+ * | A date reference that is absent skips the rule; a blank or unreadable one fails it | the rule is skipped when any answer its bound reads, at any depth, is blank or unreadable | Kept, see validation.ts note 3; the browser sends only readable dates, so the skip changes crafted requests only |
  * | A number reference that can't be read (`Number()` gives NaN) fails the rule, its message showing the reference as typed | the rule is skipped; the reference shows its own error | Changed (owner decision on #287): "Must be greater than abc" no longer shows beside the start year's own error |
+ * | scaleBy with an answer that has no factor fails the rule | the rule is skipped: the answer isn't an option, so it is unreadable and shows its own error | Changed for crafted requests only (owner decision on #287) |
  * | offsetMonths, clamped to the end of the month | addMonths in the bound      | Kept (D7) |
  * | min, max, gt, lt with transform yearsSince (Luxon's diff) | minAge, maxAge | Kept, 29 February included (D6) |
  * | min 0 with transform daysUntil         | dateAfter today                     | Kept |
@@ -220,6 +223,14 @@ export const decimalPlaces = (n: number) => {
   const [digits, exponent = "0"] = String(n).split("e");
   return Math.max(0, (digits.split(".")[1]?.length ?? 0) - Number(exponent));
 };
+
+// The answers an expression reads, at any depth.
+const answersIn = (expression: unknown): v2.Expression[] =>
+  typeof expression !== "object" || expression === null
+    ? []
+    : "answer" in expression
+      ? [expression as v2.Expression]
+      : Object.values(expression).flatMap(answersIn);
 
 // Whether one answer, or one entry of a repeated question's, passes a rule.
 const passes = (
@@ -368,9 +379,16 @@ export const validateQuestion = (
         : rule.type === "minAge" || rule.type === "maxAge"
           ? evaluateExpression({ context: "today" }, context)
           : undefined;
-    // An answer named that can't be read shows its own error (#287).
-    const named = "value" in rule && Object(rule.value).answer !== undefined;
-    if (bound === Missing || (bound === Invalid && named)) return [];
+    // A blank or unreadable answer the bound reads shows its own error
+    // (owner decisions on #287).
+    const unread =
+      bound === Invalid &&
+      "value" in rule &&
+      answersIn(rule.value).some((read) => {
+        const answer = evaluateExpression(read, context);
+        return answer === Missing || answer === Invalid;
+      });
+    if (bound === Missing || unread) return [];
     return entries.every((entry) => passes(rule, entry, bound))
       ? []
       : [{ ruleId: rule.id, message: rule.message }];
