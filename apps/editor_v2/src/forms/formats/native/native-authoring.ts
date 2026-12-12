@@ -383,6 +383,13 @@ export function $bindNativeAuthoring(root = $getRoot()) {
             owner: shared.id,
             part: "list-item",
             listItem: { id: autoId($blockId(line), "item", "item-") },
+            // A line added to a hint's list stays in the hint with it (#321)
+            ...(owner &&
+              $native(owner).hintOwner && {
+                hintOwner: $native(owner).hintOwner,
+                // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+                hintShape: "blocks" as const,
+              }),
           });
     } else $setNative(node, { content: own() });
   }

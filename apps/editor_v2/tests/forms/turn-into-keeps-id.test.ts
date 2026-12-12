@@ -7,7 +7,7 @@ import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
-import { $native } from "../../src/forms/formats/native/native-state";
+import { $native, $setNative } from "../../src/forms/formats/native/native-state";
 import { $turnInto } from "../../src/forms/canvas/form-nodes";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
@@ -450,7 +450,7 @@ describe.each([
       expect.objectContaining({
         // A new list's id, as authoring gives it
         blockId: "list",
-        message: "This hint is text, so this list can't sit among its lines. Undo your change.",
+        message: "This hint's lines can't mix text and blocks. Undo your change.",
       }),
     ]);
   });
@@ -466,6 +466,123 @@ test("a line added to a hint of blocks stays in the hint, as a paragraph (#321)"
       { type: "content", kind: "paragraph", content: "Typed" },
     ],
   });
+});
+
+// An item added to a hint's list stays in the list, and the list in the hint (#321)
+const listHint = () => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, {
+    hint: [
+      {
+        id: "h-l",
+        type: "content",
+        kind: "list",
+        content: "Bring:",
+        config: {
+          ordered: true,
+          items: [
+            { id: "a", content: "A" },
+            { id: "b", content: "B" },
+          ],
+        },
+      },
+    ],
+  });
+
+  return definition;
+};
+
+const item = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).listItem?.id === id)!;
+
+test("an item added to a text hint turned into a list stays in the hint's list (#321)", () => {
+  const exported = turned(
+    [
+      () => $turnInto(hintLine(), "bullet"),
+      () =>
+        enterAfter(
+          $getRoot()
+            .getChildren()
+            .find((node) => node.getTextContent() === "We reply")!,
+        ),
+    ],
+    textHint(),
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).map((e) => e.id)).toEqual(elements(form()).map((e) => e.id));
+  expect(element(exported.schema, "email")).toMatchObject({
+    hint: [
+      {
+        kind: "list",
+        config: {
+          items: [
+            { id: expect.any(String), content: "We reply" },
+            { id: expect.any(String), content: "Typed" },
+          ],
+        },
+      },
+    ],
+  });
+});
+
+test("an item added to an imported hint's list stays in the hint's list (#321)", () => {
+  const exported = turned(() => enterAfter(item("b")), listHint());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).map((e) => e.id)).toEqual(elements(form()).map((e) => e.id));
+  expect(element(exported.schema, "email")).toMatchObject({
+    hint: [
+      {
+        id: "h-l",
+        content: "Bring:",
+        config: {
+          items: [
+            { id: "a", content: "A" },
+            { id: "b", content: "B" },
+            { id: expect.any(String), content: "Typed" },
+          ],
+        },
+      },
+    ],
+  });
+});
+
+test("a hint's list written outside the hint is refused by name, not dropped from the hint (#321)", () => {
+  // A line of the list that has lost its hint, so the list is written before the question
+  const exported = turned(() => $setNative(item("b"), { hintOwner: undefined }), listHint());
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "h-l",
+      message: "This list has moved out of its question's hint. Undo your change.",
+    }),
+  ]);
+});
+
+// Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
+test.each<[string, Change[], unknown]>([
+  ["one line", [], "We reply"],
+  ["two lines", [() => enterAfter(hintLine())], ["We reply", { break: true }, "Typed"]],
+])("a text hint of %s turned into text is unchanged (#321)", (_, before, hint) => {
+  const exported = turned([...before, () => $turnInto(hintLine(), "paragraph")], textHint());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toEqual({ ...element(textHint(), "email"), hint });
+});
+
+// A hint's line made a question label leaves the hint: it isn't kept as an empty hint of blocks (#321)
+test.each([
+  ["block", form, (block: (id: string) => LexicalNode) => block("email-hint")],
+  ["text", textHint, hintLine],
+])("a %s hint's line turned into a question label leaves no hint (#321)", (_, definition, line) => {
+  const exported = turned((block) => $turnInto(line(block), "question"), definition());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).not.toHaveProperty("hint");
 });
 
 // A question's id comes from its label, so the label doesn't take the paragraph's

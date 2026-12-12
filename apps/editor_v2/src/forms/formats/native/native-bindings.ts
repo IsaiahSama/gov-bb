@@ -829,11 +829,20 @@ export function serializedToNativeForm(
       // A hint is either text or blocks: Turn into made a line of a text hint a block (#321)
       const block = hints.find((n) => rawNative(n).hintShape === "blocks");
 
-      if (block && hints.some((n) => rawNative(n).hintShape !== "blocks")) {
-        const { content } = rawNative(block);
+      if (block && hints.some((n) => rawNative(n).hintShape !== "blocks"))
+        fail(
+          "This hint's lines can't mix text and blocks. Undo your change.",
+          rawNative(block).content!.id,
+        );
+
+      // A block of the hint already written elsewhere has left it: refused rather than dropped (#321)
+      const left = hints.find((n) => rawNative(n).content && consumed.has(n));
+
+      if (left) {
+        const { content } = rawNative(left);
 
         fail(
-          `This hint is text, so this ${blockNames.get(content!.kind) ?? "block"} can't sit among its lines. Undo your change.`,
+          `This ${blockNames.get(content!.kind) ?? "block"} has moved out of its question's hint. Undo your change.`,
           content!.id,
         );
       }

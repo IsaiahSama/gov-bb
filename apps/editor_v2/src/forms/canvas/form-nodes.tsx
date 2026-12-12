@@ -919,8 +919,10 @@ export function $turnInto(node: LexicalNode, kind: string) {
     // own leaves the list, with a new id.
     const { question, content, ...native } = $native(block),
       retyped = native.part !== "list-content" && content && retype(content),
-      // A hint's line, whether a block or the hint's text
-      hintOwner = native.hintOwner ?? (native.part === "hint" ? native.owner : undefined);
+      // A hint's line, whether a block or the hint's text. A text line turned into text again stays text (#321).
+      hintOwner =
+        native.hintOwner ??
+        (native.part === "hint" && into?.kind !== "paragraph" ? native.owner : undefined);
 
     if (question) {
       const { component: _, ...inline } = question;
