@@ -50,6 +50,7 @@ import {
   $nextBlock,
   $normalizePages,
   $prevBlock,
+  $run,
   $setDepth,
   $settings,
   $shareQuestionSettings,
@@ -224,8 +225,9 @@ export function plainTextBlocks(editor: LexicalEditor) {
   const $plain = () => {
     const selection = $getSelection();
 
+    // Where the selection starts, whichever way it was made (#313)
     const block = $isRangeSelection(selection)
-      ? selection.anchor.getNode().getTopLevelElement()
+      ? (selection.isBackward() ? selection.focus : selection.anchor).getNode().getTopLevelElement()
       : null;
 
     return $isRangeSelection(selection) &&
@@ -256,7 +258,16 @@ export function plainTextBlocks(editor: LexicalEditor) {
 
         if ($pasteDisclosure(selection, block, text)) return true;
 
-        if ($isPageHead(block)) return (selection.insertText(lines.join(" ")), true);
+        // Lines become options only while the selection stays among this question's options. A page heading, or a
+        // selection that runs out of the options, takes them as one line of text where the selection starts (#313)
+        const run = $isOptionNode(block) ? $run(block) : [];
+
+        if (
+          [selection.anchor, selection.focus].some(
+            (point) => !run.some((option) => option.is(point.getNode().getTopLevelElement())),
+          )
+        )
+          return (selection.insertText(lines.join(" ")), true);
         selection.insertText(lines[0] ?? "");
         let last = $withNested([block]).at(-1)!;
 
