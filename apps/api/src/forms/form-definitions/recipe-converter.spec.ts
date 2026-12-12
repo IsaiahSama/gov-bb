@@ -1821,10 +1821,10 @@ describe("recipe converter over the recipe files", () => {
                 v1(short, reference!, boundField!).length > 0 &&
                 (errors?.[boundKey!]?.length ?? 0) > 0;
               // v1 is run on the shortest form (decision (a)). Its toYear
-              // reads 4 digits or a date, and fails minYear and maxYear both
-              // on any other number. v2 drops exactly one of their messages,
-              // and the bound's when it skips a year read that is blank or
-              // isn't a number, as in the buckets below.
+              // reads 4 digits or a date, and fails each of minYear and
+              // maxYear the field has on any other number. v2 drops exactly
+              // one of their messages, and the bound's when it skips a year
+              // read that is blank or isn't a number, as in the buckets below.
               const unreadYear = () => {
                 if (
                   !yearRules(field) ||
@@ -1863,9 +1863,11 @@ describe("recipe converter over the recipe files", () => {
                 counts.unreadable++;
                 typings.unreadable.add(typed!);
               } else if (unreadYear()) {
-                // A year v1's toYear can't read: v1 fails its minYear and
-                // maxYear both, and v2 only the rules the number breaks
-                // (validation.ts note 2, #160's parity run).
+                // A year v1's toYear can't read: v1 fails each of its minYear
+                // and maxYear, and v2 only the rules the number breaks, so
+                // maxYear's "cannot be in the future" goes (or, on 10000,
+                // minYear's). Owner decisions on #116 (10 Dec) and on #309
+                // (12 Dec), validation.ts note 2.
                 counts.unreadYear++;
                 typings.unreadYear.add(typed!);
               } else if (unreadable(bound) && skipped) {

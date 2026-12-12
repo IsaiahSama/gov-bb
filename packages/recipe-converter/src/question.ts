@@ -615,8 +615,10 @@ export function convertField(
     else if (config.currentYear !== undefined) {
       // v1 reads the year when it validates (rules/date.ts), as v2's today.
       only(config, ["currentYear", "error"], path, `${type}.`);
-      if (type !== "maxYear" || htmlType !== "number" || !config.currentYear)
+      if (type !== "maxYear" || htmlType !== "number")
         refuse(`${type}.currentYear on ${htmlType}`, [...path, "currentYear"]);
+      if (!config.currentYear)
+        refuse("maxYear.currentYear false", [...path, "currentYear"]);
       // v1's sentence names the year; a message can't hold an expression.
       if (config.error === undefined)
         refuse("maxYear.currentYear with no error", path);

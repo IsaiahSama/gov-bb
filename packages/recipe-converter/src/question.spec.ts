@@ -636,7 +636,7 @@ describe("convertField: the questions.ts field table", () => {
           maxYear: { currentYear: false, error: "e" },
         },
       }),
-      "maxYear.currentYear on number",
+      "maxYear.currentYear false",
       ["validations", "maxYear", "currentYear"],
     ],
     [
