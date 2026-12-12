@@ -601,15 +601,64 @@ describe("convertField: the questions.ts field table", () => {
       ["validations", "equal"],
     ],
     [
-      "minYear on a number (#267)",
-      field("number", { validations: { minYear: { value: 1900 } } }),
-      "minYear on number",
+      "maxYear on a number with no minYear to give its integer rule a message (#309)",
+      field("number", { validations: { maxYear: { value: 2000 } } }),
+      "maxYear on a number with no minYear",
+      ["validations", "maxYear"],
+    ],
+    [
+      "minYear on text (#309)",
+      field("text", { validations: { minYear: { value: 1990 } } }),
+      "minYear on text",
       ["validations", "minYear"],
     ],
     [
-      "maxYear on a number (#267)",
-      field("number", { validations: { maxYear: { value: 2000 } } }),
-      "maxYear on number",
+      "minYear with currentYear (#309)",
+      field("number", {
+        validations: { minYear: { currentYear: true, error: "e" } },
+      }),
+      "minYear.currentYear on number",
+      ["validations", "minYear", "currentYear"],
+    ],
+    [
+      "maxYear with currentYear on a date (#309)",
+      field("date", {
+        validations: { maxYear: { currentYear: true, error: "e" } },
+      }),
+      "maxYear.currentYear on date",
+      ["validations", "maxYear", "currentYear"],
+    ],
+    [
+      "maxYear with currentYear false (#309)",
+      field("number", {
+        validations: {
+          minYear: { value: 1990 },
+          maxYear: { currentYear: false, error: "e" },
+        },
+      }),
+      "maxYear.currentYear on number",
+      ["validations", "maxYear", "currentYear"],
+    ],
+    [
+      "maxYear with currentYear and a value (#309)",
+      field("number", {
+        validations: {
+          minYear: { value: 1990 },
+          maxYear: { currentYear: true, value: 2000, error: "e" },
+        },
+      }),
+      "maxYear.value",
+      ["validations", "maxYear", "value"],
+    ],
+    [
+      "maxYear with currentYear and no error, whose sentence names the year (#309)",
+      field("number", {
+        validations: {
+          minYear: { value: 1990 },
+          maxYear: { currentYear: true },
+        },
+      }),
+      "maxYear.currentYear with no error",
       ["validations", "maxYear"],
     ],
     [
@@ -917,16 +966,79 @@ describe("convertField: 4-digit years", () => {
   );
 });
 
+// Year rules on a number (#309), beyond v1ToV2's row: a literal maxYear,
+// v1's sentences, and the year pattern's integer rule.
+describe("convertField: year rules on a number", () => {
+  const today = { context: "today" };
+  it("minYear and a literal maxYear, with v1's sentences → minimum, maximum and an integer rule, and no year bounds (#267's heads-up)", () => {
+    const v1 = field("number", {
+      validations: { minYear: { value: 1990 }, maxYear: { value: 2030 } },
+    });
+    expect(convertField(v1)).toHaveProperty("validation", [
+      {
+        id: "minYear",
+        type: "minimum",
+        message: "Year must be 1990 or later",
+        value: 1990,
+      },
+      { id: "integer", type: "integer", message: "Year must be 1990 or later" },
+      {
+        id: "maxYear",
+        type: "maximum",
+        message: "Year must be 2030 or earlier",
+        value: 2030,
+      },
+    ]);
+  });
+
+  it("a year pattern and maxYear with currentYear (temp-teacher's qualification-year) → the pattern's integer rule and bounds, and maximum year(today)", () => {
+    const v1 = field("number", {
+      validations: {
+        pattern: { value: "^\\d{4}$", error: "p" },
+        maxYear: { currentYear: true, error: "m" },
+      },
+    });
+    expect(convertField(v1)).toHaveProperty("validation", [
+      { id: "pattern", type: "integer", message: "p" },
+      { id: "pattern-min", type: "minimum", message: "p", value: 1000 },
+      { id: "pattern-max", type: "maximum", message: "p", value: 9999 },
+      {
+        id: "maxYear",
+        type: "maximum",
+        message: "m",
+        value: { op: "year", args: [today] },
+      },
+    ]);
+  });
+
+  it("a year pattern and minYear → the pattern's integer rule only", () => {
+    const v1 = field("number", {
+      validations: {
+        pattern: { value: "^\\d{4}$", error: "p" },
+        minYear: { value: 1990, error: "n" },
+      },
+    });
+    expect(convertField(v1)).toHaveProperty(
+      "validation",
+      [
+        ["pattern", "integer"],
+        ["pattern-min", "minimum"],
+        ["pattern-max", "maximum"],
+        ["minYear", "minimum"],
+      ].map(([id, type]) => expect.objectContaining({ id, type })),
+    );
+  });
+});
+
 // The rule rows of form-runtime's parity table (#116). S1 converts the
 // literal-bound ones, S2 money-bds's two-decimals pattern (#262), and S6
-// the rules bounded by another answer or a transform (#266), and 4-digit
-// years (#287). Refused: the other number pattern, which no v2 rules judge
-// as v1 judges the text typed (question.ts), and scaleBy and the number
-// years, which #267 converts.
+// the rules bounded by another answer or a transform (#266), 4-digit
+// years (#287), and year rules on a number (#309). Refused: the other
+// number pattern, which no v2 rules judge as v1 judges the text typed
+// (question.ts), and scaleBy, which later siblings under #29 convert.
 const LATER = new Set([
   'pattern "^\\d+$" on a number → integer (nhc-rental-application\'s occupant-age)',
   "max v with scaleBy → maximum divide(v, lookup(f, factors, fallback 0)) (nhc-rental-application)",
-  "minYear n and maxYear with currentYear on a number → minimum n, maximum year(today), and an integer rule with minYear's message (apply-to-the-barbados-youthadvance-corps)",
 ]);
 
 describe("convertField: v1ToV2's rule rows", () => {
