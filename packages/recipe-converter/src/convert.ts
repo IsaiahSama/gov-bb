@@ -6,11 +6,13 @@ import {
   type Behaviour,
   type Condition,
   type ConditionalMarkdown,
+  type FieldOverrides,
   type Primitive,
   type ServiceContractRecipe,
   type ValidationConfig,
 } from "@govtech-bb/form-types";
 import {
+  REGISTRY_BLOCKS,
   REGISTRY_COMPONENTS,
   REGISTRY_COMPONENTS_V2,
 } from "@govtech-bb/registry";
@@ -45,7 +47,8 @@ import { componentRef } from "./ref";
  * and content.ts); processors and catchment routing (S3, #263, see
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
  * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
- * another answer or a date's age or lead time (S6, #266, see question.ts).
+ * another answer or a date's age or lead time (S6, #266, see question.ts);
+ * blocks (#306).
  * Every other construct is refused at its path, so a recipe is converted
  * whole or not at all; a later slice (#267) takes the rest.
  *
@@ -54,6 +57,9 @@ import { componentRef } from "./ref";
  *   `show-<first target>`, shows the targets on a page that share its
  *   conditions, ANDed (`all`) when there are several. An `optionalIf` is a
  *   rule `optional-<id>` setting `required: false`.
+ * - Blocks: as v1's hydrate-form, a `blocks/*` ref is its children, in
+ *   order, each a ref to its own component carrying the overrides the
+ *   block's ref holds under the child's field id (v1 ignores any other).
  * - Repeats: `repeatable` is the page's `repeat`, its `addAnotherLabel`
  *   `addLabel` ("Add another?" when it has none, as v1 shows) and its
  *   `instanceLabel` `itemLabel`; `fieldArray` is the question's (question.ts).
@@ -250,17 +256,17 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   };
 
   // One v1 element: its field as placement reads it, what it became, and
-  // where its behaviours sit.
+  // where its behaviours sit. `at2` is where its overrides sit.
   type Converted = { field: Placed; elements: v2.Element[]; at: Path };
   const element = (
     { stepId }: { stepId: string },
     item: { ref: string; overrides?: unknown },
     at: Path,
+    at2: Path = [...at, "overrides"],
   ): Converted => {
     only(item, ["ref", "overrides"], at);
     const overrides = (item.overrides ?? {}) as Record<string, unknown>;
     const ref = item.ref as `components/${string}`;
-    const at2 = [...at, "overrides"];
     if (ref === "components/content") {
       const { behaviours, ...rest } = overrides;
       // Content ignores `ui.indent` (rich-text.ts), so it places nothing.
@@ -290,7 +296,7 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     const { fieldId } = field;
     // Keys for a field id on two steps are #7's (#267).
     if ((fieldSteps.get(fieldId) ?? stepId) !== stepId)
-      refuse("field id on two steps", [...at, "overrides", "fieldId"]);
+      refuse("field id on two steps", [...at2, "fieldId"]);
     fieldSteps.set(fieldId, stepId);
 
     // A rule's reference reads a question on this page (below).
@@ -436,9 +442,29 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
             elements: body,
           };
     }
-    const converted = step.elements.map((item, j) =>
-      element(step, item, [...at, "elements", j]),
-    );
+    const converted = step.elements.flatMap((item, j) => {
+      const path = [...at, "elements", j];
+      if (!item.ref.startsWith("blocks/")) return [element(step, item, path)];
+      const block = REGISTRY_BLOCKS[item.ref as `blocks/${string}`];
+      if (!block) return refuse(item.ref, [...path, "ref"]);
+      only(item, ["ref", "overrides"], path);
+      const overrides = (item.overrides ?? {}) as Record<
+        string,
+        FieldOverrides | undefined
+      >;
+      return block.elements.map((child) => {
+        const ref = `components/${child.fieldId}` as const;
+        // The child is the registry's component, so its field is v1's.
+        if (REGISTRY_COMPONENTS[ref] !== child)
+          refuse(`${item.ref} child ${child.fieldId}`, [...path, "ref"]);
+        const own = overrides[child.fieldId];
+        return element(step, { ref, ...(own && { overrides: own }) }, path, [
+          ...path,
+          "overrides",
+          child.fieldId,
+        ]);
+      });
+    });
     const fields = converted.map(({ field }) => field);
     // A rule bounded by another answer (#266) reads one of the same kind on
     // its page, required and shown whenever the rule's question is. v1
