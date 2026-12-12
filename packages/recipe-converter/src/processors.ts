@@ -52,6 +52,9 @@ type Config = Record<string, unknown>;
 
 // #9's receipt fixes, by form: the receipt's v1 path and the one it reads
 // in v2, or null where the form asks no email and the receipt is dropped.
+// #9 fixed a path naming no question, so a fix applies only while it names
+// none: once the form asks that question, v1 sends the receipt there, and
+// so does v2.
 const RECEIPTS: Readonly<Record<string, { from: string; to: string | null }>> =
   {
     "bssee-form-b-defer-examination": {
@@ -221,7 +224,12 @@ export function convertProcessors(
     };
   };
 
-  const receipt = RECEIPTS[recipe.formId];
+  // Only while v1's path names no question, as #9 found it.
+  const fix = RECEIPTS[recipe.formId];
+  const receipt =
+    fix && !ids.some((e) => `${e.stepId}.${e.fieldId}` === fix.from)
+      ? fix
+      : undefined;
   const processors = (recipe.processors ?? []).flatMap((processor, i) => {
     const at = ["processors", i];
     only(processor, ["type", "config"], at);

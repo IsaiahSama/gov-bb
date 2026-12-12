@@ -168,6 +168,19 @@ describe("convertProcessors", () => {
         config: { recipient: { answer: "details-email" }, subject: "Received" },
       });
       expect(() => convert(from, "f")).toThrow("path naming no question");
+      // Once the path names a question, the receipt goes there, as v1
+      // sends it.
+      const [stepId, fieldId] = from.split(".");
+      map.push({
+        stepId,
+        fieldId,
+        id: "v1-receipt",
+        key: fieldId,
+      } as IdMapEntry);
+      expect(convert(from)[0]).toEqual({
+        type: "email",
+        config: { recipient: { answer: "v1-receipt" }, subject: "Received" },
+      });
     },
   );
 
