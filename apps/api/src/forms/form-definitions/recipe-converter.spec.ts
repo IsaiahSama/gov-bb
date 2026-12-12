@@ -276,10 +276,10 @@ function nesting(
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct a sibling of #306 under #29 converts: a field
-    // id on two steps (#307), an email to a field that isn't on the step
-    // named (#308), a year rule on a number (#309), a list in a one-option
-    // checkbox's label (#294), a rule bounded by an answer on another page
-    // (#310) or scaled (#311), or an upload with no file types (#312).
+    // id on two steps (#307), a year rule on a number (#309), a list in a
+    // one-option checkbox's label (#294), a rule bounded by an answer on
+    // another page (#310) or scaled (#311), or an upload with no file types
+    // (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -298,9 +298,11 @@ describe("recipe converter over the recipe files", () => {
       "apply-to-use-a-public-area",
       "barbados-secondary-entrance-exam-choice",
       "bssee-form-a-pupil-under-11-request",
+      "bssee-form-b-defer-examination",
       "camp-director-application",
       "cape-exam-registration-2024",
       "chat-feedback",
+      "community-elder-care-programme-application",
       "csec-private-candidate-registration",
       "cyber-security-training",
       "digital-media-training-programme-application",
@@ -334,6 +336,7 @@ describe("recipe converter over the recipe files", () => {
       "request-a-fire-service-inspection",
       "request-a-presidential-visit-for-a-centenarian",
       "request-an-environmental-health-officer",
+      "request-assistance-transportation-disabilities",
       "reserve-society-name",
       "school-registration-fee",
       "school-uniform-grant-barbados",
@@ -519,7 +522,7 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 92, cams: 20, "routed cams": 13 });
+    expect(kinds).toEqual({ email: 94, cams: 20, "routed cams": 13 });
     // A question whose id is its page's id is renamed (#31), as is
     // driver-licence-renewal's `address`, from a block (#306).
     const renamed = parts.flatMap((part) =>

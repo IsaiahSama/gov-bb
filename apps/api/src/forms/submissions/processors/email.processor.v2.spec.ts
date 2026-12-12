@@ -575,24 +575,27 @@ describe("the textbook grant's emails go where v1 sends them", () => {
     expect(v2.validateDefinition(source, REGISTRY_COMPONENTS_V2)).toEqual([]);
   });
 
-  it.each([
-    ...Object.entries(SCHOOL_EMAILS),
-    ["not-listed", SCHOOL_EMAIL_FALLBACK],
-  ])("for %s, sends the school's email to %s", async (key, address) => {
+  /** Sends the three emails under v1 and v2 for these school answers, and
+   *  expects the school's to go to `address` under both. */
+  async function sendsSchoolEmail(
+    school: Record<string, string>,
+    address: string,
+    form = definition,
+  ) {
     const values: SubmissionValues = {
       "applicant-details": { "applicant-email": "jane@example.com" },
-      "school-details": { "child-school": key },
+      "school-details": school,
     };
     // v1: the listener resolves the recipe's json-logic, then each entry
     // sends.
     const v1 = expressions.resolveProcessors(v1Processors, { values });
     // v2: the listener evaluates the stored submission's expressions.
-    const stored = await submitV2(definition, values, {
+    const stored = await submitV2(form, values, {
       processors: processors as never,
     });
     const v2Resolved = expressions.resolveProcessorsV2(
       stored.processors,
-      readBackV2(definition, stored).context,
+      readBackV2(form, stored).context,
     );
     expect(v2Resolved.filter((p) => p instanceof Error)).toEqual([]);
 
@@ -619,5 +622,22 @@ describe("the textbook grant's emails go where v1 sends them", () => {
       { to: [[address]], templates: [SUMMARY] },
       { to: [["default-inbox@govtech.bb"]], templates: [SUMMARY] },
     ]);
+  }
+
+  it.each([
+    ...Object.entries(SCHOOL_EMAILS),
+    ["not-listed", SCHOOL_EMAIL_FALLBACK],
+  ])("for %s, sends the school's email to %s", (key, address) =>
+    sendsSchoolEmail({ "child-school": key }, address),
+  );
+
+  // v1 looks up "undefined", v2 the coalesce's "": neither is a school.
+  // The school is optional here, so v2's pipeline takes the blank answer.
+  it("with no school answered, sends the school's email to the fallback", () => {
+    const optional = structuredClone(definition);
+    Object.assign(optional.steps[1].elements[0], {
+      required: { value: false },
+    });
+    return sendsSchoolEmail({}, SCHOOL_EMAIL_FALLBACK, optional);
   });
 });

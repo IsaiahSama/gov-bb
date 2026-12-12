@@ -108,6 +108,82 @@ describe("convertProcessors", () => {
     ]);
   });
 
+  // Owner decision on #9: each receipt goes to the email the form asks, or
+  // is dropped where it asks none. Only that form's receipt path moves.
+  it.each([
+    [
+      "community-elder-care-programme-application",
+      "recipient-details.email",
+      [["address-and-contact", "email", "email"]],
+      [{ answer: "email" }],
+    ],
+    [
+      "request-assistance-transportation-disabilities",
+      "applicant-details.applicant-email",
+      [
+        ["next-of-kin-contact-information", "email", "kin-email"],
+        ["applicant-contact-information", "email", "email"],
+      ],
+      [{ answer: "email" }],
+    ],
+    [
+      "bssee-form-b-defer-examination",
+      "parent-guardian-information.guardian-email",
+      [],
+      [],
+    ],
+  ])(
+    "applies #9's receipt fix to %s",
+    (formId, from, questions, recipients) => {
+      const map = [...questions, ["details", "email", "details-email"]].map(
+        ([stepId, fieldId, id]) => ({ stepId, fieldId, id, key: fieldId }),
+      ) as IdMapEntry[];
+      const convert = (recipientField: string, id = formId) =>
+        convertProcessors(
+          {
+            formId: id,
+            title: "F",
+            steps: [],
+            processors: [
+              email({ recipientField, subject: "Received" }),
+              email({ recipientField: "config.mdaEmail" }),
+            ],
+          } as never,
+          map,
+        );
+      expect(convert(from)).toEqual([
+        ...recipients.map((recipient) => ({
+          type: "email",
+          config: { recipient, subject: "Received" },
+        })),
+        {
+          type: "email",
+          config: { recipient: { context: "departmentEmail" } },
+        },
+      ]);
+      // Another receipt path on the form, and the path on another form, as
+      // any other.
+      expect(convert("details.email")[0]).toEqual({
+        type: "email",
+        config: { recipient: { answer: "details-email" }, subject: "Received" },
+      });
+      expect(() => convert(from, "f")).toThrow("path naming no question");
+      // Once the path names a question, the receipt goes there, as v1
+      // sends it.
+      const [stepId, fieldId] = from.split(".");
+      map.push({
+        stepId,
+        fieldId,
+        id: "v1-receipt",
+        key: fieldId,
+      } as IdMapEntry);
+      expect(convert(from)[0]).toEqual({
+        type: "email",
+        config: { recipient: { answer: "v1-receipt" }, subject: "Received" },
+      });
+    },
+  );
+
   it("converts a mapped webhook to the CAMS connector, with the form's catchment routing", () => {
     expect(
       converted({
