@@ -109,11 +109,19 @@ describe("v2 confirmation contexts", () => {
       },
       content: "Mass events",
     },
+    // Kept exactly as written: a trailing slash, a query and a fragment.
+    { link: { context: "landingUrl", path: "/x/" }, content: "x" },
+    { link: { context: "landingUrl", path: "/q?x=1#a" }, content: "x" },
   ])("accepts %j", (inline) => ok(v2.richTextSchema)([inline]));
 
   it.each([
     // The path is appended to the landing origin, so it starts at its root.
     { link: { context: "landingUrl", path: "business-trade" }, content: "x" },
+    // A space fails SAFE_LINK_PATTERN once resolved, so the link would
+    // vanish. A leading `//` reads as another host, which editor_v2 (#289)
+    // doesn't treat as a landing-site link.
+    { link: { context: "landingUrl", path: "/a b" }, content: "x" },
+    { link: { context: "landingUrl", path: "//x" }, content: "x" },
     { link: { context: "landingUrl" }, content: "x" },
     { link: { context: "polyclinic", path: "/x" }, content: "x" },
   ])("rejects %j", (inline) => bad(v2.richTextSchema)([inline]));
