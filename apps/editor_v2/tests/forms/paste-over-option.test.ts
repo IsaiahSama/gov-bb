@@ -8,6 +8,8 @@ import {
   $isElementNode,
   $isTextNode,
   $setSelection,
+  FORMAT_TEXT_COMMAND,
+  INSERT_LINE_BREAK_COMMAND,
   PASTE_COMMAND,
   type LexicalNode,
 } from "lexical";
@@ -121,10 +123,10 @@ const $point = ([block, offset]: End) => {
 };
 
 /**
- * Select the text between two points, as dragged forwards or backwards, and paste a clipboard over it as the browser
- * sends it, on the canvas with its behaviours and rich text. What then exports.
+ * Select the text between two points, as dragged forwards or backwards, and make a change over it, on the canvas with
+ * its behaviours and rich text. What then exports.
  */
-function pasted(start: End, end: End, data: Record<string, string>, backward: boolean) {
+function edited(start: End, end: End, backward: boolean, change: () => void) {
   const imported = formSchemaToLexical(form(), govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
@@ -148,20 +150,7 @@ function pasted(start: End, end: End, data: Record<string, string>, backward: bo
       },
       { discrete: true },
     );
-    editor.update(
-      () =>
-        $getEditor().dispatchCommand(
-          PASTE_COMMAND,
-          // SAFETY: a ClipboardEvent as far as Lexical's paste reads it
-          new FakeClipboardEvent({
-            getData: (type: string) => data[type] ?? "",
-            types: Object.keys(data),
-            files: [],
-            items: [],
-          }) as ClipboardEvent,
-        ),
-      { discrete: true },
-    );
+    editor.update(change, { discrete: true });
 
     return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
   } finally {
@@ -170,6 +159,19 @@ function pasted(start: End, end: End, data: Record<string, string>, backward: bo
     root.remove();
   }
 }
+
+/** Paste a clipboard as the browser sends it. */
+const $paste = (data: Record<string, string>) => () =>
+  $getEditor().dispatchCommand(
+    PASTE_COMMAND,
+    // SAFETY: a ClipboardEvent as far as Lexical's paste reads it
+    new FakeClipboardEvent({
+      getData: (type: string) => data[type] ?? "",
+      types: Object.keys(data),
+      files: [],
+      items: [],
+    }) as ClipboardEvent,
+  );
 
 const clipboards = {
   "one HTML paragraph": { "text/html": "<p>Alpha</p>", "text/plain": "Alpha" },
@@ -249,10 +251,17 @@ const cases: [string, End, End, Clipboard, [unknown, string][], string[]][] = [
   ]),
 ];
 
-test.each(cases.flatMap((row) => [false, true].map((backward) => [...row, backward] as const)))(
-  "a paste over a selection that starts in an option's label and ends %s: %s (backwards: %s) (#313)",
+test.each(
+  cases.flatMap(([ends, ...row]) =>
+    [false, true].map(
+      (backward) =>
+        [`${ends}, ${row[2]}, ${backward ? "backwards" : "forwards"}`, ...row, backward] as const,
+    ),
+  ),
+)(
+  "a paste over a selection that starts in an option's label and ends %s (#313)",
   (_, start, end, clipboard, options, ids, backward) => {
-    const { schema, diagnostics } = pasted(start, end, clipboards[clipboard], backward);
+    const { schema, diagnostics } = edited(start, end, backward, $paste(clipboards[clipboard]));
     const elements = schema!.steps[0]!.elements;
     const radio = elements[0]!;
 
@@ -274,5 +283,28 @@ test.each(cases.flatMap((row) => [false, true].map((backward) => [...row, backwa
       ),
     );
     expect(schema!.logic).toEqual(logic);
+  },
+);
+
+test.each([
+  ["bold", () => $getEditor().dispatchCommand(FORMAT_TEXT_COMMAND, "bold")],
+  ["Shift+Enter", () => $getEditor().dispatchCommand(INSERT_LINE_BREAK_COMMAND, false)],
+] as const)(
+  "%s over a selection that starts in an option's label and ends past the question does nothing, either way (#313)",
+  (_, change) => {
+    const unchanged = edited([option("one"), 1], [content("after"), 2], false, () => {});
+
+    for (const backward of [false, true]) {
+      const { schema, diagnostics } = edited(
+        [option("one"), 1],
+        [content("after"), 2],
+        backward,
+        change,
+      );
+
+      expect(diagnostics).toEqual([]);
+      // Plain labels and text: nothing turned bold, and no option or block removed
+      expect(schema).toEqual(unchanged.schema);
+    }
   },
 );

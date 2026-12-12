@@ -67,8 +67,9 @@ export function $exitDisclosure(block: ElementNode): boolean {
 export function $disclosureSelection() {
   const selection = $getSelection();
 
+  // Where the selection starts, whichever way it was made (#313)
   const block = $isRangeSelection(selection)
-    ? selection.anchor.getNode().getTopLevelElement()
+    ? (selection.isBackward() ? selection.focus : selection.anchor).getNode().getTopLevelElement()
     : null;
 
   return $isRangeSelection(selection) && $isShowHideNode(block) ? { selection, block } : null;

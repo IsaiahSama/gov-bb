@@ -220,7 +220,10 @@ export function registerFormDeleteBehavior(editor: LexicalEditor) {
   );
 }
 
-/** Option labels are plain text. Multiline paste creates separate options and folds long lists. */
+/**
+ * Option labels are plain text. A multiline paste among one question's options creates separate options and folds long
+ * lists; one that runs out of the options pastes as one line of text.
+ */
 export function plainTextBlocks(editor: LexicalEditor) {
   const $plain = () => {
     const selection = $getSelection();
