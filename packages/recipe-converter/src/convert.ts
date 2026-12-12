@@ -48,7 +48,8 @@ import { componentRef } from "./ref";
  * processors.ts); behaviours as logic rules, and `layout.under` (S4, #264,
  * see logic.ts); repeats and conditional text (S5, #265); rules bounded by
  * another answer or a date's age or lead time (S6, #266, see question.ts);
- * blocks (#306); a field id on two steps (#307); a scaled max (#311).
+ * blocks (#306); a field id on two steps (#307); a scaled max (#311); a
+ * bound on another page's answer (#310).
  * Every other construct is refused at its path, so a recipe is converted
  * whole or not at all; a later slice (#267) takes the rest.
  *
@@ -64,9 +65,9 @@ import { componentRef } from "./ref";
  *   `addLabel` ("Add another?" when it has none, as v1 shows) and its
  *   `instanceLabel` `itemLabel`; `fieldArray` is the question's (question.ts).
  *   A repeating page's own rules run per entry (`scope`), reading a
- *   question outside it with `scope: "form"`. Refused: a condition naming a
- *   repeating step (v1 reads its first entry), or reading a repeat's
- *   question from outside it (v1 reads nothing there).
+ *   question outside it with `scope: "form"`, as a rule's bound does (#310).
+ *   Refused: a condition naming a repeating step (v1 reads its first entry),
+ *   or reading a repeat's question from outside it (v1 reads nothing there).
  * - Conditional text: each `conditionalTitle`, `conditionalLabel` and
  *   `conditionalHint` entry is a rule `<title|label|hint>-<target>-<n>`,
  *   written last entry first, so v2's last match is v1's first match. The
@@ -237,6 +238,8 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
   const unscoped: [string, Path][] = [];
   const pending: Pending[] = [];
   const repeats = new Set<string>();
+  // Each questions page's fields, and whether a condition can hide it.
+  const pages = new Map<string, { fields: Placed[]; hidden: boolean }>();
   // The confirmation page's passages.
   let confirmation:
     | (ReturnType<typeof confirmationBlocks> & {
@@ -319,8 +322,16 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     const steps = fieldSteps.get(fieldId) ?? [];
     if (!steps.includes(stepId)) fieldSteps.set(fieldId, [...steps, stepId]);
 
-    // A rule's reference reads a question on this page (below).
-    let question = convertField(field, at2, (id) => idOf(stepId, id));
+    // A rule's reference reads a question on this page, or on an earlier
+    // page that doesn't repeat, from a repeat with `scope: "form"` (below).
+    let question = convertField(
+      field,
+      at2,
+      ({ referenceFieldId: id, targetStepId: there = stepId }) => ({
+        answer: idOf(there, id!),
+        ...(there !== stepId && repeats.has(stepId) && { scope: "form" }),
+      }),
+    );
     if (question.kind === "number" && MONEY[recipe.formId]?.includes(fieldId))
       question = { ...question, config: { ...question.config, step: 0.01 } };
     const id = idOf(stepId, fieldId);
@@ -493,7 +504,9 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
     // year: v1 counts a blank one as 0, which every year passes. In a repeat,
     // v1's API and v2 read the entry's own answer; v1's browser reads another
     // entry's when the answer was never typed, which the owner accepted v2
-    // fixing (#298, validation.ts note 3).
+    // fixing (#298, validation.ts note 3). Or, through a targetStepId, one on
+    // an earlier page that doesn't repeat, required and always shown (#310):
+    // every entry of a repeat reads that one answer, as in v1.
     for (const { field, at } of converted)
       for (const [type, config] of Object.entries(
         (field as Primitive).validations ?? {},
@@ -519,28 +532,36 @@ export function convertRecipe(recipe: ServiceContractRecipe): Conversion {
         if (config?.referenceFieldId === undefined) continue;
         const id = config.referenceFieldId;
         const path = [...at, "validations", type, "referenceFieldId"];
-        const bound = fields.find((f) => f.fieldId === id) as Primitive;
-        if (!bound || (config.targetStepId ?? stepId) !== stepId)
-          refuse("a reference to no question on its page", path);
+        // Another page: an earlier one, as v1 reads it through targetStepId
+        // (#310). It must be shown whenever the form is.
+        const there = config.targetStepId ?? stepId;
+        const away = there === stepId ? undefined : pages.get(there);
+        const bound = (there === stepId ? fields : (away?.fields ?? [])).find(
+          (f) => f.fieldId === id,
+        ) as Primitive;
+        if (!bound) refuse("a reference to no question on its page", path);
         if (config.targetStepId === undefined) unscoped.push([id, path]);
         // With a targetStepId, v1 reads the repeat's first entry
         // (resolve-reference.ts).
-        if (repeat && config.targetStepId !== undefined)
+        if (repeats.has(there) && config.targetStepId !== undefined)
           refuse("a reference to a repeat's first entry", path);
         // No differential judges a date in a repeat yet, and no recipe has one.
         if (repeat && field.htmlType === "date")
           refuse("a date reference in a repeat", path);
         const required = bound.validations?.required;
-        const optional = isYear(bound) && (type === "gt" || type === "min");
+        const optional =
+          !away && isYear(bound) && (type === "gt" || type === "min");
         if (
           bound.htmlType !== field.htmlType ||
           isYear(bound) !== isYear(field as Primitive) ||
           apart(bound, field) ||
+          (away && (away.hidden || !!bound.behaviours?.length)) ||
           // Also refuses a hidden field: convertField refuses it required.
           (!optional && (!required || required.value === false))
         )
           refuse("a reference to an answer that can be blank or hidden", path);
       }
+    pages.set(stepId, { fields, hidden });
     const elements = [
       ...body,
       ...converted.flatMap(({ field, elements, at }) => {

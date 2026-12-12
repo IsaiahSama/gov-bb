@@ -278,8 +278,8 @@ function nesting(
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct a sibling of #309 under #29 converts: a list
-    // in a one-option checkbox's label (#294), a rule bounded by an answer
-    // on another page (#310), or an upload with no file types (#312).
+    // in a one-option checkbox's label (#294), or an upload with no file
+    // types (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -290,6 +290,7 @@ describe("recipe converter over the recipe files", () => {
       "apply-for-hair-salon-licence",
       "apply-for-hairdresser-licence",
       "apply-for-hotel-licence",
+      "apply-for-lodging-barracks-licence",
       "apply-for-offensive-matter-licence",
       "apply-for-offensive-waste-licence",
       "apply-for-restaurant-licence",
@@ -598,7 +599,9 @@ describe("recipe converter over the recipe files", () => {
     // (#307). Year rules on a number (#309): youthadvance adds a receipt and
     // a cams, and temp teacher two receipts. nhc-rental-application, now
     // whole, adds its two emails (#311): email 102 to 104.
-    expect(kinds).toEqual({ email: 104, cams: 21, "routed cams": 13 });
+    // apply-for-lodging-barracks-licence, now whole, adds its email and its
+    // routed cams (#310): email 105, routed cams 14.
+    expect(kinds).toEqual({ email: 105, cams: 21, "routed cams": 14 });
     // A question whose id is its page's id is renamed (#31), as is
     // driver-licence-renewal's `address`, from a block (#306), and one whose
     // field id is on an earlier step becomes `${stepId}-${fieldId}` (#307).
@@ -856,7 +859,9 @@ describe("recipe converter over the recipe files", () => {
     // add 19, 4 of them under an option. nhc-rental-application's income
     // page, the pages that read it, its other occupants and its uploads add
     // 46 (#311): page 2459 to 2504, opt 288 to 289.
-    expect(counts).toEqual({ page: 2504, opt: 289, sh: 17, indent: 3 });
+    // apply-for-lodging-barracks-licence's room-sizes page adds its 8 (#310):
+    // page 2512.
+    expect(counts).toEqual({ page: 2512, opt: 289, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -1145,13 +1150,17 @@ describe("recipe converter over the recipe files", () => {
     // rules, conditional labels and hints, and entries, which moves every
     // later part's draws too (#311): rules 412 to 436 (its 24), texts 1898
     // to 2422, entries 15665 to 15985 and limits 1247 to 1254.
+    // apply-for-lodging-barracks-licence's part gains its room-sizes repeat,
+    // with its 2 rules showing the metres and the feet, and its entries,
+    // which moves every later part's draws (#310): rules 438, entries 17035,
+    // texts 2420 and limits 1246.
     expect(counts).toEqual({
       parts: 55,
-      rules: 436,
+      rules: 438,
       runs: 11000,
-      entries: 15985,
-      texts: 2422,
-      limits: 1254,
+      entries: 17035,
+      texts: 2420,
+      limits: 1246,
     });
   }, 120_000);
 
@@ -2185,6 +2194,214 @@ describe("recipe converter over the recipe files", () => {
       crafted: 48,
       longer: 4,
       negative: 2,
+    });
+  });
+
+  // apply-for-lodging-barracks-licence (#310): each room size's count is at
+  // most the property's number of rooms, a `max` on another page's answer
+  // that v1 reads through targetStepId (resolve-reference.ts) and v2 with
+  // scope "form". Every count typed is an entry of one submission, so each
+  // entry is judged alone against the one answer, as both do: neither adds
+  // the entries up. v1 runs as the API runs it (submission-pipeline.service:
+  // the raw answers, and the entry's as the step's) and as the browser does
+  // (each entry its own step, a blank number held as undefined). Only the
+  // differences decided are allowed, each counted on its own.
+  it("judges apply-for-lodging-barracks-licence's rooms of each size as v1 does", () => {
+    const recipe = recipes.find(
+      ({ formId }) => formId === "apply-for-lodging-barracks-licence",
+    )!;
+    const placedForm = placeRefs(
+      convertRecipe(recipe).definition,
+      REGISTRY_COMPONENTS_V2,
+    );
+    const hydrated = hydrateForm(recipe);
+    const PROPERTY = "property-details";
+    const ROOMS = "property-number-of-rooms";
+    const SIZES = "room-sizes";
+    const COUNT = "rooms-of-this-size";
+    const stepOf = (stepId: string) =>
+      hydrated.steps.find((step) => step.stepId === stepId)!;
+    const field = stepOf(SIZES).elements.find((f) => f.fieldId === COUNT)!;
+    const max = field.validations!.max!;
+    const MESSAGE =
+      "This cannot be more than the number of rooms at the property";
+    expect(max).toEqual({
+      error: MESSAGE,
+      referenceFieldId: ROOMS,
+      targetStepId: PROPERTY,
+    });
+    // The answer read is always shown: its page and it have no condition.
+    const rooms = stepOf(PROPERTY).elements.find((f) => f.fieldId === ROOMS)!;
+    expect(stepOf(PROPERTY).behaviours ?? []).toEqual([]);
+    expect([rooms.behaviours ?? [], rooms.isHidden]).toEqual([[], undefined]);
+
+    const NUMBER = /^-?\d+(\.\d+)?$/;
+    const unreadable = (typed?: string) =>
+      !!typed?.trim() && !NUMBER.test(typed.trim());
+    const same = (a: string[], b: string[]) =>
+      JSON.stringify(a) === JSON.stringify(b);
+    // The property's rooms as typed; NO_PAGE sends no property page at all.
+    const NO_PAGE = "no page";
+    const BOUNDS = [
+      ...[NO_PAGE, undefined, "", " ", "0", "1", "5", "5.0", " 5 "],
+      ...["05", "5.5", "abc", "1e1"],
+    ];
+    const TYPED = [
+      ...[undefined, "", " ", "0", "1", "4", "5", "5.0", " 5 ", "6"],
+      ...["5.5", "10", "11", "abc", "1e1"],
+    ];
+    const differences: string[] = [];
+    const typings = { unreadable: new Set<string>() };
+    const counts = {
+      runs: 0,
+      failed: 0,
+      unreadable: 0,
+      blank: 0,
+      unreadableBound: 0,
+      max: 0,
+      browserBlank: 0,
+    };
+    for (const bound of BOUNDS) {
+      const property: Loose = bound === undefined ? {} : { [ROOMS]: bound };
+      const entries = TYPED.map((typed): Loose =>
+        typed === undefined ? {} : { [COUNT]: typed },
+      );
+      const submission: Loose = {
+        ...(bound !== NO_PAGE && { [PROPERTY]: property }),
+        [SIZES]: entries,
+      };
+      // It is never hidden, in either.
+      expect(
+        evaluateFormConditions(hydrated, submission as never)
+          .hiddenFieldsByInstance.get(PROPERTY)?.[0]
+          ?.has(ROOMS) ?? false,
+      ).toBe(false);
+      const logic = evaluateLogic(placedForm, submission as never);
+      expect([logic.visible[PROPERTY], logic.visible[ROOMS]]).toEqual([
+        true,
+        true,
+      ]);
+      const errors = evaluateSubmission(placedForm, submission as never, {
+        today: "2026-10-04",
+      }).errors as Record<
+        string,
+        | (Record<string, string[]> & {
+            instances?: Record<string, string[]>[];
+          })
+        | undefined
+      >;
+      // The browser's steps: `room-sizes`, `room-sizes~1`, …, and the
+      // property page as the form holds it.
+      const held = (values: Loose) =>
+        Object.fromEntries(
+          Object.entries(values).map(([k, v]) => [
+            k,
+            typeof v === "string" && !v.trim() ? undefined : v,
+          ]),
+        );
+      const browserValues: Loose = {
+        ...(bound !== NO_PAGE && { [PROPERTY]: held(property) }),
+        ...Object.fromEntries(
+          entries.map((e, i) => [i ? `${SIZES}~${i}` : SIZES, held(e)]),
+        ),
+      };
+      entries.forEach((entry, i) => {
+        counts.runs++;
+        const typed = TYPED[i];
+        const was = validateField(
+          field,
+          entry[COUNT],
+          submission as never,
+          entry,
+        );
+        const browser = validateField(
+          field,
+          held(entry)[COUNT],
+          browserValues as never,
+          held(entry),
+        );
+        const is = errors[SIZES]?.instances?.[i]?.[COUNT] ?? [];
+        const roomsFail = (errors[PROPERTY]?.[ROOMS]?.length ?? 0) > 0;
+        if (was.length) counts.failed++;
+        // v2 fails the max, so it reads the property's answer from the entry.
+        if (is.includes(MESSAGE)) counts.max++;
+        // The browser reads the same answer. A blank one it holds as
+        // undefined, which it compares as NaN, failing even a count of 0,
+        // where the API compares "" as 0. v2 skips the rule for both, and
+        // the property page fails either way (validation.ts note 3).
+        const blank = bound !== NO_PAGE && bound !== undefined && !bound.trim();
+        const withoutMax = (messages: string[]) =>
+          messages.filter((m) => m !== MESSAGE);
+        if (same(browser, was)) {
+          // As the API.
+        } else if (
+          blank &&
+          same(withoutMax(browser), withoutMax(was)) &&
+          same(withoutMax(browser), is) &&
+          roomsFail
+        )
+          counts.browserBlank++;
+        else
+          differences.push(
+            `${JSON.stringify(bound)} entry ${i} ${JSON.stringify(typed)}: browser ${JSON.stringify(browser)}, API ${JSON.stringify(was)}`,
+          );
+        if (same(was, is)) return;
+        if (
+          unreadable(typed) &&
+          same(is, ["Enter a number, like 1250 or 0.50"])
+        ) {
+          // A count that isn't a number: one message, in the owner's
+          // wording (#112).
+          counts.unreadable++;
+          typings.unreadable.add(typed!);
+        } else if (
+          blank &&
+          same(
+            was.filter((m) => !is.includes(m)),
+            [MESSAGE],
+          ) &&
+          roomsFail
+        ) {
+          // A blank number of rooms: v1 compares it as 0, and v2 skips the
+          // rule; the number of rooms shows its required message, so the
+          // property page fails either way (validation.ts note 3).
+          counts.blank++;
+        } else if (
+          unreadable(bound) &&
+          same(
+            was.filter((m) => !is.includes(m)),
+            [MESSAGE],
+          ) &&
+          roomsFail
+        ) {
+          // A number of rooms that isn't a number: v1 compares it as NaN,
+          // and v2 skips the rule, as that answer shows its own error
+          // (owner decision on #287).
+          counts.unreadableBound++;
+        } else
+          differences.push(
+            `${JSON.stringify(bound)} entry ${i} ${JSON.stringify(typed)}: v1 ${JSON.stringify(was)}, v2 ${JSON.stringify(is)}`,
+          );
+      });
+    }
+    expect(differences).toEqual([]);
+    expect({ unreadable: [...typings.unreadable].sort() }).toEqual({
+      unreadable: ["1e1", "abc"],
+    });
+    // 13 numbers of rooms × 15 counts. max, failed in both: each count typed
+    // as a number above the number of rooms: 9 above "0", 8 above "1", 4
+    // above each of "5", "5.0", " 5 " and "05", and 3 above "5.5". blank: ""
+    // and " " × the 9 counts above 0.
+    // unreadableBound: "abc" × the 10 counts typed as numbers, and "1e1"
+    // (10 in v1) × "11". browserBlank: "" and " " × "0".
+    expect(counts).toEqual({
+      runs: 195,
+      failed: 139,
+      unreadable: 26,
+      blank: 18,
+      unreadableBound: 11,
+      max: 36,
+      browserBlank: 2,
     });
   });
 

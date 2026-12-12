@@ -764,20 +764,22 @@ describe("convertField: rules bounded by another answer or a transform", () => {
     expect(convertField(v1)).toHaveProperty("validation", [rule]);
   });
 
-  it("reads the question a field id became", () => {
+  it("reads the answer a reference names", () => {
     const v1 = field("date", { validations: { after: ref({ error: "e" }) } });
-    expect(convertField(v1, [], (id) => `${id}-question`)).toHaveProperty(
-      "validation",
-      [
-        {
-          id: "after",
-          type: "dateAfter",
-          message: "e",
-          value: { answer: "start-question" },
-          inclusive: false,
-        },
-      ],
-    );
+    expect(
+      convertField(v1, [], ({ referenceFieldId }) => ({
+        answer: `${referenceFieldId}-question`,
+        scope: "form",
+      })),
+    ).toHaveProperty("validation", [
+      {
+        id: "after",
+        type: "dateAfter",
+        message: "e",
+        value: { answer: "start-question", scope: "form" },
+        inclusive: false,
+      },
+    ]);
   });
 
   const date = (rule: object) => field("date", { validations: rule });

@@ -222,6 +222,43 @@ test("nhc-rental-application, with a scaled max and a whole-number age, opens an
   }
 });
 
+test("apply-for-lodging-barracks-licence, with a bound on another page's answer from a repeat, opens and exports what it converts to (#310)", () => {
+  const lodging = recipeFile("apply-for-lodging-barracks-licence"),
+    converted = convertRecipe(JSON.parse(lodging)).definition,
+    pending = open(lodging);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+
+    // Each room size reads the property's number of rooms with scope "form"
+    // SAFETY: a question's validation is a list of rules, each with an id
+    const max = (form: { steps: readonly { elements: readonly object[] }[] } | null) =>
+      form!.steps
+        .flatMap(({ elements }) => elements)
+        .flatMap((e) =>
+          "id" in e && e.id === "rooms-of-this-size" && "validation" in e
+            ? (e.validation as { id: string }[])
+            : [],
+        )
+        .find(({ id }) => id === "max");
+
+    expect(max(exported.schema)).toEqual(max(converted));
+    expect(max(converted)).toMatchObject({
+      value: { answer: "property-number-of-rooms", scope: "form" },
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
   const duties = recipeFile("duties-performed-exam-claim"),
     pending = open(duties);
