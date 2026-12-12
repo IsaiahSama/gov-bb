@@ -1,0 +1,403 @@
+import { expect, test } from "vitest";
+import { $getRoot, type LexicalNode } from "lexical";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { govbbFormEditor } from "../../src/presets/govbb-form";
+import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
+import { $native } from "../../src/forms/formats/native/native-state";
+import { $turnInto } from "../../src/forms/canvas/form-nodes";
+import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
+import { nativeDefinition } from "../helpers/native-definition";
+
+/*
+ * Turn into changes a content block's kind, not its identity (#291): the rule that hides it, and the block placed
+ * under it, still name it once the form is saved.
+ */
+
+const form = (): AnyFormDefinition =>
+  nativeDefinition({
+    schemaVersion: 2,
+    id: "turn-into",
+    title: "Turn into",
+    mode: "application",
+    locale: "en-BB",
+    timeZone: "America/Barbados",
+    settings: { visibility: "preview", hiddenAnswers: "retain" },
+    steps: [
+      {
+        id: "page",
+        role: "questions",
+        title: "Questions",
+        elements: [
+          { id: "name", type: "question", kind: "text", label: "Name" },
+          { id: "p", type: "content", kind: "paragraph", content: "A paragraph" },
+          {
+            id: "under-p",
+            type: "content",
+            kind: "paragraph",
+            content: "Under it",
+            layout: { under: { block: "p" } },
+          },
+          {
+            id: "w",
+            type: "content",
+            kind: "callout",
+            content: "Read this",
+            config: { tone: "warning" },
+          },
+          {
+            id: "l",
+            type: "content",
+            kind: "list",
+            content: "",
+            config: {
+              ordered: false,
+              items: [
+                { id: "one", content: "One" },
+                { id: "two", content: "Two" },
+              ],
+            },
+          },
+          {
+            id: "d",
+            type: "content",
+            kind: "expandable",
+            content: "More",
+            config: {
+              blocks: [
+                { id: "d-1", type: "content", kind: "paragraph", content: "Held" },
+                { id: "d-2", type: "content", kind: "paragraph", content: "Also held" },
+              ],
+            },
+          },
+          {
+            id: "c",
+            type: "content",
+            kind: "callout",
+            content: "First",
+            config: {
+              tone: "warning",
+              blocks: [
+                { id: "c-1", type: "content", kind: "paragraph", content: "Second" },
+                { id: "c-2", type: "content", kind: "paragraph", content: "Third" },
+              ],
+            },
+          },
+          {
+            id: "email",
+            type: "question",
+            kind: "text",
+            label: "Email",
+            hint: [{ id: "email-hint", type: "content", kind: "paragraph", content: "We reply" }],
+          },
+        ],
+      },
+      { id: "check", role: "review", title: "Check your answers", elements: [] },
+      { id: "done", role: "confirmation", title: "Confirmation", elements: [] },
+    ],
+    logic: [
+      {
+        id: "hide",
+        when: { op: "empty", value: { answer: "name" } },
+        actions: [
+          {
+            type: "setVisible",
+            targets: ["p", "w", "l", { list: "l", item: "two" }],
+            value: false,
+          },
+        ],
+      },
+    ],
+  });
+
+function turned(change: (block: (id: string) => LexicalNode) => void, definition = form()) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    editor.update(
+      () =>
+        change((id) =>
+          $getRoot()
+            .getChildren()
+            .find(
+              (node) => $native(node).content?.id === id && $native(node).part !== "list-content",
+            )!,
+        ),
+      { discrete: true },
+    );
+
+    return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+  } finally {
+    editor.dispose();
+  }
+}
+
+const elements = (schema: AnyFormDefinition | null) => schema!.steps[0]!.elements;
+
+test("the fixture saves unchanged", () => {
+  const exported = turned(() => {});
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema).toEqual(form());
+});
+
+test.each<[string, string, string, object]>([
+  ["callout", "inset", "w", { kind: "callout", content: "Read this", config: { tone: "inset" } }],
+  ["callout", "paragraph", "w", { kind: "paragraph", content: "Read this" }],
+  ["callout", "h2", "w", { kind: "heading", content: "Read this", config: { level: 2 } }],
+  ["paragraph", "h2", "p", { kind: "heading", content: "A paragraph", config: { level: 2 } }],
+  [
+    "paragraph",
+    "warning",
+    "p",
+    { kind: "callout", content: "A paragraph", config: { tone: "warning" } },
+  ],
+  [
+    "paragraph",
+    "show-hide",
+    "p",
+    { kind: "expandable", content: "A paragraph", config: { blocks: [] } },
+  ],
+])(
+  "a %s turned into %s keeps its id, its rule and what sits under it (#291)",
+  (_, kind, id, as) => {
+    const exported = turned((block) => $turnInto(block(id), kind));
+
+    expect(exported.diagnostics).toEqual([]);
+    const after = elements(exported.schema);
+
+    expect(after.find((element) => element.id === id)).toEqual({ id, type: "content", ...as });
+    // Nothing else moved: the same blocks in the same order, and the same rule
+    expect(after.map((element) => element.id)).toEqual(elements(form()).map((e) => e.id));
+    expect(exported.schema!.logic).toEqual(form().logic);
+    expect(after.find((element) => element.id === "under-p")).toMatchObject({
+      layout: { under: { block: "p" } },
+    });
+  },
+);
+
+test.each(["number", "bullet"])(
+  "a list turned into %s keeps its id and its items' ids (#291)",
+  (kind) => {
+    const exported = turned((block) => $turnInto(block("l"), kind));
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema).find((element) => element.id === "l")).toEqual({
+      id: "l",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        ordered: kind === "number",
+        items: [
+          { id: "one", content: "One" },
+          { id: "two", content: "Two" },
+        ],
+      },
+    });
+    expect(exported.schema!.logic).toEqual(form().logic);
+  },
+);
+
+/** Two bullet lists in place of the fixture's list, the second with items of its own items. */
+function twoLists(): AnyFormDefinition {
+  const definition = form(),
+    page = definition.steps[0]!.elements,
+    at = page.findIndex((element) => element.id === "l");
+
+  page.splice(
+    at,
+    1,
+    {
+      id: "la",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        items: [
+          { id: "a1", content: "A1" },
+          { id: "a2", content: "A2" },
+        ],
+      },
+    },
+    {
+      id: "lb",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        items: [
+          { id: "b1", content: "B1", items: [{ id: "b1-1", content: "B1.1" }] },
+          { id: "b2", content: "B2" },
+        ],
+      },
+    },
+  );
+  definition.logic![0]!.actions = [{ type: "setVisible", targets: ["p", "w"], value: false }];
+
+  return definition;
+}
+
+test("a list run that spans two lists turns both, every line of each, keeping their ids (#291)", () => {
+  let types: string[] = [];
+
+  const lines = () =>
+    $getRoot()
+      .getChildren()
+      .filter(
+        (node) =>
+          ["la", "lb"].includes($native(node).owner ?? "") && $native(node).part === "list-item",
+      );
+
+  const exported = turned(() => {
+    // Without the second list's empty introduction, the two lists touch
+    $getRoot()
+      .getChildren()
+      .find((node) => $native(node).owner === "lb" && $native(node).part === "list-content")!
+      .remove();
+    $turnInto(lines()[0]!, "number");
+    types = lines().map((line) => line.getType());
+  }, twoLists());
+
+  expect(types).toEqual(Array(5).fill("number"));
+  expect(exported.diagnostics).toEqual([]);
+
+  expect(
+    elements(exported.schema).flatMap((element) =>
+      element.id === "la" || element.id === "lb"
+        ? [
+            {
+              id: element.id,
+              kind: "kind" in element && element.kind,
+              config: "config" in element && element.config,
+            },
+          ]
+        : [],
+    ),
+  ).toEqual([
+    {
+      id: "la",
+      kind: "list",
+      config: {
+        ordered: true,
+        items: [
+          { id: "a1", content: "A1" },
+          { id: "a2", content: "A2" },
+        ],
+      },
+    },
+    {
+      id: "lb",
+      kind: "list",
+      config: {
+        ordered: true,
+        items: [
+          { id: "b1", content: "B1", items: [{ id: "b1-1", content: "B1.1" }] },
+          { id: "b2", content: "B2" },
+        ],
+      },
+    },
+  ]);
+});
+
+// A list's id is its lines', so the rule isn't dropped: export refuses it, and the author can undo
+test("a paragraph turned into a bullet takes a new id, and export reports the rule still naming the old one (#291)", () => {
+  const exported = turned((block) => $turnInto(block("p"), "bullet"));
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "unknown-reference",
+      path: ["logic", 0, "actions", 0, "targets", 0],
+    }),
+  ]);
+});
+
+const element = (schema: AnyFormDefinition | null, id: string) =>
+  elements(schema).find((e) => e.id === id);
+
+// A held block keeps its container where its new kind fits it, and is placed like an unmarked line where it doesn't
+test.each([0, 1])(
+  "the show/hide's held block %i turned into a heading stays held, with its id (#291)",
+  (at) => {
+    const held: object[] = [
+        { id: "d-1", type: "content", kind: "paragraph", content: "Held" },
+        { id: "d-2", type: "content", kind: "paragraph", content: "Also held" },
+      ],
+      exported = turned((block) => $turnInto(block(`d-${at + 1}`), "h2"));
+
+    held[at] = { ...held[at], kind: "heading", config: { level: 2 } };
+    expect(exported.diagnostics).toEqual([]);
+    expect(element(exported.schema, "d")).toEqual({
+      ...element(form(), "d"),
+      config: { blocks: held },
+    });
+  },
+);
+
+test.each([
+  [
+    "c-1",
+    "h2",
+    "Inset and warning text hold only paragraphs. Move this heading below the last paragraph.",
+  ],
+  [
+    "d-1",
+    "show-hide",
+    "Details can't hold another details block. Move it below the details' last block.",
+  ],
+])(
+  "a held block turned into a kind its container can't hold, before another held one, is refused by name (#291)",
+  (id, kind, message) => {
+    const exported = turned((block) => $turnInto(block(id), kind));
+
+    expect(exported.diagnostics).toEqual([expect.objectContaining({ blockId: id, message })]);
+  },
+);
+
+test("a callout's last further paragraph turned into a heading leaves the callout, as an unmarked line does (#291)", () => {
+  const exported = turned((block) => $turnInto(block("c-2"), "h2"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "c")).toMatchObject({
+    config: { blocks: [expect.objectContaining({ id: "c-1" })] },
+  });
+  expect(element(exported.schema, "c-2")).toMatchObject({ kind: "heading", content: "Third" });
+});
+
+test("a hint's paragraph turned into warning text stays in the hint, with its id (#291)", () => {
+  const exported = turned((block) => $turnInto(block("email-hint"), "warning"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toMatchObject({
+    hint: [
+      {
+        id: "email-hint",
+        type: "content",
+        kind: "callout",
+        content: "We reply",
+        config: { tone: "warning" },
+      },
+    ],
+  });
+});
+
+// A question's id comes from its label, so the label doesn't take the paragraph's
+test("a paragraph turned into a question label, then given an answer, takes a new id, and export reports the rule still naming the old one (#291)", () => {
+  const exported = turned((block) => {
+    const at = block("p").getNextSibling()!;
+
+    $turnInto(block("p"), "question");
+    at.insertBefore($createDrawnInput("text"));
+  });
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "unknown-reference",
+      path: ["logic", 0, "actions", 0, "targets", 0],
+    }),
+  ]);
+});

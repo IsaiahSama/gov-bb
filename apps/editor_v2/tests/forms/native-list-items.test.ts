@@ -270,6 +270,87 @@ const textJSON: SerializedTextNode = {
   text: "Call us",
 };
 
+test("the contact list turned into a numbered list keeps its id and still reads its items from the context (#291)", () => {
+  const editor = open(worked());
+
+  try {
+    editor.update(() => $turnInto(contextLine(), "number"), { discrete: true });
+    const exported = save(editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(listOf(exported.schema, "polyclinic-contact").config).toEqual({
+      ...listOf(worked(), "polyclinic-contact").config,
+      ordered: true,
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
+test.each([0, 1, 2, 3])(
+  "a list with items of its own items turned into a numbered list from line %i turns at every depth, keeping its ids (#291)",
+  (at) => {
+    const editor = open(nested());
+
+    try {
+      editor.update(() => $turnInto(lines("bring")[at]!, "number"), { discrete: true });
+      editor.read(() =>
+        expect(lines("bring").map((line) => line.getType())).toEqual(Array(4).fill("number")),
+      );
+      const exported = save(editor);
+
+      expect(exported.diagnostics).toEqual([]);
+      const want = nested();
+
+      listOf(want, "bring").config.ordered = true;
+      expect(nativeSemanticEqual(exported.schema, want)).toBe(true);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+/** The nested list's introduction turned into a bullet or a number, exported. */
+function introTurned(kind: string) {
+  return edited(nested(), () =>
+    $turnInto(
+      $getRoot()
+        .getChildren()
+        .find((node) => $native(node).owner === "bring" && $native(node).part === "list-content")!,
+      kind,
+    ),
+  );
+}
+
+// The introduction turned on its own leaves the list with a new id, as before, and the list keeps its order
+test("a list's introduction turned into a bullet becomes the list's first item (#291)", () => {
+  const exported = introTurned("bullet");
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(listOf(exported.schema, "bring")).toMatchObject({ content: "" });
+  expect(listOf(exported.schema, "bring").config.ordered).toBeUndefined();
+  expect(itemsOf(exported.schema, "bring").map(({ content }) => content)).toEqual([
+    "Bring:",
+    "your documents:",
+    "the fee",
+  ]);
+});
+
+test("a list's introduction turned into a number becomes a numbered list of its own, before the list (#291)", () => {
+  const exported = introTurned("number"),
+    elements = exported.schema!.steps[0]!.elements,
+    at = elements.findIndex((element) => element.id === "bring");
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(listOf(exported.schema, "bring")).toMatchObject({ content: "" });
+  expect(listOf(exported.schema, "bring").config.ordered).toBeUndefined();
+  expect(itemsOf(exported.schema, "bring").map(({ id }) => id)).toEqual(["documents", "fee"]);
+  expect(elements[at - 1]).toMatchObject({
+    kind: "list",
+    config: { ordered: true, items: [{ content: "Bring:" }] },
+  });
+});
+
 test("text typed on a context's line goes, so the list exports as it was (#271)", () => {
   const editor = open(worked());
 
