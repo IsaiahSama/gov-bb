@@ -1121,8 +1121,11 @@ describe("recipe converter over the recipe files", () => {
       vi.useRealTimers();
     }
     expect(differences.slice(0, 5)).toEqual([]);
-    // duties-performed-exam-claim's section-c and section-d repeats joined
-    // its part, and their draws move every later part's (#307).
+    // The pages that now join national-id-application's,
+    // project-dawn-application's, ydp-performing-arts-registration-2025-2026's
+    // and youth-cultural-training-registration-2025's parts draw answers too,
+    // which moves every later part's draws (#307).
+    // duties-performed-exam-claim has no rules or block, so this test skips it.
     expect(counts).toEqual({
       parts: 55,
       rules: 407,
