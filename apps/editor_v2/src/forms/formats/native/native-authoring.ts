@@ -244,10 +244,19 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     if (label && $native(label).owner !== metadata.id)
       $setNative(label, { owner: metadata.id, part: "label" });
 
+    // A line added to a hint of blocks is a block too, which authoring binds below (#321)
+    const blocks = group.some((member) => $native(member).hintShape === "blocks");
+
     for (const hint of group.filter((member) => member !== label && !answers.includes(member)))
       if (!$native(hint).owner && !$native(hint).hintOwner)
-        // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
-        $setNative(hint, { owner: metadata.id, part: "hint", hintShape: "rich" });
+        $setNative(
+          hint,
+          blocks
+            ? // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+              { hintOwner: metadata.id, hintShape: "blocks" }
+            : // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+              { owner: metadata.id, part: "hint", hintShape: "rich" },
+        );
 
     const values = answers.flatMap((answer) =>
       $native(answer).option ? [$native(answer).option!.value] : [],
@@ -313,7 +322,6 @@ export function $bindNativeAuthoring(root = $getRoot()) {
       native.page ||
       $isPageHead(node) ||
       native.owner ||
-      native.hintOwner ||
       native.question ||
       native.content ||
       native.logic ||
@@ -375,6 +383,13 @@ export function $bindNativeAuthoring(root = $getRoot()) {
             owner: shared.id,
             part: "list-item",
             listItem: { id: autoId($blockId(line), "item", "item-") },
+            // A line added to a hint's list stays in the hint with it (#321)
+            ...(owner &&
+              $native(owner).hintOwner && {
+                hintOwner: $native(owner).hintOwner,
+                // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+                hintShape: "blocks" as const,
+              }),
           });
     } else $setNative(node, { content: own() });
   }

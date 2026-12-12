@@ -826,14 +826,36 @@ export function serializedToNativeForm(
     readLayout(label ?? node, result);
 
     if (hints.length) {
-      if (rawNative(hints[0]!).hintShape === "blocks")
+      // A hint is either text or blocks: Turn into made a line of a text hint a block (#321)
+      const block = hints.find((n) => rawNative(n).hintShape === "blocks");
+
+      if (block && hints.some((n) => rawNative(n).hintShape !== "blocks"))
+        fail(
+          "This hint's lines can't mix text and blocks. Undo your change.",
+          rawNative(block).content!.id,
+        );
+
+      // A block of the hint already written elsewhere has left it: refused rather than dropped (#321)
+      const left = hints.find((n) => rawNative(n).content && consumed.has(n));
+
+      if (left) {
+        const { content } = rawNative(left);
+
+        fail(
+          `This ${blockNames.get(content!.kind) ?? "block"} has moved out of its question's hint. Undo your change.`,
+          content!.id,
+        );
+      }
+
+      if (block)
+        // A list's first line, or its introduction, writes the whole list, so its other lines are skipped
         // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
-        result.hint = hints
-          .filter(
-            (n) => rawNative(n).content && !containers.has(n) && rawNative(n).part !== "list-item",
-          )
-          // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
-          .map((n) => exportContent(n) as ContentBase) as QuestionBase["hint"];
+        result.hint = hints.flatMap((n) =>
+          rawNative(n).content && !containers.has(n) && !consumed.has(n)
+            ? // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- Draft hint blocks may still be incomplete; retain their metadata until validateFormDefinition checks the assembled exported question.
+              [exportContent(n) as ContentBase]
+            : [],
+        ) as QuestionBase["hint"];
       else
         result.hint = nodesToNativeText(
           hints.flatMap((n, index) => [
