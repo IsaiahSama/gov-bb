@@ -351,7 +351,7 @@ function scaledRule(
   config: ValidationConfig,
   field: Primitive,
   path: Path,
-  answerId: (fieldId: string) => string,
+  answerOf: AnswerOf,
 ): Converted {
   only(config, ["value", "scaleBy", "error"], path, `${type}.`);
   const { value, scaleBy } = config;
@@ -368,7 +368,7 @@ function scaledRule(
     refuse(`${type} with scaleBy on ${field.htmlType}`, at);
   const lookup = {
     op: "lookup",
-    args: [{ answer: answerId(scaleBy!.referenceFieldId) }],
+    args: [answerOf(scaleBy!)],
     entries: factors.map(([key, factor]) => ({ key, value: factor })),
     fallback: 0,
   };
@@ -410,9 +410,9 @@ function referenceRule(
   field: Primitive,
   label: string,
   path: Path,
-  answerId: (fieldId: string) => string,
+  answerOf: AnswerOf,
 ): Converted {
-  const answer = { answer: answerId(config.referenceFieldId!) };
+  const answer = answerOf(config);
   if (type in COMPARISONS) {
     only(config, [...REFERENCE, "offsetMonths"], path, `${type}.`);
     if (field.htmlType !== "date") refuse(`${type} on ${field.htmlType}`, path);
@@ -455,6 +455,15 @@ function referenceRule(
 }
 
 /**
+ * The answer a rule's reference reads (#266): the question its field id names
+ * on the page its targetStepId names, with `scope: "form"` from a repeat
+ * (#310).
+ */
+export type AnswerOf = (
+  reference: Pick<ValidationConfig, "referenceFieldId" | "targetStepId">,
+) => { answer: string; scope?: "form" };
+
+/**
  * The inline question for a hydrated v1 field. `at` is where the field's
  * properties sit in the recipe, for the refusals' paths. The result isn't
  * parsed here: the recipe's conversion checks the whole definition.
@@ -462,8 +471,9 @@ function referenceRule(
 export function convertField(
   field: Primitive,
   at: Path = [],
-  // The question id a rule's reference to a field id reads (#266).
-  answerId = (fieldId: string) => fieldId,
+  answerOf: AnswerOf = ({ referenceFieldId }) => ({
+    answer: referenceFieldId!,
+  }),
 ): v2.Question {
   only(field, FIELD_KEYS, at);
   // Conditions become form logic, which convertRecipe writes (#264); a
@@ -663,11 +673,11 @@ export function convertField(
     if (!config) return [];
     let converted: Converted;
     if (config.referenceFieldId !== undefined)
-      converted = referenceRule(type, config, field, label, path, answerId);
+      converted = referenceRule(type, config, field, label, path, answerOf);
     else if (config.transform !== undefined)
       converted = transformRule(type, config, field, label, path);
     else if (config.scaleBy !== undefined)
-      converted = scaledRule(type, config, field, path, answerId);
+      converted = scaledRule(type, config, field, path, answerOf);
     else if (config.currentYear !== undefined) {
       // v1 reads the year when it validates (rules/date.ts), as v2's today.
       only(config, ["currentYear", "error"], path, `${type}.`);

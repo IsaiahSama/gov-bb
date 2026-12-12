@@ -1903,6 +1903,211 @@ describe("convertRecipe: rules bounded by another answer", () => {
   });
 });
 
+// A bound on another page's answer (#310): v1 reads it through a
+// targetStepId, from every entry of a repeat
+// (apply-for-lodging-barracks-licence's rooms-of-this-size). The api spec
+// judges it as v1 does.
+describe("convertRecipe: a bound on another page's answer", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const required = { value: true, error: "Answer it" };
+  const number = (fieldId: string, rest: object = {}) => ({
+    ref: "components/generic-number",
+    overrides: { fieldId, label: fieldId, validations: { required }, ...rest },
+  });
+  const rooms = (rest: object = {}) => number("rooms", rest);
+  const some = number("some", {
+    validations: {
+      required,
+      max: {
+        referenceFieldId: "rooms",
+        targetStepId: "property",
+        error: "Too many",
+      },
+    },
+  });
+  const repeats = { behaviours: [{ type: "repeatable", min: 1, max: 3 }] };
+  const page = (stepId: string, elements: object[], rest: object = {}) =>
+    ({ stepId, title: stepId, elements, ...rest }) as Step;
+  const [, declaration, confirmation] = recipe().steps;
+  const form = (...steps: Step[]) =>
+    recipe({ steps: [...steps, declaration!, confirmation!] });
+  const max = (r: ServiceContractRecipe) =>
+    convertRecipe(r)
+      .definition.steps.flatMap(({ elements }) => elements)
+      .flatMap((e) =>
+        e.type === "question" && e.id === "some" && "validation" in e
+          ? e.validation!
+          : [],
+      )
+      .find(({ id }) => id === "max");
+
+  it('reads it from a repeat with scope "form", by the id it became', () => {
+    expect(
+      max(form(page("property", [rooms()]), page("sizes", [some], repeats))),
+    ).toEqual({
+      id: "max",
+      type: "maximum",
+      message: "Too many",
+      value: { answer: "rooms", scope: "form" },
+    });
+    // A field id on an earlier page too (#307): the page named.
+    expect(
+      max(
+        form(
+          page("before", [rooms()]),
+          page("property", [rooms()]),
+          page("sizes", [some], repeats),
+        ),
+      ),
+    ).toMatchObject({ value: { answer: "property-rooms", scope: "form" } });
+  });
+
+  it("reads it from a page that doesn't repeat, with no scope", () => {
+    expect(
+      max(form(page("property", [rooms()]), page("sizes", [some]))),
+    ).toEqual(expect.objectContaining({ value: { answer: "rooms" } }));
+  });
+
+  const path = [
+    "steps",
+    1,
+    "elements",
+    0,
+    "overrides",
+    "validations",
+    "max",
+    "referenceFieldId",
+  ];
+  const blank = "a reference to an answer that can be blank or hidden";
+  const GATE = {
+    behaviours: [
+      { type: "fieldConditionalOn", targetFieldId: "x", operator: "exists" },
+    ],
+  };
+  it.each<[string, Step, string]>([
+    [
+      "a repeat, which v1 reads in its first entry",
+      page("property", [rooms()], repeats),
+      "a reference to a repeat's first entry",
+    ],
+    [
+      "a page a condition can hide",
+      page("property", [rooms()], {
+        behaviours: [
+          {
+            type: "stepConditionalOn",
+            targetStepId: "property",
+            targetFieldId: "rooms",
+            operator: "exists",
+          },
+        ],
+      }),
+      blank,
+    ],
+    [
+      "a question a condition can hide",
+      page("property", [number("x"), rooms(GATE)]),
+      blank,
+    ],
+    [
+      "a hidden question",
+      page("property", [
+        rooms({ isHidden: true, validations: { required: { value: false } } }),
+      ]),
+      blank,
+    ],
+    [
+      "an optional question",
+      page("property", [
+        rooms({ validations: { required: { value: false } } }),
+      ]),
+      blank,
+    ],
+    [
+      "a question of another kind",
+      page("property", [
+        {
+          ref: "components/generic-text",
+          overrides: {
+            fieldId: "rooms",
+            label: "rooms",
+            validations: { required },
+          },
+        },
+      ]),
+      blank,
+    ],
+  ])("refuses %s", (_, property, construct) => {
+    expect(() =>
+      convertRecipe(form(property, page("sizes", [some], repeats))),
+    ).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path,
+      }),
+    );
+  });
+
+  // On its own page, a reference may share the rule's condition; on another,
+  // that doesn't keep it shown with the rule's question.
+  it("refuses one shown under the rule's condition", () => {
+    const shown = { ...some, overrides: { ...some.overrides, ...GATE } };
+    expect(() =>
+      convertRecipe(
+        form(
+          page("property", [number("x"), rooms(GATE)]),
+          page("sizes", [shown], repeats),
+        ),
+      ),
+    ).toThrow(expect.objectContaining({ construct: blank, path }));
+  });
+
+  // On its own page, a year's lower bound may read an optional year (#298).
+  // On another, v1 reads this page's answer when that one is blank.
+  it("refuses an optional year", () => {
+    const year = { value: "^\\d{4}$", error: "A year" };
+    const end = number("end", {
+      validations: {
+        required,
+        pattern: year,
+        gt: { referenceFieldId: "rooms", targetStepId: "property" },
+      },
+    });
+    expect(() =>
+      convertRecipe(
+        form(
+          page("property", [
+            rooms({
+              validations: { required: { value: false }, pattern: year },
+            }),
+          ]),
+          page("sizes", [end], repeats),
+        ),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        construct: blank,
+        path: [...path.slice(0, -2), "gt", "referenceFieldId"],
+      }),
+    );
+  });
+
+  // Judged in document order: a later page isn't read yet.
+  it("refuses a later page", () => {
+    expect(() =>
+      convertRecipe(
+        form(page("sizes", [some], repeats), page("property", [rooms()])),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        construct: "a reference to no question on its page",
+        path: ["steps", 0, ...path.slice(2)],
+      }),
+    );
+  });
+});
+
 // A max scaled by a radio's answer (#311, validation.ts note 4):
 // nhc-rental-application's two amounts. The api spec judges it as v1 does.
 describe("convertRecipe: a scaled max", () => {
