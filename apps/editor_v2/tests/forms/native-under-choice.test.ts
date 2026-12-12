@@ -779,7 +779,7 @@ test("the first of them turned into a heading stays under the question itself (#
 
   expect(exported.diagnostics).toEqual([]);
   expect(itself(exported.schema)).toEqual(["about-note", "about"]);
-  expect(labelled).toHaveLength(2);
+  expect(labelled).toEqual(["about-note", "about"]);
 });
 
 test("the label is real text in the block, after its own, and typing keeps it there (#296)", () => {

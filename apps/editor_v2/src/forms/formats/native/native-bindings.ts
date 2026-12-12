@@ -696,22 +696,24 @@ export function serializedToNativeForm(
       label = part === "label";
 
     while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
-    const holder = ancestors.at(-1);
 
-    if (holder && container) {
+    const holder = ancestors.at(-1),
+      holds =
+        !label &&
+        !!content &&
+        (holder?.kind === "callout"
+          ? ["paragraph"]
+          : ["paragraph", "heading", "list", "callout"]
+        ).includes(content.kind);
+
+    // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291)
+    if (holder && container && holds) {
       containers.set(node, holder.id);
       // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
       holder.free.forEach((line) => containers.set(line, holder.id));
       holder.foreign.forEach((block) => misplaced.set(block, holder.kind));
     } else if (holder && depth === holder.depth + 1 && (content || label)) {
-      if (
-        !label &&
-        (holder.kind === "callout"
-          ? ["paragraph"]
-          : ["paragraph", "heading", "list", "callout"]
-        ).includes(content!.kind)
-      )
-        holder.free.push(node);
+      if (holds) holder.free.push(node);
       else holder.foreign.push(node);
     }
 

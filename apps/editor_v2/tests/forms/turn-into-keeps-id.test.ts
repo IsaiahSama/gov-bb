@@ -7,6 +7,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $turnInto } from "../../src/forms/canvas/form-nodes";
+import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 
 /*
@@ -57,6 +58,38 @@ const form = (): AnyFormDefinition =>
                 { id: "two", content: "Two" },
               ],
             },
+          },
+          {
+            id: "d",
+            type: "content",
+            kind: "expandable",
+            content: "More",
+            config: {
+              blocks: [
+                { id: "d-1", type: "content", kind: "paragraph", content: "Held" },
+                { id: "d-2", type: "content", kind: "paragraph", content: "Also held" },
+              ],
+            },
+          },
+          {
+            id: "c",
+            type: "content",
+            kind: "callout",
+            content: "First",
+            config: {
+              tone: "warning",
+              blocks: [
+                { id: "c-1", type: "content", kind: "paragraph", content: "Second" },
+                { id: "c-2", type: "content", kind: "paragraph", content: "Third" },
+              ],
+            },
+          },
+          {
+            id: "email",
+            type: "question",
+            kind: "text",
+            label: "Email",
+            hint: [{ id: "email-hint", type: "content", kind: "paragraph", content: "We reply" }],
           },
         ],
       },
@@ -173,6 +206,89 @@ test.each(["number", "bullet"])(
 // A list's id is its lines', so the rule isn't dropped: export refuses it, and the author can undo
 test("a paragraph turned into a bullet takes a new id, and export reports the rule still naming the old one (#291)", () => {
   const exported = turned((block) => $turnInto(block("p"), "bullet"));
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      code: "unknown-reference",
+      path: ["logic", 0, "actions", 0, "targets", 0],
+    }),
+  ]);
+});
+
+const element = (schema: AnyFormDefinition | null, id: string) =>
+  elements(schema).find((e) => e.id === id);
+
+// A held block keeps its container where its new kind fits it, and is placed like an unmarked line where it doesn't
+test("a block held in a show/hide turned into a heading stays held, with its id (#291)", () => {
+  const exported = turned((block) => $turnInto(block("d-1"), "h2"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "d")).toEqual({
+    ...element(form(), "d"),
+    config: {
+      blocks: [
+        { id: "d-1", type: "content", kind: "heading", content: "Held", config: { level: 2 } },
+        { id: "d-2", type: "content", kind: "paragraph", content: "Also held" },
+      ],
+    },
+  });
+});
+
+test.each([
+  [
+    "c-1",
+    "h2",
+    "Inset and warning text hold only paragraphs. Move this heading below the last paragraph.",
+  ],
+  [
+    "d-1",
+    "show-hide",
+    "Details can't hold another details block. Move it below the details' last block.",
+  ],
+])(
+  "a held block turned into a kind its container can't hold, before another held one, is refused by name (#291)",
+  (id, kind, message) => {
+    const exported = turned((block) => $turnInto(block(id), kind));
+
+    expect(exported.diagnostics).toEqual([expect.objectContaining({ blockId: id, message })]);
+  },
+);
+
+test("a callout's last further paragraph turned into a heading leaves the callout, as an unmarked line does (#291)", () => {
+  const exported = turned((block) => $turnInto(block("c-2"), "h2"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "c")).toMatchObject({
+    config: { blocks: [expect.objectContaining({ id: "c-1" })] },
+  });
+  expect(element(exported.schema, "c-2")).toMatchObject({ kind: "heading", content: "Third" });
+});
+
+test("a hint's paragraph turned into warning text stays in the hint, with its id (#291)", () => {
+  const exported = turned((block) => $turnInto(block("email-hint"), "warning"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toMatchObject({
+    hint: [
+      {
+        id: "email-hint",
+        type: "content",
+        kind: "callout",
+        content: "We reply",
+        config: { tone: "warning" },
+      },
+    ],
+  });
+});
+
+// A question's id comes from its label, so the label doesn't take the paragraph's
+test("a paragraph turned into a question label, then given an answer, takes a new id, and export reports the rule still naming the old one (#291)", () => {
+  const exported = turned((block) => {
+    const at = block("p").getNextSibling()!;
+
+    $turnInto(block("p"), "question");
+    at.insertBefore($createDrawnInput("text"));
+  });
 
   expect(exported.diagnostics).toEqual([
     expect.objectContaining({

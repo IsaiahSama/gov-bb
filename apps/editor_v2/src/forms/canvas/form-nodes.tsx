@@ -887,11 +887,17 @@ export function $turnInto(node: LexicalNode, kind: string) {
     return { ...rest, kind: into.kind, ...(Object.keys(config).length > 0 && { config }) };
   };
 
-  const blocks =
-    $isListLine(node) && (kind === "bullet" || kind === "number") ? $listRun(node) : [node];
+  // A list turns whole: its lines at every depth, as import draws them (#81), and its introduction, which holds its
+  // metadata too
+  const listing = $isListLine(node) && (kind === "bullet" || kind === "number"),
+    run = listing ? $listRun(node) : [node],
+    lists = new Set(listing ? run.flatMap((line) => $native(line).owner ?? []) : []);
 
-  // A list's introduction holds its metadata too, so it turns with its lines
-  const lists = new Set(blocks.map((block) => $native(block).owner));
+  const blocks = listing
+    ? $formBlocks().filter(
+        (n) => run.some((line) => line.is(n)) || ($isListLine(n) && lists.has($native(n).owner!)),
+      )
+    : run;
 
   for (const intro of $formBlocks()) {
     const { part, owner, content } = $native(intro),
@@ -910,8 +916,9 @@ export function $turnInto(node: LexicalNode, kind: string) {
     // A question keeps what its settings can't hold, such as a rich-text message or a bound on another answer
     // (#272); authoring then changes its kind. Turn into is offered only within a group, whose kinds share a config
     // and rules. A ref becomes an inline question: no override changes a kind.
+    // A list's introduction turned on its own leaves the list
     const { question, content, ...native } = $native(block),
-      retyped = content && retype(content);
+      retyped = native.part !== "list-content" && content && retype(content);
 
     if (question) {
       const { component: _, ...inline } = question;
