@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  classifyRecipientField,
   isSubmittableValue,
   valueIsEmpty,
   serializeRecipe,
@@ -275,11 +276,10 @@ function nesting(
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct a sibling of #306 under #29 converts: a field
-    // id on two steps (#307), a year rule on a number (#309), a list in a
-    // one-option checkbox's label (#294), a rule bounded by an answer on
-    // another page (#310) or scaled (#311), or an upload with no file types
-    // (#312).
+    // The rest use a construct a sibling of #307 under #29 converts: a year
+    // rule on a number (#309), a list in a one-option checkbox's label
+    // (#294), a rule bounded by an answer on another page (#310) or scaled
+    // (#311), or an upload with no file types (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -306,6 +306,7 @@ describe("recipe converter over the recipe files", () => {
       "csec-private-candidate-registration",
       "cyber-security-training",
       "digital-media-training-programme-application",
+      "duties-performed-exam-claim",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
       "e2e-j4-case-check",
@@ -322,6 +323,7 @@ describe("recipe converter over the recipe files", () => {
       "mohlm-application-use-state-land",
       "multiple-birth-benefit-application",
       "national-assistance-grant-application",
+      "national-id-application",
       "national-summer-camp-2025-registration",
       "national-summer-camp",
       "nhc-land-property-application",
@@ -331,6 +333,7 @@ describe("recipe converter over the recipe files", () => {
       "post-office-redirection-business",
       "post-office-redirection-deceased",
       "post-office-redirection-individual",
+      "project-dawn-application",
       "project-protege-mentor",
       "referral-student-support-services",
       "request-a-fire-service-inspection",
@@ -349,8 +352,10 @@ describe("recipe converter over the recipe files", () => {
       "term-leave-application",
       "web-design-entrepreneurs",
       "yar",
+      "ydp-performing-arts-registration-2025-2026",
       "ydp",
       "yes",
+      "youth-cultural-training-registration-2025",
       "youth-leadership-workshop-registration-2026",
       "youth-opportunity-barbados-blooming-libraries",
       "youth-opportunity-bright-sparks-2",
@@ -367,8 +372,8 @@ describe("recipe converter over the recipe files", () => {
     ]);
   });
 
-  // Blocks convert (#306): the other recipes with one get past it and stop
-  // at a sibling feature's construct.
+  // Blocks convert (#306): the other recipes with one get past it, and
+  // stop at a sibling feature's construct or convert (#307).
   it("takes each recipe with a block past it", () => {
     const stops = recipes
       .filter(({ steps }) =>
@@ -392,10 +397,10 @@ describe("recipe converter over the recipe files", () => {
       "driver-licence-renewal: file-types-missing at steps.2.elements.0",
       "e2e-j4-case-check: converts",
       "e2e-maintenance-check: converts",
-      "national-id-application: field id on two steps at steps.1.elements.0.overrides.national-id-number.fieldId",
-      "project-dawn-application: field id on two steps at steps.8.elements.0.overrides.first-name.fieldId",
-      "ydp-performing-arts-registration-2025-2026: field id on two steps at steps.6.elements.0.overrides.first-name.fieldId",
-      "youth-cultural-training-registration-2025: field id on two steps at steps.7.elements.0.overrides.first-name.fieldId",
+      "national-id-application: converts",
+      "project-dawn-application: converts",
+      "ydp-performing-arts-registration-2025-2026: converts",
+      "youth-cultural-training-registration-2025: converts",
     ]);
   });
 
@@ -500,6 +505,23 @@ describe("recipe converter over the recipe files", () => {
       "youth-opportunity-pathways",
       "youth-opportunity-ydp",
     ]);
+    // #9's receipt fixes (#308): the path each receipt reads, or none.
+    const RECEIPT_FIXES: Record<string, string | null> = {
+      "bssee-form-b-defer-examination parent-guardian-information.guardian-email":
+        null,
+      "community-elder-care-programme-application recipient-details.email":
+        "address-and-contact.email",
+      "request-assistance-transportation-disabilities applicant-details.applicant-email":
+        "applicant-contact-information.email",
+    };
+    const answers = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.flatMap(answers)
+        : value && typeof value === "object"
+          ? "answer" in value
+            ? [String(value.answer)]
+            : Object.values(value).flatMap(answers)
+          : [];
     // The gate (#31): each converts to a definition the schema and the
     // validator accept, the same bytes every time, with its id map.
     for (const part of parts) {
@@ -512,6 +534,53 @@ describe("recipe converter over the recipe files", () => {
         serializeRecipe(definition),
       );
       expect(ids.length).toBeGreaterThan(0);
+      // Each v1 field is the question on its step's page that keeps its
+      // field id as its key, and each processor path reads that question
+      // (#307).
+      const where = new Map(
+        definition.steps.flatMap(({ id, elements }) =>
+          elements.map((e) => [
+            v2.effectiveId(e),
+            `${id}.${v2.effectiveKey(e)}`,
+          ]),
+        ),
+      );
+      for (const { stepId, fieldId, id } of ids)
+        if (fieldId) expect(where.get(id)).toBe(`${stepId}.${fieldId}`);
+      const paths = (part.processors ?? []).flatMap((p): unknown[] => {
+        if (p.type === "email") {
+          const to = p.config.recipientField;
+          if (typeof to !== "string")
+            return [(to as { schoolEmail: { var: string } }).schoolEmail.var];
+          if (classifyRecipientField(to) !== "submitted") return [];
+          const fix = RECEIPT_FIXES[`${part.formId} ${to}`];
+          return fix === undefined ? [to] : fix === null ? [] : [fix];
+        }
+        const { mapping } = p.config as {
+          mapping?: { applicant?: Record<string, unknown> };
+        };
+        const { name, email, phone } = mapping?.applicant ?? {};
+        return [name, email, phone].flat();
+      });
+      const { coordinatesField, parishField } = part.catchmentRouting ?? {};
+      // A receipt's `{ answer }`; cams names its questions by id.
+      const read = (definition.processors ?? []).flatMap((p) => {
+        if (p.type === "email") return answers(p.config.recipient);
+        if (p.type !== "cams") return [];
+        const { applicant, catchmentRouting: routing } = p.config;
+        return [
+          ...applicant.name,
+          applicant.email,
+          applicant.phone,
+          ...(routing ? [routing.coordinates, routing.parish] : []),
+        ];
+      });
+      expect(read.map((id) => where.get(id)).sort()).toEqual(
+        [...paths, coordinatesField, parishField]
+          .filter((path) => path !== undefined)
+          .map((path) => String(path).replace(/^values\./, ""))
+          .sort(),
+      );
     }
     // The whole recipes' processors went through it too (#263).
     const kinds: Record<string, number> = {};
@@ -522,9 +591,11 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 94, cams: 20, "routed cams": 13 });
+    // The five recipes with a field id on two steps add a receipt each (#307).
+    expect(kinds).toEqual({ email: 99, cams: 20, "routed cams": 13 });
     // A question whose id is its page's id is renamed (#31), as is
-    // driver-licence-renewal's `address`, from a block (#306).
+    // driver-licence-renewal's `address`, from a block (#306), and one whose
+    // field id is on an earlier step becomes `${stepId}-${fieldId}` (#307).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
         .renames.filter(({ what }) => what === "question")
@@ -557,7 +628,14 @@ describe("recipe converter over the recipe files", () => {
       "community-elder-care-programme-application: health-conditions-question",
       "driver-licence-renewal: address-question",
       "duties-performed-exam-claim: section-b-total-question",
+      "duties-performed-exam-claim: section-c-date",
+      "duties-performed-exam-claim: section-c-centre",
+      "duties-performed-exam-claim: section-c-subtotal",
       "duties-performed-exam-claim: section-c-total-question",
+      "duties-performed-exam-claim: section-d-date",
+      "duties-performed-exam-claim: section-d-centre",
+      "duties-performed-exam-claim: section-d-subject",
+      "duties-performed-exam-claim: section-d-subtotal",
       "duties-performed-exam-claim: section-d-total-question",
       "exit-survey: difficulty-rating-question",
       "exit-survey: clarity-rating-question",
@@ -568,12 +646,15 @@ describe("recipe converter over the recipe files", () => {
       "get-death-certificate: reason-for-certificate-question",
       "get-marriage-certificate: applying-for-yourself-question",
       "jobstart-plus-programme: short-term-goals-question",
+      "national-id-application: personal-details-national-id-number",
       "nhc-rental-application: application-type-question",
       "nhc-rental-application: applying-with-question",
       "non-nationals-secondary-entry: applicant-signature-question",
       "post-office-redirection-business: business-name-question",
       "post-office-redirection-business: position-details-question",
       "post-office-redirection-deceased: permission-details-question",
+      "project-dawn-application: emergency-contact-first-name",
+      "project-dawn-application: emergency-contact-last-name",
       "referral-student-support-services: school-attendance-question",
       "referral-student-support-services: intervention-strategies-question",
       "request-an-environmental-health-officer: operating-restaurant-question",
@@ -581,7 +662,18 @@ describe("recipe converter over the recipe files", () => {
       "seniors-recreational-activities-programme: health-status-question",
       "seniors-recreational-activities-programme: programme-location-question",
       "ydp-performing-arts-registration-2025-2026: current-status-question",
+      "ydp-performing-arts-registration-2025-2026: emergency-contact-first-name",
+      "ydp-performing-arts-registration-2025-2026: emergency-contact-last-name",
+      "ydp-performing-arts-registration-2025-2026: emergency-contact-home-telephone",
+      "ydp-performing-arts-registration-2025-2026: emergency-contact-email",
+      "ydp-performing-arts-registration-2025-2026: emergency-contact-parish",
       "youth-cultural-training-registration-2025: current-status-question",
+      "youth-cultural-training-registration-2025: emergency-contact-first-name",
+      "youth-cultural-training-registration-2025: emergency-contact-last-name",
+      "youth-cultural-training-registration-2025: emergency-contact-home-telephone",
+      "youth-cultural-training-registration-2025: emergency-contact-telephone",
+      "youth-cultural-training-registration-2025: emergency-contact-email",
+      "youth-cultural-training-registration-2025: emergency-contact-parish",
     ]);
   });
 
@@ -750,7 +842,9 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 2389, opt: 284, sh: 17, indent: 3 });
+    // The later steps of the five recipes with a field id on two steps add
+    // their 55 fields (#307).
+    expect(counts).toEqual({ page: 2444, opt: 284, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -1027,13 +1121,18 @@ describe("recipe converter over the recipe files", () => {
       vi.useRealTimers();
     }
     expect(differences.slice(0, 5)).toEqual([]);
+    // The pages that now join national-id-application's,
+    // project-dawn-application's, ydp-performing-arts-registration-2025-2026's
+    // and youth-cultural-training-registration-2025's parts draw answers too,
+    // which moves every later part's draws (#307).
+    // duties-performed-exam-claim has no rules or block, so this test skips it.
     expect(counts).toEqual({
       parts: 55,
       rules: 407,
       runs: 11000,
-      entries: 14769,
+      entries: 14913,
       texts: 1898,
-      limits: 1194,
+      limits: 1197,
     });
   }, 120_000);
 
