@@ -9,6 +9,7 @@ import {
   $isTextNode,
   $setSelection,
   CONTROLLED_TEXT_INSERTION_COMMAND,
+  DRAGSTART_COMMAND,
   DROP_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
@@ -46,7 +47,7 @@ const logic = [
 ];
 
 /** A radio with a follow-up under its first and last options, then a paragraph and a question its rule shows. */
-function form(): AnyFormDefinition {
+function form(...more: object[]): AnyFormDefinition {
   const [page, ...steps] = structuredClone(bindings).steps;
 
   const elements = [
@@ -78,6 +79,7 @@ function form(): AnyFormDefinition {
     },
     { id: "after", type: "content", kind: "paragraph", content: "After" },
     { id: "about", type: "question", kind: "text", label: "About", visible: false },
+    ...more,
   ];
 
   return nativeDefinition({ ...bindings, steps: [{ ...page, elements }, ...steps], logic });
@@ -140,8 +142,8 @@ const $point = ([block, offset]: End) => {
  * Select the text between two points, as dragged forwards or backwards, and make a change over it, on the canvas with
  * its behaviours and rich text. What then exports.
  */
-function edited(start: End, end: End, backward: boolean, change: () => void) {
-  const imported = formSchemaToLexical(form(), govbbFormEditor);
+function edited(start: End, end: End, backward: boolean, change: () => void, definition = form()) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
 
@@ -341,16 +343,16 @@ const dropped: [unknown, string][] = [
 
 const unmoved = ["radio", "zero-note", "two-note", "after", "about"];
 
-/** Drop text from outside the canvas at the caret: the browser's insertFromDrop. */
-const $dropFromOutside = (data: Record<string, string>) => () =>
+/** Text the browser inserts at the caret through beforeinput, as Lexical passes it on. */
+const $input = (inputType: string, data: Record<string, string> | null, text?: string) => () =>
   $getEditor().dispatchCommand(
     CONTROLLED_TEXT_INSERTION_COMMAND,
     // jsdom's InputEvent takes no dataTransfer
     Object.defineProperty(
-      new InputEvent("beforeinput", { inputType: "insertFromDrop" }),
+      new InputEvent("beforeinput", { inputType, data: text }),
       "dataTransfer",
       {
-        value: transfer(data),
+        value: data && transfer(data),
       },
     ),
   );
@@ -362,48 +364,103 @@ test.each([
 ])("text dropped from outside the canvas into an option's label, as %s (#323)", (_, data) => {
   const at: End = [option("one"), 1];
 
-  expectExport(edited(at, at, false, $dropFromOutside(data)), dropped, unmoved);
+  expectExport(edited(at, at, false, $input("insertFromDrop", data)), dropped, unmoved);
 });
 
-/** Drop at a point in a block's text what the canvas's drag start writes for two dragged paragraphs. */
-const $dragTo = (at: End) => () => {
-  const editor = $getEditor();
-  const [key, offset] = $point(at);
-  const paragraph = (text: string) => ({ type: "paragraph", children: [{ type: "text", text }] });
+// One line the browser puts in for you goes in as rich text puts it, spaces and all
+test.each([
+  ["a yank", $input("insertFromYank", { "text/plain": " rest " })],
+  ["a spelling replacement", $input("insertReplacementText", { "text/plain": " rest " })],
+  ["a composition", $input("insertFromComposition", null, " rest ")],
+])("%s into an option's label keeps its spaces (#323)", (_, change) => {
+  const at: End = [option("one"), 1];
 
-  const range = document.createRange();
-
-  range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
-  // jsdom has no layout: the drop point is the caret
-  document.caretRangeFromPoint = () => range;
-  editor.dispatchCommand(
-    DROP_COMMAND,
-    // SAFETY: a DragEvent as far as Lexical's drop reads it
-    new FakeDragEvent(
-      transfer({
-        "application/x-lexical-editor": JSON.stringify({
-          namespace: editor._config.namespace,
-          nodes: [paragraph("Alpha"), paragraph("Beta")],
-        }),
-        "application/x-lexical-drag": JSON.stringify({ editorKey: editor.getKey() }),
-        "text/html": "<p>Alpha</p><p>Beta</p>",
-        "text/plain": "Alpha\n\nBeta",
-      }),
-    ) as DragEvent,
-  );
-};
-
-test("two paragraphs dragged within the canvas into an option's label (#323)", () => {
-  // The dragged text is "Af", at the start of the paragraph after the question
-  const elements = expectExport(
-    edited([content("after"), 0], [content("after"), 2], false, $dragTo([option("one"), 1])),
-    dropped,
+  expectExport(
+    edited(at, at, false, change),
+    [
+      ["zero", "Zero"],
+      ["one", "O rest ne"],
+      ["two", "Two"],
+    ],
     unmoved,
   );
+});
 
-  expect(elements.find((element) => "id" in element && element.id === "after")).toMatchObject({
-    content: "ter",
+test("text dragged within the canvas into an option's label (#323)", () => {
+  // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
+  const change = () => {
+    const editor = $getEditor();
+    const data: Record<string, string> = {};
+    const [key, offset] = $point([option("one"), 1]);
+    const range = document.createRange();
+
+    // What Lexical's own drag start writes
+    const dragged = {
+      ...transfer(data),
+      get types() {
+        return Object.keys(data);
+      },
+      setData: (type: string, value: string) => void (data[type] = value),
+    };
+
+    range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
+    // jsdom has no layout: the drop point is the caret
+    document.caretRangeFromPoint = () => range;
+    // SAFETY: a DragEvent as far as Lexical's drag start reads it
+    editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+    // SAFETY: a DragEvent as far as Lexical's drop reads it
+    editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  };
+
+  const elements = expectExport(
+    edited([content("two-note"), 2], [content("after"), 2], false, change),
+    [
+      ["zero", "Zero"],
+      ["one", "Oder twone"],
+      [added, "Af"],
+      ["two", "Two"],
+    ],
+    ["radio", "zero-note", "two-note", "about"],
+  );
+
+  // The dragged text left the follow-up and the paragraph, which join, as deleting it would join them
+  expect(elements.find((element) => "id" in element && element.id === "two-note")).toMatchObject({
+    content: "Unter",
   });
+});
+
+/*
+ * A page heading and a show/hide summary are plain text too: a drop or an HTML-only paste goes in as one line, with no
+ * new block (#323).
+ */
+
+const more = {
+  id: "more",
+  type: "content",
+  kind: "expandable",
+  content: "More",
+  config: { blocks: [{ id: "inside", type: "content", kind: "paragraph", content: "Inside" }] },
+};
+
+const heading = () => find((node) => node.getTextContent() === "Questions");
+
+test.each([
+  ["a page heading", heading, { title: "QuAlpha Betaestions" }, { content: "More" }],
+  ["a show/hide summary", content("more"), { title: "Questions" }, { content: "MoAlpha Betare" }],
+] as const)("text into %s goes in as one line (#323)", (_, block, page, summary) => {
+  for (const change of [
+    $paste({ "text/html": "<p>Alpha</p><p>Beta</p>" }),
+    $input("insertFromDrop", { "text/plain": "Alpha\nBeta" }),
+  ]) {
+    const at: End = [block, 2];
+    const { schema, diagnostics } = edited(at, at, false, change, form(more));
+    const elements = schema!.steps[0]!.elements;
+
+    expect(diagnostics).toEqual([]);
+    expect(schema!.steps[0]).toMatchObject(page);
+    expect(elements.map((element) => "id" in element && element.id)).toEqual([...unmoved, "more"]);
+    expect(elements.at(-1)).toMatchObject({ ...summary, config: more.config });
+  }
 });
 
 test.each([

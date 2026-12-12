@@ -289,11 +289,15 @@ export function plainTextBlocks(editor: LexicalEditor) {
         (event.preventDefault(), true),
       COMMAND_PRIORITY_LOW,
     ),
-    // Plain text dropped from outside, which rich text would split at each line (#323)
+    // Plain lines dropped from outside, which rich text would split at each line (#323). One line (a spelling
+    // replacement, a yank) goes in as rich text puts it
     editor.registerCommand(
       CONTROLLED_TEXT_INSERTION_COMMAND,
-      (input) =>
-        input instanceof InputEvent && $insert($plain(), input.dataTransfer?.getData("text/plain")),
+      (input) => {
+        const text = input instanceof InputEvent ? input.dataTransfer?.getData("text/plain") : "";
+
+        return /\r?\n/.test(text ?? "") && $insert($plain(), text);
+      },
       COMMAND_PRIORITY_LOW,
     ),
     // Everything else rich text pastes or drops (HTML with no plain text, a drag within the canvas) comes here as
