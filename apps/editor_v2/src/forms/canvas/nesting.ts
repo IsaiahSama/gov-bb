@@ -29,6 +29,7 @@ import {
   depthState,
   type OptionNode,
 } from "./form-nodes";
+import { $native, $setNative } from "../formats/native/native-state";
 
 /** One indent level, as drawn: under an option, 14px to the rail's left edge (centred under the 36px marker), the 8px rail, then
  *  36px (GovBB's 48px under 48px markers); inside a show/hide, the 4px rule and 24px. A declaration statement's list starts
@@ -89,6 +90,61 @@ export function $hostOf(block: LexicalNode) {
   return null;
 }
 
+/**
+ * A block under a choice question itself, shown whatever the answer, rather than one option's follow-up (#296): under an
+ * option of that question, from the first block marked there onwards, as export reads it (readLayout).
+ */
+export function $underItself(block: LexicalNode) {
+  const host = $hostOf(block);
+  const question = $isOptionNode(host) ? $native(host).question?.id : undefined;
+
+  if (!host || !question) return false;
+
+  for (let at: LexicalNode | null = block; at && !at.is(host); at = $prevBlock(at))
+    if ($depth(at) === $depth(block) && $native(at).under === question) return true;
+
+  return false;
+}
+
+/**
+ * Keep that line where it is while blocks move or go (#296). Call before, then call what it returns after: a marked
+ * block that left its place hands its marker to the block after it, so only the blocks that moved cross the line.
+ */
+export function $keepLine(leaving: LexicalNode[]) {
+  const keys = new Set(leaving.map((node) => node.getKey()));
+  const same = (a: LexicalNode | null, b: LexicalNode | null) => (a && b ? a.is(b) : a === b);
+
+  // Where a block is: its host, and the next block that stays
+  const place = (block: LexicalNode) => {
+    let after = $nextBlock(block);
+
+    while (after && keys.has(after.getKey())) after = $nextBlock(after);
+
+    return { host: $hostOf(block), after };
+  };
+
+  const marked = leaving.flatMap((block) => {
+    const under = $native(block).under;
+    const host = $hostOf(block);
+
+    return under && host && !keys.has(host.getKey())
+      ? [{ block, under, depth: $depth(block), ...place(block) }]
+      : [];
+  });
+
+  return () => {
+    for (const { block, under, depth, host, after } of marked) {
+      const now = block.isAttached() ? place(block) : undefined;
+
+      if (now && same(now.host, host) && same(now.after, after)) continue;
+
+      if (after && $depth(after) === depth && !$native(after).under) $setNative(after, { under });
+
+      if (block.isAttached()) $setNative(block, { under: undefined });
+    }
+  };
+}
+
 export function $onDeclarationPage(node: LexicalNode) {
   for (let prev: LexicalNode | null = node; prev; prev = $prevBlock(prev))
     if ($isPageBreak(prev)) return $pageType(prev) === "declaration";
@@ -118,6 +174,7 @@ export function $moveOut(block: LexicalNode) {
   );
 
   const keys = new Set(moving.map((node) => node.getKey()));
+  const kept = $keepLine(moving);
 
   const end = $withNested($isOptionNode(host) ? $blockGroup(host) : [host])
     .filter((node) => !keys.has(node.getKey()))
@@ -126,6 +183,7 @@ export function $moveOut(block: LexicalNode) {
   moving.reduce((at, node) => at.insertAfter(node), end);
 
   for (const node of moving) $setDepth(node, $depth(node) - 1);
+  kept();
 }
 
 /** A declaration's same-level list is part of its checkbox label, not a follow-up. */

@@ -50,6 +50,7 @@ import {
   $wholePage,
   $withNested,
 } from "../form-nodes";
+import { $keepLine } from "../nesting";
 import { $step } from "./structure-editing";
 
 export function $selectNodes(nodes: LexicalNode[]) {
@@ -92,8 +93,11 @@ export function $withGroups(blocks: LexicalNode[]) {
 /** Remove selected groups while preserving the form title. */
 export function $removeBlocks(blocks: LexicalNode[]) {
   $addUpdateTag(HISTORY_PUSH_TAG);
+  const all = $withGroups(blocks).filter((block) => !$isFormTitleNode(block));
+  const kept = $keepLine(all);
 
-  for (const block of $withGroups(blocks)) if (!$isFormTitleNode(block)) block.remove();
+  for (const block of all) block.remove();
+  kept();
 }
 
 /** How many questions a page asks: its answers' questions, follow-ups included. */
@@ -360,6 +364,7 @@ export function $dropBlocks(node: LexicalNode, zone: DropZone) {
 
   const depth = $depthAt(end, moving);
   const selected = $selectedBlocks();
+  const kept = $keepLine(moving);
 
   if ((selected.some((block) => block.is(node)) ? selected : [node]).every($isPageBreak)) {
     let at: LexicalNode | null = end.getNextSibling();
@@ -372,6 +377,8 @@ export function $dropBlocks(node: LexicalNode, zone: DropZone) {
       else $getRoot().append(block);
     }
 
+    kept();
+
     return;
   }
 
@@ -379,6 +386,7 @@ export function $dropBlocks(node: LexicalNode, zone: DropZone) {
   moving.reduce((prev, block) => (block.is(prev) ? prev : prev.insertAfter(block)), end);
 
   if (!$isOptionNode(node)) $rebase(moving, depth);
+  kept();
 }
 
 /** Apply the first block’s visibility toggle to every selected group. */
@@ -465,6 +473,7 @@ export function $moveBlocks(blocks: LexicalNode[], down: boolean) {
   const next = near && !down ? $headStart(near) : near;
 
   if (!next || $depth(next) < level || (!down && $isFormTitleNode(next))) return;
+  const kept = $keepLine(all);
 
   if (down)
     all.reduce(
@@ -474,4 +483,5 @@ export function $moveBlocks(blocks: LexicalNode[], down: boolean) {
       ).at(-1)!,
     );
   else for (const block of all) next.insertBefore(block);
+  kept();
 }

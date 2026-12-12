@@ -1,4 +1,7 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
 import { expect, test } from "vitest";
 import {
   $getRoot,
@@ -17,7 +20,9 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual, type AnyFormDefinition } from "../../src/forms/formats/native/schema";
-import { $native } from "../../src/forms/formats/native/native-state";
+import { $native, nativeBlockId } from "../../src/forms/formats/native/native-state";
+import { container } from "../../src/editor/react/block-dom";
+import { markBlocks } from "../../src/forms/canvas/structure/structure-projection";
 import { $depth } from "../../src/forms/canvas/form-nodes";
 import { $setDepth } from "../../src/forms/canvas/block-state";
 import { $hostOf, $moveOut, $normalizeDepths } from "../../src/forms/canvas/nesting";
@@ -26,6 +31,8 @@ import {
   $blockZone,
   $dropBlocks,
   $duplicateQuestion,
+  $moveBlocks,
+  $removeBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
 import { nativeDefinition } from "../helpers/native-definition";
@@ -117,8 +124,8 @@ const content = (id: string) => find((node) => $native(node).content?.id === id)
 const label = (id: string) =>
   find((node) => $native(node).owner === id && $native(node).part === "label");
 
-const option = (id: string) =>
-  find((node) => $native(node).question?.id === "radio" && $native(node).option?.id === id);
+const option = (id: string, question = "radio") =>
+  find((node) => $native(node).question?.id === question && $native(node).option?.id === id);
 
 // The fixture has a "paragraph" already, so a typed line is a new one
 const typed = expect.stringMatching(/^paragraph-/);
@@ -392,3 +399,234 @@ test("a rule the canvas's order would change is refused by name, not reordered (
     expect.objectContaining({ code: "native-preservation", blockId: "hide-about" }),
   ]);
 });
+
+/**
+ * A change made as the canvas would, on the canvas as drawn: what it exports, and the blocks it labels Shown for every
+ * answer (markBlocks), by their element's id.
+ */
+function drawn(change: () => void, form = underChoice()) {
+  const editor = open(form),
+    root = document.createElement("div");
+
+  root.contentEditable = "true";
+  document.body.append(root);
+  editor.setRootElement(root);
+  const stop = markBlocks(editor);
+
+  try {
+    editor.update(change, { discrete: true });
+    editor.update(() => $getRoot().getLastChild()!.markDirty(), { discrete: true });
+
+    const labelled = editor.read(() =>
+      $getRoot()
+        .getChildren()
+        .filter((node) => editor.getElementByKey(node.getKey())!.hasAttribute("data-every-answer"))
+        .map((node) => $native(node).owner ?? nativeBlockId($native(node))),
+    );
+
+    return { exported: save(editor), labelled };
+  } finally {
+    stop();
+    editor.dispose();
+    root.remove();
+  }
+}
+
+/** What exports under the question itself, in order. */
+const itself = (form: AnyFormDefinition | null, question = "radio") =>
+  form!.steps
+    .flatMap(({ elements }) => elements)
+    .flatMap((e) =>
+      "layout" in e && e.layout && "block" in e.layout.under && e.layout.under.block === question
+        ? [e.id]
+        : [],
+    );
+
+test("the canvas labels the blocks under the question itself, in words, read where they are (#296)", () => {
+  // Generated text on the block, as Hidden is, so it is read out in place; both when both hold
+  expect(container).toContain("data-every-answer:after:content-['Shown_for_every_answer']");
+  expect(container).toContain("data-every-answer:after:state-tag");
+  expect(container).toContain(
+    "data-every-answer:data-hidden:after:content-['Hidden._Shown_for_every_answer']",
+  );
+
+  const { exported, labelled } = drawn(() => {});
+
+  expect(labelled).toEqual(["about", "about-note"]);
+  expect(itself(exported.schema)).toEqual(labelled);
+});
+
+test.each<[string, () => void, (string | undefined)[]]>([
+  // Options added or moved don't move the line (#301's review)
+  [
+    "Enter after the last option",
+    () => enter(() => option("two"), "Three"),
+    ["about", "about-note"],
+  ],
+  ["the last option moved up", () => $moveBlocks([option("two")], false), ["about", "about-note"]],
+  [
+    "the first option moved down",
+    () => $moveBlocks([option("zero")], true),
+    ["about", "about-note"],
+  ],
+  [
+    "the first option dragged after the last",
+    () => $dropBlocks(option("zero"), $blockZone(option("two"))),
+    ["about", "about-note"],
+  ],
+  // A block that crosses the line changes its label, and nothing else does
+  // Moved twice: once into the question, as its hint, then past it
+  [
+    "the option's block moved down past them",
+    () => [1, 2].forEach(() => $moveBlocks([content("two-note")], true)),
+    ["about", "two-note", "about-note"],
+  ],
+  [
+    "the option's block dragged after them",
+    () => $dropBlocks(content("two-note"), $blockZone(content("about-note"))),
+    ["about", "about-note", "two-note"],
+  ],
+  [
+    "the last of them moved up out",
+    () => [1, 2].forEach(() => $moveBlocks([content("about-note")], false)),
+    ["about"],
+  ],
+  [
+    "the first of them moved down",
+    () => $moveBlocks([label("about")], true),
+    ["about-note", "about"],
+  ],
+  ["the first of them moved up out", () => $moveBlocks([label("about")], false), ["about-note"]],
+  ["the first of them moved out", () => $moveOut(label("about")), ["about-note"]],
+  // A line typed after the first of them has no marker of its own: the line stays before it
+  [
+    "the first of them moved down past a line typed after it",
+    () => {
+      enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
+      $moveBlocks([label("about")], true);
+    },
+    [undefined, "about", "about-note"],
+  ],
+  [
+    "the first of them moved out, a line typed after it staying",
+    () => {
+      enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
+      $moveOut(label("about"));
+    },
+    [undefined, "about-note"],
+  ],
+  [
+    "the first of them indented under the option's block, a line typed after that",
+    () => {
+      $getRoot()
+        .getChildren()
+        .filter((node) => $native(node).owner === "about")
+        .forEach((node) => $setDepth(node, 2));
+      enter(() => find((node) => $native(node).question?.id === "about"));
+      enter(() => $getSelection()!.getNodes()[0]!, "Typed");
+    },
+    ["about-note"],
+  ],
+  // The question after them takes no marker from it, so under an option it is that option's
+  [
+    "the last of them moved up out, then the next question dragged under an option",
+    () => {
+      [1, 2].forEach(() => $moveBlocks([content("about-note")], false));
+      $dropBlocks(
+        label("checkboxes"),
+        $blockZone(
+          find((node) => $native(node).question?.id === "nested" && $native(node).part === "input"),
+        ),
+      );
+    },
+    ["about"],
+  ],
+  [
+    "the first of them dropped where it is",
+    () => $dropBlocks(label("about"), $blockZone(content("two-note"))),
+    ["about", "about-note"],
+  ],
+  [
+    "a line typed after them",
+    () => enter(() => content("about-note"), "Typed"),
+    ["about", "about-note", undefined],
+  ],
+])(
+  "%s: the label shows exactly on what exports under the question itself (#296)",
+  (_, change, labels) => {
+    const { exported, labelled } = drawn(change);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(labelled).toEqual(labels.map((id) => id ?? typed));
+    expect(itself(exported.schema)).toEqual(labelled);
+
+    // A block keeps where it is under unless it crossed the line
+    const before = new Map(layouts(underChoice()).map(([id, under]) => [id, under])),
+      crossed = (id: string) =>
+        before.has(id) && itself(underChoice()).includes(id) !== labels.includes(id);
+
+    for (const [id, under] of layouts(exported.schema))
+      if (id && before.has(id) && !crossed(id)) expect(under).toEqual(before.get(id));
+  },
+);
+
+test("removed, the first of them leaves the rest under the question itself (#296)", () => {
+  const form = underChoice();
+
+  form.logic = [];
+
+  const { exported, labelled } = drawn(() => {
+    enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
+    $removeBlocks([label("about")]);
+  }, form);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(labelled).toEqual([typed, "about-note"]);
+  expect(itself(exported.schema)).toEqual(labelled);
+  expect(element(exported.schema, "about-note")).toMatchObject({
+    layout: { under: { block: "radio" } },
+  });
+});
+
+// SAFETY: the converter writes the v2 contract the editor's native schema reads; the import validates it again
+const waste = convertRecipe(
+  JSON.parse(
+    readFileSync(
+      resolve("../api/src/forms/form-definitions/recipes/apply-for-offensive-waste-licence.json"),
+      "utf8",
+    ),
+  ),
+).definition as AnyFormDefinition;
+
+const applying = (id: string) => option(id, "applying-for-question");
+
+test.each<[string, () => void]>([
+  ["as opened", () => {}],
+  ["Enter after its last option", () => enter(() => applying("business"), "A charity")],
+  ["its last option moved up", () => $moveBlocks([applying("business")], false)],
+  ["its first option moved down", () => $moveBlocks([applying("yourself")], true)],
+  [
+    "its first option dragged after the last",
+    () => $dropBlocks(applying("yourself"), $blockZone(applying("business"))),
+  ],
+])(
+  "offensive waste licence, %s: the question under its choice itself stays there, labelled (#296)",
+  (_, change) => {
+    const { exported, labelled } = drawn(change, waste),
+      under = (id: string) => {
+        const found = element(exported.schema, id);
+
+        return found && "layout" in found ? found.layout : undefined;
+      };
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(labelled).toEqual(["relationship-to-licence-holder"]);
+    expect(itself(exported.schema, "applying-for-question")).toEqual(labelled);
+    expect(under("person-has-permission")).toEqual({
+      under: { question: "applying-for-question", option: "another-person" },
+    });
+    expect(under("business-has-permission")).toEqual({
+      under: { question: "applying-for-question", option: "business" },
+    });
+  },
+);

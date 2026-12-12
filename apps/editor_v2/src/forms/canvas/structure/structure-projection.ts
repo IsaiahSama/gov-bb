@@ -22,6 +22,7 @@ import {
   $settings,
 } from "../form-nodes";
 import { $native } from "../../formats/native/native-state";
+import { $underItself } from "../nesting";
 import { fieldWidthOf } from "../preset-settings";
 import type { FieldWidth } from "../../model/field-settings";
 
@@ -102,6 +103,10 @@ export function markBlocks(editor: LexicalEditor) {
           if (!$isPageBreak(block)) dom.hidden = $isFoldedAway(block);
           dom.toggleAttribute("data-hidden", !!$settings(block).hidden);
           dom.toggleAttribute("data-hint", hints.has(block.getKey()));
+          dom.toggleAttribute(
+            "data-every-answer",
+            !hints.has(block.getKey()) && block.is($blockGroup(block)[0]) && $underItself(block),
+          );
           const width = widths.get(block.getKey());
 
           if (width === "short" || width === "medium") dom.dataset.width = width;
