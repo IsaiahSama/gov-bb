@@ -148,14 +148,19 @@ const inlineSchema = z.union([
 /** A link target's schemes. The renderer checks a resolved href by it too. */
 export const SAFE_LINK_PATTERN = /^(?:https?:\/\/|mailto:|tel:)\S+$/;
 
+/**
+ * A landing-site link's `path`: one leading `/`, no whitespace, so the
+ * resolved href passes SAFE_LINK_PATTERN. `//host` is another host, not a
+ * landing path, and a URL parser reads `\` as `/`, so no `\` either.
+ */
+export const LANDING_PATH_PATTERN = /^\/(?![/\\])[^\s\\]*$/;
+
 const linkSchema = z.strictObject({
   link: z.union([
     z.string().regex(SAFE_LINK_PATTERN),
     z.strictObject({
       context: z.literal("landingUrl"),
-      // One leading `/`, no whitespace, so the resolved href passes
-      // SAFE_LINK_PATTERN. `//host` is another host, not a landing path.
-      path: z.string().regex(/^\/(?!\/)\S*$/),
+      path: z.string().regex(LANDING_PATH_PATTERN),
     }),
   ]),
   content: z.union([z.string(), z.array(inlineSchema)]),

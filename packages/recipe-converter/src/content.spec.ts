@@ -308,13 +308,14 @@ describe("markdownBlocks", () => {
     },
   );
 
-  it("refuses braces in a {landingUrl} link's path", () => {
-    expect(() =>
-      markdownBlocks("[x]({landingUrl}/a{b})", "x", ["m"], 1, true),
-    ).toThrow(
-      expect.objectContaining({ construct: "link to {landingUrl}/a{b}" }),
-    );
-  });
+  it.each(["{landingUrl}/a{b}", "{landingUrl}//x", "{landingUrl}/\\x"])(
+    "refuses a link to %s by name",
+    (href) => {
+      expect(() => markdownBlocks(`[x](${href})`, "x", ["m"], 1, true)).toThrow(
+        expect.objectContaining({ construct: `link to ${href}` }),
+      );
+    },
+  );
 });
 
 describe("contentBlocks", () => {

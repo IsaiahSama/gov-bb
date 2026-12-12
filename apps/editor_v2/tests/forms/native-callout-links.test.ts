@@ -640,7 +640,7 @@ test("a callout with an empty list of further paragraphs exports it as it came i
   }
 });
 
-test.each(["//www.gov.bb", "/my page"])(
+test.each(["//www.gov.bb", "/\\www.gov.bb", "/my page"])(
   "a link to %s is not read as a landing-site link, and export refuses it (#273)",
   (url) => {
     const exported = edited(() => {

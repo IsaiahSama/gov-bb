@@ -121,7 +121,12 @@ describe("v2 confirmation contexts", () => {
     // vanish. A leading `//` reads as another host, which editor_v2 (#289)
     // doesn't treat as a landing-site link.
     { link: { context: "landingUrl", path: "/a b" }, content: "x" },
+    { link: { context: "landingUrl", path: "/a\tb" }, content: "x" },
+    { link: { context: "landingUrl", path: "/a\u00a0b" }, content: "x" },
     { link: { context: "landingUrl", path: "//x" }, content: "x" },
+    // A URL parser reads `\` as `/`, so `/\x` is `//x` too.
+    { link: { context: "landingUrl", path: "/\\x" }, content: "x" },
+    { link: { context: "landingUrl", path: "/a\\b" }, content: "x" },
     { link: { context: "landingUrl" }, content: "x" },
     { link: { context: "polyclinic", path: "/x" }, content: "x" },
   ])("rejects %j", (inline) => bad(v2.richTextSchema)([inline]));

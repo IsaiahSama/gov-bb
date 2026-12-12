@@ -89,8 +89,8 @@ function inline(
       parts.push({ text: bold, marks: ["bold"] });
     } else if (label !== undefined && href !== undefined) {
       if (MARKUP.test(label)) refuse("markdown inside a link", path);
-      const landing = tokens && /^\{landingUrl\}(\/[^\s{}]*)$/.exec(href);
-      if (landing)
+      const landing = tokens && /^\{landingUrl\}([^{}]*)$/.exec(href);
+      if (landing && v2.LANDING_PATH_PATTERN.test(landing[1]!))
         parts.push({
           link: { context: "landingUrl", path: landing[1]! },
           content: label,
