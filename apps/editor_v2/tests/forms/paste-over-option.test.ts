@@ -436,6 +436,38 @@ test.each([
   },
 );
 
+test.each([
+  ["pasted", $paste({ "text/html": "<p></p>" })],
+  ["dropped", $input("insertFromDrop", { "text/html": "<p></p>" })],
+])("an empty HTML paragraph %s into an option's label changes nothing (#331)", (_, change) => {
+  const at: End = [option("one"), 1];
+
+  expectExport(
+    edited(at, at, false, change),
+    [
+      ["zero", "Zero"],
+      ["one", "One"],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+});
+
+// HTML that gives no nodes, as Chrome's "Copy image" does, is left to rich text, which keeps the selected text
+test("an image's HTML pasted over text in an option's label changes nothing (#331)", () => {
+  const image = '<meta charset="utf-8"><img src="https://example.com/a.png">';
+
+  expectExport(
+    edited([option("one"), 1], [option("one"), 2], false, $paste({ "text/html": image })),
+    [
+      ["zero", "Zero"],
+      ["one", "One"],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+});
+
 test.each(["insertFromDrop", "insertFromYank"])(
   "a tab from %s into an option's label exports as a pasted one does (#323)",
   (inputType) => {
