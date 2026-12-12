@@ -3,7 +3,7 @@ import {
   v2,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
-import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import { REGISTRY_BLOCKS, REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import {
   convertRecipe,
   InvalidConversionError,
@@ -529,10 +529,16 @@ describe("convertRecipe", () => {
         ["steps", 0, "elements", 0, "ref"],
       ],
       [
-        "a block ref (#267)",
-        withElement({ ref: "blocks/personal-information" }),
-        "blocks/personal-information",
+        "a block the registry doesn't have",
+        withElement({ ref: "blocks/nope" }),
+        "blocks/nope",
         ["steps", 0, "elements", 0, "ref"],
+      ],
+      [
+        "a block key nothing converts",
+        withElement({ ref: "blocks/physical-address", foo: 1 }),
+        "foo",
+        ["steps", 0, "elements", 0, "foo"],
       ],
       [
         "markdown outside the subset (#262)",
@@ -797,6 +803,26 @@ describe("convertRecipe", () => {
         "field id on two steps",
         ["steps", 1, "elements", 0, "overrides", "fieldId"],
       ],
+      [
+        "a block child's field id on two steps, at the child's overrides (#307)",
+        recipe({
+          steps: [
+            {
+              ...questions!,
+              elements: [{ ref: "components/town" }],
+            },
+            {
+              stepId: "more",
+              title: "More",
+              elements: [{ ref: "blocks/physical-address" }],
+            },
+            declaration!,
+            confirmation!,
+          ],
+        }),
+        "field id on two steps",
+        ["steps", 1, "elements", 0, "overrides", "town", "fieldId"],
+      ],
     ])("%s", (_, r, construct, path) => {
       expect(() => convertRecipe(r)).toThrow(
         expect.objectContaining({
@@ -826,6 +852,111 @@ describe("convertRecipe", () => {
       ],
     });
     expect(() => convertRecipe(bad)).toThrow(InvalidConversionError);
+  });
+});
+
+// Blocks (#306): as v1's hydrate-form, a block is its children, each with
+// the overrides the block's ref holds under its field id.
+describe("convertRecipe: blocks", () => {
+  const [, declaration, confirmation] = recipe().steps;
+  const onAddress = (elements: object[]) =>
+    recipe({
+      steps: [
+        { stepId: "address", title: "Address", elements },
+        declaration!,
+        confirmation!,
+      ] as ServiceContractRecipe["steps"],
+    });
+  const overrides: Record<string, object> = {
+    // Merged as v1 merges: the label replaced, `required` added beside the
+    // component's minLength.
+    town: {
+      label: "Town or village",
+      validations: { required: { value: true, error: "Enter your town" } },
+    },
+    postcode: { isHidden: true },
+  };
+  const children = ["address", "country", "parish", "town", "postcode"];
+
+  it("writes a ref per child, in order, each with its own overrides", () => {
+    const { definition, ids, renames } = convertRecipe(
+      onAddress([{ ref: "blocks/physical-address", overrides }]),
+    );
+    expect(definition.steps[0]!.elements).toEqual([
+      // Its id is its page's, so it is renamed (#31, owner decision 2).
+      {
+        type: "question",
+        ref: "components/address",
+        id: "address-question",
+        key: "address",
+      },
+      { type: "question", ref: "components/country" },
+      { type: "question", ref: "components/parish" },
+      {
+        type: "question",
+        ref: "components/town",
+        overrides: {
+          label: "Town or village",
+          required: { value: true, message: "Enter your town" },
+        },
+      },
+      { type: "question", ref: "components/postcode", visible: false },
+    ]);
+    expect(renames).toEqual([
+      {
+        what: "question",
+        stepId: "address",
+        fieldId: "address",
+        id: "address-question",
+      },
+    ]);
+    expect(ids.map(({ id }) => id)).toContain("address-question");
+  });
+
+  it("converts as the children written as refs do, as v1 hydrates both alike", () => {
+    expect(
+      convertRecipe(onAddress([{ ref: "blocks/physical-address", overrides }])),
+    ).toEqual(
+      convertRecipe(
+        onAddress(
+          children.map((id) => ({
+            ref: `components/${id}`,
+            ...(overrides[id] && { overrides: overrides[id] }),
+          })),
+        ),
+      ),
+    );
+  });
+
+  it("ignores an override for no child, as v1 does", () => {
+    expect(
+      convertRecipe(
+        onAddress([
+          {
+            ref: "blocks/physical-address",
+            overrides: { nope: { label: "x" } },
+          },
+        ]),
+      ),
+    ).toEqual(convertRecipe(onAddress([{ ref: "blocks/physical-address" }])));
+  });
+
+  it("refuses a child that isn't its registry component", () => {
+    const block = REGISTRY_BLOCKS["blocks/physical-address"]!;
+    const { elements } = block;
+    block.elements = [{ ...elements[0]!, label: "Changed" }];
+    try {
+      expect(() =>
+        convertRecipe(onAddress([{ ref: "blocks/physical-address" }])),
+      ).toThrow(
+        expect.objectContaining({
+          construct: "blocks/physical-address child address",
+          path: ["steps", 0, "elements", 0, "ref"],
+        }),
+      );
+    } finally {
+      block.elements = elements;
+    }
   });
 });
 

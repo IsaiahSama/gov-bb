@@ -275,10 +275,11 @@ function nesting(
 
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
-    // The rest use a construct after slice S6 (#266): a pattern on the text
-    // of a number (question.ts), a block, a rule bounded by an answer on
-    // another page or scaled, an email to a field that isn't on the step
-    // named (#267), or a list in a one-option checkbox's label.
+    // The rest use a construct a sibling of #306 under #29 converts: a field
+    // id on two steps (#307), an email to a field that isn't on the step
+    // named (#308), a year rule on a number (#309), a list in a one-option
+    // checkbox's label (#294), a rule bounded by an answer on another page
+    // (#310) or scaled (#311), or an upload with no file types (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -305,6 +306,8 @@ describe("recipe converter over the recipe files", () => {
       "digital-media-training-programme-application",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
+      "e2e-j4-case-check",
+      "e2e-maintenance-check",
       "exit-survey",
       "get-a-primary-school-textbook-grant",
       "get-birth-certificate",
@@ -361,6 +364,38 @@ describe("recipe converter over the recipe files", () => {
     ]);
   });
 
+  // Blocks convert (#306): the other recipes with one get past it and stop
+  // at a sibling feature's construct.
+  it("takes each recipe with a block past it", () => {
+    const stops = recipes
+      .filter(({ steps }) =>
+        steps.some(({ elements }) =>
+          elements.some(({ ref }) => ref.startsWith("blocks/")),
+        ),
+      )
+      .map((recipe) => {
+        try {
+          convertRecipe(recipe);
+          return `${recipe.formId}: converts`;
+        } catch (error) {
+          if (error instanceof UnsupportedConstructError)
+            return `${recipe.formId}: ${error.construct} at ${error.path.join(".")}`;
+          if (error instanceof InvalidConversionError)
+            return `${recipe.formId}: ${error.issues.map(({ code, path }) => `${code} at ${path.join(".")}`).join(", ")}`;
+          throw error;
+        }
+      });
+    expect(stops).toEqual([
+      "driver-licence-renewal: file-types-missing at steps.2.elements.0",
+      "e2e-j4-case-check: converts",
+      "e2e-maintenance-check: converts",
+      "national-id-application: field id on two steps at steps.1.elements.0.overrides.national-id-number.fieldId",
+      "project-dawn-application: field id on two steps at steps.8.elements.0.overrides.first-name.fieldId",
+      "ydp-performing-arts-registration-2025-2026: field id on two steps at steps.6.elements.0.overrides.first-name.fieldId",
+      "youth-cultural-training-registration-2025: field id on two steps at steps.7.elements.0.overrides.first-name.fieldId",
+    ]);
+  });
+
   it("converts each recipe's steps that convert on their own, together", () => {
     const parts = recipes
       .map(convertibleSteps)
@@ -395,10 +430,12 @@ describe("recipe converter over the recipe files", () => {
       "csec-private-candidate-registration",
       "cyber-security-training",
       "digital-media-training-programme-application",
+      "driver-licence-renewal",
       "duties-performed-exam-claim",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
       "e2e-j4-case-check",
+      "e2e-maintenance-check",
       "exit-survey",
       "get-a-primary-school-textbook-grant",
       "get-birth-certificate",
@@ -411,6 +448,7 @@ describe("recipe converter over the recipe files", () => {
       "mohlm-application-use-state-land",
       "multiple-birth-benefit-application",
       "national-assistance-grant-application",
+      "national-id-application",
       "national-summer-camp-2025-registration",
       "national-summer-camp",
       "nhc-land-property-application",
@@ -481,8 +519,9 @@ describe("recipe converter over the recipe files", () => {
           type === "cams" && config.catchmentRouting ? "routed cams" : type;
         kinds[kind] = (kinds[kind] ?? 0) + 1;
       }
-    expect(kinds).toEqual({ email: 92, cams: 19, "routed cams": 13 });
-    // A question whose id is its page's id is renamed (#31).
+    expect(kinds).toEqual({ email: 92, cams: 20, "routed cams": 13 });
+    // A question whose id is its page's id is renamed (#31), as is
+    // driver-licence-renewal's `address`, from a block (#306).
     const renamed = parts.flatMap((part) =>
       convertRecipe(part)
         .renames.filter(({ what }) => what === "question")
@@ -513,6 +552,7 @@ describe("recipe converter over the recipe files", () => {
       "camp-director-application: current-status-question",
       "community-elder-care-programme-application: social-interests-question",
       "community-elder-care-programme-application: health-conditions-question",
+      "driver-licence-renewal: address-question",
       "duties-performed-exam-claim: section-b-total-question",
       "duties-performed-exam-claim: section-c-total-question",
       "duties-performed-exam-claim: section-d-total-question",
@@ -568,62 +608,65 @@ describe("recipe converter over the recipe files", () => {
             return false;
           }
         });
-        // A block is its children's fields; the converter refuses it (#267).
+        // A block is its children's fields, each placed by its own ref
+        // (#306).
         let at = 0;
         step.elements.forEach((element) => {
           const block = REGISTRY_BLOCKS[element.ref as `blocks/${string}`];
-          const field = fields[at]!;
-          at += block ? block.elements.length : 1;
-          if (
-            block ||
-            element.ref.startsWith("components/generic-") ||
-            field.htmlType === "content" ||
-            (field.htmlType === "show-hide" && "content" in field)
-          )
-            return;
-          // With the siblings that convert alone, which hold an address
-          // lookup's targets.
-          const elements = step.elements.filter(
-            (other) => other === element || siblings.includes(other),
-          );
-          let ref: v2.ComponentRef;
-          try {
-            ref = alone(elements).definition.steps[0]!.elements.find(
-              (other) =>
-                "ref" in other &&
-                (other.id ?? other.ref.slice("components/".length)) ===
-                  field.fieldId,
-            ) as v2.ComponentRef;
-          } catch (error) {
-            // A target the lookup names that doesn't convert is refused too.
-            if (!refusal(error)) throw error;
-            counts.refused++;
-            return;
-          }
-          counts.placed++;
-          // What a condition shows starts hidden (convertRecipe).
-          const want = {
-            ...convertField(field),
-            ...(field.behaviours?.some(
-              ({ type }) => type === "fieldConditionalOn",
-            ) && { visible: false }),
-          } as unknown as Loose;
-          const got = placed(ref);
-          if (JSON.stringify(asked(got)) !== JSON.stringify(asked(want)))
-            differences.push(
-              `${recipe.formId} ${step.stepId} ${field.fieldId}: ${JSON.stringify(asked(got))} != ${JSON.stringify(asked(want))}`,
+          const own = fields.slice(at, (at += block?.elements.length ?? 1));
+          own.forEach((field) => {
+            if (
+              element.ref.startsWith("components/generic-") ||
+              field.htmlType === "content" ||
+              (field.htmlType === "show-hide" && "content" in field)
+            )
+              return;
+            // With the siblings that convert alone, which hold an address
+            // lookup's targets.
+            const elements = step.elements.filter(
+              (other) => other === element || siblings.includes(other),
             );
-          if (got.id !== field.fieldId)
-            differences.push(`${recipe.formId} ${field.fieldId}: id ${got.id}`);
+            let ref: v2.ComponentRef;
+            try {
+              ref = alone(elements).definition.steps[0]!.elements.find(
+                (other) =>
+                  "ref" in other &&
+                  (other.id ?? other.ref.slice("components/".length)) ===
+                    field.fieldId,
+              ) as v2.ComponentRef;
+            } catch (error) {
+              // A target the lookup names that doesn't convert is refused too.
+              if (!refusal(error)) throw error;
+              counts.refused++;
+              return;
+            }
+            counts.placed++;
+            // What a condition shows starts hidden (convertRecipe).
+            const want = {
+              ...convertField(field),
+              ...(field.behaviours?.some(
+                ({ type }) => type === "fieldConditionalOn",
+              ) && { visible: false }),
+            } as unknown as Loose;
+            const got = placed(ref);
+            if (JSON.stringify(asked(got)) !== JSON.stringify(asked(want)))
+              differences.push(
+                `${recipe.formId} ${step.stepId} ${field.fieldId}: ${JSON.stringify(asked(got))} != ${JSON.stringify(asked(want))}`,
+              );
+            if (got.id !== field.fieldId)
+              differences.push(
+                `${recipe.formId} ${field.fieldId}: id ${got.id}`,
+              );
+          });
         });
       });
     }
     expect(differences).toEqual([]);
     // The rest have a condition or conditional text on a question that
     // isn't alone with them, a rule bounded by an answer that isn't, a list
-    // in a one-option checkbox's label, or a lookup target that doesn't
-    // convert.
-    expect(counts).toEqual({ placed: 1528, refused: 96 });
+    // in a one-option checkbox's label, a lookup target that doesn't
+    // convert, or an upload with no file types (#312).
+    expect(counts).toEqual({ placed: 1632, refused: 97 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -647,6 +690,21 @@ describe("recipe converter over the recipe files", () => {
         const fieldOf = (id: string) =>
           ids.find((entry) => entry.stepId === step.stepId && entry.id === id)
             ?.fieldId ?? id;
+        // The questions in v1's order, a block's children in its (#306).
+        const questions = step.elements.flatMap(
+          ({ fieldId }) =>
+            ids.find(
+              (entry) =>
+                entry.stepId === step.stepId && entry.fieldId === fieldId,
+            )?.id ?? [],
+        );
+        const order = page.elements
+          .map(v2.effectiveId)
+          .filter((id) => questions.includes(id));
+        if (order.join() !== questions.join())
+          differences.push(
+            `${part.formId} ${step.stepId}: order ${order.join()}, v1 ${questions.join()}`,
+          );
         for (const field of fields) {
           const where = `${part.formId} ${step.stepId}.${field.fieldId}`;
           if ((rendered.get(field.fieldId) ?? 0) > 1)
@@ -689,7 +747,7 @@ describe("recipe converter over the recipe files", () => {
       }
     }
     expect(differences).toEqual([]);
-    expect(counts).toEqual({ page: 2311, opt: 284, sh: 17, indent: 3 });
+    expect(counts).toEqual({ page: 2389, opt: 284, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
@@ -781,9 +839,16 @@ describe("recipe converter over the recipe files", () => {
       for (const part of recipes.map(convertibleSteps)) {
         if (part.steps.length < 2) continue;
         const { definition, ids } = convertRecipe(part);
-        if (!definition.logic) continue;
+        // A part with no rules, unless it holds a block's children (#306).
+        if (
+          !definition.logic &&
+          !part.steps.some(({ elements }) =>
+            elements.some(({ ref }) => ref.startsWith("blocks/")),
+          )
+        )
+          continue;
         counts.parts++;
-        counts.rules += definition.logic.length;
+        counts.rules += definition.logic?.length ?? 0;
         const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
         const hydrated = hydrateForm(part);
         const question = new Map(
@@ -960,12 +1025,12 @@ describe("recipe converter over the recipe files", () => {
     }
     expect(differences.slice(0, 5)).toEqual([]);
     expect(counts).toEqual({
-      parts: 51,
+      parts: 55,
       rules: 407,
-      runs: 10200,
-      entries: 14698,
+      runs: 11000,
+      entries: 14769,
       texts: 1898,
-      limits: 1186,
+      limits: 1194,
     });
   }, 120_000);
 
