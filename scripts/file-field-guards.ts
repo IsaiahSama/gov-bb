@@ -18,8 +18,17 @@
  * omit it), so the override is the only place it can come from. If a component
  * ever gains one, this guard would need to resolve refs to stay accurate.
  *
+ * A block's file fields are checked too (#312): the block is resolved from the
+ * registry and each file child merged with the recipe's override for it, keyed
+ * by the child's fieldId, as the serving path does.
+ *
  * Returns human-readable error strings (empty when clean).
  */
+import {
+  applyFieldOverrides,
+  type FieldOverrides,
+} from "@govtech-bb/form-types";
+import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 
 /** Registry refs whose resolved primitive is a file input. */
 const FILE_REFS = new Set([
@@ -33,6 +42,18 @@ interface Elementish {
     fieldId?: unknown;
     validations?: { fileTypes?: { value?: unknown } };
   };
+}
+
+function checkTypes(where: string, value: unknown): string | null {
+  if (value === undefined)
+    return `${where} declares no fileTypes — add a fileTypes validation listing the formats the service accepts`;
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.some((v) => typeof v !== "string" || v.trim() === "")
+  )
+    return `${where} has an invalid fileTypes.value — expected a non-empty array of format strings`;
+  return null;
 }
 
 export function checkFileFieldsDeclareTypes(
@@ -50,30 +71,35 @@ export function checkFileFieldsDeclareTypes(
 
     elements.forEach((raw, i) => {
       const el = raw as Elementish;
-      if (typeof el?.ref !== "string" || !FILE_REFS.has(el.ref)) return;
+      if (typeof el?.ref !== "string") return;
+
+      const entry = BUILTIN_REGISTRY[el.ref];
+      if (entry && "blockId" in entry) {
+        for (const child of entry.elements) {
+          if (child.htmlType !== "file") continue;
+          const override = (
+            el.overrides as Record<string, FieldOverrides> | undefined
+          )?.[child.fieldId];
+          const field = applyFieldOverrides(child, override ?? {});
+          const error = checkTypes(
+            `${relative}: ${String(stepId)}.${child.fieldId} (${el.ref})`,
+            field.validations?.fileTypes?.value,
+          );
+          if (error) errors.push(error);
+        }
+        return;
+      }
+      if (!FILE_REFS.has(el.ref)) return;
 
       const fieldId =
         typeof el.overrides?.fieldId === "string"
           ? el.overrides.fieldId
           : `element ${i}`;
-      const where = `${relative}: ${String(stepId)}.${fieldId} (${el.ref})`;
-      const value = el.overrides?.validations?.fileTypes?.value;
-
-      if (value === undefined) {
-        errors.push(
-          `${where} declares no fileTypes — add a fileTypes validation listing the formats the service accepts`,
-        );
-        return;
-      }
-      if (
-        !Array.isArray(value) ||
-        value.length === 0 ||
-        value.some((v) => typeof v !== "string" || v.trim() === "")
-      ) {
-        errors.push(
-          `${where} has an invalid fileTypes.value — expected a non-empty array of format strings`,
-        );
-      }
+      const error = checkTypes(
+        `${relative}: ${String(stepId)}.${fieldId} (${el.ref})`,
+        el.overrides?.validations?.fileTypes?.value,
+      );
+      if (error) errors.push(error);
     });
   }
 

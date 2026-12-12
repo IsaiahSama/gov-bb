@@ -108,7 +108,8 @@
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-to-the-barbados-youthadvance-corps.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/temp-teacher-application-barbados.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/nhc-rental-application.json",
-          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-lodging-barracks-licence.json"
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-lodging-barracks-licence.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/driver-licence-renewal.json"
         ]
       },
       "test:types": {

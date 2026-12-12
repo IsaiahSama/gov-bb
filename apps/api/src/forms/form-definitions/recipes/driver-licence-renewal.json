@@ -23,7 +23,17 @@
       "stepId": "documents",
       "elements": [
         {
-          "ref": "blocks/supporting-documents"
+          "ref": "blocks/supporting-documents",
+          "overrides": {
+            "upload-document": {
+              "validations": {
+                "fileTypes": {
+                  "value": ["application/pdf", "image/jpeg", "image/png"],
+                  "error": "The file must be a PDF, JPG or PNG"
+                }
+              }
+            }
+          }
         }
       ]
     },

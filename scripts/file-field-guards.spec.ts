@@ -76,6 +76,40 @@ describe("checkFileFieldsDeclareTypes", () => {
     ).toEqual([]);
   });
 
+  // A block's file field is resolved from the registry (#312):
+  // driver-licence-renewal's `blocks/supporting-documents` once had no types.
+  it("rejects a block's upload with no fileTypes, naming step and field", () => {
+    const errors = checkFileFieldsDeclareTypes(
+      recipe(undefined, "blocks/supporting-documents"),
+      "r.json",
+    );
+    expect(errors).toEqual([
+      "r.json: supporting-documents.upload-document (blocks/supporting-documents) declares no fileTypes — add a fileTypes validation listing the formats the service accepts",
+    ]);
+  });
+
+  it("checks a block's upload by the override keyed by its fieldId", () => {
+    const block = (overrides: unknown) =>
+      checkFileFieldsDeclareTypes(
+        recipe(overrides, "blocks/supporting-documents"),
+        "r.json",
+      );
+    expect(block({ "upload-document": VALID })).toEqual([]);
+    expect(block({ other: VALID })[0]).toContain("declares no fileTypes");
+    expect(
+      block({
+        "upload-document": { validations: { fileTypes: { value: [] } } },
+      })[0],
+    ).toContain("invalid fileTypes.value");
+    // A block with no file field has nothing to check.
+    expect(
+      checkFileFieldsDeclareTypes(
+        recipe(undefined, "blocks/personal-information"),
+        "r.json",
+      ),
+    ).toEqual([]);
+  });
+
   it("falls back to the element index when fieldId is absent", () => {
     const errors = checkFileFieldsDeclareTypes(recipe({}), "r.json");
     expect(errors[0]).toContain("supporting-documents.element 0");

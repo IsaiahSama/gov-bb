@@ -259,6 +259,46 @@ test("apply-for-lodging-barracks-licence, with a bound on another page's answer 
   }
 });
 
+test("driver-licence-renewal, its block's upload now listing its file types, opens and exports what it converts to (#312)", () => {
+  const licence = recipeFile("driver-licence-renewal"),
+    converted = convertRecipe(JSON.parse(licence)).definition,
+    pending = open(licence);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+
+    // The upload keeps its types through the canvas
+    // SAFETY: the documents page holds the block's one upload, a ref with overrides
+    const upload = (form: { steps: readonly { elements: readonly object[] }[] } | null) =>
+      form!.steps[2]!.elements[0] as { ref: string; overrides: unknown };
+
+    expect(upload(exported.schema)).toEqual(upload(converted));
+    expect(upload(converted)).toEqual({
+      type: "question",
+      ref: "components/upload-document",
+      overrides: {
+        validation: {
+          fileTypes: {
+            type: "fileTypes",
+            value: ["application/pdf", "image/jpeg", "image/png"],
+            message: "The file must be a PDF, JPG or PNG",
+          },
+        },
+      },
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
   const duties = recipeFile("duties-performed-exam-claim"),
     pending = open(duties);
