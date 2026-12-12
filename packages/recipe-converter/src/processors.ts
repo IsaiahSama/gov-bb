@@ -26,6 +26,11 @@ import { only, refuse, type Path } from "./question";
  * settings other than v1's defaults (the connector fixes them) or custom
  * headers (v1 sends them, the connector doesn't), and routing with no
  * mapped webhook to carry it.
+ *
+ * Owner decision on #9 (9 Dec 2026, with its correction): three recipes
+ * send the applicant's receipt to a path naming no question, so v1 sends
+ * none. Conversion points it at the email the form asks, or drops it where
+ * the form asks none (RECEIPTS).
  */
 
 // The school lookup's table, as `schoolEmail` (packages/expressions) reads it.
@@ -44,6 +49,24 @@ const CAMS_DEFAULTS: Record<string, unknown> = {
 };
 
 type Config = Record<string, unknown>;
+
+// #9's receipt fixes, by form: the receipt's v1 path and the one it reads
+// in v2, or null where the form asks no email and the receipt is dropped.
+const RECEIPTS: Readonly<Record<string, { from: string; to: string | null }>> =
+  {
+    "bssee-form-b-defer-examination": {
+      from: "parent-guardian-information.guardian-email",
+      to: null,
+    },
+    "community-elder-care-programme-application": {
+      from: "recipient-details.email",
+      to: "address-and-contact.email",
+    },
+    "request-assistance-transportation-disabilities": {
+      from: "applicant-details.applicant-email",
+      to: "applicant-contact-information.email",
+    },
+  };
 
 /** Converts a recipe's processors, with `ids` the conversion's id map. */
 export function convertProcessors(
@@ -198,11 +221,18 @@ export function convertProcessors(
     };
   };
 
-  const processors = (recipe.processors ?? []).map((processor, i) => {
+  const receipt = RECEIPTS[recipe.formId];
+  const processors = (recipe.processors ?? []).flatMap((processor, i) => {
     const at = ["processors", i];
     only(processor, ["type", "config"], at);
-    const config = (processor.config ?? {}) as Config;
-    if (processor.type === "email") return email(config, [...at, "config"]);
+    let config = (processor.config ?? {}) as Config;
+    if (processor.type === "email") {
+      if (receipt && config.recipientField === receipt.from) {
+        if (receipt.to === null) return [];
+        config = { ...config, recipientField: receipt.to };
+      }
+      return email(config, [...at, "config"]);
+    }
     if (processor.type === "webhook" && config.mapping)
       return cams(config, [...at, "config"]);
     return refuse(

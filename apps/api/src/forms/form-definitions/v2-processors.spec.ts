@@ -40,7 +40,7 @@ const recipes = fs
 
 // Owner decision on #9. These recipes send the applicant's receipt to a
 // field that isn't on the step named, so today it fails as NO_RECIPIENT and
-// nothing is sent. Conversion (#118) points it at the form's email question,
+// nothing is sent. Conversion (#308) points it at the form's email question,
 // or drops it where the form asks no email. None sets `meta.visibility`, so
 // each is `preview` unless a `service_status` row makes it public.
 const RECEIPT_FIXES: Record<string, { from: string; to: string | null }> = {
@@ -220,41 +220,11 @@ it("reads all 95 recipes, with every processor kind the table converts", () => {
 
 describe.each(recipes.map((recipe) => [recipe.formId, recipe] as const))(
   "%s",
-  (formId, recipe) => {
-    it("emails only answers on the step named, bar the owner's fixes", () => {
-      // v1 reads nothing at a path naming no field on its step, so the
-      // converter refuses it there. Applying the owner's fixes is #267's.
-      const converting = () =>
-        convertProcessors(recipe, convertForm(recipe).ids);
-      const fix = RECEIPT_FIXES[formId];
-      if (!fix) {
-        expect(converting).not.toThrow();
-        return;
-      }
-      expect(converting).toThrow(
-        expect.objectContaining({
-          name: "UnsupportedConstructError",
-          construct: "path naming no question",
-          path: [
-            "processors",
-            recipe.processors!.findIndex(
-              ({ type, config }) =>
-                type === "email" && config.recipientField === fix.from,
-            ),
-            "config",
-            "recipientField",
-          ],
-        }),
-      );
-    });
-
+  (_formId, recipe) => {
     it("has processors v2 expresses, and that convert back unchanged", async () => {
       const form = convertForm(recipe);
       const expected = expectedProcessors(recipe);
-      const converted = convertProcessors(
-        { ...recipe, processors: expected },
-        form.ids,
-      );
+      const converted = convertProcessors(recipe, form.ids);
 
       expect(v2.processorsSchema.safeParse(converted).error).toBeUndefined();
       expect(converted.map((processor) => back(processor, form))).toEqual(
