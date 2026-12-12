@@ -771,14 +771,14 @@ test("turned into headings with the option's block in one edit, the first of the
   }, noteFirst());
 
   expect(exported.diagnostics).toEqual([]);
-  expect(itself(exported.schema)).toEqual([expect.stringMatching(/^heading/), "about"]);
+  expect(itself(exported.schema)).toEqual(["about-note", "about"]);
 });
 
 test("the first of them turned into a heading stays under the question itself (#296)", () => {
   const { exported, labelled } = drawn(() => $turnInto(content("about-note"), "h2"), noteFirst());
 
   expect(exported.diagnostics).toEqual([]);
-  expect(itself(exported.schema)).toEqual([expect.stringMatching(/^heading/), "about"]);
+  expect(itself(exported.schema)).toEqual(["about-note", "about"]);
   expect(labelled).toHaveLength(2);
 });
 

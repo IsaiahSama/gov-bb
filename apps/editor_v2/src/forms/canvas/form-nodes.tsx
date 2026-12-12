@@ -29,7 +29,12 @@ import {
   settingsState,
 } from "./block-state";
 import { $setFormSettings as $setSettings } from "../formats/native/native-settings";
-import { $native, $setNative, nativeBlockId } from "../formats/native/native-state";
+import {
+  $native,
+  $setNative,
+  nativeBlockId,
+  type NativeNodeData,
+} from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
 import { $isContextLine, $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
@@ -854,15 +859,48 @@ export function $turnInto(node: LexicalNode, kind: string) {
     return;
   }
 
-  const make = $isInput(node)
-    ? $installedField(kind)?.turnInto?.create
-    : $installedContents().find((content) => content.turnInto?.kind === kind)?.turnInto?.create;
+  const target = $isInput(node)
+      ? undefined
+      : $installedContents().find((content) => content.turnInto?.kind === kind),
+    make = $isInput(node) ? $installedField(kind)?.turnInto?.create : target?.turnInto?.create,
+    into = target?.native;
 
   if (!make || !$isElementNode(node)) return;
 
-  for (const block of $isListLine(node) && (kind === "bullet" || kind === "number")
-    ? $listRun(node)
-    : [node]) {
+  // A content block keeps its id, so the rules and blocks that name it, where its new kind can hold it (#291). A
+  // list's id is its lines' and a question's comes from its label: into or out of a list, or into a question label,
+  // the block takes a new id, and export reports a rule still naming the old one.
+  const retype = (content: NonNullable<NativeNodeData["content"]>) => {
+    if (
+      !into ||
+      into.kind === "question-label" ||
+      (content.kind === "list") !== (into.kind === "list")
+    )
+      return undefined;
+
+    const { config: old, ...rest } = content,
+      config = {
+        ...(content.kind === into.kind && typeof old === "object" && old),
+        ...into.config,
+      };
+
+    return { ...rest, kind: into.kind, ...(Object.keys(config).length > 0 && { config }) };
+  };
+
+  const blocks =
+    $isListLine(node) && (kind === "bullet" || kind === "number") ? $listRun(node) : [node];
+
+  // A list's introduction holds its metadata too, so it turns with its lines
+  const lists = new Set(blocks.map((block) => $native(block).owner));
+
+  for (const intro of $formBlocks()) {
+    const { part, owner, content } = $native(intro),
+      retyped = part === "list-content" && lists.has(owner) && content && retype(content);
+
+    if (retyped) $setNative(intro, { content: retyped });
+  }
+
+  for (const block of blocks) {
     const next = $setState(
       $setState(make(), settingsState, $settings(block)),
       depthState,
@@ -872,13 +910,15 @@ export function $turnInto(node: LexicalNode, kind: string) {
     // A question keeps what its settings can't hold, such as a rich-text message or a bound on another answer
     // (#272); authoring then changes its kind. Turn into is offered only within a group, whose kinds share a config
     // and rules. A ref becomes an inline question: no override changes a kind.
-    const { question } = $native(block);
+    const { question, content, ...native } = $native(block),
+      retyped = content && retype(content);
 
     if (question) {
       const { component: _, ...inline } = question;
 
       $setNative(next, { ...$native(block), question: inline });
-    } else if ($native(block).under) $setNative(next, { under: $native(block).under });
+    } else if (retyped) $setNative(next, { ...native, content: retyped });
+    else if (native.under) $setNative(next, { under: native.under });
 
     block.replace(next, true);
 

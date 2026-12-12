@@ -270,6 +270,23 @@ const textJSON: SerializedTextNode = {
   text: "Call us",
 };
 
+test("the contact list turned into a numbered list keeps its id and still reads its items from the context (#291)", () => {
+  const editor = open(worked());
+
+  try {
+    editor.update(() => $turnInto(contextLine(), "number"), { discrete: true });
+    const exported = save(editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(listOf(exported.schema, "polyclinic-contact").config).toEqual({
+      ...listOf(worked(), "polyclinic-contact").config,
+      ordered: true,
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
 test("text typed on a context's line goes, so the list exports as it was (#271)", () => {
   const editor = open(worked());
 
