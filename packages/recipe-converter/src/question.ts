@@ -9,9 +9,9 @@ import { markdownBlocks } from "./content";
  * One v1 field, as `applyFieldOverrides` hydrates a `components/generic-*`
  * ref, to an inline v2 question: form-types' v2/questions.ts field table and
  * v2/validation.ts rule table (#31 slice S1, #261), and its rules bounded by
- * another answer or a date's age or lead time (S6, #266), and 4-digit years
- * (#287). What a later slice converts (#267), or nothing converts, is
- * refused at its path.
+ * another answer or a date's age or lead time (S6, #266), 4-digit years
+ * (#287) and year rules on a number (#309). What a later feature under #29
+ * converts, or nothing converts, is refused at its path.
  */
 
 /** A path into the v1 recipe. */
@@ -231,7 +231,10 @@ function convertRule(
         { value: today },
         `${label} must be today or in the future`,
       ];
+    // On a number, a year's bounds; convertField adds its integer rule.
     case "minYear":
+      if (htmlType === "number")
+        return ["minimum", { value }, `Year must be ${value} or later`];
       on("date");
       return [
         "dateAfter",
@@ -239,6 +242,8 @@ function convertRule(
         `Year must be ${value} or later`,
       ];
     case "maxYear":
+      if (htmlType === "number")
+        return ["maximum", { value }, `Year must be ${value} or earlier`];
       on("date");
       return [
         "dateBefore",
@@ -585,6 +590,20 @@ export function convertField(
         message: requiredMessage(field),
       };
   }
+  // A year on a number (validation.ts): v1's minYear and maxYear fail a
+  // year that isn't whole, so v2 adds an integer rule with the minYear
+  // rule's message, or the year pattern's.
+  if (
+    htmlType === "number" &&
+    rules.maxYear &&
+    !rules.minYear &&
+    !isYear(field)
+  )
+    refuse("maxYear on a number with no minYear", [
+      ...at,
+      "validations",
+      "maxYear",
+    ]);
   const validation = Object.entries(rules).flatMap(([type, config]) => {
     const path = [...at, "validations", type];
     if (!config) return [];
@@ -593,7 +612,16 @@ export function convertField(
       converted = referenceRule(type, config, field, label, path, answerId);
     else if (config.transform !== undefined)
       converted = transformRule(type, config, field, label, path);
-    else {
+    else if (config.currentYear !== undefined) {
+      // v1 reads the year when it validates (rules/date.ts), as v2's today.
+      only(config, ["currentYear", "error"], path, `${type}.`);
+      if (type !== "maxYear" || htmlType !== "number" || !config.currentYear)
+        refuse(`${type}.currentYear on ${htmlType}`, [...path, "currentYear"]);
+      // v1's sentence names the year; a message can't hold an expression.
+      if (config.error === undefined)
+        refuse("maxYear.currentYear with no error", path);
+      converted = ["maximum", { value: { op: "year", args: [today] } }, ""];
+    } else {
       only(config, ["value", "error"], path, `${type}.`);
       converted = convertRule(type, config.value, field, label, path);
     }
@@ -605,13 +633,15 @@ export function convertField(
         : fallback;
     const rule = { id: type, type: ruleType, message, ...fields };
     // A year (YEAR): a whole number, and its bounds, each with its message.
-    return type === "pattern" && isYear(field)
-      ? [
-          rule,
-          { id: "pattern-min", type: "minimum", message, value: 1000 },
-          { id: "pattern-max", type: "maximum", message, value: 9999 },
-        ]
-      : [rule];
+    if (type === "pattern" && isYear(field))
+      return [
+        rule,
+        { id: "pattern-min", type: "minimum", message, value: 1000 },
+        { id: "pattern-max", type: "maximum", message, value: 9999 },
+      ];
+    if (type === "minYear" && htmlType === "number" && !isYear(field))
+      return [rule, { id: "integer", type: "integer", message }];
+    return [rule];
   });
   if (validation.length) q.validation = validation;
   return q as v2.Question;
