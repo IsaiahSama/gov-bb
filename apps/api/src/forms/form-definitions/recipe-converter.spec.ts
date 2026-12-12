@@ -699,6 +699,8 @@ describe("recipe converter over the recipe files", () => {
   // its max, with a fixed seed. Both read
   // the clock, in America/Barbados: just after midnight there, noon, and
   // just before midnight, when it is already tomorrow in UTC.
+  // It takes about 10 s locally but over 30 s on CI runners, and grows as
+  // more pages convert, so it gets its own timeout (#299).
   it("shows, requires and submits what v1 does", () => {
     const TODAY = "2026-10-04";
     const CLOCKS = ["00:00:01", "12:00:00", "23:59:59"].map(
@@ -963,7 +965,7 @@ describe("recipe converter over the recipe files", () => {
       texts: 1898,
       limits: 985,
     });
-  });
+  }, 120_000);
 
   // v1 and v2 on each confirmation page with passages (#284): the blocks a
   // citizen sees, as remark-gfm reads v1's filled markdown, and v2's shown
