@@ -4,10 +4,14 @@ import { resolve } from "node:path";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
 import { expect, test } from "vitest";
 import {
+  $createTextNode,
+  $getEditor,
   $getRoot,
   $getSelection,
   $isElementNode,
   $isRangeSelection,
+  KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
   REDO_COMMAND,
   UNDO_COMMAND,
   type LexicalNode,
@@ -20,19 +24,32 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { nativeSemanticEqual, type AnyFormDefinition } from "../../src/forms/formats/native/schema";
-import { $native, nativeBlockId } from "../../src/forms/formats/native/native-state";
-import { container } from "../../src/editor/react/block-dom";
+import { $native, $setNative, nativeBlockId } from "../../src/forms/formats/native/native-state";
 import { markBlocks } from "../../src/forms/canvas/structure/structure-projection";
-import { $depth } from "../../src/forms/canvas/form-nodes";
+import {
+  $deepCopy,
+  $depth,
+  $depthAt,
+  $isOptionNode,
+  $rebase,
+  $setHidden,
+  $turnInto,
+} from "../../src/forms/canvas/form-nodes";
 import { $setDepth } from "../../src/forms/canvas/block-state";
-import { $hostOf, $moveOut, $normalizeDepths } from "../../src/forms/canvas/nesting";
-import { $enter } from "../../src/forms/canvas/structure/structure-editing";
+import { $addFollowUp, $hostOf, $moveOut, $normalizeDepths } from "../../src/forms/canvas/nesting";
+import {
+  $enter,
+  keepFormTitle,
+  registerFormDeleteBehavior,
+} from "../../src/forms/canvas/structure/structure-editing";
+import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 import {
   $blockZone,
   $dropBlocks,
   $duplicateQuestion,
   $moveBlocks,
   $removeBlocks,
+  $restoreCopiedOptionValues,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $setFieldId } from "../../src/forms/canvas/form-gutter";
 import { nativeDefinition } from "../helpers/native-definition";
@@ -400,33 +417,39 @@ test("a rule the canvas's order would change is refused by name, not reordered (
   ]);
 });
 
+type Change = (() => void) | (() => void)[];
+
+/** A block's "Shown for every answer" tag, as drawn: real text in the block (markBlocks), or null. */
+const tagOf = (dom: HTMLElement) =>
+  dom.querySelector<HTMLElement>(":scope > [data-block-tag]:not([hidden])");
+
 /**
- * A change made as the canvas would, on the canvas as drawn: what it exports, and the blocks it labels Shown for every
- * answer (markBlocks), by their element's id.
+ * A change made as the canvas would, each step its own edit, with the canvas's transforms and keys, on the canvas as
+ * drawn: what it exports, and the blocks it labels Shown for every answer, by their element's id.
  */
-function drawn(change: () => void, form = underChoice()) {
+function drawn(change: Change, form = underChoice()) {
   const editor = open(form),
     root = document.createElement("div");
 
   root.contentEditable = "true";
   document.body.append(root);
   editor.setRootElement(root);
-  const stop = markBlocks(editor);
+  const stop = [markBlocks(editor), keepFormTitle(editor), registerFormDeleteBehavior(editor)];
 
   try {
-    editor.update(change, { discrete: true });
+    for (const step of [change].flat()) editor.update(step, { discrete: true });
     editor.update(() => $getRoot().getLastChild()!.markDirty(), { discrete: true });
 
     const labelled = editor.read(() =>
       $getRoot()
         .getChildren()
-        .filter((node) => editor.getElementByKey(node.getKey())!.hasAttribute("data-every-answer"))
+        .filter((node) => tagOf(editor.getElementByKey(node.getKey())!))
         .map((node) => $native(node).owner ?? nativeBlockId($native(node))),
     );
 
     return { exported: save(editor), labelled };
   } finally {
-    stop();
+    for (const done of stop) done();
     editor.dispose();
     root.remove();
   }
@@ -442,21 +465,14 @@ const itself = (form: AnyFormDefinition | null, question = "radio") =>
         : [],
     );
 
-test("the canvas labels the blocks under the question itself, in words, read where they are (#296)", () => {
-  // Generated text on the block, as Hidden is, so it is read out in place; both when both hold
-  expect(container).toContain("data-every-answer:after:content-['Shown_for_every_answer']");
-  expect(container).toContain("data-every-answer:after:state-tag");
-  expect(container).toContain(
-    "data-every-answer:data-hidden:after:content-['Hidden._Shown_for_every_answer']",
-  );
-
+test("the canvas labels the blocks under the question itself (#296)", () => {
   const { exported, labelled } = drawn(() => {});
 
   expect(labelled).toEqual(["about", "about-note"]);
   expect(itself(exported.schema)).toEqual(labelled);
 });
 
-test.each<[string, () => void, (string | undefined)[]]>([
+test.each<[string, Change, (string | undefined)[]]>([
   // Options added or moved don't move the line (#301's review)
   [
     "Enter after the last option",
@@ -501,18 +517,18 @@ test.each<[string, () => void, (string | undefined)[]]>([
   // A line typed after the first of them has no marker of its own: the line stays before it
   [
     "the first of them moved down past a line typed after it",
-    () => {
-      enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
-      $moveBlocks([label("about")], true);
-    },
+    [
+      () => enter(() => find((node) => $native(node).question?.id === "about"), "Typed"),
+      () => $moveBlocks([label("about")], true),
+    ],
     [undefined, "about", "about-note"],
   ],
   [
     "the first of them moved out, a line typed after it staying",
-    () => {
-      enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
-      $moveOut(label("about"));
-    },
+    [
+      () => enter(() => find((node) => $native(node).question?.id === "about"), "Typed"),
+      () => $moveOut(label("about")),
+    ],
     [undefined, "about-note"],
   ],
   [
@@ -546,15 +562,63 @@ test.each<[string, () => void, (string | undefined)[]]>([
     () => $dropBlocks(label("about"), $blockZone(content("two-note"))),
     ["about", "about-note"],
   ],
+  // Under an option, another question's marker is no line for this one
+  [
+    "the option's block marked under another question",
+    () => $setNative(content("two-note"), { under: "checkboxes" }),
+    ["about", "about-note"],
+  ],
   [
     "a line typed after them",
     () => enter(() => content("about-note"), "Typed"),
     ["about", "about-note", undefined],
   ],
+  // A follow-up added to the last option goes before them (#301's re-review)
+  [
+    "a follow-up added to the last option",
+    () => {
+      const two = option("two");
+
+      if ($isOptionNode(two)) $addFollowUp(two).selectStart();
+      $getSelection()!.insertText("Follow");
+    },
+    ["about", "about-note"],
+  ],
+  // Pasted under another option, a copy is that option's: the question wasn't copied with it
+  [
+    "one of them pasted under another option",
+    () => {
+      const original = content("about-note"),
+        copy = $deepCopy(original),
+        zero = option("zero");
+
+      zero.insertAfter(copy);
+      $rebase([copy], $depthAt(zero));
+      $restoreCopiedOptionValues([[original, copy]]);
+      $remapCopies([[original, copy]]);
+    },
+    ["about", "about-note"],
+  ],
+  // Removed as the block menu's Delete does, a line typed after it stays under the question
+  [
+    "the first of them deleted from its menu, a line typed after it staying",
+    [
+      () => enter(() => find((node) => $native(node).question?.id === "about"), "Typed"),
+      () =>
+        [label("about"), find((node) => $native(node).question?.id === "about")].forEach((b) =>
+          b.remove(),
+        ),
+    ],
+    [undefined, "about-note"],
+  ],
 ])(
   "%s: the label shows exactly on what exports under the question itself (#296)",
   (_, change, labels) => {
-    const { exported, labelled } = drawn(change);
+    const form = underChoice();
+
+    // Removing the question removes its rules' only target
+    if (_.includes("deleted")) form.logic = [];
+    const { exported, labelled } = drawn(change, form);
 
     expect(exported.diagnostics).toEqual([]);
     expect(labelled).toEqual(labels.map((id) => id ?? typed));
@@ -575,10 +639,13 @@ test("removed, the first of them leaves the rest under the question itself (#296
 
   form.logic = [];
 
-  const { exported, labelled } = drawn(() => {
-    enter(() => find((node) => $native(node).question?.id === "about"), "Typed");
-    $removeBlocks([label("about")]);
-  }, form);
+  const { exported, labelled } = drawn(
+    [
+      () => enter(() => find((node) => $native(node).question?.id === "about"), "Typed"),
+      () => $removeBlocks([label("about")]),
+    ],
+    form,
+  );
 
   expect(exported.diagnostics).toEqual([]);
   expect(labelled).toEqual([typed, "about-note"]);
@@ -630,3 +697,154 @@ test.each<[string, () => void]>([
     });
   },
 );
+
+/** The note listed first of the two under the radio itself, so it is the first marked block. */
+function noteFirst(): AnyFormDefinition {
+  const form = underChoice(),
+    elements = form.steps[0]!.elements,
+    note = elements.splice(
+      elements.findIndex((e) => e.id === "about-note"),
+      1,
+    )[0]!;
+
+  elements.splice(
+    elements.findIndex((e) => e.id === "about"),
+    0,
+    note,
+  );
+
+  return form;
+}
+
+const key = (backward: boolean) =>
+  $getEditor().dispatchCommand(
+    backward ? KEY_BACKSPACE_COMMAND : KEY_DELETE_COMMAND,
+    new KeyboardEvent("keydown", { key: backward ? "Backspace" : "Delete" }),
+  );
+
+test.each<[string, Change]>([
+  [
+    "Backspace joins it to the option's block",
+    [() => content("about-note").selectStart(), () => key(true)],
+  ],
+  [
+    "Delete pulls it into the option's block",
+    [() => content("two-note").selectEnd(), () => key(false)],
+  ],
+  [
+    "Backspace takes it away once it is empty",
+    [
+      () => {
+        const note = content("about-note");
+
+        if ($isElementNode(note)) note.clear();
+      },
+      () => content("about-note").selectStart(),
+      () => key(true),
+    ],
+  ],
+])(
+  "the first of them, a line typed after it: %s, and the line stays under the question (#296)",
+  (_, change) => {
+    const { exported, labelled } = drawn(
+      [() => enter(() => content("about-note"), "Typed"), ...[change].flat()],
+      noteFirst(),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(labelled).toEqual([typed, "about"]);
+    expect(itself(exported.schema)).toEqual(labelled);
+    expect(element(exported.schema, "two-note")).toMatchObject({
+      layout: { under: { question: "radio", option: "two" } },
+    });
+  },
+);
+
+test("the first of them turned into a heading stays under the question itself (#296)", () => {
+  const { exported, labelled } = drawn(() => $turnInto(content("about-note"), "h2"), noteFirst());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(itself(exported.schema)).toEqual([expect.stringMatching(/^heading/), "about"]);
+  expect(labelled).toHaveLength(2);
+});
+
+test("the label is real text in the block, after its own, and typing keeps it there (#296)", () => {
+  const editor = open(underChoice()),
+    root = document.createElement("div");
+
+  root.contentEditable = "true";
+  document.body.append(root);
+  editor.setRootElement(root);
+  const stop = [markBlocks(editor), keepFormTitle(editor)];
+
+  try {
+    editor.update(() => enter(() => content("about-note"), "Typed"), { discrete: true });
+    editor.update(
+      () => {
+        const note = content("about-note");
+
+        $setHidden(note, true);
+        note.selectEnd();
+        $getSelection()!.insertText(" too");
+
+        // A new child, after the tag is drawn, which Lexical puts before it
+        if ($isElementNode(note)) note.append($createTextNode(" more").toggleFormat("bold"));
+      },
+      { discrete: true },
+    );
+
+    editor.read(() => {
+      const tags = $getRoot()
+        .getChildren()
+        .flatMap((node) => {
+          const dom = editor.getElementByKey(node.getKey())!,
+            tag = tagOf(dom);
+
+          return tag ? [{ node, dom, tag }] : [];
+        });
+
+      // A text node, read out where it is, with "Hidden" when the block is hidden too
+      expect(tags.map(({ tag }) => tag.firstChild?.nodeType)).toEqual([3, 3, 3]);
+      expect(tags.map(({ tag }) => tag.textContent)).toEqual([
+        "Shown for every answer",
+        "Hidden. Shown for every answer",
+        "Shown for every answer",
+      ]);
+      expect(tags[1]!.dom.hasAttribute("data-hidden")).toBe(true);
+      expect(tags.every(({ tag }) => tag.getAttribute("aria-hidden") === "false")).toBe(true);
+
+      // After the block's own text, which the editor keeps apart from it
+      for (const { node, dom, tag } of tags.slice(1)) {
+        expect(dom.lastElementChild).toBe(tag);
+        expect(dom.textContent).toBe(`${node.getTextContent()}${tag.textContent}`);
+      }
+
+      expect(tags[1]!.node.getTextContent()).toBe("Under the radio too more");
+    });
+  } finally {
+    for (const done of stop) done();
+    editor.dispose();
+    root.remove();
+  }
+});
+
+test("moved out, then indented back under the option, it is that option's follow-up (#296)", () => {
+  const relationship = () => label("relationship-to-licence-holder"),
+    { exported, labelled } = drawn(
+      [
+        () => $moveOut(relationship()),
+        () =>
+          $getRoot()
+            .getChildren()
+            .filter((node) => $native(node).owner === "relationship-to-licence-holder")
+            .forEach((node) => $setDepth(node, 1)),
+      ],
+      waste,
+    );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(labelled).toEqual([]);
+  expect(element(exported.schema, "relationship-to-licence-holder")).toMatchObject({
+    layout: { under: { question: "applying-for-question", option: "business" } },
+  });
+});

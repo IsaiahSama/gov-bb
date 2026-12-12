@@ -20,8 +20,8 @@ export const container =
   "relative border-y border-transparent bg-clip-padding data-selected:bg-highlight data-selected:bg-clip-border data-selected:shadow-[-12px_0_0_var(--color-highlight),12px_0_0_var(--color-highlight),-15px_0_0_var(--color-blue-40)] " +
   // A hidden block keeps its full contrast and says so in words, on a line after its content
   "data-hidden:after:block data-hidden:after:w-fit data-hidden:after:pt-1 data-hidden:after:state-tag data-hidden:after:content-['Hidden']" +
-  // A block under a choice question itself, not one option's follow-up, says so the same way (#296)
-  " data-every-answer:after:block data-every-answer:after:w-fit data-every-answer:after:pt-1 data-every-answer:after:state-tag data-every-answer:after:content-['Shown_for_every_answer'] data-every-answer:data-hidden:after:content-['Hidden._Shown_for_every_answer']" +
+  // A block under a choice question itself says Hidden in its own tag (markBlocks), with "Shown for every answer" (#296)
+  " data-every-answer:data-hidden:after:hidden" +
   // A nested block's indent, set by markNesting (nesting.ts)
   " ml-(--nest) data-disabled:[&_[data-drawn]]:bg-grey-10 data-disabled:[&_[data-drawn]]:border-grey-60";
 

@@ -878,7 +878,7 @@ export function $turnInto(node: LexicalNode, kind: string) {
       const { component: _, ...inline } = question;
 
       $setNative(next, { ...$native(block), question: inline });
-    }
+    } else if ($native(block).under) $setNative(next, { under: $native(block).under });
 
     block.replace(next, true);
 

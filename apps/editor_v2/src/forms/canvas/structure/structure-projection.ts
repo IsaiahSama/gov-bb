@@ -103,10 +103,28 @@ export function markBlocks(editor: LexicalEditor) {
           if (!$isPageBreak(block)) dom.hidden = $isFoldedAway(block);
           dom.toggleAttribute("data-hidden", !!$settings(block).hidden);
           dom.toggleAttribute("data-hint", hints.has(block.getKey()));
-          dom.toggleAttribute(
-            "data-every-answer",
-            !hints.has(block.getKey()) && block.is($blockGroup(block)[0]) && $underItself(block),
-          );
+
+          const everyAnswer =
+            !hints.has(block.getKey()) && block.is($blockGroup(block)[0]) && $underItself(block);
+
+          dom.toggleAttribute("data-every-answer", everyAnswer);
+
+          // Real text after the block's own (#296), which the editor keeps its children before (data-block-tag)
+          let answerTag = dom.querySelector<HTMLElement>(":scope > [data-block-tag]");
+
+          if (everyAnswer && !answerTag) {
+            answerTag = $stateTag("", "flex w-fit pt-1");
+            answerTag.dataset.blockTag = "";
+            dom.append(answerTag);
+          }
+
+          if (answerTag) {
+            answerTag.hidden = !everyAnswer;
+            answerTag.firstChild!.textContent = $settings(block).hidden
+              ? "Hidden. Shown for every answer"
+              : "Shown for every answer";
+          }
+
           const width = widths.get(block.getKey());
 
           if (width === "short" || width === "medium") dom.dataset.width = width;

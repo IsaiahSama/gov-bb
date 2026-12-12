@@ -474,8 +474,11 @@ function $rewriteNative(
       next.form = form;
     }
 
-    for (const key of ["owner", "container", "hintOwner", "under"] as const)
+    for (const key of ["owner", "container", "hintOwner"] as const)
       if (state[key]) next[key] = blocks.get(state[key]!) ?? state[key];
+
+    // A copy is under a question itself only with a copy of that question (#296)
+    if (state.under) next.under = blocks.get(state.under);
 
     if (destination) next.owner = destination.id;
 

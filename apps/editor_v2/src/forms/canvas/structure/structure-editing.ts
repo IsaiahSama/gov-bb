@@ -33,7 +33,7 @@ import { $exitCallout } from "../../content/callouts";
 import { $exitDisclosure, $pasteDisclosure } from "../../content/details";
 import { $enterHeading } from "../../content/headings";
 import { $enterList, $exitList } from "../../content/lists";
-import { $moveOut, $normalizeDepths } from "../nesting";
+import { $markUnderItself, $moveOut, $normalizeDepths } from "../nesting";
 import {
   $blockGroup,
   $createFormTitleNode,
@@ -294,6 +294,7 @@ export function keepFormTitle(editor: LexicalEditor) {
       if (!title.is($getRoot().getFirstChild())) title.replace($createParagraphNode(), true);
     }),
     editor.registerNodeTransform(RootNode, $normalizeDepths),
+    editor.registerNodeTransform(RootNode, $markUnderItself),
     editor.registerNodeTransform(RootNode, $shareQuestionSettings),
     editor.registerNodeTransform(RootNode, $ensureBlockIds),
     editor.registerNodeTransform(RootNode, $ensureQuestionFields),

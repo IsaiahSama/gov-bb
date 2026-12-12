@@ -91,24 +91,48 @@ export function $hostOf(block: LexicalNode) {
 }
 
 /**
- * A block under a choice question itself, shown whatever the answer, rather than one option's follow-up (#296): under an
- * option of that question, from the first block marked there onwards, as export reads it (readLayout).
+ * A block under a choice question itself, shown whatever the answer, rather than one option's follow-up (#296): marked
+ * under an option of that question, as $markUnderItself marks every block export reads there (readLayout).
  */
 export function $underItself(block: LexicalNode) {
   const host = $hostOf(block);
-  const question = $isOptionNode(host) ? $native(host).question?.id : undefined;
 
-  if (!host || !question) return false;
-
-  for (let at: LexicalNode | null = block; at && !at.is(host); at = $prevBlock(at))
-    if ($depth(at) === $depth(block) && $native(at).under === question) return true;
-
-  return false;
+  return (
+    $isOptionNode(host) &&
+    !!$native(block).under &&
+    $native(block).under === $native(host).question?.id
+  );
 }
 
 /**
- * Keep that line where it is while blocks move or go (#296). Call before, then call what it returns after: a marked
- * block that left its place hands its marker to the block after it, so only the blocks that moved cross the line.
+ * Under a choice's option, every block at its depth from the first one marked under the question itself onwards is
+ * marked too (#296), so removing, joining or turning any of them, by whatever path, leaves the line where it is.
+ */
+export function $markUnderItself(root: ElementNode) {
+  // By an option's depth: its question, and whether its blocks are under the question itself yet
+  const options: ({ question: string; marking: boolean } | undefined)[] = [];
+
+  for (const block of $formBlocks(root)) {
+    const depth = $depth(block);
+    // Depth rises one level at a time ($normalizeDepths), so the entry above a block is its host's
+    const option = depth ? options[depth - 1] : undefined;
+
+    if (option && (option.marking || $native(block).under === option.question)) {
+      option.marking = true;
+
+      if ($native(block).under !== option.question) $setNative(block, { under: option.question });
+    }
+
+    const question = $isOptionNode(block) ? $native(block).question?.id : undefined;
+
+    options[depth] = question ? { question, marking: false } : undefined;
+  }
+}
+
+/**
+ * Keep that line where it is while blocks move (#296). Call before, then call what it returns after: a marked block
+ * that left its place drops its marker, so it crosses the line only by where it lands, and $markUnderItself marks it
+ * again if that is under the question itself.
  */
 export function $keepLine(leaving: LexicalNode[]) {
   const keys = new Set(leaving.map((node) => node.getKey()));
@@ -124,23 +148,18 @@ export function $keepLine(leaving: LexicalNode[]) {
   };
 
   const marked = leaving.flatMap((block) => {
-    const under = $native(block).under;
     const host = $hostOf(block);
 
-    return under && host && !keys.has(host.getKey())
-      ? [{ block, under, depth: $depth(block), ...place(block) }]
+    return $native(block).under && !(host && keys.has(host.getKey()))
+      ? [{ block, ...place(block) }]
       : [];
   });
 
   return () => {
-    for (const { block, under, depth, host, after } of marked) {
-      const now = block.isAttached() ? place(block) : undefined;
+    for (const { block, host, after } of marked) {
+      const now = place(block);
 
-      if (now && same(now.host, host) && same(now.after, after)) continue;
-
-      if (after && $depth(after) === depth && !$native(after).under) $setNative(after, { under });
-
-      if (block.isAttached()) $setNative(block, { under: undefined });
+      if (!same(now.host, host) || !same(now.after, after)) $setNative(block, { under: undefined });
     }
   };
 }
@@ -158,7 +177,12 @@ export const $canAddFollowUp = (option: LexicalNode) =>
 export function $addFollowUp(option: OptionNode) {
   if (!$hasConditionalLogic()) throw new Error("Conditional logic is not installed");
   const line = $setDepth($createParagraphNode(), $depth(option) + 1);
-  $withNested([option]).at(-1)!.insertAfter(line);
+  const nested = $withNested([option]);
+  // A follow-up of this option, before any block under the question itself (#296)
+  const itself = nested.find((block) => $depth(block) === $depth(line) && $native(block).under);
+
+  if (itself) itself.insertBefore(line);
+  else nested.at(-1)!.insertAfter(line);
 
   return line;
 }

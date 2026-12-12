@@ -93,11 +93,8 @@ export function $withGroups(blocks: LexicalNode[]) {
 /** Remove selected groups while preserving the form title. */
 export function $removeBlocks(blocks: LexicalNode[]) {
   $addUpdateTag(HISTORY_PUSH_TAG);
-  const all = $withGroups(blocks).filter((block) => !$isFormTitleNode(block));
-  const kept = $keepLine(all);
 
-  for (const block of all) block.remove();
-  kept();
+  for (const block of $withGroups(blocks)) if (!$isFormTitleNode(block)) block.remove();
 }
 
 /** How many questions a page asks: its answers' questions, follow-ups included. */
@@ -376,8 +373,6 @@ export function $dropBlocks(node: LexicalNode, zone: DropZone) {
       if (at) at.insertBefore(block);
       else $getRoot().append(block);
     }
-
-    kept();
 
     return;
   }

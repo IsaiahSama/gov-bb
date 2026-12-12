@@ -746,8 +746,8 @@ export function serializedToNativeForm(
 
   /**
    * Under a choice's option, a block sits under the question itself from the first one marked there onwards (#296),
-   * so a line the author adds after it is there too, and one added before it is under the option. Import marks one
-   * under the last option; options added or moved later don't move the line.
+   * so a line the author adds after it is there too, and one added before it is under the option. Import marks the first
+   * line of each, under the last option; options added or moved later don't move the line.
    */
   function underItself(host: number, at: number, question: string) {
     const depth = Number(nodes[at]!.$?.depth ?? 0);
