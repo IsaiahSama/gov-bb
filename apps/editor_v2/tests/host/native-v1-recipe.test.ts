@@ -107,8 +107,20 @@ test("a recipe whose conversion is invalid is refused, naming where (#268)", () 
   ]);
 });
 
+test("the school uniform grant's receipt goes to an email question, so the canvas opens it (#295)", () => {
+  const uniform = readFileSync(
+    resolve("../api/src/forms/form-definitions/recipes/school-uniform-grant-barbados.json"),
+    "utf8",
+  );
+
+  const pending = open(uniform);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+});
+
 test("a converted recipe the canvas can't hold shows the canvas's own diagnostic (#268)", () => {
-  // The applicant's receipt goes to a text question, as school-uniform-grant-barbados's does
+  // The applicant's receipt goes to a text question
   const [email, ...processors] = recipe.processors;
 
   const pending = open(
