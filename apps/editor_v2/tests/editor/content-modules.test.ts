@@ -3,12 +3,14 @@ import { $createLinkNode, $isLinkNode } from "@lexical/link";
 import { $createHeadingNode } from "@lexical/rich-text";
 import {
   $createParagraphNode,
+  $createRangeSelection,
   $createTextNode,
   $getRoot,
   $getSelection,
   $getState,
   $isParagraphNode,
   $isRangeSelection,
+  $setSelection,
   REDO_COMMAND,
   UNDO_COMMAND,
   type ElementNode,
@@ -27,6 +29,7 @@ import {
   DisclosureModule,
   $enterDisclosure,
   $exitDisclosureBody,
+  $disclosureSelection,
   $pasteDisclosure,
 } from "../../src/forms/content/details";
 import { FormattingModule } from "../../src/editor/modules/formatting/module";
@@ -310,6 +313,39 @@ test("disclosure fold keeps the caret visible and summary paste stays plain on o
       next.selectStart();
       expect($exitDisclosureBody(next)).toBe(true);
       expect($depth(next)).toBe(0);
+    });
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a selection is the summary's plain text when it starts in the summary, whichever way it was made (#313)", () => {
+  const editor = createHeadlessEditor(definition);
+
+  try {
+    run(editor, () => {
+      const before = text($createParagraphNode(), "Before"),
+        disclosure = text($createShowHideNode(), "Summary"),
+        after = text($createParagraphNode(), "After");
+
+      $getRoot().clear().append(before, disclosure, after);
+
+      // The summary the plain-text gate takes, over a selection from one block's text to another's
+      const gate = (from: ElementNode, to: ElementNode, backward: boolean) => {
+        const selection = $createRangeSelection(),
+          [anchor, focus] = backward ? [to, from] : [from, to];
+
+        selection.anchor.set(anchor.getFirstDescendant()!.getKey(), 2, "text");
+        selection.focus.set(focus.getFirstDescendant()!.getKey(), 2, "text");
+        $setSelection(selection);
+
+        return $disclosureSelection()?.block ?? null;
+      };
+
+      for (const backward of [false, true]) {
+        expect(gate(before, disclosure, backward)).toBeNull();
+        expect(gate(disclosure, after, backward)).toBe(disclosure);
+      }
     });
   } finally {
     editor.dispose();
