@@ -167,11 +167,25 @@ test.each([
   expect(pending.status).toBe("ready");
 });
 
-test("duties-performed-exam-claim converts, but its receipt goes to a text question, so the canvas refuses it (#307, as #295)", () => {
-  const pending = open(recipeFile("duties-performed-exam-claim"));
+test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
+  const duties = recipeFile("duties-performed-exam-claim"),
+    pending = open(duties);
 
-  expect(pending.status).toBe("blocked");
-  expect(pending.diagnostics.map(({ code }) => code)).toEqual(["notification-recipient"]);
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, convertRecipe(JSON.parse(duties)).definition)).toBe(
+      true,
+    );
+  } finally {
+    editor.dispose();
+  }
 });
 
 test("a converted recipe the canvas can't hold shows the canvas's own diagnostic (#268)", () => {

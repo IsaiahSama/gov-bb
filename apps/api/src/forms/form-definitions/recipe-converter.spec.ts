@@ -761,7 +761,7 @@ describe("recipe converter over the recipe files", () => {
     // isn't alone with them, a rule bounded by an answer that isn't, a list
     // in a one-option checkbox's label, a lookup target that doesn't
     // convert, or an upload with no file types (#312).
-    expect(counts).toEqual({ placed: 1632, refused: 97 });
+    expect(counts).toEqual({ placed: 1633, refused: 97 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
