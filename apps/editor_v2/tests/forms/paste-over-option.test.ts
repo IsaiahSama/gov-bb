@@ -8,6 +8,8 @@ import {
   $isElementNode,
   $isTextNode,
   $setSelection,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
+  DROP_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
   PASTE_COMMAND,
@@ -102,13 +104,25 @@ class FakeClipboardEvent extends Event {
   }
 }
 
+/** A drop at a point. Lexical tells events apart by their class's name. */
+const FakeDragEvent = class DragEvent extends Event {
+  readonly clientX = 0;
+  readonly clientY = 0;
+  constructor(readonly dataTransfer: PastedData) {
+    super("drop", { cancelable: true });
+  }
+};
+
 beforeEach(() => {
   // jsdom has neither; Lexical's paste checks an event against both
   vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
-  vi.stubGlobal("DragEvent", class DragEvent extends Event {});
+  vi.stubGlobal("DragEvent", FakeDragEvent);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "caretRangeFromPoint");
+});
 
 /** A point in a block's text. */
 type End = [block: () => LexicalNode, offset: number];
@@ -160,23 +174,28 @@ function edited(start: End, end: End, backward: boolean, change: () => void) {
   }
 }
 
+const transfer = (data: Record<string, string>): PastedData => ({
+  getData: (type: string) => data[type] ?? "",
+  types: Object.keys(data),
+  files: [],
+  items: [],
+});
+
 /** Paste a clipboard as the browser sends it. */
 const $paste = (data: Record<string, string>) => () =>
   $getEditor().dispatchCommand(
     PASTE_COMMAND,
     // SAFETY: a ClipboardEvent as far as Lexical's paste reads it
-    new FakeClipboardEvent({
-      getData: (type: string) => data[type] ?? "",
-      types: Object.keys(data),
-      files: [],
-      items: [],
-    }) as ClipboardEvent,
+    new FakeClipboardEvent(transfer(data)) as ClipboardEvent,
   );
 
 const clipboards = {
   "one HTML paragraph": { "text/html": "<p>Alpha</p>", "text/plain": "Alpha" },
   "two HTML paragraphs": { "text/html": "<p>Alpha</p><p>Beta</p>", "text/plain": "Alpha\n\nBeta" },
   "two plain lines": { "text/plain": "Alpha\nBeta" },
+  // Rich text pastes these itself, as it does a drop (#323)
+  "one HTML-only paragraph": { "text/html": "<p>Alpha</p>" },
+  "two HTML-only paragraphs": { "text/html": "<p>Alpha</p><p>Beta</p>" },
 };
 
 type Clipboard = keyof typeof clipboards;
@@ -184,7 +203,16 @@ type Clipboard = keyof typeof clipboards;
 // An option the paste added
 const added = expect.not.stringMatching(/^(zero|one|two)$/);
 
-const cases: [string, End, End, Clipboard, [unknown, string][], string[]][] = [
+type Case = [string, End, End, Clipboard, [unknown, string][], string[]];
+
+/** The same case pasted again without its text/plain (#323). */
+const andHtmlOnly = (row: Case): Case[] => [
+  row,
+  // SAFETY: each clipboard with HTML has a twin named HTML-only
+  [row[0], row[1], row[2], row[3].replace(" HTML ", " HTML-only ") as Clipboard, row[4], row[5]],
+];
+
+const amongOptions: Case[] = [
   // Among the options, each line after the first is an option, as before
   [
     "in the same option",
@@ -235,9 +263,14 @@ const cases: [string, End, End, Clipboard, [unknown, string][], string[]][] = [
     ],
     ["radio", "two-note", "after", "about"],
   ],
+];
+
+const cases = amongOptions.flatMap(andHtmlOnly);
+
+cases.push(
   // Past the question: one line in the label where the selection starts, then the rest of the block where it ends.
   // SAFETY: the keys of the clipboards literal
-  ...(Object.keys(clipboards) as Clipboard[]).map((clipboard): (typeof cases)[number] => [
+  ...(Object.keys(clipboards) as Clipboard[]).map((clipboard): Case => [
     "past the question",
     [option("two"), 2],
     [content("after"), 2],
@@ -245,11 +278,11 @@ const cases: [string, End, End, Clipboard, [unknown, string][], string[]][] = [
     [
       ["zero", "Zero"],
       ["one", "One"],
-      ["two", clipboard === "one HTML paragraph" ? "TwAlphater" : "TwAlpha Betater"],
+      ["two", clipboard.startsWith("one") ? "TwAlphater" : "TwAlpha Betater"],
     ],
     ["radio", "zero-note", "about"],
   ]),
-];
+);
 
 test.each(
   cases.flatMap(([ends, ...row]) =>
@@ -261,30 +294,117 @@ test.each(
 )(
   "a paste over a selection that starts in an option's label and ends %s (#313)",
   (_, start, end, clipboard, options, ids, backward) => {
-    const { schema, diagnostics } = edited(start, end, backward, $paste(clipboards[clipboard]));
-    const elements = schema!.steps[0]!.elements;
-    const radio = elements[0]!;
-
-    expect(diagnostics).toEqual([]);
-    expect("options" in radio && radio.options!.map(({ id, label }) => [id, label])).toEqual(
-      options,
-    );
-    expect(elements.map((element) => "id" in element && element.id)).toEqual(ids);
-    // The follow-ups and the rule that name a surviving option still resolve to it
-    expect(
-      elements.flatMap((element) =>
-        "layout" in element && element.layout ? [[element.id, element.layout.under]] : [],
-      ),
-    ).toEqual(
-      ids.flatMap((id) =>
-        id === "zero-note" || id === "two-note"
-          ? [[id, { question: "radio", option: id.replace("-note", "") }]]
-          : [],
-      ),
-    );
-    expect(schema!.logic).toEqual(logic);
+    expectExport(edited(start, end, backward, $paste(clipboards[clipboard])), options, ids);
   },
 );
+
+/** The radio's options, the elements in order, and the follow-ups and the rule that name a surviving option. */
+function expectExport(
+  { schema, diagnostics }: ReturnType<typeof edited>,
+  options: [unknown, string][],
+  ids: string[],
+) {
+  const elements = schema!.steps[0]!.elements;
+  const radio = elements[0]!;
+
+  expect(diagnostics).toEqual([]);
+  expect("options" in radio && radio.options!.map(({ id, label }) => [id, label])).toEqual(options);
+  expect(elements.map((element) => "id" in element && element.id)).toEqual(ids);
+  // The follow-ups and the rule that name a surviving option still resolve to it
+  expect(
+    elements.flatMap((element) =>
+      "layout" in element && element.layout ? [[element.id, element.layout.under]] : [],
+    ),
+  ).toEqual(
+    ids.flatMap((id) =>
+      id === "zero-note" || id === "two-note"
+        ? [[id, { question: "radio", option: id.replace("-note", "") }]]
+        : [],
+    ),
+  );
+  expect(schema!.logic).toEqual(logic);
+
+  return elements;
+}
+
+/*
+ * A drop into an option's label takes rich text's own insertion, not the canvas's paste (#323). A drop lands at a
+ * caret among the options, so its lines become options, as a paste there does, and no block lands between them.
+ */
+
+const dropped: [unknown, string][] = [
+  ["zero", "Zero"],
+  ["one", "OAlphane"],
+  [added, "Beta"],
+  ["two", "Two"],
+];
+
+const unmoved = ["radio", "zero-note", "two-note", "after", "about"];
+
+/** Drop text from outside the canvas at the caret: the browser's insertFromDrop. */
+const $dropFromOutside = (data: Record<string, string>) => () =>
+  $getEditor().dispatchCommand(
+    CONTROLLED_TEXT_INSERTION_COMMAND,
+    // jsdom's InputEvent takes no dataTransfer
+    Object.defineProperty(
+      new InputEvent("beforeinput", { inputType: "insertFromDrop" }),
+      "dataTransfer",
+      {
+        value: transfer(data),
+      },
+    ),
+  );
+
+test.each([
+  ["HTML", { "text/html": "<p>Alpha</p><p>Beta</p>", "text/plain": "Alpha\n\nBeta" }],
+  ["HTML only", { "text/html": "<p>Alpha</p><p>Beta</p>" }],
+  ["plain lines", { "text/plain": "Alpha\nBeta" }],
+])("text dropped from outside the canvas into an option's label, as %s (#323)", (_, data) => {
+  const at: End = [option("one"), 1];
+
+  expectExport(edited(at, at, false, $dropFromOutside(data)), dropped, unmoved);
+});
+
+/** Drop at a point in a block's text what the canvas's drag start writes for two dragged paragraphs. */
+const $dragTo = (at: End) => () => {
+  const editor = $getEditor();
+  const [key, offset] = $point(at);
+  const paragraph = (text: string) => ({ type: "paragraph", children: [{ type: "text", text }] });
+
+  const range = document.createRange();
+
+  range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
+  // jsdom has no layout: the drop point is the caret
+  document.caretRangeFromPoint = () => range;
+  editor.dispatchCommand(
+    DROP_COMMAND,
+    // SAFETY: a DragEvent as far as Lexical's drop reads it
+    new FakeDragEvent(
+      transfer({
+        "application/x-lexical-editor": JSON.stringify({
+          namespace: editor._config.namespace,
+          nodes: [paragraph("Alpha"), paragraph("Beta")],
+        }),
+        "application/x-lexical-drag": JSON.stringify({ editorKey: editor.getKey() }),
+        "text/html": "<p>Alpha</p><p>Beta</p>",
+        "text/plain": "Alpha\n\nBeta",
+      }),
+    ) as DragEvent,
+  );
+};
+
+test("two paragraphs dragged within the canvas into an option's label (#323)", () => {
+  // The dragged text is "Af", at the start of the paragraph after the question
+  const elements = expectExport(
+    edited([content("after"), 0], [content("after"), 2], false, $dragTo([option("one"), 1])),
+    dropped,
+    unmoved,
+  );
+
+  expect(elements.find((element) => "id" in element && element.id === "after")).toMatchObject({
+    content: "ter",
+  });
+});
 
 test.each([
   ["bold", () => $getEditor().dispatchCommand(FORMAT_TEXT_COMMAND, "bold")],
