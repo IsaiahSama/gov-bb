@@ -79,7 +79,7 @@ type At = readonly [index: number, offset: number];
  * Make a change at a caret, by default `Mo|re` in a summary, with the content editor's own browser behaviours. The
  * blocks after it: what type, depth and text each has, and whether any text is formatted.
  */
-function edited(change: () => void, at: At = [0, 2]) {
+function edited(change: () => void, at: At = [0, 2], to: At = at) {
   const editor = createHeadlessEditor(contentEditor),
     root = document.createElement("div");
 
@@ -107,7 +107,7 @@ function edited(change: () => void, at: At = [0, 2]) {
         const selection = $createRangeSelection();
 
         selection.anchor.set(...$point(...at));
-        selection.focus.set(...$point(...at));
+        selection.focus.set(...$point(...to));
         $setSelection(selection);
       },
       { discrete: true },
@@ -246,6 +246,13 @@ test.each([
   ["dropped", $input("insertFromDrop", { "text/html": "<p></p>" })],
 ])("an empty HTML paragraph %s into a show/hide summary changes nothing (#331)", (_, change) => {
   expect(edited(change)).toEqual(summary("More"));
+});
+
+// HTML that gives no nodes, as Chrome's "Copy image" does, is left to rich text, which keeps the selected text
+test("an image's HTML pasted over text in a show/hide summary changes nothing (#331)", () => {
+  const image = '<meta charset="utf-8"><img src="https://example.com/a.png">';
+
+  expect(edited($paste({ "text/html": image }), [0, 1], [0, 3])).toEqual(summary("More"));
 });
 
 // Outside a summary, rich text inserts as it always has

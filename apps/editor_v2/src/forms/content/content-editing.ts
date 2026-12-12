@@ -69,10 +69,12 @@ export const registerPlainInput = (
       priority,
     ),
     // Everything else rich text pastes or drops (HTML, a drag within the editor) comes here as nodes, whose blocks
-    // would split the line: they go in as their text, a line per block (#323)
+    // would split the line: they go in as their text, a line per block (#323). No nodes (an image's HTML) is left to
+    // rich text, which inserts nothing and keeps the selected text
     editor.registerCommand(
       SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
       ({ nodes, selection }) =>
+        nodes.length > 0 &&
         $insert(
           selection,
           nodes
