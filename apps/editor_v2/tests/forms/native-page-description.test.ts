@@ -10,9 +10,9 @@ import { $isPageDescriptionNode } from "../../src/forms/canvas/form-nodes";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema";
 
 /*
- * A page description written as a list of plain strings (#292). They are inline parts of one line of text: the forms
- * app joins them with nothing between (form-runtime's segmentsToText), so the canvas shows them as one description,
- * "a" and "b" reading "ab".
+ * A page description written as a list of plain strings (#292). They are inline parts of one line of text (v2
+ * rich-text.ts): form-runtime renders them with nothing between (resolveRichText, then segmentsToHtml or
+ * segmentsToText), so the canvas shows them as one description, "a" and "b" reading "ab". A page title is the same.
  */
 
 const worked = (): v2.FormDefinition =>
@@ -59,6 +59,29 @@ test.each([
 
     expect(exported.diagnostics).toEqual([]);
     expect(exported.schema!.steps[4]!.description).toBe(shown);
+    expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a page title written as a list of strings imports and exports equal (#292)", () => {
+  const form = worked();
+
+  form.steps[4]!.title = ["Operator ", "address"];
+  expect(v2.formDefinitionSchema.safeParse(form).success).toBe(true);
+
+  const imported = formSchemaToLexical(form, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema!.steps[4]!.title).toBe("Operator address");
     expect(nativeSemanticEqual(exported.schema, form)).toBe(true);
   } finally {
     editor.dispose();
