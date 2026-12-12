@@ -153,6 +153,8 @@ export function $pagePreview(start: LexicalNode) {
     headKey: $pageHead(start).at(-1)?.getKey(),
     changeLinks: native?.review?.changeLinks !== false,
     service: all[0]?.getTextContent().trim() ?? "",
+    // Drawn as text, not a CSS counter (#325). The form's first page has no break, so the first break is page 2
+    number: all.slice(0, all.indexOf(start) + 1).filter($isPageBreak).length + 1,
     title: $pageTitle(start),
     typedTitle: $typedPageTitle(start),
     type,

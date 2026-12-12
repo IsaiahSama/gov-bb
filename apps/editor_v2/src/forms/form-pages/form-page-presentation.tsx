@@ -131,7 +131,6 @@ function PagePreview({
   );
 }
 
-/** Page numbers come from the CSS counter incremented by each page break. */
 export function PageBreak({ nodeKey, settings }: WidgetProps) {
   const [editor] = useLexicalComposerContext();
   const set = useSetSettings(nodeKey);
@@ -156,6 +155,7 @@ export function PageBreak({ nodeKey, settings }: WidgetProps) {
   );
 
   const {
+    number,
     qualified = false,
     count = 0,
     type = "questions",
@@ -247,8 +247,8 @@ export function PageBreak({ nodeKey, settings }: WidgetProps) {
       <div className="relative -mx-[108px] flex min-h-14 items-center gap-2 bg-grey-10 px-[100px] py-2 before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-[rgb(0_14_48/0.1)] before:shadow-[0_1px_3px_rgb(0_14_48/0.08)] after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-[rgb(0_14_48/0.06)] max-sm:-mx-6.25 max-sm:px-4.25 max-sm:before:inset-x-0 max-sm:after:inset-x-0">
         {special ? (
           <span className="min-w-0 px-2 text-14 leading-5 font-bold text-ink">
-            <span className="block truncate">
-              Page <span className="after:content-[counter(page)]" />
+            <span contentEditable={false} className="block truncate">
+              Page {number}
               <span className="font-normal text-muted"> · {name}</span>
             </span>
           </span>
@@ -259,8 +259,8 @@ export function PageBreak({ nodeKey, settings }: WidgetProps) {
               onClick={editTitle}
               className={cn(gapButton, "font-bold text-ink")}
             >
-              <span className="truncate">
-                Page <span className="after:content-[counter(page)]" />
+              <span contentEditable={false} className="truncate">
+                Page {number}
                 {name && <span className="font-normal text-muted"> · {name}</span>}
               </span>
             </button>

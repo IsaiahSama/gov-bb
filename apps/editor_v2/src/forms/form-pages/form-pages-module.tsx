@@ -41,7 +41,7 @@ export const PagesModule = (): FormModule => ({
         defaultValue: "page-break",
       },
       containerClassName:
-        "[counter-increment:page] data-page-button:mt-[calc(var(--form-gap)_+_0.5rem_+_var(--form-control))]",
+        "data-page-button:mt-[calc(var(--form-gap)_+_0.5rem_+_var(--form-control))]",
     },
   ],
   actions: pageEntries.map((entry, index) =>
