@@ -1903,6 +1903,170 @@ describe("convertRecipe: rules bounded by another answer", () => {
   });
 });
 
+// A max scaled by a radio's answer (#311, validation.ts note 4):
+// nhc-rental-application's two amounts. The api spec judges it as v1 does.
+describe("convertRecipe: a scaled max", () => {
+  type Step = ServiceContractRecipe["steps"][number];
+  const required = { value: true, error: "Answer it" };
+  const SHOWN = {
+    behaviours: [
+      {
+        type: "fieldConditionalOn",
+        targetFieldId: "gate",
+        operator: "equal",
+        value: "yes",
+      },
+    ],
+  };
+  const often = (rest: object = {}, ref = "components/generic-radio") => ({
+    ref,
+    overrides: {
+      fieldId: "often",
+      label: "How often?",
+      options: [
+        { label: "Weekly", value: "weekly" },
+        { label: "Monthly", value: "monthly" },
+      ],
+      validations: { required },
+      ...rest,
+    },
+  });
+  const amount = (rest: object = {}) => ({
+    ref: "components/generic-number",
+    overrides: {
+      fieldId: "amount",
+      label: "Amount",
+      validations: {
+        required,
+        max: {
+          value: 3000,
+          scaleBy: {
+            referenceFieldId: "often",
+            factors: { weekly: 4.333333, monthly: 1 },
+          },
+          error: "Too much",
+        },
+      },
+      ...rest,
+    },
+  });
+  const gate = {
+    ref: "components/generic-radio",
+    overrides: {
+      fieldId: "gate",
+      label: "Gate",
+      options: [
+        { label: "Yes", value: "yes" },
+        { label: "No", value: "no" },
+      ],
+      validations: { required },
+    },
+  };
+  const page = (elements: object[], rest: object = {}) =>
+    ({ stepId: "income", title: "Income", elements, ...rest }) as Step;
+  const [, declaration, confirmation] = recipe().steps;
+  const form = (...steps: Step[]) =>
+    recipe({ steps: [...steps, declaration!, confirmation!] });
+  const max = (r: ServiceContractRecipe) =>
+    convertRecipe(r)
+      .definition.steps.flatMap(({ elements }) => elements)
+      .flatMap((e) =>
+        e.type === "question" && e.id === "amount" && "validation" in e
+          ? e.validation!
+          : [],
+      )
+      .find(({ id }) => id === "max");
+
+  it("reads the radio on its page, by the id it became, and writes amount <= v ÷ factor", () => {
+    const lookup = (answer: string) => ({
+      op: "lookup",
+      args: [{ answer }],
+      entries: [
+        { key: "weekly", value: 4.333333 },
+        { key: "monthly", value: 1 },
+      ],
+      fallback: 0,
+    });
+    expect(max(form(page([amount(), often()])))).toEqual({
+      id: "max",
+      type: "maximum",
+      message: "Too much",
+      value: { op: "divide", args: [3000, lookup("often")] },
+    });
+    // A field id that clashes with its page's id is renamed.
+    expect(
+      max(form(page([amount(), often()], { stepId: "often" }))),
+    ).toMatchObject({ value: { args: [3000, lookup("often-question")] } });
+    // Shown under the same condition (co-applicant-income-amount).
+    expect(max(form(page([gate, amount(SHOWN), often(SHOWN)])))).toMatchObject({
+      value: { args: [3000, lookup("often")] },
+    });
+  });
+
+  const path = (i: number) => [
+    "steps",
+    0,
+    "elements",
+    i,
+    "overrides",
+    "validations",
+    "max",
+    "scaleBy",
+    "referenceFieldId",
+  ];
+  const apart = "a scale read from no radio shown with it";
+  it.each<[string, Step[], string, (string | number)[]]>([
+    [
+      "a radio on another page",
+      [page([amount()]), page([often()], { stepId: "b" })],
+      "a reference to no question on its page",
+      path(0),
+    ],
+    [
+      "a scale in a repeat, which no differential judges",
+      [
+        page([amount(), often()], {
+          behaviours: [{ type: "repeatable", min: 1, max: 3 }],
+        }),
+      ],
+      apart,
+      path(0),
+    ],
+    [
+      "a select, whose answer v1 may hold as a list",
+      [page([amount(), often({}, "components/generic-select")])],
+      apart,
+      path(0),
+    ],
+    [
+      "a hidden radio",
+      [page([amount(), often({ isHidden: true })])],
+      apart,
+      path(0),
+    ],
+    [
+      "a radio whose field id is on another page too",
+      [page([often()], { stepId: "b" }), page([amount(), often()])],
+      "a reference to a field id on two steps",
+      ["steps", 1, ...path(0).slice(2)],
+    ],
+    [
+      "a radio a condition shows when the amount shows",
+      [page([gate, amount(), often(SHOWN)])],
+      apart,
+      path(1),
+    ],
+  ])("refuses %s", (_, steps, construct, where) => {
+    expect(() => convertRecipe(form(...steps))).toThrow(
+      expect.objectContaining({
+        name: "UnsupportedConstructError",
+        construct,
+        path: where,
+      }),
+    );
+  });
+});
+
 // Confirmation passages (#284): rich-text.ts's and logic.ts's
 // conditionalMarkdown rows. The api spec compares the text each answer set
 // shows with v1's.
