@@ -6,6 +6,7 @@ import {
   $getRoot,
   $getSelection,
   $getState,
+  $isBlockElementNode,
   $isElementNode,
   $isNodeSelection,
   $isParagraphNode,
@@ -14,6 +15,7 @@ import {
   CLICK_COMMAND,
   COMMAND_PRIORITY_LOW,
   COMMAND_PRIORITY_NORMAL,
+  CONTROLLED_TEXT_INSERTION_COMMAND,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
@@ -23,6 +25,7 @@ import {
   mergeRegister,
   PASTE_COMMAND,
   RootNode,
+  SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
   type ElementNode,
   type LexicalEditor,
   type LexicalNode,
@@ -221,13 +224,11 @@ export function registerFormDeleteBehavior(editor: LexicalEditor) {
 }
 
 /**
- * Option labels are plain text. A multiline paste among one question's options creates separate options and folds long
- * lists; one that runs out of the options pastes as one line of text.
+ * Option labels are plain text. A multiline paste or drop among one question's options creates separate options and
+ * folds long lists; one that runs out of the options goes in as one line of text.
  */
 export function plainTextBlocks(editor: LexicalEditor) {
-  const $plain = () => {
-    const selection = $getSelection();
-
+  const $plain = (selection = $getSelection()) => {
     // Where the selection starts, whichever way it was made (#313)
     const block = $isRangeSelection(selection)
       ? (selection.isBackward() ? selection.focus : selection.anchor).getNode().getTopLevelElement()
@@ -239,54 +240,83 @@ export function plainTextBlocks(editor: LexicalEditor) {
       : null;
   };
 
+  /** Pasted or dropped text, where the selection starts in a plain-text block. */
+  const $insert = (target: ReturnType<typeof $plain>, text = "") => {
+    if (!target || !text) return false;
+    const { selection, block } = target;
+
+    const lines = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    if ($pasteDisclosure(selection, block, text)) return true;
+
+    // Lines become options only while the selection stays among this question's options. A page heading, or a
+    // selection that runs out of the options, takes them as one line of text where the selection starts (#313)
+    const run = $isOptionNode(block) ? $run(block) : [];
+
+    if (
+      [selection.anchor, selection.focus].some(
+        (point) => !run.some((option) => option.is(point.getNode().getTopLevelElement())),
+      )
+    )
+      return (selection.insertText(lines.join(" ")), true);
+    selection.insertText(lines[0] ?? "");
+    let last = $withNested([block]).at(-1)!;
+
+    for (const line of lines.slice(1))
+      last = last.insertAfter(
+        $setDepth($createOptionNode($getState(block, choiceKindState)), $depth(block)).append(
+          $createTextNode(line),
+        ),
+      );
+
+    if (lines.length > 1 && $isOptionNode(last)) last.selectEnd();
+
+    if (lines.length > 20) $foldQuestion(block, true);
+
+    return true;
+  };
+
   return mergeRegister(
     editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(FORMAT_TEXT_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(
       PASTE_COMMAND,
-      (event) => {
-        const target = $plain();
+      (event) =>
+        event instanceof ClipboardEvent &&
+        $insert($plain(), event.clipboardData?.getData("text/plain")) &&
+        (event.preventDefault(), true),
+      COMMAND_PRIORITY_LOW,
+    ),
+    // Plain lines dropped from outside, which rich text would split at each line, or tabs, which it would make tab
+    // nodes (#323). Other text (a spelling replacement, a yank) goes in as rich text puts it
+    editor.registerCommand(
+      CONTROLLED_TEXT_INSERTION_COMMAND,
+      (input) => {
+        const text = input instanceof InputEvent ? input.dataTransfer?.getData("text/plain") : "";
 
-        const text =
-          event instanceof ClipboardEvent ? event.clipboardData?.getData("text/plain") : undefined;
-
-        if (!target || !text) return false;
-        event.preventDefault();
-        const { selection, block } = target;
-
-        const lines = text
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-
-        if ($pasteDisclosure(selection, block, text)) return true;
-
-        // Lines become options only while the selection stays among this question's options. A page heading, or a
-        // selection that runs out of the options, takes them as one line of text where the selection starts (#313)
-        const run = $isOptionNode(block) ? $run(block) : [];
-
-        if (
-          [selection.anchor, selection.focus].some(
-            (point) => !run.some((option) => option.is(point.getNode().getTopLevelElement())),
-          )
-        )
-          return (selection.insertText(lines.join(" ")), true);
-        selection.insertText(lines[0] ?? "");
-        let last = $withNested([block]).at(-1)!;
-
-        for (const line of lines.slice(1))
-          last = last.insertAfter(
-            $setDepth($createOptionNode($getState(block, choiceKindState)), $depth(block)).append(
-              $createTextNode(line),
-            ),
-          );
-
-        if (lines.length > 1 && $isOptionNode(last)) last.selectEnd();
-
-        if (lines.length > 20) $foldQuestion(block, true);
-
-        return true;
+        return /\r?\n|\t/.test(text ?? "") && $insert($plain(), text);
       },
+      COMMAND_PRIORITY_LOW,
+    ),
+    // Everything else rich text pastes or drops (HTML, a drag within the canvas) comes here as nodes, whose blocks
+    // would land between options or split the label: they go in as their text, a line per block (#323)
+    editor.registerCommand(
+      SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+      ({ nodes, selection }) =>
+        $insert(
+          $plain(selection),
+          nodes
+            .map(
+              (node, i) =>
+                (i && ($isBlockElementNode(node) || $isBlockElementNode(nodes[i - 1]!))
+                  ? "\n"
+                  : "") + node.getTextContent(),
+            )
+            .join(""),
+        ),
       COMMAND_PRIORITY_LOW,
     ),
   );
