@@ -9,7 +9,7 @@ import {
   UnsupportedConstructError,
   type Rename,
 } from "@govtech-bb/recipe-converter";
-import type { LexicalEditor } from "lexical";
+import { $getRoot, type LexicalEditor } from "lexical";
 import { createHeadlessEditor } from "@/editor";
 import type { FormEditorDefinition } from "../forms/definition";
 import { formSchemaToLexical } from "../converters/form-schema-to-lexical";
@@ -26,6 +26,9 @@ import {
   nativeKeptMessages,
   nativeStatementDiagnostics,
 } from "../forms/formats/native/native-bindings";
+import { $native, nativeBlockId } from "../forms/formats/native/native-state";
+import { $blockId, $blockKind } from "../forms/canvas/form-nodes";
+import { kindTitle } from "../forms/conditional-logic/logic-queries";
 import type { DraftStore } from "../persistence/draft-store";
 import type {
   DraftCodec,
@@ -267,4 +270,43 @@ export function exportNativeForm(
   return result.status === "ready" && !statements.length
     ? { source: JSON.stringify(result.schema, null, 2) + "\n", diagnostics: result.diagnostics }
     : { diagnostics: [...result.diagnostics, ...statements] };
+}
+
+/** Canvas kinds `kindTitle` has no installed name for. */
+const kindNames = new Map([
+  ["page-title", "Page title"],
+  ["page-break", "Page"],
+]);
+
+/**
+ * The canvas block an export refusal is about, in words the author can find there (#374): its first words, or its
+ * kind when it has none. A question, page or list is found by its label, title or introduction, which carries its id
+ * as `owner`; a list with no introduction by its first line.
+ */
+export function $refusedBlockName({ blockId }: NativeDiagnostic) {
+  if (!blockId) return;
+  const blocks = $getRoot().getChildren();
+
+  const found =
+    blocks.find((block) => $native(block).owner === blockId) ??
+    blocks.find((block) => [nativeBlockId($native(block)), $blockId(block)].includes(blockId));
+
+  if (!found) return;
+  const { owner, part } = $native(found);
+
+  const node =
+    part === "list-content" && !found.getTextContent().trim()
+      ? (blocks.find(
+          (block) => $native(block).owner === owner && $native(block).part === "list-item",
+        ) ?? found)
+      : found;
+
+  const text = node.getTextContent().trim(),
+    kind = $blockKind(node);
+
+  if (!text) return kindNames.get(kind) ?? kindTitle(kind);
+  // At the last word that fits, unless that leaves too little of the text
+  const cut = text.slice(0, 41).lastIndexOf(" ");
+
+  return `“${text.length > 40 ? `${text.slice(0, cut >= 20 ? cut : 40).trimEnd()}…` : text}”`;
 }
