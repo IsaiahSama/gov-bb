@@ -2,15 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { v2 } from "@govtech-bb/form-types";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
+import { $getRoot } from "lexical";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import {
-  nativePlacementOrder,
-  nativeSemanticDifference,
-  nativeSemanticEqual,
-} from "../../src/forms/formats/native/schema";
+import { nativePlacementOrder, nativeSemanticEqual } from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import {
@@ -20,6 +17,9 @@ import {
   prepareNativeImport,
 } from "../../src/host/native-form-io";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
+import { nativeErrorMessages } from "../../src/forms/formats/native/native-field-controls";
+import { $native } from "../../src/forms/formats/native/native-state";
+import type { AnyFormDefinition } from "../../src/forms/formats/native/schema/types";
 import pension from "../fixtures/forms/v2/pension.json";
 
 // A live recipe, as the API serves it today (#268)
@@ -303,21 +303,14 @@ test("driver-licence-renewal, its block's upload now listing its file types, ope
   }
 });
 
-// The programme's first page holds three pattern rules whose message is empty, as v1 has them; the canvas exports a
-// message nobody wrote worded from the label (#346). That canvas difference is outside #294, so it is pinned, not
-// compared.
+// The programme's first page holds three pattern rules whose message is empty, as v1 has them: the canvas keeps them
+// empty (#346)
 test.each([
-  [
-    "apply-for-national-summer-camp-programme",
-    ["steps", 0, "elements", 2, "validation", 0, "message"],
-  ],
-  [
-    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
-    undefined,
-  ],
+  "apply-for-national-summer-camp-programme",
+  "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
 ])(
   "%s opens, and exports its declaration's bullets above the tick as it converts them (#294)",
-  (formId, difference) => {
+  (formId) => {
     const source = recipeFile(formId),
       converted = convertRecipe(JSON.parse(source)).definition,
       pending = open(source);
@@ -338,14 +331,131 @@ test.each([
         ),
       ).toBe(true);
       expect(
-        nativeSemanticDifference(
+        nativeSemanticEqual(
           nativePlacementOrder(exported.schema!),
           nativePlacementOrder(converted),
         ),
-      ).toEqual(difference);
+      ).toBe(true);
     } finally {
       editor.dispose();
     }
+  },
+);
+
+test("a v1 message that is empty stays empty through the canvas, and the menu shows it to type over (#346)", () => {
+  const blank = structuredClone(recipe);
+
+  // The expected number of patrons: its required and min messages are empty
+  for (const rule of Object.values<{ error: string }>(
+    blank.steps[2].elements[12].overrides.validations,
+  ))
+    rule.error = "";
+
+  const converted = convertRecipe(blank).definition,
+    pending = open(JSON.stringify(blank));
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor),
+      // SAFETY: the event details page holds the patrons question, which the converter keeps as a question
+      patrons = (form: AnyFormDefinition | null) =>
+        form!.steps[2]!.elements.find((element) => v2.effectiveId(element) === "num-patrons");
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+    expect(patrons(exported.schema)).toEqual(patrons(converted));
+    expect(patrons(converted)).toMatchObject({
+      required: { value: true, message: "" },
+      validation: [{ type: "minimum", message: "" }],
+    });
+
+    const menu = editor.read(() => {
+      const question = $getRoot()
+        .getChildren()
+        .map((node) => $native(node).question)
+        .find((question) => question?.id === "num-patrons")!;
+
+      return nativeErrorMessages(question, { kind: "number", label: "Patrons", optionCount: 0 });
+    });
+
+    // The author's own, empty, and plain text to type over: not fixed, with a note that says why it is empty
+    const kept = {
+      message: "",
+      pinned: true,
+      fixed: undefined,
+      note: "Empty, as the v1 form has it",
+    };
+
+    expect(
+      menu.map(({ message, pinned, fixed, note }) => ({ message, pinned, fixed, note })),
+    ).toEqual([kept, kept]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+/** A recipe opened on the canvas and exported, beside its conversion, each in placement order. */
+function roundTrip(source: string) {
+  const converted = convertRecipe(JSON.parse(source)).definition,
+    pending = open(source);
+
+  expect(pending.diagnostics).toEqual([]);
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+
+    return {
+      converted,
+      equal: nativeSemanticEqual(
+        nativePlacementOrder(exported.schema!),
+        nativePlacementOrder(converted),
+      ),
+    };
+  } finally {
+    editor.dispose();
+  }
+}
+
+test("a ref's empty v1 messages stay empty through the canvas (#346)", () => {
+  const blank = structuredClone(recipe);
+
+  // The vendor list, an upload a ref places: each of its messages is empty
+  for (const rule of Object.values<{ error: string }>(
+    blank.steps[5].elements[0].overrides.validations,
+  ))
+    rule.error = "";
+
+  const { converted, equal } = roundTrip(JSON.stringify(blank));
+
+  expect(
+    converted.steps[5]!.elements.find((element) => v2.effectiveId(element) === "vendor-list"),
+  ).toMatchObject({
+    ref: "components/upload-document",
+    overrides: { required: { message: "" } },
+  });
+  expect(equal).toBe(true);
+});
+
+test.each(["Enter an answer", "Enter a valid answer"])(
+  "a v1 message that is an old placeholder, %j, is kept as written (#346)",
+  (placeholder) => {
+    const { converted, equal } = roundTrip(
+      recipeFile("apply-for-national-summer-camp-programme").replaceAll(
+        '"error": ""',
+        `"error": ${JSON.stringify(placeholder)}`,
+      ),
+    );
+
+    expect(JSON.stringify(converted.steps[0])).toContain(JSON.stringify(placeholder));
+    expect(equal).toBe(true);
   },
 );
 

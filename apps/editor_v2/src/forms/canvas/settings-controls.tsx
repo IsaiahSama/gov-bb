@@ -291,6 +291,7 @@ export function SsbField({
   muted,
   resetOnClear = true,
   hasDefault,
+  description,
 }: {
   label: string;
   value: string;
@@ -305,6 +306,8 @@ export function SsbField({
   muted?: boolean;
   resetOnClear?: boolean;
   hasDefault?: boolean;
+  /** A short note under the field, read as its description. */
+  description?: string;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(!inline);
@@ -344,7 +347,11 @@ export function SsbField({
             autoFocus={inline}
             className={mono ? "font-mono" : undefined}
             aria-invalid={!!error}
-            aria-describedby={note ? `${id}-error` : undefined}
+            aria-describedby={
+              [note && `${id}-error`, description && `${id}-description`]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             onChange={(next) => {
               if (fixed) return;
               setDraft(next);
@@ -379,6 +386,11 @@ export function SsbField({
       {note && (
         <p id={`${id}-error`} className="px-3.5 pb-1.5 text-12 text-error">
           {note}
+        </p>
+      )}
+      {description && (
+        <p id={`${id}-description`} className="px-3.5 pb-1.5 text-12 text-muted">
+          {description}
         </p>
       )}
       {clash && (
@@ -531,6 +543,7 @@ export function ErrorMessages({
               value={error.message}
               pinned={error.pinned}
               fixed={"native" in error ? error.fixed : undefined}
+              description={"native" in error ? error.note : undefined}
               onChange={(next) => onChange(error, next)}
               required={"native" in error ? error.required : error.rule === "required"}
               hasDefault

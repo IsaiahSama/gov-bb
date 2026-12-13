@@ -20,7 +20,10 @@ import {
   type AnyFormDefinition,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
-import { $withDefaultFormMessages } from "../forms/formats/native/native-bindings";
+import {
+  $withDefaultFormMessages,
+  nativeKeptMessages,
+} from "../forms/formats/native/native-bindings";
 import type { DraftStore } from "../persistence/draft-store";
 import type {
   DraftCodec,
@@ -111,7 +114,7 @@ function prepare(
       // The file as written, not the schema's parse, which adds defaults the recipe doesn't hold.
       // SAFETY: the recipe schema accepted this value just above.
       const conversion = convertRecipe(value as ServiceContractRecipe);
-      value = conversion.definition;
+      value = nativeKeptMessages(conversion.definition);
       original.converted = { renames: conversion.renames };
     }
 
