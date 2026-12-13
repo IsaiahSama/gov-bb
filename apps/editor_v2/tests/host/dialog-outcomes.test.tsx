@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { $getRoot, $isElementNode } from "lexical";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -12,6 +13,7 @@ import { DraftProvider, SourceEditor } from "../../src/host/source-ui";
 import { govbbFormEditor, govbbFormCodec } from "../../src/presets/govbb-form";
 import { $refusedBlockName, prepareNativeImport } from "../../src/host/native-form-io";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { $native } from "../../src/forms/formats/native/native-state";
 import { closedForm } from "../../src/forms/form-registry/validation";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import pension from "../fixtures/forms/v2/pension.json";
@@ -190,6 +192,14 @@ function refusedIntro(content: string) {
             config: { selection: "multiple", presentation: "checkboxes" },
             options: [{ id: "yes", label: "I confirm", value: "yes" }],
           },
+          // Below the tick, so not refused; it has no introduction
+          {
+            id: "steps",
+            type: "content",
+            kind: "list",
+            content: "",
+            config: { items: [{ id: "passport", content: "Your passport" }] },
+          },
         ],
       },
     ],
@@ -207,8 +217,8 @@ function refusedIntro(content: string) {
 test.each([
   [
     "by its first words",
-    "Read these carefully before you go on to the next page",
-    "“Read these carefully before you go on to…”",
+    "Read these carefully before you go onwards to the next page",
+    "“Read these carefully before you go…”",
   ],
   ["by its kind when it has no words", "", "Text"],
 ])(
@@ -232,7 +242,7 @@ test.each([
   },
 );
 
-test("a refusal without a place finds its question or page by its label or title (#374)", () => {
+test("a refusal finds its question, page or list by its label, title or first line (#374)", () => {
   const editor = createHeadlessEditor(govbbFormEditor, refusedIntro("").initial.state);
 
   const named = (blockId: string) =>
@@ -249,12 +259,25 @@ test("a refusal without a place finds its question or page by its label or title
     );
 
   try {
-    // The form's title block also carries the first page's id
-    expect(["ok", "details", "ok-statements"].map(named)).toEqual([
+    // The form's title block also carries the first page's id, and a list's empty introduction the list's
+    expect(["ok", "details", "ok-statements", "steps"].map(named)).toEqual([
       "“Confirmation”",
       "“Details”",
       "“I confirm that:”",
+      "“Your passport”",
     ]);
+
+    editor.update(
+      () => {
+        const title = $getRoot()
+          .getChildren()
+          .find((node) => $native(node).owner === "details");
+
+        if ($isElementNode(title)) title.clear();
+      },
+      { discrete: true },
+    );
+    expect(named("details")).toBe("Page title");
   } finally {
     editor.dispose();
   }

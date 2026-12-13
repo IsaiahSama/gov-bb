@@ -82,7 +82,6 @@ export function FormJsonDialog() {
               onClick={() => {
                 const result = exportNativeForm(draft.store, editor, definition);
                 setDiagnostics(
-                  // The state the export read, so a refusal's block index is that state's
                   editor.getEditorState().read(
                     () =>
                       result.diagnostics.map((issue) => ({

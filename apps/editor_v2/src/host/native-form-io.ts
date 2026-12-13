@@ -272,24 +272,41 @@ export function exportNativeForm(
     : { diagnostics: [...result.diagnostics, ...statements] };
 }
 
+/** Canvas kinds `kindTitle` has no installed name for. */
+const kindNames = new Map([
+  ["page-title", "Page title"],
+  ["page-break", "Page"],
+]);
+
 /**
  * The canvas block an export refusal is about, in words the author can find there (#374): its first words, or its
- * kind when it has none. A question or page is found by its label or title, which carries its id as `owner`.
+ * kind when it has none. A question, page or list is found by its label, title or introduction, which carries its id
+ * as `owner`; a list with no introduction by its first line.
  */
-export function $refusedBlockName({ path, blockId }: NativeDiagnostic) {
+export function $refusedBlockName({ blockId }: NativeDiagnostic) {
+  if (!blockId) return;
   const blocks = $getRoot().getChildren();
 
+  const found =
+    blocks.find((block) => $native(block).owner === blockId) ??
+    blocks.find((block) => [nativeBlockId($native(block)), $blockId(block)].includes(blockId));
+
+  if (!found) return;
+  const { owner, part } = $native(found);
+
   const node =
-    (path[0] === "blocks" ? blocks[Number(path[1])] : undefined) ??
-    (blockId
-      ? (blocks.find((block) => $native(block).owner === blockId) ??
-        blocks.find((block) => [nativeBlockId($native(block)), $blockId(block)].includes(blockId)))
-      : undefined);
+    part === "list-content" && !found.getTextContent().trim()
+      ? (blocks.find(
+          (block) => $native(block).owner === owner && $native(block).part === "list-item",
+        ) ?? found)
+      : found;
 
-  if (!node) return;
-  const text = node.getTextContent().trim();
+  const text = node.getTextContent().trim(),
+    kind = $blockKind(node);
 
-  return text
-    ? `“${text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text}”`
-    : kindTitle($blockKind(node));
+  if (!text) return kindNames.get(kind) ?? kindTitle(kind);
+  // At the last word that fits
+  const cut = text.slice(0, 41).lastIndexOf(" ");
+
+  return `“${text.length > 40 ? `${text.slice(0, cut > 0 ? cut : 40).trimEnd()}…` : text}”`;
 }
