@@ -1074,3 +1074,69 @@ test("a hint line under its hint list's nested item isn't refused as under a lis
   expect(problem).toBeUndefined();
   expect(exported.diagnostics).toEqual([]);
 });
+
+const one = page([
+  name,
+  list("l", ["a"]),
+  {
+    id: "d",
+    type: "content",
+    kind: "expandable",
+    content: "More",
+    config: { blocks: [list("dl", ["da"])] },
+  },
+]);
+
+// The line is all that's left of its list, so no empty list stays to fail export (#360)
+test.each<keyof typeof kinds>(["paragraph", "h2"])(
+  "a list's only line turned into %s leaves no list, at the top of a page and in details (#360)",
+  (kind) => {
+    const turned = (text: string) => ({
+      id: expect.any(String),
+      type: "content",
+      ...kinds[kind](text),
+    });
+
+    const top = saved([() => $turnInto(item("a"), kind)], one);
+
+    expect(top.diagnostics).toEqual([]);
+    expect(elements(top.schema)).toEqual([name, turned("A"), element(one, "d")]);
+
+    const held = saved([() => $turnInto(item("da"), kind)], one);
+
+    expect(held.diagnostics).toEqual([]);
+    expect(elements(held.schema)).toEqual([
+      name,
+      list("l", ["a"]),
+      { ...element(one, "d"), config: { blocks: [turned("DA")] } },
+    ]);
+  },
+);
+
+test("a hint list's only line, then every line, turned into text leaves the text in the hint (#360, #386)", () => {
+  const paragraph = (content: string) => ({
+    id: expect.any(String),
+    type: "content",
+    kind: "paragraph",
+    content,
+  });
+
+  const only = saved(
+    [() => $turnInto(item("ha"), "paragraph")],
+    page([{ ...name, hint: [list("h", ["ha"])] }]),
+  );
+
+  expect(only.diagnostics).toEqual([]);
+  expect(element(only.schema, "name")).toEqual({ ...name, hint: [paragraph("HA")] });
+
+  const every = saved(
+    [() => $turnInto(item("ha"), "paragraph"), () => $turnInto(item("hb"), "paragraph")],
+    page([{ ...name, hint: [list("h", ["ha", "hb"])] }]),
+  );
+
+  expect(every.diagnostics).toEqual([]);
+  expect(element(every.schema, "name")).toEqual({
+    ...name,
+    hint: [paragraph("HA"), paragraph("HB")],
+  });
+});
