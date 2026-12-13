@@ -98,6 +98,23 @@ export function hintMoved<T>(nodes: readonly T[], node: T, native: (node: T) => 
   if (at(node) < at(start) || at(node) > at(answer)) return movedOut(native(node).content?.kind);
 }
 
+/**
+ * Why export refuses a list's line that has moved into another question's hint (#321). Export writes a list whole,
+ * where its introduction is, or with none its first line, so a line in another hint from that has left its list. The
+ * block menu asks too, so it says the same (#380).
+ */
+export function hintLeft<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const { part, owner, hintOwner } = native(node);
+
+  if (part !== "list-item") return;
+
+  const head =
+    nodes.find((n) => native(n).owner === owner && native(n).part === "list-content") ??
+    nodes.find((n) => native(n).owner === owner);
+
+  if (head && native(head).hintOwner !== hintOwner) return movedOut("list");
+}
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -902,13 +919,11 @@ export function serializedToNativeForm(
         if (moved) fail(moved, rawNative(n).content?.id ?? String(n.$?.id ?? ""));
       }
 
-      // A block of the hint already written elsewhere has left it: refused rather than dropped (#321)
-      const left = hints.find((n) => rawNative(n).content && consumed.has(n));
+      // A list's line moved into another question's hint has left its list: refused rather than dropped (#321)
+      for (const n of hints) {
+        const left = hintLeft(nodes, n, rawNative);
 
-      if (left) {
-        const { content } = rawNative(left);
-
-        fail(movedOut(content!.kind), content!.id);
+        if (left) fail(left, rawNative(n).content!.id);
       }
 
       if (block)

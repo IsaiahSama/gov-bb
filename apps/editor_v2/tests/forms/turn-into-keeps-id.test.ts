@@ -1667,7 +1667,7 @@ test("a hint callout's further paragraph turned into a question label is refused
 });
 
 /** The menu's problem for every block that has one, by its words, and what export says, after the changes. */
-function menuProblems(changes: Change[]) {
+function menuProblems(changes: Change[], definition = neighbours()) {
   const problems: Record<string, string> = {};
 
   const exported = turned(
@@ -1681,10 +1681,14 @@ function menuProblems(changes: Change[]) {
         }
       },
     ],
-    neighbours(),
+    definition,
   );
 
-  return { problems, refused: exported.diagnostics.map(({ message }) => message) };
+  return {
+    problems,
+    refused: exported.diagnostics.map(({ message }) => message),
+    named: exported.diagnostics.map(({ blockId }) => blockId),
+  };
 }
 
 const goneHint = (name: string) =>
@@ -1818,4 +1822,193 @@ test.each<[string, object[], Target, Change, unknown[]]>([
 
   expect(turned([], definition).diagnostics).toEqual([]);
   expect(turned(change, definition).diagnostics).toEqual(diagnostics);
+});
+
+/** Move a block up or down with the keyboard, `times` times. */
+const moves = (times: number, block: () => LexicalNode, down: boolean): Change[] =>
+  Array<Change>(times).fill(() => $moveBlocks([block()], down));
+
+const introduction = (list: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === list && $native(node).part === "list-content")!;
+
+const worded = (text: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => node.getTextContent() === text)!;
+
+/** `neighbours()` with `first`'s hint as `hint`. */
+const firstHint = (hint: object[]) => () => {
+  const definition = neighbours();
+
+  Object.assign(element(definition, "first")!, { hint });
+
+  return definition;
+};
+
+// A list made with Turn into has no introduction: a line typed after its first one joins it
+const noIntroduction = firstHint([paragraph]);
+
+const listMadeHere: Change[] = [
+  () => $turnInto(content("f-p"), "bullet"),
+  () => enterAfter(worded("Moved")),
+];
+
+const listsHint = firstHint([list("f-l", ["a", "a2"]), list("f-m", ["m"])]);
+
+test("a hint list's line moved down into the next question's hint is refused, and its menu says why (#380)", () => {
+  const { problems, refused, named } = menuProblems([
+    ...moves(3, () => item("a2"), true),
+    // In `second`'s hint, still a line of `first`'s list
+    () => expect($native(item("a2"))).toMatchObject({ hintOwner: "second", owner: "f-l" }),
+  ]);
+
+  expect(problems).toEqual({ A2: movedHint("list") });
+  expect(refused).toEqual([movedHint("list")]);
+  expect(named).toEqual(["f-l"]);
+});
+
+// Export writes a list whole where its introduction is, or with none its first line: a line in another hint, or out of
+// any hint, is refused, and the menu of the line says so (#380)
+test.each<[string, Change[], () => AnyFormDefinition, Record<string, string>, string[]]>([
+  [
+    "a line moved below its question's answer",
+    moves(1, () => item("a2"), true),
+    neighbours,
+    { A2: movedHint("list") },
+    ["f-l"],
+  ],
+  [
+    "a line moved to the end of the next question's hint",
+    moves(4, () => item("a2"), true),
+    neighbours,
+    { A2: movedHint("list") },
+    ["f-l"],
+  ],
+  [
+    "a line moved below the next question's answer",
+    moves(5, () => item("a2"), true),
+    neighbours,
+    { A2: movedHint("list") },
+    ["f-l"],
+  ],
+  [
+    "a line moved above its question's label",
+    moves(2, () => item("a"), false),
+    neighbours,
+    { A: movedHint("list") },
+    ["f-l"],
+  ],
+  [
+    "a line moved up into the previous question's hint",
+    moves(3, () => item("b"), false),
+    neighbours,
+    { B: movedHint("list") },
+    ["s-l"],
+  ],
+  [
+    "an introduction moved below its question's answer",
+    moves(3, () => introduction("f-l"), true),
+    neighbours,
+    { "": movedHint("list") },
+    ["f-l"],
+  ],
+  // The list stays where its introduction is, so the line left behind is the one in another hint
+  [
+    "an introduction moved up into the previous question's hint",
+    moves(2, () => introduction("s-l"), false),
+    neighbours,
+    { B: movedHint("list") },
+    ["s-l"],
+  ],
+  [
+    "an option's follow-up's line moved below its answer",
+    moves(1, () => item("d"), true),
+    neighbours,
+    { D: movedHint("list") },
+    ["fu-l"],
+  ],
+  [
+    "a line of a list with no introduction moved into the next question's hint",
+    [...listMadeHere, ...moves(2, () => worded("Typed"), true)],
+    noIntroduction,
+    { Typed: movedHint("list") },
+    // A new list's id, as authoring gives it
+    ["list"],
+  ],
+  [
+    "a line of a list with no introduction moved to the end of the next question's hint",
+    [...listMadeHere, ...moves(4, () => worded("Typed"), true)],
+    noIntroduction,
+    { Typed: movedHint("list") },
+    ["list"],
+  ],
+  [
+    "a line moved into the next question's hint, from a hint of two lists",
+    moves(4, () => item("a2"), true),
+    listsHint,
+    { A2: movedHint("list") },
+    ["f-l"],
+  ],
+  // Within one hint, a line moved from one list into the other stays in its own list
+  [
+    "a line moved into another list of its hint",
+    moves(2, () => item("a2"), true),
+    listsHint,
+    {},
+    [],
+  ],
+  [
+    "a list's line moved into the hint's other list",
+    moves(3, () => item("m"), false),
+    listsHint,
+    {},
+    [],
+  ],
+])(
+  "the menu of %s says why it won't save, as export does (#380)",
+  (_, changes, definition, expected, named) => {
+    const result = menuProblems(changes, definition());
+
+    expect(result.problems).toEqual(expected);
+    expect(new Set(result.refused)).toEqual(new Set(Object.values(expected)));
+    expect(result.named).toEqual(named);
+  },
+);
+
+// Export used to refuse a list's line in another hint only once an earlier question had written the list, so these
+// drafts, already refused, now say more: the menu and export agree on each (#380)
+test.each<[string, Change[], Record<string, string>, string[], string[]]>([
+  [
+    "a line of each of two lists moved into the other's hint",
+    [...moves(3, () => item("a2"), true), ...moves(4, () => item("b"), false)],
+    { A2: movedHint("list"), B: movedHint("list") },
+    // Was `s-l` alone, `first` taking both lists
+    [movedHint("list"), movedHint("list")],
+    ["s-l", "f-l"],
+  ],
+  [
+    "a line moved into the next question's hint, its own question's label then removed",
+    [...moves(3, () => item("a2"), true), () => label("first").remove()],
+    { "": movedHint("list"), A: movedHint("list"), A2: movedHint("list") },
+    // Was `f-l` once, `second` taking the list
+    [movedHint("list"), movedHint("list")],
+    ["f-l", "f-l"],
+  ],
+  [
+    "a line moved into the next question's hint, its own question's answer then deleted",
+    [...moves(3, () => item("a2"), true), () => input("first").remove()],
+    { First: strayLabel, "": goneHint("list"), A: goneHint("list"), A2: movedHint("list") },
+    // Was the first two only, `second` taking the list
+    [strayLabel, goneHint("list"), movedHint("list")],
+    ["question-label", "f-l", "f-l"],
+  ],
+])("%s is refused for each list (#380)", (_, changes, expected, refused, named) => {
+  const result = menuProblems(changes);
+
+  expect(result.problems).toEqual(expected);
+  expect(result.refused).toEqual(refused);
+  expect(new Set(result.refused)).toEqual(new Set(Object.values(expected)));
+  expect(result.named).toEqual(named);
 });

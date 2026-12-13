@@ -105,7 +105,7 @@ import { $fieldArrayMenu } from "../repetition/repetition-queries";
 import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
 import { $renameQuestion, $takenFieldIds } from "../formats/native/native-copy";
-import { hintGone, hintMoved, strayLabel } from "../formats/native/native-bindings";
+import { hintGone, hintLeft, hintMoved, strayLabel } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's
@@ -717,12 +717,13 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376)
+    // Why export won't save this block, in its words (#368, #376, #380)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
         : (hintGone($getRoot().getChildren(), node, $native) ??
-          hintMoved($getRoot().getChildren(), node, $native)),
+          hintMoved($getRoot().getChildren(), node, $native) ??
+          hintLeft($getRoot().getChildren(), node, $native)),
     fieldId: question
       ? {
           id: question.id,
