@@ -317,7 +317,12 @@ export function plainTextBlocks(editor: LexicalEditor) {
         event.preventDefault();
         const hit = caretFromPoint(event.clientX, event.clientY, editor.getRootElement());
         const node = hit && $getNearestNodeFromDOMNode(hit.node);
-        const target = $isTextNode(node) || ($isElementNode(node) && node.isEmpty()) ? node : null;
+
+        // A drawn input is kept empty, with no line to take text
+        const target =
+          $isTextNode(node) || ($isElementNode(node) && node.isEmpty() && !$isDrawnInput(node))
+            ? node
+            : null;
 
         if (!target || !event.dataTransfer) return true;
 

@@ -24,6 +24,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { registerBehaviors } from "../../src/forms/canvas/structure";
+import { InputNode, LongAnswerNode } from "../../src/forms/canvas/answer-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 import bindings from "../fixtures/forms/v2/bindings.json";
 
@@ -657,6 +658,26 @@ test("a drag that spans options dropped on a block, not in its text, is refused 
   const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [content("after")]);
 
   expect(expectExport(dragged, unchanged, unmoved)[3]).toMatchObject({ content: "After" });
+  expect(dragged.drop.defaultPrevented).toBe(true);
+});
+
+// A drawn input's box is an element kept empty, but it has no line to take the text
+test.each([
+  ["an input", InputNode],
+  ["a long answer", LongAnswerNode],
+])("a drag that spans options dropped on %s is refused (#333)", (_, type) => {
+  const definition = form({ id: "story", type: "question", kind: "long-text", label: "Story" });
+
+  const box = () =>
+    $getRoot()
+      .getChildren()
+      .find((node) => node instanceof type)!;
+
+  const before = edited([option("one"), 0], [option("two"), 3], false, () => {}, definition);
+  const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [box], definition);
+
+  expect(dragged.diagnostics).toEqual([]);
+  expect(dragged.schema).toEqual(before.schema);
   expect(dragged.drop.defaultPrevented).toBe(true);
 });
 
