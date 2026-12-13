@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   $createNodeSelection,
+  $createParagraphNode,
   $createTextNode,
   $getEditor,
   $getNodeByKey,
@@ -1414,6 +1415,63 @@ test("a label typed alone is refused by name, and saved once it has an answer (#
 
   expect(exported.diagnostics).toEqual([]);
   expect(elements(exported.schema).at(-1)).toMatchObject({ id: "alone", label: "Alone" });
+});
+
+/** After the page's last block: a label no question owns yet, a `kind` block made by Turn into, then an answer. */
+const splitLabel = (kind: string): Change[] => [
+  () => content("after").insertAfter($createQuestionNode().append($createTextNode("Alone"))),
+  () => {
+    const line = $createParagraphNode().append($createTextNode("Between"));
+
+    labelled("Alone").insertAfter(line);
+    $turnInto(line, kind);
+  },
+  () =>
+    $getRoot()
+      .getChildren()
+      .find((node) => node.getTextContent() === "Between")!
+      .insertAfter($createDrawnInput("text")),
+];
+
+// A list, callout or details block between a new label and an answer splits them: the label is refused by name,
+// and its menu says why, never with the schema's "Invalid input", whether the blocks come one at a time or at once
+// (#354)
+describe.each([
+  ["bullet", "list"],
+  ["number", "list"],
+  ["warning", "callout"],
+  ["inset", "callout"],
+  ["show-hide", "expandable"],
+])("a new label, a %s block, then an answer", (kind, saved) => {
+  test.each<[string, (changes: Change[]) => Change[]]>([
+    ["one at a time", (changes) => changes],
+    ["at once", (changes) => [(block) => changes.forEach((change) => change(block))]],
+  ])("refuses the label by name, added %s (#354)", (_, edits) => {
+    let problem: string | undefined;
+
+    const exported = turned(
+      [
+        ...edits(splitLabel(kind)),
+        () => (problem = $describe(labelled("Alone").getKey())!.menu.problem),
+      ],
+      neighbours(),
+    );
+
+    expect(exported.diagnostics).toEqual([noAnswer()]);
+    expect(problem).toBe(strayLabel);
+  });
+
+  // An answer with no label, the block beside it rather than its hint, is saved (#354)
+  test("saves the block and the answer once the label goes (#354)", () => {
+    const exported = turned([...splitLabel(kind), () => labelled("Alone").remove()], neighbours());
+
+    expect(exported.diagnostics).toEqual([]);
+    const [block, answer] = elements(exported.schema).slice(-2);
+
+    expect(block).toMatchObject({ type: "content", kind: saved });
+    expect(answer).toMatchObject({ type: "question", kind: "text", label: "" });
+    expect(answer).not.toHaveProperty("hint");
+  });
 });
 
 // Shape 2, then a new label put before the answer. The canvas shows the new label with the answer and the old one
