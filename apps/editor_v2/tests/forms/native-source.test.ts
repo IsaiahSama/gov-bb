@@ -14,6 +14,7 @@ import { syncNativeSource } from "../../src/forms/formats/native/native-source";
 import { nativeSemanticEqual } from "../../src/forms/formats/native/schema/semantics";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema/types";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
@@ -173,6 +174,25 @@ test("malformed native source fences stay visible instead of reviving cached val
   ).toBe(true);
   expect(() => serializedToNativeForm(result, govbbFormEditor)).toThrow("valid logic payload");
   expect(rawNative(logic).logic?.rules).toHaveLength(1);
+});
+
+test("export refuses a malformed logic fence on its block rather than throwing (#120)", () => {
+  const state = nativeFormToSerialized(form, govbbFormEditor);
+  const logic = state.root.children.find((node) => rawNative(node).logic)!;
+  logic.$!.settings = { native: { rules: null, inactiveFutureValue: false } };
+  const editor = createHeadlessEditor(govbbFormEditor, syncNativeSource(state, govbbFormEditor));
+
+  try {
+    const result = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(result.status).toBe("blocked");
+    // This draft has no review or confirmation page yet, which the contract also refuses
+    expect(
+      result.diagnostics.map(({ code, path, blockId }) => [code, path, blockId]),
+    ).toContainEqual(["native-binding", [], logic.$!.id]);
+  } finally {
+    editor.dispose();
+  }
 });
 
 test("editing readable Markdown attributes changes the exported native question", () => {
