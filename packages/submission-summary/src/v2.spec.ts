@@ -121,6 +121,48 @@ describe("buildSubmissionSectionsV2", () => {
     ]);
   });
 
+  it("lists a ticked one-option checkbox's statements, as v1's markdown label (#294)", () => {
+    const block = (id: string, kind: string, fields: object = {}) => ({
+      type: "content",
+      id,
+      kind,
+      content: `Text ${id}`,
+      ...fields,
+    });
+    const list = (id: string) =>
+      block(id, "list", {
+        content: "",
+        config: {
+          items: [
+            { id: "item-1", content: [{ text: "a", marks: ["bold"] }] },
+            {
+              id: "item-2",
+              content: "b",
+              items: [{ id: "item-3", content: "c" }],
+            },
+          ],
+        },
+      });
+    const sections = build(
+      [
+        page("declaration", [
+          block("confirm-statements", "paragraph"),
+          list("confirm-statements-2"),
+          block("confirm-statementsx", "paragraph"),
+          block("other-statements", "paragraph"),
+          choice("confirm", "checkboxes", ["confirmed"], "single"),
+          choice("other", "checkboxes", ["confirmed"], "single"),
+        ]),
+      ],
+      { declaration: { confirm: "confirmed", other: "confirmed" } },
+    );
+
+    expect(sections[0]?.fields.map((f) => f.value)).toEqual([
+      "Text confirm-statements\n\n* a\n* b\n  * c",
+      "Text other-statements",
+    ]);
+  });
+
   it("formats a date as today's answers read", () => {
     const [section] = build(
       [page("about", [question("dob", { kind: "date" })])],

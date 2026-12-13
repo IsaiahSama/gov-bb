@@ -304,11 +304,12 @@ test("driver-licence-renewal, its block's upload now listing its file types, ope
 });
 
 // The programme's first page holds three pattern rules whose message is empty, as v1 has them; the canvas exports a
-// message nobody wrote worded from the label. That canvas difference is outside #294, so it is pinned, not compared.
+// message nobody wrote worded from the label (#346). That canvas difference is outside #294, so it is pinned, not
+// compared.
 test.each([
   [
     "apply-for-national-summer-camp-programme",
-    ["steps", 0, "elements", 3, "validation", 0, "message"],
+    ["steps", 0, "elements", 2, "validation", 0, "message"],
   ],
   [
     "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
@@ -336,7 +337,12 @@ test.each([
           converted.steps.find(({ id }) => id === "declaration"),
         ),
       ).toBe(true);
-      expect(nativeSemanticDifference(exported.schema, converted)).toEqual(difference);
+      expect(
+        nativeSemanticDifference(
+          nativePlacementOrder(exported.schema!),
+          nativePlacementOrder(converted),
+        ),
+      ).toEqual(difference);
     } finally {
       editor.dispose();
     }

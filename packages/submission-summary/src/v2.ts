@@ -42,6 +42,7 @@ import type { SummarySection } from "./types";
  * | a date's parts as "5 June 2026"; an ISO string as is | an ISO date as "5 June 2026" | Kept: v2 stores every date as ISO (#7) |
  * | a number as typed                           | the parsed number (#106)             | Changed (#202, owner's decision on #117): a number whose `step` has decimals shows that many, never fewer than it has ('1250.50' stays; '2400' → '2400.00'). Any other number shows parsed ('07' → '7'; '3.0' → '3'). |
  * | file items without a storage `key` dropped  | the same                             | Kept |
+ * | a ticked one-option checkbox's markdown label | its `<id>-statements` blocks as text | Kept (owner decision on #294, 12 Dec 2026): the statements the converter moves above the tick, each list item a "* " line |
  * | a repeatable step's titles "(n)" when several | the same, per entry                | Kept |
  */
 
@@ -94,13 +95,56 @@ export function numberText(
     : text;
 }
 
+type Block = v2.ContentBlock;
+type Item = { content: v2.RichText; items?: Item[] };
+
+/**
+ * A one-option checkbox's statements as its ticked row (#294). The converter
+ * moves a list in the option label to content blocks `<id>-statements`,
+ * `<id>-statements-2`, … above the question, and the option reads "I agree
+ * to the statements above". The row lists the statements, as v1's lists the
+ * label's markdown: blocks a blank line apart, each list item a "* " line
+ * ("- " in v1's source reads "* " here). "" when it has none. Its one
+ * option is the only answer logic keeps, so the row needn't check it.
+ */
+function statementsText(
+  elements: readonly { type: string; id: string }[],
+  id: string,
+  context: RichTextContext,
+): string {
+  const text = (content: v2.RichText) =>
+    segmentsToText(resolveRichText(content, context));
+  const lines = (items: Item[], indent: string): string[] =>
+    items.flatMap(({ content, items: inner = [] }) => [
+      `${indent}* ${text(content)}`,
+      ...lines(inner, `${indent}  `),
+    ]);
+  return (elements as Block[])
+    .filter(
+      (block) =>
+        block.type === "content" &&
+        (block.id === `${id}-statements` ||
+          block.id.startsWith(`${id}-statements-`)),
+    )
+    .flatMap((block) => [
+      text(block.content),
+      block.kind === "list" && Array.isArray(block.config.items)
+        ? lines(block.config.items, "").join("\n")
+        : "",
+    ])
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 // v1's `formatValue` by kind. "" means no row.
 function formatValue(
   question: v2.Question,
   answer: Value,
   context: RichTextContext,
+  statements: string,
 ): unknown {
   if (question.kind === "choice") {
+    if (statements) return statements;
     const display = resolveOptionDisplayV2(question, answer, context);
     return Array.isArray(display) ? display.join(", ") : display;
   }
@@ -151,6 +195,7 @@ export function buildSubmissionSectionsV2({
     ),
   );
   const question = (id: string) => questions.get(id) as v2.Question;
+  const elements = definition.steps.flatMap((page) => page.elements);
   const form: RichTextContext = {
     today: context.today,
     submittedAt: context.submittedAt,
@@ -183,7 +228,12 @@ export function buildSubmissionSectionsV2({
         .map(({ question: id, label, answer }) => ({
           fieldId: v2.effectiveKey(question(id)),
           label: segmentsToText(resolveRichText(label, context)),
-          value: formatValue(question(id), answer as Value, context),
+          value: formatValue(
+            question(id),
+            answer as Value,
+            context,
+            statementsText(elements, id, context),
+          ),
         }))
         .filter((field) => field.value !== "");
       if (fields.length === 0) return [];

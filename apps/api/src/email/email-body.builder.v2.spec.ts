@@ -1,7 +1,11 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { NotFoundException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 import type { PlacedForm } from "@govtech-bb/form-runtime";
-import type { v2 } from "@govtech-bb/form-types";
+import type { ServiceContractRecipe, v2 } from "@govtech-bb/form-types";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
+import { hydrateForm } from "@/registry/hydrate-form";
 import { hydrateDefinition } from "@/registry/hydrate-definition";
 import { v2Definition } from "@/forms/form-definitions/__fixtures__/v2-definition";
 import {
@@ -357,6 +361,69 @@ describe("chat-feedback's declaration", () => {
     const { sections } = await builderFor(definition).build(event);
 
     expect(sections.map((s) => s.title)).toEqual(titles);
+  });
+});
+
+/* ── #294: the declaration's statements ───────────────────────────────────── */
+
+// The converter moves the bullets in parent-guardian-confirmed's option label
+// above the tick, and the option reads "I agree to the statements above". The
+// email keeps the statements (owner decision on #294, 12 Dec 2026).
+describe.each([
+  ["apply-for-national-summer-camp-programme", "*"],
+  [
+    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
+    "-",
+  ],
+])("%s's declaration", (formId, bullet) => {
+  const recipe = JSON.parse(
+    fs.readFileSync(
+      path.resolve(
+        __dirname,
+        `../forms/form-definitions/recipes/${formId}.json`,
+      ),
+      "utf8",
+    ),
+  ) as ServiceContractRecipe;
+  const contract = hydrateForm(recipe);
+  const definition = hydrateDefinition(convertRecipe(recipe).definition);
+  const v1 = submitV1(
+    contract,
+    { declaration: { "parent-guardian-confirmed": "confirmed" } },
+    { meta: { submittedAt: "2026-06-01T12:00:00.000Z" } } as never,
+  );
+  const row = ({ sections }: Awaited<ReturnType<EmailBodyBuilder["build"]>>) =>
+    sections
+      .flatMap(({ fields }) => fields)
+      .find(({ label }) => label === "Parent or guardian confirmation");
+
+  it("lists the statements in the email, as v1's does", async () => {
+    const v1Email = await new EmailBodyBuilder(
+      { findByFormId: vi.fn().mockResolvedValue(contract) } as never,
+      config(),
+    ).build(v1);
+    const v2Email = await builderFor(definition).build({
+      ...v1,
+      meta: { ...v1.meta, formSchemaVersion: 2 } as never,
+    });
+
+    const label = contract.steps
+      .find(({ stepId }) => stepId === "declaration")!
+      .elements.find(({ fieldId }) => fieldId === "parent-guardian-confirmed")!
+      .options![0]!.label;
+    expect(row(v1Email)).toEqual({
+      label: "Parent or guardian confirmation",
+      value: label,
+    });
+    // The one formatting difference: v1 sends the label's markdown as it is
+    // written, and its bullets are "-" in the science camp's.
+    expect(row(v2Email)).toEqual({
+      label: "Parent or guardian confirmation",
+      value: label.replaceAll(`\n${bullet} `, "\n* "),
+    });
+    expect(row(v2Email)?.value).toMatch(
+      /^I confirm that:\n\n\* I am the child/,
+    );
   });
 });
 

@@ -474,7 +474,9 @@ export type AnswerOf = (
 /**
  * The inline question for a hydrated v1 field. `at` is where the field's
  * properties sit in the recipe, for the refusals' paths. The result isn't
- * parsed here: the recipe's conversion checks the whole definition.
+ * parsed here: the recipe's conversion checks the whole definition. A
+ * one-option checkbox whose label holds a list gets the short label alone:
+ * only `convertRecipe` places the statements above it (#294).
  */
 export function convertField(
   field: Primitive,
