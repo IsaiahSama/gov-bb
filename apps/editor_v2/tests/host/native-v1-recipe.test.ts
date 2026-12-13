@@ -1,13 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { v2 } from "@govtech-bb/form-types";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
-import { $getRoot } from "lexical";
+import { $createTextNode, $getRoot, type ElementNode } from "lexical";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import { nativePlacementOrder, nativeSemanticEqual } from "../../src/forms/formats/native/schema";
+import {
+  nativePlacementOrder,
+  nativeSemanticDifference,
+  nativeSemanticEqual,
+} from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import {
@@ -17,7 +21,10 @@ import {
   prepareNativeImport,
 } from "../../src/host/native-form-io";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
-import { nativeErrorMessages } from "../../src/forms/formats/native/native-field-controls";
+import {
+  $setNativeErrorMessage,
+  nativeErrorMessages,
+} from "../../src/forms/formats/native/native-field-controls";
 import { $native } from "../../src/forms/formats/native/native-state";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema/types";
 import pension from "../fixtures/forms/v2/pension.json";
@@ -40,26 +47,9 @@ test("a live v1 recipe opens as its conversion, and exports the converter's v2 d
   expect(pending.source).toBe(source);
   expect(pending.converted).toEqual({ renames: convertRecipe(recipe).renames });
 
-  const start = formSchemaToLexical(pension, govbbFormEditor);
-
-  if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
-
-  const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
-    editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
-    disconnect = store.connect(draftEditorConnection(editor));
-
-  try {
-    const token = beginNativeImport(store, editor).token!;
-    expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
-    await Promise.resolve();
-
-    const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
-    expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
-    expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
-  } finally {
-    disconnect();
-    editor.dispose();
-  }
+  const exported = await canvasExport(source);
+  expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
+  expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
 });
 
 test("the offensive waste licence recipe opens, with a question under its choice question itself kept (#296)", () => {
@@ -175,34 +165,13 @@ test.each(["apply-to-the-barbados-youthadvance-corps", "temp-teacher-application
   "%s, with year rules on a number, opens and exports its conversion (#309)",
   async (formId) => {
     const source = recipeFile(formId);
-    const pending = open(source);
 
-    expect(pending.diagnostics).toEqual([]);
-    expect(pending.status).toBe("ready");
-
-    const start = formSchemaToLexical(pension, govbbFormEditor);
-
-    if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
-
-    const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
-      editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
-      disconnect = store.connect(draftEditorConnection(editor));
-
-    try {
-      const token = beginNativeImport(store, editor).token!;
-      expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
-      await Promise.resolve();
-
-      // youthadvance lists its no-ID notice before the question placed under the other option (#281)
-      const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
-      const converted = convertRecipe(JSON.parse(source)).definition;
-      expect(
-        nativeSemanticEqual(nativePlacementOrder(exported), nativePlacementOrder(converted)),
-      ).toBe(true);
-    } finally {
-      disconnect();
-      editor.dispose();
-    }
+    // youthadvance lists its no-ID notice before the question placed under the other option (#281)
+    const exported = await canvasExport(source);
+    const converted = convertRecipe(JSON.parse(source)).definition;
+    expect(
+      nativeSemanticEqual(nativePlacementOrder(exported), nativePlacementOrder(converted)),
+    ).toBe(true);
   },
 );
 
@@ -586,4 +555,136 @@ test("only an object with steps reads as a v1 recipe; anything else gets the v2 
       }),
     ]);
   }
+});
+
+/** A recipe imported onto the canvas as an author would, optionally edited there, then exported. */
+async function canvasExport(source: string, edit?: () => void): Promise<AnyFormDefinition> {
+  const pending = open(source);
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const start = formSchemaToLexical(pension, govbbFormEditor);
+
+  if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
+
+  const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
+    editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
+    disconnect = store.connect(draftEditorConnection(editor));
+
+  try {
+    const token = beginNativeImport(store, editor).token!;
+    expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
+    await Promise.resolve();
+
+    if (edit) editor.update(edit, { discrete: true });
+
+    const exported = exportNativeForm(store, editor, govbbFormEditor);
+
+    expect(exported.diagnostics).toEqual([]);
+
+    return JSON.parse(exported.source!);
+  } finally {
+    disconnect();
+    editor.dispose();
+  }
+}
+
+// The forms live on alpha.gov.bb, from the prod forms API's /form-definitions (#79)
+const live = new Set([
+  "apply-for-food-business-licence",
+  "apply-for-funeral-director-licence",
+  "apply-for-funeral-embalmer-licence",
+  "apply-for-funeral-establishment-licence",
+  "apply-for-hair-salon-licence",
+  "apply-for-hairdresser-licence",
+  "apply-for-restaurant-licence",
+  "apply-for-temporary-restaurant-permit",
+  "exit-survey",
+  "get-birth-certificate",
+  "get-death-certificate",
+  "get-marriage-certificate",
+  "jobstart-plus-programme",
+  "nhc-land-property-application",
+  "project-protege-mentor",
+  "request-an-environmental-health-officer",
+  "sell-goods-services-beach-park",
+  "sports-training-programme-form-schema",
+]);
+
+// The expected gaps. Each lists a question nested under an option further down its page than right after its host;
+// the canvas writes it right after its host, which the owner accepted (#281, decision (a)). Only the order of a page's
+// elements differs, so each compares equal in placement order.
+const reordered = new Set([
+  "apply-for-food-business-licence", // live
+  "apply-for-temporary-restaurant-permit", // live
+  "sports-training-programme-form-schema", // live
+  "apply-for-hotel-licence",
+  "apply-for-national-summer-camp-programme",
+  "apply-to-the-barbados-youthadvance-corps",
+  "mohlm-application-use-state-land",
+]);
+
+const recipes = readdirSync(resolve("../api/src/forms/form-definitions/recipes")).flatMap((file) =>
+  file.endsWith(".json") ? [file.slice(0, -".json".length)] : [],
+);
+
+test("every live form and every expected gap is a recipe (#79)", () => {
+  expect(recipes).toEqual(expect.arrayContaining([...live, ...reordered]));
+});
+
+test.each(recipes.map((formId) => [formId, live.has(formId) ? " (live)" : ""]))(
+  "%s%s opens on the canvas and, unedited, exports its conversion (#79)",
+  async (formId) => {
+    const source = recipeFile(formId),
+      converted = convertRecipe(JSON.parse(source)).definition,
+      exported = await canvasExport(source);
+
+    expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
+
+    if (reordered.has(formId)) {
+      expect(nativeSemanticEqual(exported, converted)).toBe(false);
+      expect(
+        nativeSemanticDifference(nativePlacementOrder(exported), nativePlacementOrder(converted)),
+      ).toBeUndefined();
+    } else expect(nativeSemanticDifference(exported, converted)).toBeUndefined();
+  },
+);
+
+test("a live recipe with a label and a message edited on the canvas exports its conversion changed only there (#79)", async () => {
+  const exported = await canvasExport(source, () => {
+    const blocks = $getRoot().getChildren(),
+      // SAFETY: a question's label is a block of text
+      label = blocks.find(
+        (node) => $native(node).owner === "event-name" && $native(node).part === "label",
+      ) as ElementNode,
+      question = blocks.find((node) => $native(node).question?.id === "event-name")!;
+
+    label.clear().append($createTextNode("Event name"));
+    $setNativeErrorMessage(
+      question,
+      nativeErrorMessages($native(question).question!, {
+        kind: "text",
+        label: "Event name",
+        optionCount: 0,
+      }).find(({ required }) => required)!,
+      "Tell us the event's name",
+    );
+  });
+
+  const expected = structuredClone(convertRecipe(recipe).definition),
+    // SAFETY: the event details page holds the event's name, which the converter keeps as a question
+    named = expected.steps[2]!.elements.find((e) => v2.effectiveId(e) === "event-name") as {
+      label: string;
+      required: { message: string };
+    };
+
+  expect(named).toMatchObject({
+    label: "Name of event",
+    required: { message: "Enter the name of the event" },
+  });
+  named.label = "Event name";
+  named.required.message = "Tell us the event's name";
+
+  expect(nativeSemanticDifference(exported, expected)).toBeUndefined();
 });
