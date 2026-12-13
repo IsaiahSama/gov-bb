@@ -75,11 +75,14 @@ export function statementOf(id: string) {
 
 /**
  * Whether the email lists the statements of the question whose label is at `label`: it does for a one-option
- * checkbox (#373). Its answers are the ones after its label, up to the next question's.
+ * checkbox (#373). Its answers are the ones after its label, up to its next label: a question nested under one of its
+ * options sits among them.
  */
 export function listsStatements(natives: readonly NativeNodeData[], label: number) {
   const { owner } = natives[label]!,
-    next = natives.findIndex((native, index) => index > label && native.part === "label"),
+    next = natives.findIndex(
+      (native, index) => index > label && native.part === "label" && native.owner === owner,
+    ),
     answers = natives
       .slice(label + 1, next < 0 ? undefined : next)
       .filter((native) => native.owner === owner && native.question);

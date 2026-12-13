@@ -19,6 +19,8 @@ import { closedForm } from "../../src/forms/form-registry/validation";
 import {
   nativeStatementDiagnostics,
   strayLabel,
+  strayStatement,
+  unlistedStatement,
 } from "../../src/forms/formats/native/native-bindings";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { $native } from "../../src/forms/formats/native/native-state";
@@ -309,11 +311,9 @@ test("a statement's held block stays its own; one nested after it, or after the 
   }
 });
 
-const away =
-  "This statement is no longer above its declaration checkbox, but the submission email still lists it. Move it back above the checkbox, or delete it.";
+const away = strayStatement;
 
-const unlisted =
-  "This paragraph is among the statements above the declaration checkbox, but the submission email won't list it. Move it above the first statement or below the checkbox, or delete it.";
+const unlisted = unlistedStatement("paragraph");
 
 /** What export refuses, by block. */
 const refused = (editor: ReturnType<typeof open>) =>
@@ -448,9 +448,10 @@ test("a block among the statements is refused by its kind's name (#373)", () => 
   const editor = openDraft(form);
 
   try {
-    expect(refused(editor)).toEqual([
-      ["intro", unlisted.replace("This paragraph", "This heading")],
-    ]);
+    expect(refused(editor)).toEqual([["intro", unlistedStatement("heading")]]);
+    // In the canvas's words: it calls a paragraph "Text"
+    expect(unlistedStatement("heading")).toMatch(/^This heading is among the statements/);
+    expect(unlisted).toMatch(/^This text is among the statements/);
   } finally {
     editor.dispose();
   }
@@ -505,6 +506,92 @@ test("blocks named for a question whose email lists no statements aren't its sta
   try {
     edit(editor, () => label("r").insertBefore(lines("other")[0]!));
 
+    expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a question nested under a checkbox's option doesn't make it a one-option checkbox (#373)", () => {
+  const editor = openDraft({
+    ...held,
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "other", type: "content", kind: "paragraph", content: "Other" },
+          { id: "q-statements", type: "content", kind: "paragraph", content: "Read this" },
+          {
+            id: "q",
+            type: "question",
+            kind: "choice",
+            label: "Pick",
+            config: { selection: "multiple", presentation: "checkboxes" },
+            options: [
+              { id: "a", value: "a", label: "A" },
+              { id: "b", value: "b", label: "B" },
+            ],
+          },
+          {
+            id: "p",
+            type: "question",
+            kind: "text",
+            label: "More",
+            layout: { under: { question: "q", option: "a" } },
+          },
+        ],
+      },
+    ],
+  });
+
+  try {
+    edit(editor, () => label("q").insertBefore(lines("other")[0]!));
+
+    expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a copy of a later statement pasted above the first is plain text (#373)", () => {
+  const editor = openDraft({
+    ...held,
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "intro", type: "content", kind: "paragraph", content: "Read these carefully" },
+          { id: "q-statements", type: "content", kind: "paragraph", content: "One" },
+          { id: "q-statements-2", type: "content", kind: "paragraph", content: "Two" },
+          {
+            id: "q",
+            type: "question",
+            kind: "choice",
+            label: "Confirmation",
+            config: { selection: "multiple", presentation: "checkboxes" },
+            options: [{ id: "agree", value: "agree", label: "I agree to the statements above" }],
+          },
+        ],
+      },
+    ],
+  });
+
+  try {
+    edit(editor, () => {
+      const original = lines("q-statements-2")[0]!,
+        copy = $deepCopy(original);
+
+      lines("q-statements")[0]!.insertBefore(copy);
+      $remapCopies([[original, copy]]);
+    });
+
+    expect(
+      draftExport(editor.getEditorState()).schema!.steps[0]!.elements.map((e) => "id" in e && e.id),
+    ).toEqual(["intro", "paragraph", "q-statements", "q-statements-2", "q"]);
     expect(refused(editor)).toEqual([]);
   } finally {
     editor.dispose();

@@ -1289,6 +1289,14 @@ export function $withDefaultFormMessages(
   };
 }
 
+/** Why export refuses a block among a declaration's statements that isn't one (#373). A paragraph is "text" on the canvas. */
+export const unlistedStatement = (kind: string) =>
+  `This ${blockNames.get(kind) ?? "text"} is among the statements above the declaration checkbox, but the submission email won't list it. Move it above the first statement or below the checkbox, or delete it.`;
+
+/** Why export refuses a statement away from its declaration checkbox on the same page (#373). */
+export const strayStatement =
+  "This statement is no longer above its declaration checkbox, but the submission email still lists it. Move it back above the checkbox, or delete it.";
+
 /**
  * A question's email row lists the statements its page shows above the tick, and only those (#353). A block among
  * them not named as one, or a statement away from them on its question's page, is refused where it is. Only the
@@ -1322,12 +1330,11 @@ export function nativeStatementDiagnostics(state: SerializedEditorState): Native
       question = at === undefined ? undefined : natives[at]!.owner,
       statement = statementOf(id)?.question;
 
-    // Every content kind blockNames doesn't name is a paragraph
     const message =
       question && statement !== question
-        ? `This ${blockNames.get(content!.kind) ?? "paragraph"} is among the statements above the declaration checkbox, but the submission email won't list it. Move it above the first statement or below the checkbox, or delete it.`
+        ? unlistedStatement(content!.kind)
         : statement && statement !== question && asked.get(statement) === pages[index]
-          ? "This statement is no longer above its declaration checkbox, but the submission email still lists it. Move it back above the checkbox, or delete it."
+          ? strayStatement
           : undefined;
 
     return message

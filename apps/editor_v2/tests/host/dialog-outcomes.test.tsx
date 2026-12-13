@@ -15,6 +15,7 @@ import { $refusedBlockName, prepareNativeImport } from "../../src/host/native-fo
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { closedForm } from "../../src/forms/form-registry/validation";
+import { unlistedStatement } from "../../src/forms/formats/native/native-bindings";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import pension from "../fixtures/forms/v2/pension.json";
 
@@ -258,7 +259,7 @@ test.each([
     const refusals = document.querySelectorAll('ul[aria-label="JSON diagnostics"] > li');
 
     expect([...refusals].map((item) => item.textContent)).toEqual([
-      `${name}: This block sits with the statements above the tick, but the email won’t list it. Undo your change.`,
+      `${name}: ${unlistedStatement("paragraph")}`,
     ]);
   },
 );

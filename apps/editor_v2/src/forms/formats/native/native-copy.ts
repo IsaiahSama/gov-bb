@@ -175,7 +175,7 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
     if (!id || !copies.has(node.getKey()) || !blocks.has(id) || named.has(id)) return;
 
     if (at === undefined) {
-      if (statementOf(blocks.get(id)!))
+      if (statementOf(id))
         blocks.set(id, claimId(autoId(content!.kind, "content", "content-"), taken));
 
       return;
