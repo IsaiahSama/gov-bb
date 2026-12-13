@@ -32,6 +32,11 @@ const LICENCE: RecipeFile = {
   formId: "renew-a-licence",
   text: '{"formId":"renew-a-licence","title":"Renew a licence"}\n',
 };
+/** A v2 definition (#96), which names its form by `id`. */
+const DEFINITION: RecipeFile = {
+  formId: "apply-for-a-licence",
+  text: '{\n  "schemaVersion": 2,\n    "id": "apply-for-a-licence",\n  "title": "Apply for a licence"\n}\n',
+};
 
 describe("recipeDifferences", () => {
   it("names what is missing, what differs and what is extra, in form order", () => {
@@ -109,6 +114,22 @@ describe("readRecipeFiles", () => {
 
     writeFileSync(join(folder, "renew-a-licence.json"), "[]");
     expect(() => readRecipeFiles(folder)).toThrow(refusal);
+  });
+
+  it("names a v2 definition by its id, and refuses one whose id is not its file name (#96)", () => {
+    writeFileSync(join(folder, "renew-a-licence.json"), LICENCE.text);
+    writeFileSync(join(folder, "apply-for-a-licence.json"), DEFINITION.text);
+
+    expect(readRecipeFiles(folder)).toEqual([DEFINITION, LICENCE]);
+
+    // A v2 definition's formId, if it had one, does not name it.
+    writeFileSync(
+      join(folder, "renew-a-licence.json"),
+      '{"schemaVersion":2,"id":"apply-for-a-licence","formId":"renew-a-licence"}',
+    );
+    expect(() => readRecipeFiles(folder)).toThrow(
+      'renew-a-licence.json does not have the id "renew-a-licence"',
+    );
   });
 
   it("takes a form id as long as the column", () => {
@@ -191,6 +212,37 @@ describe("importFormRecipes", () => {
       removed: [],
     });
     expect(await formEvents()).toEqual(events);
+  });
+
+  it("stores a v2 definition byte for byte beside v1 recipes, and a second import writes nothing (#96)", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "form-recipes-"));
+    try {
+      for (const file of [DEFINITION, PERMIT, LICENCE])
+        writeFileSync(join(folder, `${file.formId}.json`), file.text);
+      const files = readRecipeFiles(folder);
+
+      expect(await importFormRecipes(testDb.db, files)).toEqual({
+        added: [DEFINITION.formId, PERMIT.formId, LICENCE.formId],
+        updated: [],
+        removed: [],
+      });
+      expect(await storedText()).toEqual(
+        [DEFINITION, PERMIT, LICENCE].map((file) => ({
+          form_id: file.formId,
+          text: file.text,
+        })),
+      );
+      const events = await formEvents();
+
+      expect(await importFormRecipes(testDb.db, files)).toEqual({
+        added: [],
+        updated: [],
+        removed: [],
+      });
+      expect(await formEvents()).toEqual(events);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   it("keeps a recipe's spacing and the order of its keys", async () => {

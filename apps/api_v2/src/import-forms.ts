@@ -1,5 +1,5 @@
 /**
- * Form recipes import (#3212): `node dist/src/import-forms.js [--dry-run]`.
+ * Form recipes import (#3212): `node dist/src/import-forms.js [--dry-run] [--folder <dir>]`.
  *
  * Runs inside the deployed image with the API's own configuration, as
  * `import-estate` and `import-collections` do, and hands this build's recipe
@@ -22,7 +22,12 @@ import {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { "dry-run": { type: "boolean", default: false } },
+    options: {
+      "dry-run": { type: "boolean", default: false },
+      // Another folder of recipe files, for the recipes chain check's set
+      // that mixes v1 and v2 (#96).
+      folder: { type: "string" },
+    },
   });
   const parsed = parseConfig(process.env);
   if (!parsed.ok) {
@@ -57,7 +62,7 @@ async function main(): Promise<void> {
       .parse(target.rows[0]);
     console.log(`database: ${database} host: ${host ?? "local socket"}`);
 
-    const files = readRecipeFiles();
+    const files = readRecipeFiles(values.folder);
     const changes = values["dry-run"]
       ? recipeDifferences(files, await storedRecipeHashes(db))
       : await importFormRecipes(db, files);

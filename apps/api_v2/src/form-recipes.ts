@@ -57,7 +57,8 @@ const byFormId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  * Every `.json` file in a recipes folder, in form id order. Throws when there
  * are none: an import of nothing would remove every stored recipe. Throws,
  * naming the file, on one api v1 would refuse to load: text that is not JSON,
- * or a recipe whose `formId` is not its file name. Throws on a form id longer
+ * or a recipe whose `formId` (a v2 definition's `id`) is not its file name.
+ * Throws on a form id longer
  * than `forms.form_id`, so a dry run refuses what an import would.
  */
 export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
@@ -78,8 +79,15 @@ export function readRecipeFiles(folder = RECIPES_FOLDER): RecipeFile[] {
           { cause: error },
         );
       }
-      if ((recipe as { formId?: unknown } | null)?.formId !== formId)
-        throw new Error(`${name} does not have the formId "${formId}"`);
+      // A v2 definition, which carries `schemaVersion`, names its form by `id` (#96).
+      const idKey =
+        typeof recipe === "object" &&
+        recipe !== null &&
+        "schemaVersion" in recipe
+          ? "id"
+          : "formId";
+      if ((recipe as Record<string, unknown> | null)?.[idKey] !== formId)
+        throw new Error(`${name} does not have the ${idKey} "${formId}"`);
       if (formId.length > FORM_ID_MAX_LENGTH)
         throw new Error(
           `Form id ${formId} is longer than ${FORM_ID_MAX_LENGTH} characters`,
