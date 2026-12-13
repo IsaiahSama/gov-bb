@@ -12,14 +12,22 @@ import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
  * to the file name, and the definition validator against the v2 registry
  * (#90). All but `checkServable`: what the API serves changes as the v2 work
  * lands, and a stored definition may get ahead of it. Pure, so editor_v2's
- * save can run the same checks (ADR 0142). The v2 field and processor guards
- * (#94, #95) each join the returned list.
+ * save can run the same checks (ADR 0142). The v2 field guards (#94) join
+ * the returned list.
  *
  * v1's field guards (#94): validateDefinition already holds three of them,
  * `file-types-missing` (`checkFileFieldsDeclareTypes`), the strict overrides
  * schema (`checkOverrideKeys`) and `unknown-component`
  * (`checkRegistryRefsResolve`). Each issue names the page and element its
  * path points into. `checkRequiredMessages` is the fourth.
+ *
+ * v1's processor guards (#95) need nothing here. `checkWebhookRecipe`'s
+ * rules are the CAMS connector's: its strict schema refuses a blank
+ * `programmeCode` and any `url`, `endpoint` or `auth`, and
+ * validateDefinition reports an applicant question or excluded page that
+ * doesn't exist (`unknown-reference`, naming the id). Catchment routing is
+ * the connector's own, so `checkCatchmentRoutingHasMapping` can't fail, and
+ * validateDefinition reports a routing question that doesn't exist.
  *
  * Canonical serialization is the script's, shared with v1: `serializeRecipe`
  * picks the v2 schema's key order.
