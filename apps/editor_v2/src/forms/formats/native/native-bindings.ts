@@ -162,8 +162,9 @@ export function introParted<T>(nodes: readonly T[], node: T, native: (node: T) =
 
 /**
  * Why export refuses a block right under a list's nested item (#392). Layout names only the list, and a block under a
- * list sits a level under its first line, as under any block, so it would reload a level out. The block menu asks too,
- * so it says the same.
+ * list sits a level under its first line, as under any block, so it would reload a level out. A hint's block has no
+ * layout, so in a hint no block can sit under its list, nested item or not: it would reload at the hint's level
+ * (#399). The block menu asks too, so it says the same.
  */
 export function underNestedItem<T>(
   nodes: readonly T[],
@@ -171,10 +172,11 @@ export function underNestedItem<T>(
   native: (node: T) => NativeNodeData,
   depthOf: (node: T) => number,
 ) {
-  const depth = depthOf(node);
+  const depth = depthOf(node),
+    { hintOwner } = native(node);
 
-  // A hint's line is written in its question's hint, not placed by layout
-  if (!depth || native(node).hintOwner || native(node).part === "hint") return;
+  // A text hint's line is written in its question's hint, and is never under a block
+  if (!depth || native(node).part === "hint") return;
 
   const host = nodes.slice(0, nodes.indexOf(node)).findLast((n) => depthOf(n) < depth);
 
@@ -182,8 +184,16 @@ export function underNestedItem<T>(
 
   const list = native(host).content;
 
-  if (list?.kind !== "list" || native(host).hintOwner || native(node).content?.id === list.id)
-    return;
+  if (list?.kind !== "list" || native(node).content?.id === list.id) return;
+
+  if (hintOwner || native(host).hintOwner)
+    // A hint's block moved out of its hint, or a line out of its list, is refused as that (#349, #321)
+    return hintOwner &&
+      native(host).hintOwner === hintOwner &&
+      !hintMoved(nodes, node, native) &&
+      !hintLeft(nodes, node, native)
+      ? "A hint's block can't sit under a list in the hint. Move it out from under the list, or undo your change."
+      : undefined;
 
   if (depthOf(host) > depthOf(nodes.find((n) => native(n).content?.id === list.id)!))
     return "A block can't sit under a list's nested item. Move it out from under the item, or undo your change.";
@@ -1344,6 +1354,11 @@ export function serializedToNativeForm(
           for (const n of nodes) if (rawNative(n).hintOwner === native.hintOwner) consumed.add(n);
           fail(gone, native.content?.id ?? String(node.$?.id ?? ""));
         }
+
+        // A block under its hint's list would reload at the hint's level (#399)
+        const under = underNestedItem(nodes, node, rawNative, (n) => Number(n.$?.depth ?? 0));
+
+        if (under) fail(under, native.content!.id);
 
         // A statement turned into a block in a hint (#397)
         const named = hintNamed(nodes, node, rawNative);
