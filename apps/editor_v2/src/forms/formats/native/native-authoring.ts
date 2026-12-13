@@ -9,7 +9,7 @@ import {
   type LexicalEditor,
   type NodeKey,
 } from "lexical";
-import { $native, $setNative, type NativeNodeData } from "./native-state";
+import { $native, $setNative, statementRuns, type NativeNodeData } from "./native-state";
 import {
   applyNativeQuestionSettings,
   nativeQuestionSettings,
@@ -67,7 +67,9 @@ export function $bindNativeAuthoring(root = $getRoot()) {
   // A page's or calculated value's id is its key too, so it also avoids the form-level keys (#42)
   const nodes = $formBlocks(root),
     taken = $takenIds(),
-    formKeys = $formKeys();
+    formKeys = $formKeys(),
+    // Ids bound before this pass: only a block bound in it can be named a statement (#353)
+    bound = new Set(taken);
 
   // Bind page ownership before questions so new repeated pages get their own submitted-key namespace.
   for (const node of nodes)
@@ -409,6 +411,25 @@ export function $bindNativeAuthoring(root = $getRoot()) {
               }),
           });
     } else $setNative(node, { content: own() });
+  }
+
+  // A block bound just now among a question's statements is one of them, so the email lists it as the page shows it
+  // (#353). A block moved there keeps its id, which export refuses by name: a move never renames. Nor does a label left
+  // without an answer, which export refuses as that (#363).
+  {
+    const runs = statementRuns(nodes.map((node) => $native(node))),
+      statements = new Map<string, string>();
+
+    nodes.forEach((node, index) => {
+      const at = runs[index],
+        { content } = $native(node),
+        id = content?.kind !== "question-label" && content?.id;
+
+      if (at !== undefined && id && !bound.has(id) && !statements.has(id))
+        statements.set(id, claimId(`${$native(nodes[at]!).owner}-statements`, taken));
+    });
+
+    if (statements.size) $renameNativeIds(statements);
   }
 }
 

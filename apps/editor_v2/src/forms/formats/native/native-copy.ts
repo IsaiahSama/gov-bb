@@ -16,7 +16,14 @@ import { autoId, claimId } from "../../model/identities";
 import { normalizeNativeRichText } from "./schema/semantics";
 import { resolveNativeContent, resolveNativeField } from "../../native";
 import { $formDefinition } from "../../canvas/form-context";
-import { $native, $setNative, nativeBlockId, type NativeNodeData } from "./native-state";
+import {
+  $native,
+  $setNative,
+  nativeBlockId,
+  statementOf,
+  statementRuns,
+  type NativeNodeData,
+} from "./native-state";
 import {
   $blockGroup,
   $formKeys,
@@ -138,6 +145,28 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
   }
 
   for (const id of [...partialQuestions, ...partialLists]) blocks.delete(id);
+
+  // A copy among a question's statements is one of them: the question's, or its copy's when that was copied too (#353)
+  const runs = statementRuns(nodes.map((node) => $native(node))),
+    named = new Set<string>();
+
+  nodes.forEach((node, index) => {
+    const at = runs[index],
+      id = $native(node).content?.id;
+
+    if (at === undefined || !id || !copies.has(node.getKey()) || !blocks.has(id) || named.has(id))
+      return;
+
+    const label = nodes[at]!,
+      owner = $native(label).owner!,
+      question = copies.has(label.getKey()) ? (blocks.get(owner) ?? owner) : owner;
+
+    named.add(id);
+
+    // A copy of one of its statements has a free statement id already
+    if (statementOf(blocks.get(id)!)?.question !== question)
+      blocks.set(id, claimId(`${question}-statements`, taken));
+  });
 
   // v2's key scopes, as validateFormDefinition reads them: a question's key is unique on its page, a calculated
   // value's on its repeating page or else in the form ("")
@@ -316,6 +345,11 @@ export function $takenFieldIds(question: { id: string; key?: string }) {
         if (key) taken.add(key);
     }
 
+  // Its statements follow the new id, so it must not be one that another block's statements are named for (#353)
+  const named = [...taken].flatMap((id) => statementOf(id)?.question ?? []);
+
+  if (named.includes(question.id)) for (const id of named) taken.add(id);
+
   taken.delete(question.id);
 
   return [...taken];
@@ -323,11 +357,26 @@ export function $takenFieldIds(question: { id: string; key?: string }) {
 
 /** Renames native ids across the form, with every reference, owner and projection that names them (#41). */
 export function $renameNativeIds(blocks: ReadonlyMap<string, string>) {
+  const nodes = $getRoot().getChildren(),
+    taken = $takenIds(),
+    questions = new Set(nodes.flatMap((node) => $native(node).question?.id ?? [])),
+    renamed = new Map(blocks);
+
+  // A question's statements are named for it, so they follow its id, each to a free one (#353)
+  for (const node of nodes) {
+    const id = $native(node).content?.id ?? "",
+      statement = statementOf(id),
+      question = statement && questions.has(statement.question) && blocks.get(statement.question);
+
+    if (!statement || !question || renamed.has(id)) continue;
+    const kept = `${question}-statements${statement.suffix}`;
+
+    renamed.set(id, claimId(taken.has(kept) ? `${question}-statements` : kept, taken));
+  }
+
   $rewriteNative(
-    $getRoot()
-      .getChildren()
-      .map((node) => [node, node]),
-    { blocks },
+    nodes.map((node) => [node, node]),
+    { blocks: renamed },
   );
 }
 
