@@ -447,8 +447,17 @@ export function $bindNativeAuthoring(root = $getRoot()) {
         { content } = $native(node),
         id = content?.kind !== "question-label" && content?.id;
 
-      if (at !== undefined && id && !bound.has(id) && !statements.has(id))
-        statements.set(id, claimId(`${$native(nodes[at]!).owner}-statements`, taken));
+      const owner = at === undefined ? undefined : $native(nodes[at]!).owner;
+
+      // A list split from a statement is named one already (#397)
+      if (
+        owner &&
+        id &&
+        !bound.has(id) &&
+        !statements.has(id) &&
+        statementOf(id)?.question !== owner
+      )
+        statements.set(id, claimId(`${owner}-statements`, taken));
     });
 
     if (statements.size) $renameNativeIds(statements);
@@ -542,7 +551,18 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
 
       run = joins
         ? { list, id: $native(above!).owner!, content: $native(above!).content }
-        : { list, id: seen.has(list) ? claimId(list, taken) : list, content };
+        : {
+            list,
+            // A statement's lines parted from it are a statement too, wherever they are, as the email names them by
+            // id: moved out of the statements on its question's page, export refuses them by name (#353, #397)
+            id: seen.has(list)
+              ? claimId(
+                  statementOf(list) ? `${statementOf(list)!.question}-statements` : list,
+                  taken,
+                )
+              : list,
+            content,
+          };
       changed ||= run.id !== list;
     }
 

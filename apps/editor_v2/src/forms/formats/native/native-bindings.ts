@@ -249,24 +249,30 @@ export function misplacedReason(holder: string | undefined, { content, part }: N
 
 /**
  * Why export refuses a block moved into a question's text hint while a rule, or a statement's email, still names it
- * (#390). In the hint it is that hint's text, with no id of its own, so nothing can name it. The block menu asks too, so
- * it says the same.
+ * (#390). In the hint it is that hint's text, with no id of its own, so nothing can name it. A statement turned into a
+ * block there keeps its id, but the email lists only the statements on its page, not a hint's (#397). The block menu
+ * asks too, so it says the same.
  */
 export function hintNamed<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
-  const { part, content } = native(node);
+  const { part, content, hintOwner } = native(node);
 
-  if (part !== "hint" || !content) return;
+  if (!content || (part !== "hint" && !hintOwner)) return;
+
+  // A hint's block moved out of its hint, or a line out of its list, is refused as that, by its question (#349, #321)
+  if (hintOwner && (hintMoved(nodes, node, native) || hintLeft(nodes, node, native))) return;
 
   let named = false;
 
-  for (const n of nodes) {
-    const { logic } = native(n);
+  // A hint's block has its own id, which a rule can name
+  if (part === "hint")
+    for (const n of nodes) {
+      const { logic } = native(n);
 
-    if (logic)
-      visitNativeBlockReferences(logic, (reference) => {
-        named ||= reference.kind === "block" && reference.id === content.id;
-      });
-  }
+      if (logic)
+        visitNativeBlockReferences(logic, (reference) => {
+          named ||= reference.kind === "block" && reference.id === content.id;
+        });
+    }
 
   if (named)
     return `This ${blockNames.get(content.kind) ?? "block"} has moved into its question's hint, but a rule still names it. Undo your change, or change the rule.`;
@@ -1311,6 +1317,11 @@ export function serializedToNativeForm(
           fail(gone, native.content?.id ?? String(node.$?.id ?? ""));
         }
 
+        // A statement turned into a block in a hint (#397)
+        const named = hintNamed(nodes, node, rawNative);
+
+        if (named) fail(named, native.content!.id);
+
         continue;
       } else if (native.question) {
         const question: QuestionBase = { ...native.question, label: "" };
@@ -1545,11 +1556,19 @@ export function nativeStatementDiagnostics(state: SerializedEditorState): Native
     return page;
   });
 
-  return natives.flatMap(({ container, content, part }, index) => {
+  return natives.flatMap(({ container, content, part, hintOwner }, index) => {
     const id = content?.id;
 
-    // A list's lines share its id; a held block is in its holder's text; a hint's line is refused as that (#390)
-    if (!id || container || part === "hint" || seen.has(id) || content?.kind === "question-label")
+    // A list's lines share its id; a held block is in its holder's text; a hint's line or block is refused as that
+    // (#390, #397)
+    if (
+      !id ||
+      container ||
+      part === "hint" ||
+      hintOwner ||
+      seen.has(id) ||
+      content?.kind === "question-label"
+    )
       return [];
     seen.add(id);
 

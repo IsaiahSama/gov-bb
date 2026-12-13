@@ -34,6 +34,7 @@ import {
   $native,
   $setNative,
   nativeBlockId,
+  statementOf,
   type NativeNodeData,
 } from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
@@ -41,7 +42,7 @@ import { $isCallout } from "../content/callout-nodes";
 import { $isContextLine, $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
 import type { Setting } from "../model/settings";
-import { claimId } from "../model/identities";
+import { autoId, claimId } from "../model/identities";
 import { sourceFieldForNode } from "../formats/markdown/field";
 import { $logicMount, $optional } from "./answer-dom";
 import {
@@ -962,13 +963,46 @@ export function $turnInto(node: LexicalNode, kind: string) {
       // A hint's line, whether a block or the hint's text. A text line turned into text again stays text (#321).
       hintOwner =
         native.hintOwner ??
-        (native.part === "hint" && into?.kind !== "paragraph" ? native.owner : undefined);
+        (native.part === "hint" && into?.kind !== "paragraph" ? native.owner : undefined),
+      statement =
+        !retyped &&
+        native.part !== "list-content" &&
+        content?.kind !== "question-label" &&
+        into?.kind !== "question-label" &&
+        statementOf(content?.id ?? "");
 
     if (question) {
       const { component: _, ...inline } = question;
 
       $setNative(next, { ...$native(block), question: inline });
     } else if (retyped) $setNative(next, { ...native, content: retyped });
+    // A statement is named by its id alone, in its question's email (#294), so what Turn into makes of one is one too:
+    // with its id, or a statement id of its own for a line taken out of a list that keeps it. Where it stands, the
+    // email lists it as the page shows it; in a hint, export refuses it by name (#397)
+    else if (statement && into) {
+      const id = $formBlocks().some((n) => !n.is(block) && $native(n).content?.id === content!.id)
+        ? claimId(`${statement.question}-statements`, $takenIds())
+        : content!.id;
+
+      $setNative(next, {
+        content: {
+          id,
+          type: "content",
+          kind: into.kind,
+          ...(into.config && { config: { ...into.config } }),
+          // Hidden until a rule shows it, as the canvas still says: a line hidden in its list too
+          ...(content!.visible !== undefined && { visible: content!.visible }),
+          ...(native.listItem?.visible === false && { visible: false }),
+        },
+        ...(into.kind === "list" && {
+          owner: id,
+          part: "list-item" as const,
+          listItem: { id: autoId($blockId(block), "item", "item-") },
+        }),
+        // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+        ...(hintOwner && { hintOwner, hintShape: "blocks" as const }),
+      });
+    }
     // Where it takes a new id, a hint's block stays in the hint, as a block: a v2 hint holds lists too (#81, #321)
     else if (hintOwner && into && into.kind !== "question-label")
       // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
