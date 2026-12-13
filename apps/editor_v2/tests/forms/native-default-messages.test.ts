@@ -193,6 +193,45 @@ test("a label that starts with the message's verb keeps it once", () => {
   }
 });
 
+/** The messages export words for each question, by id. */
+const exported = (questions: QuestionBase[]) => {
+  const imported = formSchemaToLexical(form(questions), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(imported.diagnostics[0]?.message);
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    return messages(nativeOutput(editor));
+  } finally {
+    editor.dispose();
+  }
+};
+
+// #372: the pattern default says "Enter" once, as the required default does (#369)
+test("a pattern message keeps a label's own verb once", () => {
+  expect(
+    exported([
+      question("nis", "text", "Enter your NIS number", {
+        validation: [
+          { id: "nis-format", type: "pattern", pattern: "^[0-9]{6}$", flags: "", message: "" },
+        ],
+      }),
+    ]).nis,
+  ).toEqual(["Enter your NIS number", "Enter your NIS number in the correct format"]);
+});
+
+// #372: an unlabelled dropdown is named by its kind, as an unlabelled file or text question is
+test("an unlabelled dropdown's required message names the kind", () => {
+  expect(
+    exported([
+      question("district", "choice", "", {
+        config: { selection: "single", presentation: "dropdown" },
+        options: options("North", "South"),
+      }),
+    ]).district,
+  ).toEqual(["Select dropdown"]);
+});
+
 // Only the legacy-ssb path reaches this: native export writes a date's age limits as minAge and maxAge. Pinned
 // until the adapter goes (#40).
 test("a date's legacy minimum and maximum are worded as an age", () => {

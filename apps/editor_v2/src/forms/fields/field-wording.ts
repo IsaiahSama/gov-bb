@@ -1,4 +1,7 @@
-/** `Verb phrase`, or the phrase alone when it already opens with the verb: "Upload a site plan", not "Upload upload…" (#369). */
+/**
+ * `Verb phrase`, or the phrase alone when it already opens with the verb: "Upload a site plan", not "Upload upload…" (#369).
+ * Callers trim `phrase` first, and `verb` is a plain word: it goes into a RegExp unescaped.
+ */
 export const withVerb = (verb: string, phrase: string) =>
   new RegExp(`^${verb}\\b`, "i").test(phrase)
     ? phrase.charAt(0).toUpperCase() + phrase.slice(1)
