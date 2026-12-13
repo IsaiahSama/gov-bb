@@ -578,19 +578,6 @@ export function nativeProcessors(
   ];
 }
 
-/** What a diagnostic's path holds in a form: an id, or the reference or target that names one. */
-export function nativePathValues(form: AnyFormDefinition, path: NativePath): unknown[] {
-  const value = path.reduce<unknown>(
-    (at, part) =>
-      at && typeof at === "object"
-        ? Object.entries(at).find(([key]) => key === String(part))?.[1]
-        : undefined,
-    form,
-  );
-
-  return value && typeof value === "object" ? Object.values(value) : [value];
-}
-
 /**
  * The form with `blocks` as its content (#43): each page holds its questions and content, and its logic rules and
  * calculated values move to form level. One on a repeating page takes it as its `scope`; a goTo names the page it

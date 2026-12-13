@@ -9,7 +9,6 @@ import {
 } from "../forms/formats/native/native-bindings";
 import { $native } from "../forms/formats/native/native-state";
 import {
-  nativePathValues,
   validateFormDefinition,
   type AnyFormDefinition,
   type NativeValidationResult,
@@ -84,9 +83,9 @@ export function lexicalToFormSchema(
 
         // A question export refused is left out, and its hint's blocks with it, as is the hint of a question that has
         // gone, a label with no answer, and a block moved into a hint that a rule names: what names them isn't reported
-        // as well, so the author sees why once (#376, #390)
+        // as well, so the author sees why once (#376, #390). So is any block export refused (#431)
         const kept = new Set(schema.steps.flatMap((step) => step.elements.map(v2.effectiveId))),
-          refused = new Set<unknown>(),
+          refused = new Set<unknown>(diagnostics.flatMap(({ blockId }) => blockId ?? [])),
           nodes = $getRoot().getChildren();
 
         for (const node of nodes) {
@@ -105,13 +104,21 @@ export function lexicalToFormSchema(
           schema: null,
           diagnostics: [
             ...diagnostics,
-            ...validated.diagnostics.filter(
-              (issue) =>
-                !(
-                  issue.code === "unknown-reference" &&
-                  nativePathValues(schema, issue.path).some((id) => refused.has(id))
-                ),
-            ),
+            // Only the id the reference names, not its option or item (#431, as #426 for the registry)
+            ...validated.diagnostics.filter((issue) => {
+              if (issue.code !== "unknown-reference") return true;
+
+              const reference: unknown = issue.path.reduce<unknown>(
+                (at, part) => Object(at)[part],
+                schema,
+              );
+
+              const named = ["question", "answer", "value", "list", "block"].map(
+                (key) => Object(reference)[key],
+              );
+
+              return ![reference, ...named].some((id) => refused.has(id));
+            }),
           ],
         };
       },
