@@ -734,3 +734,20 @@ test.each<[string, unknown[], unknown[], string[], string[]]>([
     expect(seen(exported.schema)).toEqual(lines);
   },
 );
+
+// A list kept apart from the one above it stays apart when that one is split later (#362)
+test("a list a rule keeps apart stays apart when the list above it is split (#362)", () => {
+  const definition = page([name, list("l", ["a", "b", "c"]), list("m", ["d"])], hide(["l"])),
+    exported = reloaded(
+      [() => introduction("m").remove(), () => $turnInto(item("b"), "paragraph")],
+      definition,
+    );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(
+    elements(exported.schema).flatMap((e) =>
+      e.type === "content" && e.kind === "list" ? [e.id] : [],
+    ),
+  ).toEqual(["l", "l-2", "m"]);
+  expect(exported.schema!.logic).toEqual(hide(["l", "l-2"]));
+});

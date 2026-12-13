@@ -491,6 +491,9 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
   let changed = false,
     run: { list: string; id: string; content: NativeNodeData["content"] } | undefined;
 
+  // Each line's list before this pass, which the rules still name
+  const before = new Map(nodes.map((node) => [node.getKey(), $native(node).owner]));
+
   for (const node of nodes) {
     const { part, owner: list, content, listItem, under } = $native(node);
 
@@ -522,7 +525,7 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
           $runsOn(above, node) &&
           ($native(above).content?.visible !== false) === (content?.visible !== false) &&
           named.every(
-            (targets) => targets.includes($native(above!).owner!) === targets.includes(list),
+            (targets) => targets.includes(before.get(above!.getKey())!) === targets.includes(list),
           );
 
       run = joins
