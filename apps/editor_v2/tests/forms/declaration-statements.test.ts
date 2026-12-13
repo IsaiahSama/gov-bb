@@ -34,6 +34,7 @@ import {
   $dropBlocks,
   $duplicateBlocks,
   $duplicateQuestion,
+  $moveBlocks,
   $removeBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $describe } from "../../src/forms/canvas/form-gutter";
@@ -44,7 +45,7 @@ import {
   type AnyFormDefinition,
 } from "../../src/forms/formats/native/schema";
 import { draftExport, draftImport } from "../helpers/native-form";
-import { $blockGroup, $deepCopy } from "../../src/forms/canvas/form-nodes";
+import { $blockGroup, $deepCopy, $turnInto } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 
 /*
@@ -867,6 +868,237 @@ test("a statement dragged onto its checkbox's label is refused by name, and its 
         editor,
       }),
     ).toBe(inHint);
+  } finally {
+    editor.dispose();
+  }
+});
+
+const worded = (text: string) => find((node) => node.getTextContent() === text);
+
+const confirm = () => worded("I confirm that:"),
+  lastItem = () =>
+    worded(
+      "I understand the child may have to leave camp if they break the camp rules or put anyone at risk",
+    );
+
+const dragged = () => $dropBlocks(confirm(), $blockZone(label("parent-guardian-confirmed")));
+
+/** Moves `block` down with the keyboard, `times` times. */
+const down = (block: () => LexicalNode, times: number) => () => {
+  for (let n = 0; n < times; n++) $moveBlocks([block()], true);
+};
+
+// Turn into gives a hint's line a new id where its kind can't keep one (#321), and the email names a statement by its id
+// alone: a statement turned into a list, or a line taken out of a statement list, stays one, so in a hint it is refused
+// by name rather than saved there with the email no longer listing it (#397)
+test.each<[string, () => void, () => LexicalNode, string, string]>([
+  ["dragged onto its label, then turned into a bullet", dragged, confirm, "bullet", statements],
+  [
+    "dragged onto its label, then turned into a numbered list",
+    dragged,
+    confirm,
+    "number",
+    statements,
+  ],
+  ["dragged onto its label, then turned into a heading", dragged, confirm, "h2", statements],
+  [
+    "moved under its label with the keyboard, then turned into a bullet",
+    down(confirm, 8),
+    confirm,
+    "bullet",
+    statements,
+  ],
+  [
+    "list's last line moved under its label, then turned into text",
+    down(lastItem, 1),
+    lastItem,
+    "paragraph",
+    `${statements}-3`,
+  ],
+])(
+  "a statement %s is refused by name, and its menu says why (#397)",
+  (_, move, block, kind, blockId) => {
+    const editor = open();
+
+    try {
+      edit(editor, move);
+      edit(editor, () => $turnInto(block(), kind));
+
+      expect(
+        lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).diagnostics,
+      ).toEqual([expect.objectContaining({ blockId, message: inHint })]);
+      // Refused once, not as a statement away from its checkbox too
+      expect(refused(editor)).toEqual([]);
+      expect(
+        editor.getEditorState().read(() => $describe(block().getKey())!.menu.problem, { editor }),
+      ).toBe(inHint);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Where it stands, the email lists it as the page shows it, by the id it had
+test.each(["bullet", "number", "h2"])(
+  "a statement turned into %s where it stands keeps its id (#397)",
+  (kind) => {
+    const editor = open();
+
+    try {
+      edit(editor, () => $turnInto(confirm(), kind));
+
+      expect(declaration(editor)).toEqual([
+        "declaration-confirmed",
+        statements,
+        `${statements}-2`,
+        "parent-guardian-confirmed",
+      ]);
+      expect(refused(editor)).toEqual([]);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// Moved on out of the hint, it is refused once, as moved out of it, in the menu's words (#349, #397)
+test.each([false, true])(
+  "a statement turned into a list in its checkbox's hint, then moved out (down: %s), is refused once as moved out (#397)",
+  (below) => {
+    const editor = open(),
+      movedOut = "This list has moved out of its question's hint. Undo your change.";
+
+    try {
+      edit(editor, dragged);
+      edit(editor, () => $turnInto(confirm(), "bullet"));
+      edit(editor, () => $moveBlocks([confirm()], below));
+
+      expect(
+        lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).diagnostics,
+      ).toEqual([expect.objectContaining({ blockId: statements, message: movedOut })]);
+      expect(
+        editor.getEditorState().read(() => $describe(confirm().getKey())!.menu.problem, { editor }),
+      ).toBe(movedOut);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// A line turned out of the middle of a statement list, and the lines below it, are statements with the next ids, as
+// before (#353, #362)
+test("a statement list's line turned into text where it stands is named as before (#397)", () => {
+  const editor = open();
+
+  try {
+    edit(editor, () => $turnInto(worded("I have read the camp rules"), "paragraph"));
+
+    expect(declaration(editor)).toEqual([
+      "declaration-confirmed",
+      statements,
+      `${statements}-2`,
+      `${statements}-3`,
+      `${statements}-4`,
+      "parent-guardian-confirmed",
+    ]);
+    expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+/** A statement hidden until a rule shows it, while no name is given. */
+const shownByRule: AnyFormDefinition = {
+  ...held,
+  steps: [
+    {
+      id: "details",
+      role: "questions",
+      title: "Details",
+      elements: [
+        { id: "name", type: "question", kind: "text", label: "Name" },
+        {
+          id: "ok-statements",
+          type: "content",
+          kind: "paragraph",
+          content: "I confirm that:",
+          visible: false,
+        },
+        held.steps[0]!.elements.find((element) => "id" in element && element.id === "ok")!,
+      ],
+    },
+  ],
+  logic: [
+    {
+      id: "show",
+      when: { op: "empty", value: { answer: "name" } },
+      actions: [{ type: "setVisible", targets: ["ok-statements"], value: true }],
+    },
+  ],
+};
+
+// It keeps its id where it stands, so it stays hidden until the rule shows it, as the canvas says (#397)
+test.each(["bullet", "number"])(
+  "a statement a rule shows, turned into %s where it stands, stays hidden until the rule shows it (#397)",
+  (kind) => {
+    const editor = openDraft(shownByRule);
+
+    try {
+      edit(editor, () => $turnInto(worded("I confirm that:"), kind));
+
+      const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.schema!.steps[0]!.elements[1]).toMatchObject({
+        id: "ok-statements",
+        kind: "list",
+        visible: false,
+      });
+      expect(result.schema!.logic).toEqual(shownByRule.logic);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
+
+// A statement list's hidden line, turned into text where it stands, stays hidden as the canvas says (#397)
+test("a statement list's hidden line turned into text where it stands stays hidden (#397)", () => {
+  const editor = openDraft({
+    ...held,
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          {
+            id: "ok-statements",
+            type: "content",
+            kind: "list",
+            content: "",
+            config: {
+              items: [
+                { id: "a", content: "Shown" },
+                { id: "b", content: "Kept back", visible: false },
+              ],
+            },
+          },
+          held.steps[0]!.elements.find((element) => "id" in element && element.id === "ok")!,
+        ],
+      },
+    ],
+  });
+
+  try {
+    edit(editor, () => $turnInto(worded("Kept back"), "paragraph"));
+
+    const result = draftExport(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(result.diagnostics).toEqual([]);
+    expect(result.schema!.steps[0]!.elements[1]).toMatchObject({
+      id: "ok-statements-2",
+      kind: "paragraph",
+      visible: false,
+    });
   } finally {
     editor.dispose();
   }
