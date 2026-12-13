@@ -221,6 +221,93 @@ describe("checkV2Definition", () => {
       ]);
     });
   });
+
+  // v1's processor guards on v2 (#95): `checkWebhookRecipe` and
+  // `checkCatchmentRoutingHasMapping`. Each is the v2 schema's or
+  // validateDefinition's; these prove the script reports them.
+  describe("the CAMS connector", () => {
+    const camsConfig = {
+      programmeCode: "A_PROGRAMME",
+      applicant: { name: ["name"], email: "email", phone: "phone" },
+    };
+    const check = (config: object) =>
+      checkV2Definition(
+        form(
+          [
+            page("you", [text("name"), text("email"), text("phone")]),
+            page("declaration", [text("agree")]),
+          ],
+          { processors: [{ type: "cams", config }] },
+        ),
+        "a-form",
+        where,
+      );
+
+    it("passes a connector that names real questions and pages", () => {
+      expect(check({ ...camsConfig, excludeSteps: ["declaration"] })).toEqual(
+        [],
+      );
+    });
+
+    // The schema's `programmeCode: z.string().min(1)` (processors.ts).
+    it.each([
+      ["no", { applicant: camsConfig.applicant }],
+      ["an empty", { ...camsConfig, programmeCode: "" }],
+    ])("fails %s programme code", (_, config) => {
+      const [error, ...rest] = check(config);
+      expect(rest).toEqual([]);
+      expect(error).toMatch(/schema validation failed/);
+      expect(error).toContain('"programmeCode"');
+    });
+
+    // The connector's config is strict: its destination and key are looked
+    // up by the MDA (processors.spec.ts, "rejects …").
+    it.each([
+      ["url", "https://a.example.com"],
+      ["endpoint", { env: "FORM_WEBHOOK_CAMS_URL" }],
+      ["auth", { scheme: "none" }],
+    ])("fails a connector that carries %s", (key, value) => {
+      const [error, ...rest] = check({ ...camsConfig, [key]: value });
+      expect(rest).toEqual([]);
+      expect(error).toMatch(/schema validation failed/);
+      expect(error).toContain(`Unrecognized key: \\"${key}\\"`);
+    });
+
+    // validateDefinition's `unknown-reference` (validate-definition.spec.ts,
+    // "reports the ids a CAMS connector names that don't resolve").
+    it("fails an applicant answer or excluded page that doesn't exist, naming it", () => {
+      expect(
+        check({
+          ...camsConfig,
+          applicant: {
+            name: ["name", "surname"],
+            email: "e-mail",
+            phone: "you",
+          },
+          excludeSteps: ["declarations"],
+        }),
+      ).toEqual([
+        'recipes/a-form.json: unknown-reference at processors.0.config.applicant.name.1: "surname" names no question',
+        'recipes/a-form.json: unknown-reference at processors.0.config.applicant.email: "e-mail" names no question',
+        'recipes/a-form.json: unknown-reference at processors.0.config.applicant.phone: "you" names no question',
+        'recipes/a-form.json: unknown-reference at processors.0.config.excludeSteps.0: "declarations" names no page',
+      ]);
+    });
+
+    // v1's `checkCatchmentRoutingHasMapping` can't fail in v2: routing is
+    // the connector's own (form.spec.ts, "form-level catchment routing").
+    it("fails catchment routing that names a missing question", () => {
+      expect(
+        check({
+          ...camsConfig,
+          catchmentRouting: { coordinates: "coordinates", parish: "parish" },
+        }),
+      ).toEqual([
+        'recipes/a-form.json: unknown-reference at processors.0.config.catchmentRouting.coordinates: "coordinates" names no question',
+        'recipes/a-form.json: unknown-reference at processors.0.config.catchmentRouting.parish: "parish" names no question',
+      ]);
+    });
+  });
 });
 
 // validate-recipes itself, on a folder of its own (`RECIPES_ROOT`).
