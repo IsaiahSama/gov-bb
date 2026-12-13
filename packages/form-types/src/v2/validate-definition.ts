@@ -75,6 +75,12 @@ import { ruleKinds } from "./validation";
  *   address is an email address, as the schema checks a fixed recipient:
  *   the API sends only to one (#253). A concat's parts aren't addresses,
  *   so they are deliberately not checked.
+ * - A processor field's expression can give the type the API checks it for
+ *   on submit: a number for a payment's amount, text for every other field
+ *   (#260). It is typed by its shape: a literal, what it reads (its
+ *   question's kind or its valueType, with a date or time as the ISO text
+ *   it is), or an op's result. One whose shape can't say, such as
+ *   a coalesce of a number and text, is not reported.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
  *   this.
@@ -130,7 +136,8 @@ export type DefinitionIssue = {
     | "empty-literal"
     | "bad-file-type"
     | "answer-recipient"
-    | "recipient-not-email";
+    | "recipient-not-email"
+    | "processor-type";
   /** Where the issue is: a path into the definition, as zod's. */
   path: PropertyKey[];
   message: string;
@@ -715,6 +722,59 @@ export function validateDefinition(
       ? "number"
       : "string";
   };
+  // What an expression gives, by its shape (#260): text (a date and a time
+  // are ISO text), a number or a boolean. Undefined when the shape can't
+  // say: a coalesce or lookup whose branches differ, or a choice that isn't
+  // single or whose values mix types.
+  type Given = "string" | "number" | "boolean";
+  const given = (value: Expression): Given | undefined => {
+    if (typeof value !== "object") return typeof value as Given;
+    if (!("op" in value)) {
+      const node =
+        "context" in value
+          ? undefined
+          : index.get("answer" in value ? value.answer : value.value)?.node;
+      if (node?.kind === "choice") {
+        const [type, ...others] = new Set(
+          node.options.map(({ value }) => typeof value as Given),
+        );
+        return node.config.selection === "single" && !others.length
+          ? type
+          : undefined;
+      }
+      const type = typeOf(value);
+      // typeOf gives a choice as its values, so never "choice".
+      return type === "date" || type === "time"
+        ? "string"
+        : (type as Given | undefined);
+    }
+    if (["concat", "toText", "addMonths"].includes(value.op)) return "string";
+    if (value.op === "coalesce" || value.op === "lookup") {
+      const [type, ...others] = new Set(
+        (value.op === "lookup"
+          ? [...value.entries.map((entry) => entry.value), value.fallback]
+          : value.args
+        ).map(given),
+      );
+      return others.length ? undefined : type;
+    }
+    // Any op not named here is left untyped, so a new one isn't misreported.
+    return [
+      "add",
+      "subtract",
+      "multiply",
+      "divide",
+      "min",
+      "max",
+      "round",
+      "year",
+      "daysBetween",
+      "monthsBetween",
+      "wholeYearsBetween",
+    ].includes(value.op)
+      ? "number"
+      : undefined;
+  };
 
   // Elements: what they read, where they sit, and address lookups' targets.
   for (const r of reads(form.description, ["description"])) read(r, "");
@@ -1102,6 +1162,47 @@ export function validateDefinition(
       isExpressionRecipient(processor.config.recipient)
     )
       fixed(processor.config.recipient, []);
+    // Each field the API evaluates, and the type it checks the value for
+    // (resolvedProcessorSchema): a payment's amount is a number, every other
+    // field text (#260).
+    const fields: [Expression | undefined, Given, Path][] = [];
+    if (processor.type === "payment")
+      for (const key of [
+        "paymentCode",
+        "amount",
+        "description",
+        "customerEmail",
+        "customerName",
+      ] as const)
+        fields.push([
+          processor.config[key],
+          key === "amount" ? "number" : "string",
+          [key],
+        ]);
+    if (processor.type === "email") {
+      const { recipient, subject } = processor.config;
+      fields.push([subject, "string", ["subject"]]);
+      // Not departmentEmail or the contact, which the handler reads.
+      if (
+        isExpressionRecipient(recipient) ||
+        (typeof recipient === "object" && "answer" in recipient)
+      )
+        fields.push([recipient, "string", ["recipient"]]);
+    }
+    if (processor.type === "webhook")
+      for (const [name, value] of Object.entries(
+        processor.config.headers ?? {},
+      ))
+        fields.push([value, "string", ["headers", name]]);
+    for (const [value, needs, at] of fields) {
+      const type = value === undefined ? undefined : given(value);
+      if (type && type !== needs)
+        report(
+          "processor-type",
+          [...path, ...at],
+          `This field needs ${needs === "number" ? "a number" : "text"}, but its expression gives ${type === "string" ? "text" : `a ${type}`}`,
+        );
+    }
     if (processor.type === "cams") {
       const {
         applicant,

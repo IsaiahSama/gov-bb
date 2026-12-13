@@ -2444,5 +2444,167 @@ describe("v2 validateDefinition", () => {
       ],
       ["an endpoint with no path", { endpoint: { env: "FORM_WEBHOOK_BASE" } }],
     ])("accepts %s", (_, config) => expect(webhook(config)).toEqual([]));
+
+    // #260: the API refuses a value of the wrong type on submit, so a field
+    // whose expression can only give one is reported when it loads.
+    describe("the type a field's expression gives", () => {
+      const processed = (processor: object) =>
+        issues(
+          form(
+            [
+              page("about", [
+                text("name"),
+                text("email"),
+                { type: "question", id: "copies", kind: "number", label: "N" },
+                choice("band", {
+                  options: [
+                    { id: "low", label: "Low", value: 5 },
+                    { id: "high", label: "High", value: 10 },
+                  ],
+                }),
+                choice("mixed", {
+                  options: [
+                    { id: "low", label: "Low", value: 5 },
+                    { id: "free", label: "Free", value: "free" },
+                  ],
+                }),
+                choice("numbers", {
+                  options: [
+                    { id: "low", label: "Low", value: 5 },
+                    { id: "high", label: "High", value: 10 },
+                  ],
+                  config: { selection: "multiple", presentation: "checkboxes" },
+                }),
+              ]),
+            ],
+            {
+              calculated: [
+                { id: "fee", valueType: "number", expression: 5 },
+                { id: "due", valueType: "date", expression: "2027-01-01" },
+              ],
+              processors: [processor],
+            },
+          ),
+        );
+      const email = (
+        subject: unknown,
+        recipient: unknown = "a@example.bb",
+      ) => ({
+        type: "email",
+        config: { recipient, subject },
+      });
+      const payment = (amount: unknown, rest: object = {}) => ({
+        type: "payment",
+        config: {
+          provider: "ezpay",
+          department: "a-department",
+          paymentCode: "A_CODE",
+          amount,
+          description: "A fee",
+          customerEmail: { answer: "email" },
+          customerName: "A name",
+          ...rest,
+        },
+      });
+      const add = { op: "add", args: [{ answer: "copies" }, 1] };
+
+      it.each<[string, object, PropertyKey[]]>([
+        ["a number value as a subject", email({ value: "fee" }), ["subject"]],
+        ["a sum as a subject", email(add), ["subject"]],
+        [
+          "a number answer as a recipient",
+          email(undefined, { answer: "copies" }),
+          ["recipient"],
+        ],
+        ["a text answer as an amount", payment({ answer: "name" }), ["amount"]],
+        [
+          "a concat as an amount",
+          payment({ op: "concat", args: ["1", "0"] }),
+          ["amount"],
+        ],
+        ["a date value as an amount", payment({ value: "due" }), ["amount"]],
+        ["today as an amount", payment({ context: "today" }), ["amount"]],
+        [
+          "a lookup of text as an amount",
+          payment({
+            op: "lookup",
+            args: [{ answer: "band" }],
+            entries: [{ key: 5, value: "5" }],
+            fallback: { op: "toText", args: [10] },
+          }),
+          ["amount"],
+        ],
+        [
+          "a number choice as a description",
+          payment(5, { description: { answer: "band" } }),
+          ["description"],
+        ],
+        [
+          "a number as a header",
+          {
+            type: "webhook",
+            config: {
+              endpoint: { env: "FORM_WEBHOOK_BASE" },
+              headers: { "X-Count": add },
+            },
+          },
+          ["headers", "X-Count"],
+        ],
+      ])("refuses %s, at it", (_, processor, at) =>
+        expect(processed(processor)).toEqual([
+          ["processor-type", ["processors", 0, "config", ...at]],
+        ]),
+      );
+
+      it.each<[string, object]>([
+        ["a number answer as an amount", payment({ answer: "copies" })],
+        ["a number choice as an amount", payment({ answer: "band" })],
+        [
+          "arithmetic as an amount",
+          payment({
+            op: "round",
+            args: [add],
+            increment: 1,
+            ties: "towardPositiveInfinity",
+          }),
+        ],
+        [
+          "a lookup of numbers as an amount",
+          payment({
+            op: "lookup",
+            args: [{ op: "coalesce", args: [{ answer: "name" }, ""] }],
+            entries: [{ key: "a", value: 5 }],
+            fallback: { value: "fee" },
+          }),
+        ],
+        ["a date as a subject", email({ context: "today" })],
+        ["a number as text as a subject", email({ op: "toText", args: [add] })],
+        [
+          "a concat as a subject",
+          email({ op: "concat", args: [{ answer: "name" }, "!"] }),
+        ],
+        // Can't be known from its shape, so it isn't reported.
+        ["a choice of mixed values as an amount", payment({ answer: "mixed" })],
+        [
+          "a choice of mixed values as a description",
+          payment(5, { description: { answer: "mixed" } }),
+        ],
+        [
+          "a multiple choice of numbers as a description",
+          payment(5, { description: { answer: "numbers" } }),
+        ],
+        [
+          "a coalesce of two types as an amount",
+          payment({ op: "coalesce", args: ["none", { answer: "copies" }] }),
+        ],
+        [
+          "the department as a recipient",
+          email("Hi", { context: "departmentEmail" }),
+        ],
+        ["the contact as a recipient", email("Hi", { contact: "email" })],
+      ])("accepts %s", (_, processor) =>
+        expect(processed(processor)).toEqual([]),
+      );
+    });
   });
 });
