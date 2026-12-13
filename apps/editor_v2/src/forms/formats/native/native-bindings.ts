@@ -11,7 +11,12 @@ import type {
   PageBlock,
 } from "./schema/types";
 import { nativeSemanticEqual } from "./schema/semantics";
-import { nativeFormFromBlocks, nativePlacedForm, nativePlacedSteps } from "./schema/references";
+import {
+  nativeFormFromBlocks,
+  nativePlacedForm,
+  nativePlacedSteps,
+  visitNativeBlockReferences,
+} from "./schema/references";
 import {
   nativeRefElement,
   nativeRefFits,
@@ -211,6 +216,30 @@ export function misplacedReason(holder: string | undefined, { content, part }: N
   return holder === "callout"
     ? `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`
     : `Details can't hold ${name === "details block" ? "another" : "this"} ${name}. Move it below the details' last block.`;
+}
+
+/**
+ * Why export refuses a block moved into a question's text hint while a rule still names it (#390). In the hint it is
+ * that hint's text, with no id of its own, so the rule would name nothing. The block menu asks too, so it says the same.
+ */
+export function hintNamed<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const { part, content } = native(node);
+
+  if (part !== "hint" || !content) return;
+
+  let named = false;
+
+  for (const n of nodes) {
+    const { logic } = native(n);
+
+    if (logic)
+      visitNativeBlockReferences(logic, (reference) => {
+        named ||= reference.kind === "block" && reference.id === content.id;
+      });
+  }
+
+  if (named)
+    return `This ${blockNames.get(content.kind) ?? "block"} has moved into its question's hint, but a rule still names it. Undo your change, or change the rule.`;
 }
 
 const properties = (type: string, property?: string, value?: string) => ({
@@ -1211,6 +1240,21 @@ export function serializedToNativeForm(
             exportQuestion: (kind) => exportQuestion(node, kind),
           }),
         );
+      } else if (native.part === "hint") {
+        // A text hint's line is written in its question's hint and nowhere else, a block that was content before it
+        // moved in too (#390). One whose question has gone is refused once, as a hint of blocks is (#349, #363)
+        const gone = hintGone(nodes, node, rawNative);
+
+        if (gone) {
+          for (const n of nodes)
+            if (rawNative(n).part === "hint" && rawNative(n).owner === native.owner)
+              consumed.add(n);
+          fail(gone, String(node.$?.id ?? ""));
+        }
+
+        const named = hintNamed(nodes, node, rawNative);
+
+        if (named) fail(named, native.content!.id);
       } else if (native.content?.kind === "question-label") {
         // A label with no answer, typed alone or left by its answer, is refused rather than dropped (#363)
         fail(strayLabel, native.content.id);
@@ -1238,11 +1282,6 @@ export function serializedToNativeForm(
             exportContent: () => exportContent(node),
           }),
         );
-      } else if (native.part === "hint" && hintGone(nodes, node, rawNative)) {
-        // A text hint whose question has gone is refused once, as a hint of blocks is (#349, #363)
-        for (const n of nodes)
-          if (rawNative(n).part === "hint" && rawNative(n).owner === native.owner) consumed.add(n);
-        fail(hintGone(nodes, node, rawNative)!, String(node.$?.id ?? ""));
       } else if (!native.owner && !(node.type === "paragraph" && !plain(node))) {
         fail(`This ${node.type} block needs a native binding`, String(node.$?.id ?? ""), [
           "blocks",

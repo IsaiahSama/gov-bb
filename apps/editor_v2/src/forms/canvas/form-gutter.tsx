@@ -110,6 +110,7 @@ import {
   hintGone,
   hintLeft,
   hintMoved,
+  hintNamed,
   introParted,
   misplacedReason,
   strayLabel,
@@ -725,7 +726,7 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362, #350)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
@@ -737,7 +738,8 @@ export function $describe(key: NodeKey) {
             $native(node),
           ) ??
           // Export refuses a held block before it writes the list it introduces
-          introParted($getRoot().getChildren(), node, $native)),
+          introParted($getRoot().getChildren(), node, $native) ??
+          hintNamed($getRoot().getChildren(), node, $native)),
     fieldId: question
       ? {
           id: question.id,

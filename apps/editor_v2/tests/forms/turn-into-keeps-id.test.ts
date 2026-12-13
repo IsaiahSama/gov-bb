@@ -8,6 +8,8 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  REDO_COMMAND,
+  UNDO_COMMAND,
   type LexicalNode,
 } from "lexical";
 import {
@@ -17,6 +19,7 @@ import {
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { registerEditorHistory } from "../../src/editor/core/history";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
@@ -2532,3 +2535,228 @@ test.each<[string, Change[], Record<string, string>, string[], string[], object 
     expect(written(result.schema)).toEqual(saved);
   },
 );
+
+// A block that ends up between a question's label and its answer is that question's hint, saved once, however it got
+// there: as the canvas made in one edit saves it (#390)
+const after = () => worded("After");
+
+/** The content a save writes again in a question's hint, by its id or its words: none, whatever the canvas (#390). */
+function savedTwice(schema: AnyFormDefinition | null) {
+  const all = elements(schema),
+    hints = JSON.stringify(all.map((e) => ("hint" in e ? e.hint : null)));
+
+  return all.flatMap((e) =>
+    e.type === "content" &&
+    (hints.includes(`"${e.id}"`) || (e.content !== "" && hints.includes(JSON.stringify(e.content))))
+      ? [e.id]
+      : [],
+  );
+}
+
+const typedUnderAlone: Change[] = [
+  () => content("after").insertAfter($createQuestionNode().append($createTextNode("Alone"))),
+  () => enterAfter(labelled("Alone")),
+  () => worded("Typed").insertAfter($createDrawnInput("text")),
+];
+
+test.each<[string, Change[]]>([
+  ["one edit at a time", typedUnderAlone],
+  ["in one edit", [(block) => typedUnderAlone.forEach((change) => change(block))]],
+])(
+  "a label typed alone, then a line, then an answer, saves the line once, as the hint, %s (#390)",
+  (_, changes) => {
+    const exported = turned(changes, neighbours());
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual([
+      ...elements(neighbours()),
+      { id: "alone", type: "question", kind: "text", label: "Alone", hint: "Typed" },
+    ]);
+    expect(savedTwice(exported.schema)).toEqual([]);
+  },
+);
+
+/** `neighbours()` with its follow-up's hint gone. */
+const bareFollowUp = () => {
+  const definition = neighbours();
+
+  Reflect.deleteProperty(element(definition, "follow")!, "hint");
+
+  return definition;
+};
+
+/** Cut `block` and paste it after `at`. */
+const cutPasteAfter =
+  (block: () => LexicalNode, at: () => LexicalNode): Change =>
+  () => {
+    const selection = $createNodeSelection();
+
+    selection.add(block().getKey());
+    const { nodes } = $generateJSONFromSelectedNodes($getEditor(), selection);
+
+    block().remove();
+    at().insertAfter($generateNodesFromSerializedNodes(nodes)[0]!);
+  };
+
+test.each<[string, Change[], string, unknown, () => AnyFormDefinition]>([
+  [
+    "dragged onto a label with no hint",
+    [() => $dropBlocks(after(), $blockZone(label("bare")))],
+    "bare",
+    "After",
+    neighbours,
+  ],
+  [
+    "dragged onto a label with a text hint",
+    [() => $dropBlocks(after(), $blockZone(label("texted")))],
+    "texted",
+    ["After", { break: true }, "Text hint"],
+    neighbours,
+  ],
+  [
+    "dragged onto a follow-up's label",
+    [() => $dropBlocks(after(), $blockZone(label("follow")))],
+    "follow",
+    "After",
+    bareFollowUp,
+  ],
+  [
+    "cut and pasted after a label",
+    [cutPasteAfter(after, () => label("bare"))],
+    "bare",
+    "After",
+    neighbours,
+  ],
+  [
+    "dragged onto a label, then turned into a heading",
+    [() => $dropBlocks(after(), $blockZone(label("bare"))), () => $turnInto(after(), "h2")],
+    "bare",
+    "After",
+    neighbours,
+  ],
+  [
+    "turned into a heading, then moved up into a choice's hint",
+    [() => $turnInto(after(), "h2"), ...moves(2, after, false)],
+    "radio",
+    "After",
+    neighbours,
+  ],
+  ["moved up into a choice's hint", moves(2, after, false), "radio", "After", neighbours],
+  [
+    "moved up through a choice's hint and on into a text hint",
+    moves(7, after, false),
+    "texted",
+    ["Text hint", { break: true }, "After"],
+    neighbours,
+  ],
+])("a paragraph %s is saved once, as that hint (#390)", (_, changes, at, hint, definition) => {
+  const exported = turned(changes, definition());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(definition()).flatMap<unknown>((e) =>
+      e.id === "after" ? [] : e.id === at ? [{ ...e, hint }] : [e],
+    ),
+  );
+  expect(savedTwice(exported.schema)).toEqual([]);
+});
+
+// Moved on out of the hint, the block is content again, where the canvas shows it, never refused as a hint
+test.each(Array.from({ length: 10 }, (_, index) => index + 1))(
+  "a paragraph moved up %i times is saved once, never refused as moved out of a hint (#390)",
+  (times) => {
+    const exported = turned(moves(times, after, false), neighbours());
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(savedTwice(exported.schema)).toEqual([]);
+  },
+);
+
+test("a paragraph moved up through a choice's hint and out is content again (#390)", () => {
+  const exported = turned(moves(3, after, false), neighbours());
+
+  expect(element(exported.schema, "radio")).not.toHaveProperty("hint");
+  expect(element(exported.schema, "after")).toEqual(element(neighbours(), "after"));
+});
+
+test("undo takes a paragraph back out of the hint it was dragged into, and redo saves it there once (#390)", async () => {
+  const imported = formSchemaToLexical(neighbours(), govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state),
+    stopHistory = registerEditorHistory(editor),
+    save = () => lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+  try {
+    editor.update(() => $dropBlocks(after(), $blockZone(label("bare"))), { discrete: true });
+    const dropped = save();
+
+    expect(element(dropped.schema, "bare")).toMatchObject({ hint: "After" });
+
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(save().schema).toEqual(neighbours());
+
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    await Promise.resolve();
+    expect(save()).toEqual(dropped);
+    expect(savedTwice(dropped.schema)).toEqual([]);
+  } finally {
+    stopHistory();
+    editor.dispose();
+  }
+});
+
+/** `neighbours()` with a rule that hides its last paragraph. */
+const ruled = () => ({
+  ...neighbours(),
+  logic: [
+    {
+      id: "hide",
+      when: { op: "empty" as const, value: { answer: "bare" } },
+      actions: [{ type: "setVisible" as const, targets: ["after"], value: false }],
+    },
+  ],
+});
+
+const namedInHint =
+  "This block has moved into its question's hint, but a rule still names it. Undo your change, or change the rule.";
+
+// In the hint the block is text, with no id for the rule to name: refused by name, so the rule isn't dropped silently,
+// and the menu says why
+test.each<[string, Change[]]>([
+  ["dragged onto a label", [() => $dropBlocks(after(), $blockZone(label("bare")))]],
+  ["moved up into a choice's hint", moves(2, after, false)],
+])("a paragraph a rule names, %s, is refused by name (#390)", (_, changes) => {
+  expect(turned([], ruled()).diagnostics).toEqual([]);
+
+  const { problems, refused, named } = menuProblems(changes, ruled());
+
+  expect(problems).toEqual({ After: namedInHint });
+  expect(refused).toEqual([namedInHint]);
+  expect(named).toEqual(["after"]);
+});
+
+test("a paragraph a rule names, moved through a choice's hint and out, is saved as it was (#390)", () => {
+  const exported = turned(moves(3, after, false), ruled());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "after")).toEqual(element(ruled(), "after"));
+});
+
+// The label isn't saved, so nothing can be under it: only the label is refused, not the block under it as well
+test("a block nested under a label with no answer isn't refused as well (#390)", () => {
+  const exported = turned(
+    [
+      () => content("after").insertAfter($createQuestionNode().append($createTextNode("Alone"))),
+      () =>
+        labelled("Alone").insertAfter(
+          $setDepth($createParagraphNode().append($createTextNode("Nested")), 1),
+        ),
+    ],
+    neighbours(),
+  );
+
+  expect(exported.diagnostics).toEqual([noAnswer()]);
+});
