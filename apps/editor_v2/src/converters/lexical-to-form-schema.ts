@@ -11,10 +11,37 @@ import { $native } from "../forms/formats/native/native-state";
 import {
   nativePathValues,
   validateFormDefinition,
+  type AnyFormDefinition,
   type NativeValidationResult,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
 import { v2 } from "../forms/formats/native/schema/engine";
+
+/**
+ * Each refusal the contract doesn't place on a block, placed on the canvas block it is about (#120): a page's or
+ * element's own id, or for a rule, the logic block that holds it. Export lists the rules in canvas order.
+ */
+function $located(form: AnyFormDefinition, result: NativeValidationResult): NativeValidationResult {
+  const rules = $getRoot()
+    .getChildren()
+    .flatMap((node) => $native(node).logic?.rules.map(() => $native(node).logic!.id) ?? []);
+
+  return {
+    ...result,
+    diagnostics: result.diagnostics.map((issue) => {
+      // Read as written: a ref the contract refused can't be placed as its question
+      const [at, index, elements, element] = issue.path,
+        step = at === "steps" ? form.steps[Number(index)] : undefined,
+        placed = elements === "elements" ? step?.elements[Number(element)] : undefined;
+
+      const blockId =
+        issue.blockId ??
+        (at === "logic" ? rules[Number(index)] : placed ? v2.effectiveId(placed) : step?.id);
+
+      return blockId === undefined ? issue : { ...issue, blockId };
+    }),
+  };
+}
 
 /**
  * Export reads the owning editor without normalizing or allocating identities. A message nobody wrote is worded from
@@ -37,7 +64,10 @@ export function lexicalToFormSchema(
           definition,
         );
 
-        const validated = validateFormDefinition(schema, definition.nativeCapabilities);
+        const validated = $located(
+          schema,
+          validateFormDefinition(schema, definition.nativeCapabilities),
+        );
 
         if (!diagnostics.length) return validated;
 

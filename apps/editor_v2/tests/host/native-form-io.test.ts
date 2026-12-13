@@ -1,6 +1,8 @@
 import { $isElementNode } from "lexical";
 import { expect, test } from "vitest";
-import { $getRoot, $createTextNode, UNDO_COMMAND, REDO_COMMAND } from "lexical";
+import { $getRoot, $getNodeByKey, $createTextNode, UNDO_COMMAND, REDO_COMMAND } from "lexical";
+import { v2 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
@@ -13,18 +15,26 @@ import {
   beginNativeImport,
   applyNativeImport,
   exportNativeForm,
+  $refusedBlockName,
 } from "../../src/host/native-form-io";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
-import { $native } from "../../src/forms/formats/native/native-state";
+import { $native, $setNative } from "../../src/forms/formats/native/native-state";
+import { $createWidgetNode } from "../../src/forms/canvas/answer-nodes";
 import form from "../fixtures/forms/v2/pension.json";
 import birth from "../fixtures/forms/v2/get-birth-certificate.json";
 
-function setup() {
-  const imported = formSchemaToLexical(form, govbbFormEditor);
+function setup(start: typeof form | typeof birth = form) {
+  const imported = formSchemaToLexical(start, govbbFormEditor);
 
   if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
-  const store = new DraftStore(govbbFormCodec.encode(imported.state), govbbFormCodec);
+
+  return setupFrom(govbbFormCodec.encode(imported.state));
+}
+
+/** A canvas on a saved Markdown draft. */
+function setupFrom(markdown: string) {
+  const store = new DraftStore(markdown, govbbFormCodec);
   const editor = createHeadlessEditor(govbbFormEditor, store.initial.state);
   const removeHistory = registerEditorHistory(editor);
   const disconnect = store.connect(draftEditorConnection(editor));
@@ -194,5 +204,126 @@ test("an optional question's empty required message in a v2 file is worded once 
     });
   } finally {
     editor.dispose();
+  }
+});
+
+test("an unfinished form saves as Markdown and reopens the same, and export names each problem's block until it's fixed (#120)", async () => {
+  const h = setup(birth);
+
+  let reopened,
+    added = "";
+
+  try {
+    // A label left blank, two rules reading a question that's gone, and a new rule with no action yet
+    h.editor.update(
+      () => {
+        const nodes = $getRoot().getChildren(),
+          widget = $createWidgetNode("conditional-logic");
+
+        for (const node of nodes) {
+          const { owner, part } = $native(node);
+
+          if (owner === "passport-toggle") node.remove();
+
+          if (owner === "applicant-email" && part === "label" && $isElementNode(node)) node.clear();
+        }
+
+        nodes
+          .findLast((node) => $native(node).owner === "applicant-telephone")!
+          .insertAfter(widget);
+        added = widget.getKey();
+      },
+      { discrete: true },
+    );
+    await Promise.resolve();
+    // The canvas gives the new block its logic, and its id, as it saves
+    added = h.editor.read(() => $native($getNodeByKey(added)!).logic!.id);
+
+    const saved = h.store.getSnapshot(),
+      refused = exportNativeForm(h.store, h.editor, govbbFormEditor),
+      // Each problem as the JSON dialog lists it: its code and path, and the canvas block it is on, by id and name
+      listed = (result: typeof refused) =>
+        h.editor.read(() =>
+          result.diagnostics.map((issue) => [
+            issue.code,
+            issue.path,
+            issue.blockId,
+            $refusedBlockName(issue),
+          ]),
+        );
+
+    expect(saved).toMatchObject({ status: "ready", dirty: false, valid: true });
+    // No definition, and the v2 validator's reason. It accepts a blank label, as live recipes have them, and checks
+    // references once every rule parses.
+    expect(refused.source).toBeUndefined();
+    expect(listed(refused)).toEqual([
+      ["schema", ["logic", 0, "actions"], added, "Conditional logic"],
+    ]);
+
+    // The saved Markdown reopens as the same form, refused the same way
+    reopened = setupFrom(saved.committed);
+    expect(govbbFormCodec.encode(reopened.store.initial.state!)).toBe(saved.committed);
+    expect(exportNativeForm(reopened.store, reopened.editor, govbbFormEditor)).toEqual(refused);
+
+    // The new rule given an action, export names the rules on the question that's gone
+    h.editor.update(
+      () => {
+        for (const node of $getRoot().getChildren()) {
+          const { logic } = $native(node);
+
+          if (logic && !logic.rules[0]!.actions.length)
+            $setNative(node, {
+              logic: {
+                ...logic,
+                rules: [
+                  {
+                    ...logic.rules[0]!,
+                    actions: [{ type: "setVisible", targets: ["applicant-email"], value: true }],
+                  },
+                ],
+              },
+            });
+        }
+      },
+      { discrete: true },
+    );
+    await Promise.resolve();
+
+    const dangling = exportNativeForm(h.store, h.editor, govbbFormEditor);
+    expect(dangling.source).toBeUndefined();
+    expect(listed(dangling)).toEqual(
+      [1, 2].map((rule) => [
+        "unknown-reference",
+        ["logic", rule, "when", "left"],
+        "page-applicant-details-logic",
+        "Conditional logic",
+      ]),
+    );
+
+    // Fixed: those rules removed and the label written
+    h.editor.update(
+      () => {
+        for (const node of $getRoot().getChildren()) {
+          const { owner, part, logic } = $native(node);
+
+          if (owner === "applicant-email" && part === "label" && $isElementNode(node))
+            node.append($createTextNode("Email address"));
+
+          if (logic?.id === "page-applicant-details-logic") node.remove();
+        }
+      },
+      { discrete: true },
+    );
+    await Promise.resolve();
+
+    const fixed = exportNativeForm(h.store, h.editor, govbbFormEditor);
+    expect(fixed.diagnostics).toEqual([]);
+    const definition = JSON.parse(fixed.source!);
+    expect(v2.validateDefinition(definition, REGISTRY_COMPONENTS_V2)).toEqual([]);
+    // Its processors come through unchanged (#69)
+    expect(definition.processors).toEqual(birth.processors);
+  } finally {
+    reopened?.close();
+    h.close();
   }
 });

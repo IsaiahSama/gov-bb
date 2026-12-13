@@ -285,7 +285,12 @@ test("a declaration given a second option is refused at export: only one checkbo
 
   expect(exported.status).toBe("blocked");
   expect(exported.diagnostics).toEqual([
-    expect.objectContaining({ code: "schema", path: ["steps", 7, "elements", 0] }),
+    // On the question it is about (#120)
+    expect.objectContaining({
+      code: "schema",
+      path: ["steps", 7, "elements", 0],
+      blockId: "declaration-confirmed",
+    }),
   ]);
 });
 
