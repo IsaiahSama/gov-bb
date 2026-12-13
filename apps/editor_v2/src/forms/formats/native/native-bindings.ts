@@ -41,7 +41,7 @@ import {
   nodesToNativeText,
   NativeTextError,
 } from "./native-text";
-import { nativeQuestionSettings } from "./native-settings";
+import { nativeQuestionSettings, optionsShownByRule } from "./native-settings";
 import { nativeFormSettings } from "./native-form-settings";
 import { $withDefaultMessages } from "./native-field-controls";
 import { isAuthoredMessage } from "../../model/validation-messages";
@@ -289,6 +289,30 @@ export function askedOnPage<T>(nodes: readonly T[], node: T, native: (node: T) =
 
   if (role === "review" || role === "confirmation" || role === "result")
     return `A ${role === "review" ? "Check your answers" : role} page can't ask questions. Move this question to another page, or delete it.`;
+}
+
+/**
+ * Why export refuses a choice asked with every option hidden (#387): a rule shows one of them, which the canvas can't
+ * draw under a hidden question, or it came that way. The block menu asks too, so it says the same.
+ */
+export function optionsHidden<T>(
+  nodes: readonly T[],
+  node: T,
+  native: (node: T) => NativeNodeData,
+) {
+  const { owner } = native(node),
+    options = nodes.filter((n) => owner && native(n).owner === owner && native(n).option);
+
+  if (
+    !options.length ||
+    options.some((n) => native(n).option!.visible !== false) ||
+    native(options[0]!).question?.visible === false
+  )
+    return;
+
+  return optionsShownByRule(nodes, owner!, native).size
+    ? "Every option of this question is hidden, and a rule shows one of them, so until it does people would see the question with nothing to choose. Show one of its options, or hide the question."
+    : "Every option of this question is hidden, so people would see it with nothing to choose. Show one of its options, or hide the question.";
 }
 
 const properties = (type: string, property?: string, value?: string) => ({
@@ -1074,7 +1098,10 @@ export function serializedToNativeForm(
         );
     }
 
-    const field = definition.fields.find((field) => field.kind === fieldKind);
+    const field = definition.fields.find((field) => field.kind === fieldKind),
+      empty = optionsHidden(nodes, node, rawNative);
+
+    if (empty) fail(empty, question.id);
 
     if (field?.source.choice)
       result.options = inputs.map((input) => {

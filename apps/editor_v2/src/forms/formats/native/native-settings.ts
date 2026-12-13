@@ -177,7 +177,8 @@ export function $setFormSettings<T extends LexicalNode>(
       option: { ...native.option, value: patch.optionValue as string | number | boolean },
     });
 
-  if (native.option && "hidden" in patch)
+  // An option of a hidden choice is hidden with it, so hiding it again changes nothing (#387)
+  if (native.option && "hidden" in patch && !(patch.hidden && native.question?.visible === false))
     $setNative(node, { option: { ...$native(node).option!, visible: patch.hidden !== true } });
 
   if (native.options && "nativeOptions" in patch)
@@ -254,5 +255,67 @@ export function $setFormSettings<T extends LexicalNode>(
   else if (native.content && "hidden" in patch)
     $setNative(node, { content: { ...native.content, visible: patch.hidden !== true } });
 
-  return $setState(node, settingsState, merged);
+  const result = $setState(node, settingsState, merged);
+
+  if ("hidden" in patch && native.option && native.owner) $hideChoice(native.owner);
+
+  return result;
+}
+
+/** The options of a question that a rule shows: they start hidden, and show only when it does. */
+export function optionsShownByRule<T>(
+  nodes: readonly T[],
+  id: string,
+  native: (node: T) => NativeNodeData,
+) {
+  return new Set(
+    nodes
+      .flatMap((n) => native(n).logic?.rules ?? [])
+      .flatMap((rule) => rule.actions)
+      .flatMap((action) =>
+        action.type === "setVisible" && action.value === true ? action.targets : [],
+      )
+      .flatMap((target) =>
+        typeof target === "object" && "option" in target && target.question === id
+          ? [target.option]
+          : [],
+      ),
+  );
+}
+
+/**
+ * A choice is hidden (`visible: false`) once every option is, as import draws one (#387). Its options are hidden with
+ * it and keep no visibility of their own, so logic that shows it shows them, except one a rule shows, which waits
+ * for its rule. Where a rule shows one, every option hidden under a shown title keeps the question asked, for the
+ * author to settle: export refuses it. Showing an option asks the question again, each option as the canvas shows it.
+ */
+function $hideChoice(id: string) {
+  const members = $getRoot()
+      .getChildren()
+      .filter((n) => $native(n).owner === id),
+    options = members.filter((n) => $native(n).option),
+    hidden = (n: LexicalNode) => $settings(n).hidden === true;
+
+  if (!options.length) return;
+
+  const shownByRule = optionsShownByRule($getRoot().getChildren(), id, $native),
+    label = members.find((n) => $native(n).part === "label"),
+    was = $native(options[0]!).question?.visible !== false,
+    visible = !options.every(hidden) || (was && shownByRule.size > 0 && !(label && hidden(label)));
+
+  if (visible === was) return;
+
+  for (const option of options) {
+    const { question, option: own } = $native(option),
+      { visible: _, ...rest } = own!;
+
+    $setNative(option, {
+      question: { ...question!, visible },
+      option: visible
+        ? { ...rest, visible: !hidden(option) }
+        : shownByRule.has(rest.id)
+          ? { ...rest, visible: false }
+          : rest,
+    });
+  }
 }
