@@ -61,6 +61,43 @@ function fail(message: string, blockId?: string, path: (string | number)[] = [])
 export const strayLabel =
   "This question has no answer right under it. Put one there, or undo your change.";
 
+/** The question a hint's line or block belongs to: a text hint's line is owned by it, a hint's block names it. */
+const hintOf = ({ hintOwner, part, owner }: NativeNodeData) =>
+  hintOwner ?? (part === "hint" ? owner : undefined);
+
+const movedOut = (kind = "") =>
+  `This ${blockNames.get(kind) ?? "block"} has moved out of its question's hint. Undo your change.`;
+
+/**
+ * Why export refuses a line or block of a hint whose question has gone, its answer deleted or its id changed (#349).
+ * The block menu asks too, so it says the same (#376).
+ */
+export function hintGone<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const own = native(node),
+    question = hintOf(own);
+
+  if (question && !nodes.some((n) => native(n).question?.id === question))
+    return `This ${own.hintOwner ? (blockNames.get(own.content?.kind ?? "") ?? "block") : "text"} is the hint of a question that isn't on this form any more. Undo your change.`;
+}
+
+/**
+ * Why export refuses a line or block of a hint that has moved out of it, into the form's text (#349). A hint sits
+ * between its question's label and its first answer; with no label, the question starts at its answer, as on the
+ * canvas, so every line of its hint is outside it (#368). The block menu asks too, so it says the same (#376).
+ */
+export function hintMoved<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const question = hintOf(native(node));
+
+  if (!question) return;
+
+  const members = nodes.filter((n) => native(n).owner === question),
+    answer = members.find((n) => native(n).question),
+    start = members.find((n) => native(n).part === "label") ?? answer,
+    at = (n?: T) => (n ? nodes.indexOf(n) : -1);
+
+  if (at(node) < at(start) || at(node) > at(answer)) return movedOut(native(node).content?.kind);
+}
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -858,20 +895,12 @@ export function serializedToNativeForm(
           rawNative(block).content!.id,
         );
 
-      // A hint sits between its question's label and its first answer: one moved out, into the form's text, is
-      // refused rather than saved in the hint (#349). With no label, the question starts at its answer, as on the
-      // canvas, so every line of its hint is outside it (#368)
-      const at = (n?: NativeRawNode) => (n ? nodes.indexOf(n) : -1);
+      // A hint moved out, into the form's text, is refused rather than saved in the hint (#349)
+      for (const n of hints) {
+        const moved = hintMoved(nodes, n, rawNative);
 
-      const start = label ?? inputs[0];
-
-      const away = hints.find((n) => at(n) < at(start) || at(n) > at(inputs[0]));
-
-      if (away)
-        fail(
-          `This ${blockNames.get(rawNative(away).content?.kind ?? "") ?? "block"} has moved out of its question's hint. Undo your change.`,
-          rawNative(away).content?.id ?? String(away.$?.id ?? ""),
-        );
+        if (moved) fail(moved, rawNative(n).content?.id ?? String(n.$?.id ?? ""));
+      }
 
       // A block of the hint already written elsewhere has left it: refused rather than dropped (#321)
       const left = hints.find((n) => rawNative(n).content && consumed.has(n));
@@ -879,10 +908,7 @@ export function serializedToNativeForm(
       if (left) {
         const { content } = rawNative(left);
 
-        fail(
-          `This ${blockNames.get(content!.kind) ?? "block"} has moved out of its question's hint. Undo your change.`,
-          content!.id,
-        );
+        fail(movedOut(content!.kind), content!.id);
       }
 
       if (block)
@@ -1088,13 +1114,12 @@ export function serializedToNativeForm(
 
         blocks.push(page);
       } else if (native.hintOwner) {
-        // A hint whose question has gone, its answer deleted or its id changed, is refused once rather than dropped (#349)
-        if (!nodes.some((n) => rawNative(n).question?.id === native.hintOwner)) {
+        // A hint whose question has gone is refused once rather than dropped (#349)
+        const gone = hintGone(nodes, node, rawNative);
+
+        if (gone) {
           for (const n of nodes) if (rawNative(n).hintOwner === native.hintOwner) consumed.add(n);
-          fail(
-            `This ${blockNames.get(native.content?.kind ?? "") ?? "block"} is the hint of a question that isn't on this form any more. Undo your change.`,
-            native.content?.id ?? String(node.$?.id ?? ""),
-          );
+          fail(gone, native.content?.id ?? String(node.$?.id ?? ""));
         }
 
         continue;
@@ -1140,17 +1165,11 @@ export function serializedToNativeForm(
             exportContent: () => exportContent(node),
           }),
         );
-      } else if (
-        native.part === "hint" &&
-        !nodes.some((n) => rawNative(n).question?.id === native.owner)
-      ) {
+      } else if (native.part === "hint" && hintGone(nodes, node, rawNative)) {
         // A text hint whose question has gone is refused once, as a hint of blocks is (#349, #363)
         for (const n of nodes)
           if (rawNative(n).part === "hint" && rawNative(n).owner === native.owner) consumed.add(n);
-        fail(
-          "This text is the hint of a question that isn't on this form any more. Undo your change.",
-          String(node.$?.id ?? ""),
-        );
+        fail(hintGone(nodes, node, rawNative)!, String(node.$?.id ?? ""));
       } else if (!native.owner && !(node.type === "paragraph" && !plain(node))) {
         fail(`This ${node.type} block needs a native binding`, String(node.$?.id ?? ""), [
           "blocks",

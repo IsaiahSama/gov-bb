@@ -29,6 +29,7 @@ import {
   $turnInto,
 } from "../../src/forms/canvas/form-nodes";
 import { $describe } from "../../src/forms/canvas/form-gutter";
+import { strayLabel } from "../../src/forms/formats/native/native-bindings";
 import {
   $blockZone,
   $dropBlocks,
@@ -1567,9 +1568,6 @@ const paragraphs = [
   { id: "soon", type: "content", kind: "paragraph", content: "Soon" },
 ];
 
-const strayLabel =
-  "This question has no answer right under it. Put one there, or undo your change.";
-
 /** Records each question label's menu problem, by its words, and the words of the labels bound to `email`. */
 const labels = (problems: Record<string, string | undefined>, bound: string[]) => () => {
   for (const node of $getRoot().getChildren())
@@ -1666,4 +1664,114 @@ test("a hint callout's further paragraph turned into a question label is refused
 
   expect(exported.diagnostics).toEqual(expect.arrayContaining([noAnswer("question-label-2")]));
   expect(problems["We reply"]).toBe(strayLabel);
+});
+
+/** The menu's problem for every block that has one, by its words, and what export says, after the changes. */
+function menuProblems(changes: Change[]) {
+  const problems: Record<string, string> = {};
+
+  const exported = turned(
+    [
+      ...changes,
+      () => {
+        for (const node of $getRoot().getChildren()) {
+          const problem = $describe(node.getKey())?.menu.problem;
+
+          if (problem) problems[node.getTextContent()] = problem;
+        }
+      },
+    ],
+    neighbours(),
+  );
+
+  return { problems, refused: exported.diagnostics.map(({ message }) => message) };
+}
+
+const goneHint = (name: string) =>
+  `This ${name} is the hint of a question that isn't on this form any more. Undo your change.`;
+
+const movedHint = (name: string) =>
+  `This ${name} has moved out of its question's hint. Undo your change.`;
+
+// The menu of a hint line or block that export refuses says why, in the export's words, before the author saves (#376)
+test.each<[string, Change[], Record<string, string>]>([
+  [
+    "a list hint whose question's answer is deleted",
+    [() => input("first").remove()],
+    // The list's empty introduction too
+    { First: strayLabel, "": goneHint("list"), A: goneHint("list"), A2: goneHint("list") },
+  ],
+  [
+    "a text hint whose question's label and answer are deleted",
+    [() => input("texted").remove(), () => labelled("Texted").remove()],
+    { "Text hint": goneHint("text") },
+  ],
+  [
+    "a list hint whose label is removed",
+    [() => label("first").remove()],
+    { "": movedHint("list"), A: movedHint("list"), A2: movedHint("list") },
+  ],
+  [
+    "a text hint whose label is removed",
+    [() => label("texted").remove()],
+    { "Text hint": movedHint("block") },
+  ],
+])("the menu of %s says why it won't save (#376)", (_, changes, expected) => {
+  const { problems, refused } = menuProblems(changes);
+
+  expect(problems).toEqual(expected);
+  // Export refuses a hint once, by its first block: the menu of each of its blocks says the same
+  expect(refused.toSorted()).toEqual([...new Set(Object.values(expected))].toSorted());
+});
+
+// A question export refuses is left out, so what names it isn't reported as well: the author sees only why (#376)
+test.each<[string, () => AnyFormDefinition, string, string]>([
+  [
+    "an option's follow-up placed under it",
+    () => {
+      const definition = neighbours();
+
+      Object.assign(element(definition, "radio")!, { hint: "Pick one" });
+
+      return definition;
+    },
+    "radio",
+    "block",
+  ],
+  [
+    "a rule reading its answer",
+    () => {
+      const definition = form();
+
+      Object.assign(element(definition, "name")!, { hint: [list("n-l", ["x"])] });
+
+      return definition;
+    },
+    "name",
+    "list",
+  ],
+])("a refused question named by %s is refused alone (#376)", (_, definition, id, name) => {
+  expect(turned(() => label(id).remove(), definition()).diagnostics).toEqual([
+    expect.objectContaining({ message: movedHint(name) }),
+  ]);
+});
+
+// A reference to a question that isn't on the form is still reported beside a refused question (#376)
+test("a reference to no question is reported beside a refused question (#376)", () => {
+  const definition = form();
+
+  Object.assign(element(definition, "name")!, { hint: [list("n-l", ["x"])] });
+
+  const exported = turned(
+    [() => label("name").remove(), (block) => $turnInto(block("p"), "bullet")],
+    definition,
+  );
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({ message: movedHint("list") }),
+    expect.objectContaining({
+      code: "unknown-reference",
+      path: ["logic", 0, "actions", 0, "targets", 0],
+    }),
+  ]);
 });
