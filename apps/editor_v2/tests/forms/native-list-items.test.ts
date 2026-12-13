@@ -405,6 +405,7 @@ test.each([
         ),
       () => $turnInto(contextLine().getNextSibling()!, "bullet"),
     ],
+    1,
   ],
   [
     "a bullet pasted after the contact list",
@@ -412,6 +413,7 @@ test.each([
       () =>
         contextLine().insertAfter($createBulletNode().append($createTextNode("Call the office"))),
     ],
+    1,
   ],
   [
     "a bullet pasted between the contact list's lead-in and its line",
@@ -419,6 +421,8 @@ test.each([
       () =>
         contextLine().insertBefore($createBulletNode().append($createTextNode("Call the office"))),
     ],
+    // Above the line, so before the list: its empty lead-in goes (#362)
+    -1,
   ],
   [
     "a bullet added after the contact list, then typed in",
@@ -429,8 +433,9 @@ test.each([
       // SAFETY: as above.
       () => (contextLine().getNextSibling() as ElementNode).append($createTextNode("the office")),
     ],
+    1,
   ],
-])("%s keeps its text, as a list of its own (#271)", (_, changes) => {
+])("%s keeps its text, as a list of its own (#271)", (_, changes, side) => {
   const editor = open(worked());
 
   try {
@@ -453,7 +458,7 @@ test.each([
     expect(listOf(exported.schema, "polyclinic-contact").config.items).toEqual({
       context: "polyclinicContact",
     });
-    expect(elements[at + 1]).toMatchObject({
+    expect(elements[at + side]).toMatchObject({
       type: "content",
       kind: "list",
       config: { items: [expect.objectContaining({ content: "Call the office" })] },

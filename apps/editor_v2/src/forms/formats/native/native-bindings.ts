@@ -115,6 +115,21 @@ export function hintLeft<T>(nodes: readonly T[], node: T, native: (node: T) => N
   if (head && native(head).hintOwner !== hintOwner) return movedOut("list");
 }
 
+/**
+ * Why export refuses a list's introduction that isn't right above its first item (#362). Authoring removes an empty
+ * one parted from its lines; one with text has nowhere to go. The block menu asks too, so it says the same.
+ */
+export function introParted<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const { part, owner } = native(node);
+
+  if (part !== "list-content") return;
+
+  const first = nodes.find((n) => native(n).owner === owner && native(n).part === "list-item");
+
+  if (first && nodes[nodes.indexOf(node) + 1] !== first)
+    return "A list's introduction has to sit right above its first item. Undo your change.";
+}
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -1025,6 +1040,19 @@ export function serializedToNativeForm(
         assertOwnedRaw(n, new Set([...editorSettings, "hidden"]), result.id);
         consumed.add(n);
       }
+
+      const parted = introduction && introParted(nodes, introduction, rawNative);
+
+      if (parted) fail(parted, result.id);
+
+      // Authoring joins lines that run on from another list's onto it, item ids and all (#362)
+      const ids = lines.flatMap((n) => rawNative(n).listItem?.id ?? []);
+
+      if (new Set(ids).size !== ids.length)
+        fail(
+          "An item moved into this list has the same id as an item already in it. Undo your change.",
+          result.id,
+        );
 
       // Items read from a context: the list keeps its one line for them, empty, and nothing is added (#271)
       if (config.items) {
