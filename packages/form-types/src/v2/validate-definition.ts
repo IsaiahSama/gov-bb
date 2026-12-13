@@ -77,8 +77,9 @@ import { ruleKinds } from "./validation";
  *   so they are deliberately not checked.
  * - A processor field's expression can give the type the API checks it for
  *   on submit: a number for a payment's amount, text for every other field
- *   (#260). It is typed by its shape: a literal, what it reads (as a display
- *   format reads it), or an op's result. One whose shape can't say, such as
+ *   (#260). It is typed by its shape: a literal, what it reads (its
+ *   question's kind or its valueType, with a date or time as the ISO text
+ *   it is), or an op's result. One whose shape can't say, such as
  *   a coalesce of a number and text, is not reported.
  * - What the API doesn't serve yet (calculators, and the setValue, error,
  *   goTo and setCompletionEnabled actions) is #10's `checkServable`, not
@@ -757,7 +758,22 @@ export function validateDefinition(
       );
       return others.length ? undefined : type;
     }
-    return "number";
+    // Any op not named here is left untyped, so a new one isn't misreported.
+    return [
+      "add",
+      "subtract",
+      "multiply",
+      "divide",
+      "min",
+      "max",
+      "round",
+      "year",
+      "daysBetween",
+      "monthsBetween",
+      "wholeYearsBetween",
+    ].includes(value.op)
+      ? "number"
+      : undefined;
   };
 
   // Elements: what they read, where they sit, and address lookups' targets.

@@ -2468,6 +2468,13 @@ describe("v2 validateDefinition", () => {
                     { id: "free", label: "Free", value: "free" },
                   ],
                 }),
+                choice("numbers", {
+                  options: [
+                    { id: "low", label: "Low", value: 5 },
+                    { id: "high", label: "High", value: 10 },
+                  ],
+                  config: { selection: "multiple", presentation: "checkboxes" },
+                }),
               ]),
             ],
             {
@@ -2579,8 +2586,16 @@ describe("v2 validateDefinition", () => {
         // Can't be known from its shape, so it isn't reported.
         ["a choice of mixed values as an amount", payment({ answer: "mixed" })],
         [
+          "a choice of mixed values as a description",
+          payment(5, { description: { answer: "mixed" } }),
+        ],
+        [
+          "a multiple choice of numbers as a description",
+          payment(5, { description: { answer: "numbers" } }),
+        ],
+        [
           "a coalesce of two types as an amount",
-          payment({ op: "coalesce", args: [{ answer: "copies" }, "none"] }),
+          payment({ op: "coalesce", args: ["none", { answer: "copies" }] }),
         ],
         [
           "the department as a recipient",
