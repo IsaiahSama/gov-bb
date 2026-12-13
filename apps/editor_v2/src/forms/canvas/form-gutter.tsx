@@ -117,8 +117,10 @@ import {
   optionsHidden,
   strayLabel,
   underNestedItem,
+  unheldSetting,
 } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
+import { $unholdable } from "./insertion-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's
 const offsets = new Map([
@@ -710,6 +712,7 @@ export function $describe(key: NodeKey) {
   const options = group.filter($isOptionNode);
   const question = $native(holder).question;
   const host = $hostOf(node);
+  const unheld = unheldSetting(question);
 
   const menu: BlockMenuModel = {
     kind,
@@ -729,7 +732,7 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389, #392, #387)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389, #392, #387, #193)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
@@ -747,7 +750,8 @@ export function $describe(key: NodeKey) {
           introParted($getRoot().getChildren(), node, $native) ??
           hintNamed($getRoot().getChildren(), node, $native) ??
           // Export asks once it has written the question's hint
-          optionsHidden($getRoot().getChildren(), node, $native)),
+          optionsHidden($getRoot().getChildren(), node, $native) ??
+          unheld?.problem),
     fieldId: question
       ? {
           id: question.id,
@@ -786,9 +790,13 @@ export function $describe(key: NodeKey) {
     hint: ((hints) => (hints ? hints.length > 0 : undefined))($hintBlocks(node)),
     turnInto: turnGroup && {
       value: kind,
-      options: turnGroup.map(([k, label]) => [k, label, kindIcon(k, !$isInput(holder))]),
+      options: turnGroup.flatMap(([k, label]) =>
+        $unholdable(k, node) ? [] : [[k, label, kindIcon(k, !$isInput(holder))] as const],
+      ),
     },
   };
+
+  if (unheld && menu.problem === unheld.problem) menu.fix = unheld;
 
   return {
     whole:

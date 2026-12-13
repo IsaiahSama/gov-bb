@@ -66,6 +66,31 @@ function fail(message: string, blockId?: string, path: (string | number)[] = [])
 export const strayLabel =
   "This question has no answer right under it. Put one there, or undo your change.";
 
+/**
+ * What an older draft's choice may still hold that a v2 definition has no place for (#84): a default answer, or a
+ * dropdown's placeholder. The canvas no longer offers either (#193). Export refuses the question, and its menu says
+ * the same and offers to remove it with `patch`.
+ */
+export function unheldSetting(
+  question: Pick<QuestionBase, "kind" | "default" | "config"> | undefined,
+) {
+  if (question?.kind !== "choice") return;
+
+  if (question.default !== undefined)
+    return {
+      problem: "A choice can't have a default answer. Remove it to save this question.",
+      action: "Remove default answer",
+      patch: { hasDefaultAnswer: undefined, defaultAnswer: undefined },
+    };
+
+  if (Object.hasOwn(Object(question.config), "placeholder"))
+    return {
+      problem: "A dropdown can't have placeholder text. Remove it to save this question.",
+      action: "Remove placeholder",
+      patch: { placeholder: undefined },
+    };
+}
+
 /** The question a hint's line or block belongs to: a text hint's line is owned by it, a hint's block names it. */
 const hintOf = ({ hintOwner, part, owner }: NativeNodeData) =>
   hintOwner ?? (part === "hint" ? owner : undefined);
@@ -1054,6 +1079,9 @@ export function serializedToNativeForm(
       if (!nativeSemanticEqual(rawNative(input).question, question))
         fail("Options disagree about their shared question settings", question.id);
     members.forEach((n) => consumed.add(n));
+    const unheld = unheldSetting(question);
+
+    if (unheld) fail(unheld.problem, question.id);
 
     const result: QuestionBase = {
       ...structuredClone(question),

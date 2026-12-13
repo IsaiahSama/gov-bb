@@ -21,6 +21,8 @@ export type BlockMenuModel = {
   header?: { name: string; icon: ReactNode };
   /** Why export refuses this block, shown before the author saves: a question label with no answer (#368). */
   problem?: string;
+  /** The action that removes what `problem` names, when it is a setting a v2 definition can't hold (#193). */
+  fix?: { action: string; patch: Patch };
   /** A native question's key, when it submits under another name than its id (#41). */
   fieldId?: Resolved & { taken: string[]; key?: string };
   fieldArray?: { value?: FieldArray; auto: string };

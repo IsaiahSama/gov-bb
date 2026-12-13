@@ -1,5 +1,5 @@
 import { FIELD_WIDTHS } from "../model/field-settings";
-import { SettingsGroup, Switch, Pick, Value } from "../canvas/settings-controls";
+import { SettingsGroup, Switch, Pick } from "../canvas/settings-controls";
 import {
   InputStatus,
   InputHints,
@@ -17,7 +17,6 @@ export function SelectControls({ m, a }: FieldControlsProps) {
       <Switch label='"Other" option' on="hasOtherOption" />
       <RepeatAnswer m={m} a={a} />
 
-      <Value label="Placeholder" value="placeholder" />
       <Pick label="Field width" value="width" options={FIELD_WIDTHS} fallback="long" />
       <OptionValues m={m} a={a} />
       <InputEnd m={m} a={a} />

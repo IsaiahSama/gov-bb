@@ -8,6 +8,7 @@ import { textEntries } from "../content/paragraphs";
 import { $blockKind, $settingsHolder, $turnInto, $turnIntoGroups } from "./form-nodes";
 import { $selectedBlocks, $sorted } from "./structure/structure-blocks";
 import { questionLabelEntry } from "./structure/structure-insertion";
+import { $unholdable } from "./insertion-context";
 
 /** The shortcuts that turn a form's blocks into a kind of text block, by the kind. */
 export const textBlockKeys = new Map<string, readonly string[]>([
@@ -71,7 +72,7 @@ export const formTurnInto: TurnInto = {
       choices: $textKinds().flatMap(([kind, label]) => {
         const entry = entries.find((item) => item.kind === kind);
 
-        return entry
+        return entry && !blocks.some((block) => $unholdable(kind, block))
           ? [{ value: entry.id, label, icon: entry.icon, keys: textBlockKeys.get(kind) }]
           : [];
       }),
