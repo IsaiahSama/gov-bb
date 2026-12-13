@@ -2,15 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { v2 } from "@govtech-bb/form-types";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
+import { $getRoot } from "lexical";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import {
-  nativePlacementOrder,
-  nativeSemanticDifference,
-  nativeSemanticEqual,
-} from "../../src/forms/formats/native/schema";
+import { nativePlacementOrder, nativeSemanticEqual } from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import {
@@ -20,6 +17,9 @@ import {
   prepareNativeImport,
 } from "../../src/host/native-form-io";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
+import { nativeErrorMessages } from "../../src/forms/formats/native/native-field-controls";
+import { $native } from "../../src/forms/formats/native/native-state";
+import type { AnyFormDefinition } from "../../src/forms/formats/native/schema/types";
 import pension from "../fixtures/forms/v2/pension.json";
 
 // A live recipe, as the API serves it today (#268)
@@ -303,21 +303,14 @@ test("driver-licence-renewal, its block's upload now listing its file types, ope
   }
 });
 
-// The programme's first page holds three pattern rules whose message is empty, as v1 has them; the canvas exports a
-// message nobody wrote worded from the label (#346). That canvas difference is outside #294, so it is pinned, not
-// compared.
+// The programme's first page holds three pattern rules whose message is empty, as v1 has them: the canvas keeps them
+// empty (#346)
 test.each([
-  [
-    "apply-for-national-summer-camp-programme",
-    ["steps", 0, "elements", 2, "validation", 0, "message"],
-  ],
-  [
-    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
-    undefined,
-  ],
+  "apply-for-national-summer-camp-programme",
+  "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
 ])(
   "%s opens, and exports its declaration's bullets above the tick as it converts them (#294)",
-  (formId, difference) => {
+  (formId) => {
     const source = recipeFile(formId),
       converted = convertRecipe(JSON.parse(source)).definition,
       pending = open(source);
@@ -338,16 +331,66 @@ test.each([
         ),
       ).toBe(true);
       expect(
-        nativeSemanticDifference(
+        nativeSemanticEqual(
           nativePlacementOrder(exported.schema!),
           nativePlacementOrder(converted),
         ),
-      ).toEqual(difference);
+      ).toBe(true);
     } finally {
       editor.dispose();
     }
   },
 );
+
+test("a v1 message that is empty stays empty through the canvas, and the menu shows it to type over (#346)", () => {
+  const blank = structuredClone(recipe);
+
+  // The expected number of patrons: its required and min messages are empty
+  for (const rule of Object.values<{ error: string }>(
+    blank.steps[2].elements[12].overrides.validations,
+  ))
+    rule.error = "";
+
+  const converted = convertRecipe(blank).definition,
+    pending = open(JSON.stringify(blank));
+
+  expect(pending.diagnostics).toEqual([]);
+  expect(pending.status).toBe("ready");
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor),
+      // SAFETY: the event details page holds the patrons question, which the converter keeps as a question
+      patrons = (form: AnyFormDefinition | null) =>
+        form!.steps[2]!.elements.find((element) => v2.effectiveId(element) === "num-patrons");
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(nativeSemanticEqual(exported.schema, converted)).toBe(true);
+    expect(patrons(exported.schema)).toEqual(patrons(converted));
+    expect(patrons(converted)).toMatchObject({
+      required: { value: true, message: "" },
+      validation: [{ type: "minimum", message: "" }],
+    });
+
+    const menu = editor.read(() => {
+      const question = $getRoot()
+        .getChildren()
+        .map((node) => $native(node).question)
+        .find((question) => question?.id === "num-patrons")!;
+
+      return nativeErrorMessages(question, { kind: "number", label: "Patrons", optionCount: 0 });
+    });
+
+    // The author's own, empty, and plain text to type over: not fixed
+    expect(menu.map(({ message, pinned, fixed }) => ({ message, pinned, fixed }))).toEqual([
+      { message: "", pinned: true, fixed: undefined },
+      { message: "", pinned: true, fixed: undefined },
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
 
 test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
   const duties = recipeFile("duties-performed-exam-claim"),

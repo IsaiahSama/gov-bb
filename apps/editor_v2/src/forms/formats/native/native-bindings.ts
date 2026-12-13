@@ -36,6 +36,7 @@ import {
 import { nativeQuestionSettings } from "./native-settings";
 import { nativeFormSettings } from "./native-form-settings";
 import { $withDefaultMessages } from "./native-field-controls";
+import { isAuthoredMessage } from "../../model/validation-messages";
 
 export class NativeBindingError extends Error {
   constructor(readonly diagnostic: NativeDiagnostic) {
@@ -1173,6 +1174,28 @@ const labelText = (text: RichText): string =>
                   : (part.fallback ?? ""),
         )
         .join("");
+
+/**
+ * A converted recipe as the canvas opens it. Its messages are v1's own, so one that reads as none written, such as
+ * `error: ""` (#346), is kept as one rich-text part: the canvas holds it as written, and export writes it back as it
+ * was ($withDefaultMessages). A v2 file's blank message is still none, worded from the label.
+ */
+export function nativeKeptMessages(form: AnyFormDefinition): AnyFormDefinition {
+  const next = structuredClone(form);
+
+  for (const { elements } of next.steps)
+    for (const element of elements) {
+      if (element.type !== "question") continue;
+      const asked = "ref" in element ? element.overrides : element;
+
+      for (const held of [asked?.required, ...Object.values(asked?.validation ?? {})])
+        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A message is the contract's RichText: a string or a list of parts.
+        if (held && typeof held.message === "string" && !isAuthoredMessage(held.message))
+          held.message = [held.message];
+    }
+
+  return next;
+}
 
 /**
  * The form as exported: each question's messages that nobody wrote are worded from its current label

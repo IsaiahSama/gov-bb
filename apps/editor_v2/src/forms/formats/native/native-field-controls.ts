@@ -312,6 +312,16 @@ const messageText = (message: RichText): string =>
         )
         .join("");
 
+/** A message a converted recipe holds that reads as none written, such as `error: ""` (#346), as it was written. */
+const keptMessage = (message: RichText): RichText =>
+  Array.isArray(message) &&
+  message.length === 1 &&
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A rich-text part is a string or a tagged object.
+  typeof message[0] === "string" &&
+  !isAuthoredMessage(message[0])
+    ? message[0]
+    : message;
+
 /**
  * A message for the menu: plain text is edited, and the author's rich text is shown as it reads, fixed, until reset.
  * A rich message that is the default wording, as export writes it, is the default: it can be typed over.
@@ -325,7 +335,9 @@ const menuMessage = (message: RichText, fallback: RichText) => {
     message: own ? messageText(message) : worded,
     default: worded,
     pinned,
-    ...(pinned && Array.isArray(message) && { fixed: true as const }),
+    // A kept message is plain text, so it can be typed over
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- RichText is a string or a list of parts.
+    ...(pinned && typeof keptMessage(message) !== "string" && { fixed: true as const }),
   };
 };
 
@@ -377,16 +389,21 @@ export function nativeErrorMessages(
 
 /**
  * A question as exported: each message nobody wrote says what the question asks, worded from its current label
- * (“Enter your National ID number”), as the menu shows it.
+ * (“Enter your National ID number”), as the menu shows it. A kept one (nativeKeptMessages) is written as it was.
  */
 export function $withDefaultMessages<T extends Question>(question: T, context: MessageContext): T {
   const next = structuredClone(question);
 
-  if (next.required?.value && !isAuthoredMessage(next.required.message))
-    next.required.message = defaultMessage("required", context);
+  if (next.required)
+    next.required.message =
+      next.required.value && !isAuthoredMessage(next.required.message)
+        ? defaultMessage("required", context)
+        : keptMessage(next.required.message);
 
   for (const rule of next.validation ?? [])
-    if (!isAuthoredMessage(rule.message)) rule.message = ruleDefault(rule, context);
+    rule.message = isAuthoredMessage(rule.message)
+      ? keptMessage(rule.message)
+      : ruleDefault(rule, context);
 
   return next;
 }
