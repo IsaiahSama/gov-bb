@@ -327,3 +327,30 @@ test("an unfinished form saves as Markdown and reopens the same, and export name
     h.close();
   }
 });
+
+test("a calculated value reading a question that's gone is refused on its block (#120)", () => {
+  const h = setup();
+
+  try {
+    h.editor.update(
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).owner === "nopay-months") node.remove();
+      },
+      { discrete: true },
+    );
+
+    const refused = exportNativeForm(h.store, h.editor, govbbFormEditor);
+
+    expect(refused.source).toBeUndefined();
+    expect(refused.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "unknown-reference",
+        path: ["calculated", 1, "expression", "args", 0],
+        blockId: "no-pay",
+      }),
+    );
+  } finally {
+    h.close();
+  }
+});

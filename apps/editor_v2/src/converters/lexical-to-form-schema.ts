@@ -19,12 +19,17 @@ import { v2 } from "../forms/formats/native/schema/engine";
 
 /**
  * Each refusal the contract doesn't place on a block, placed on the canvas block it is about (#120): a page's or
- * element's own id, or for a rule, the logic block that holds it. Export lists the rules in canvas order.
+ * element's own id, a calculated value's block, or for a rule, the logic block that holds it. Export lists rules and
+ * calculated values in canvas order, leaving out a malformed one, which it refuses.
  */
 function $located(form: AnyFormDefinition, result: NativeValidationResult): NativeValidationResult {
-  const rules = $getRoot()
-    .getChildren()
-    .flatMap((node) => $native(node).logic?.rules.map(() => $native(node).logic!.id) ?? []);
+  const nodes = $getRoot().getChildren().map($native),
+    rules = nodes.flatMap(({ logic }) =>
+      logic?.type === "logic" && Array.isArray(logic.rules) ? logic.rules.map(() => logic.id) : [],
+    ),
+    values = nodes.flatMap(({ calculated }) =>
+      calculated?.type === "calculated" ? [calculated.id] : [],
+    );
 
   return {
     ...result,
@@ -36,7 +41,13 @@ function $located(form: AnyFormDefinition, result: NativeValidationResult): Nati
 
       const blockId =
         issue.blockId ??
-        (at === "logic" ? rules[Number(index)] : placed ? v2.effectiveId(placed) : step?.id);
+        (at === "logic"
+          ? rules[Number(index)]
+          : at === "calculated"
+            ? values[Number(index)]
+            : placed
+              ? v2.effectiveId(placed)
+              : step?.id);
 
       return blockId === undefined ? issue : { ...issue, blockId };
     }),
