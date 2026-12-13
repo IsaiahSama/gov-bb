@@ -903,9 +903,9 @@ describe("recipe converter over the recipe files", () => {
   // elements each shows, the questions each requires, the title, label
   // and hint each shows, and the answers each keeps on submit (v1 drops a
   // hidden one: evaluateFormConditions' visibleValues), in each entry of a
-  // repeat. Answers are drawn from each question's options, blank, and
-  // dates around the transforms' bounds, a repeat's entries from none to
-  // its max, with a fixed seed. Both read
+  // repeat. Answers are drawn from each question's options, the values its
+  // rules read, blank, and dates around the transforms' bounds, a repeat's
+  // entries from none to its max, with a fixed seed. Both read
   // the clock, in America/Barbados: just after midnight there, noon, and
   // just before midnight, when it is already tomorrow in UTC.
   // It takes about 10 s locally but over 30 s on CI runners, and grows as
@@ -934,6 +934,24 @@ describe("recipe converter over the recipe files", () => {
     };
     const pick = <T>(values: T[]) =>
       values[Math.floor(random() * values.length)];
+    // Each question the part's rules and v1's conditions read, with the
+    // option or value they compare it to, so a rare one a condition names
+    // (one country of about 200, or "other" typed) is drawn (#316).
+    let named: unknown[][] = [];
+    const readsOf = (node: unknown): unknown[][] => {
+      if (Array.isArray(node)) return node.flatMap(readsOf);
+      if (!node || typeof node !== "object") return [];
+      const { op, question, option, left, right } = node as Loose;
+      const answered = (left as { answer?: string } | undefined)?.answer;
+      return [
+        ...(op === "selected" ? [[question, option]] : []),
+        ...(op === "eq" && answered ? [[answered, right]] : []),
+        ...Object.values(node).flatMap(readsOf),
+      ];
+    };
+    const reads = (q: v2.Question) => [
+      ...new Set(named.flatMap(([id, what]) => (id === q.id ? [what] : []))),
+    ];
     const answer = (q: v2.Question): unknown => {
       // A fieldArray's inputs: none, blank, part blank, and full (#265).
       if ("repeat" in q && q.repeat)
@@ -951,10 +969,18 @@ describe("recipe converter over the recipe files", () => {
           const values = q.options.map(({ value }) => value);
           if (q.config.selection === "multiple")
             return pick([undefined, values.filter(() => random() < 0.5)]);
+          // Blank, any option, or one a rule reads, however long the list.
+          const wanted = reads(q);
+          const read = q.options
+            .filter(
+              ({ id, value }) => wanted.includes(id) || wanted.includes(value),
+            )
+            .map(({ value }) => value);
           return pick([
             undefined,
             ...(values.length === 1 ? [""] : []),
-            ...values,
+            pick(values),
+            ...(read.length ? [pick(read)] : []),
           ]);
         }
         case "boolean":
@@ -970,7 +996,12 @@ describe("recipe converter over the recipe files", () => {
         case "email":
         case "phone":
         case "address-lookup":
-          return pick([undefined, "", "x"]);
+          return pick([
+            undefined,
+            "",
+            "x",
+            ...reads(q).filter((value) => typeof value === "string"),
+          ]);
         default:
           return undefined;
       }
@@ -984,22 +1015,84 @@ describe("recipe converter over the recipe files", () => {
       texts: 0,
       limits: 0,
     };
+    // The targets of each `show-*` rule and each v1 reveal, and each
+    // `${formId} ${id} ${shown}` judged: a question's on a shown page, so
+    // its own rule decides (#316).
+    const showTargets: string[] = [];
+    const judged = new Set<string>();
     try {
       for (const part of recipes.map(convertibleSteps)) {
         if (part.steps.length < 2) continue;
-        const { definition, ids } = convertRecipe(part);
-        // A part with no rules, unless it holds a block's children (#306).
+        const { definition, ids, renames } = convertRecipe(part);
+        const hydrated = hydrateForm(part);
+        const idOf = (stepId: string, fieldId: string) =>
+          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
+          fieldId;
+        // v1's own conditions, each with the page and the v2 id it sits on,
+        // so a rule the converter drops is still drawn and judged (#316).
+        const conditions: (Loose & { stepId: string; target: string })[] =
+          hydrated.steps.flatMap((step) => [
+            ...(step.behaviours ?? []).map((b) => ({
+              stepId: step.stepId,
+              target: step.stepId,
+              ...(b as Loose),
+            })),
+            ...step.elements.flatMap((field) =>
+              ((field as { behaviours?: Behaviour[] }).behaviours ?? []).map(
+                (b) => ({
+                  stepId: step.stepId,
+                  target: idOf(step.stepId, field.fieldId),
+                  ...(b as Loose),
+                }),
+              ),
+            ),
+          ]);
+        const conditional = conditions.filter(({ type }) =>
+          ["stepConditionalOn", "fieldConditionalOn", "optionalIf"].includes(
+            String(type),
+          ),
+        );
+        // A part with no rules, unless it holds a block's children (#306),
+        // renames a question or has a v1 condition (#316).
         if (
           !definition.logic &&
           !part.steps.some(({ elements }) =>
             elements.some(({ ref }) => ref.startsWith("blocks/")),
-          )
+          ) &&
+          !renames.some(({ what }) => what === "question") &&
+          !conditional.length
         )
           continue;
+        named = [
+          ...readsOf(definition.logic),
+          ...conditional.flatMap((c) =>
+            ["equal", "notEqual", "in"].includes(String(c.operator))
+              ? [c.value]
+                  .flat()
+                  .map((value) => [
+                    idOf(
+                      String(c.targetStepId ?? c.stepId),
+                      String(c.targetFieldId),
+                    ),
+                    value,
+                  ])
+              : [],
+          ),
+        ];
+        for (const { type, target } of conditional)
+          if (type !== "optionalIf")
+            showTargets.push(`${part.formId} ${target}`);
+        for (const { id, actions } of definition.logic ?? [])
+          if (id.startsWith("show-"))
+            for (const action of actions)
+              if (action.type === "setVisible")
+                for (const target of action.targets)
+                  showTargets.push(
+                    `${part.formId} ${typeof target === "string" ? target : JSON.stringify(target)}`,
+                  );
         counts.parts++;
         counts.rules += definition.logic?.length ?? 0;
         const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
-        const hydrated = hydrateForm(part);
         const question = new Map(
           placedForm.steps.flatMap(({ elements }) =>
             elements.flatMap((e) =>
@@ -1007,9 +1100,6 @@ describe("recipe converter over the recipe files", () => {
             ),
           ),
         );
-        const idOf = (stepId: string, fieldId: string) =>
-          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
-          fieldId;
         const repeats = new Map(
           placedForm.steps.flatMap((page) =>
             page.role === "questions" && page.repeat
@@ -1077,6 +1167,7 @@ describe("recipe converter over the recipe files", () => {
             const shown = was.activeStepIds.has(page);
             theirs.push(`${page} ${shown}`);
             ours.push(`${page} ${logic.visible[page]}`);
+            judged.add(`${part.formId} ${page} ${shown}`);
             if (step.conditionalTitle) {
               theirs.push(
                 `${page} title ${shows(resolveStepTitle(step, was.visibleValues))}`,
@@ -1126,7 +1217,18 @@ describe("recipe converter over the recipe files", () => {
                 const show = shown && !hidden?.has(field.fieldId);
                 theirs.push(`${at} ${show}`);
                 ours.push(`${at} ${logic.visible[page] && state.visible[id]}`);
+                if (shown) judged.add(`${part.formId} ${id} ${show}`);
                 const q = question.get(id);
+                // A content element's later paragraphs, blocks `${id}-2`, …
+                // (content.ts), show with it (#316).
+                for (let n = 2; !q && `${id}-${n}` in state.visible; n++) {
+                  const block = `${id}-${n}`;
+                  theirs.push(`${at}-${n} ${show}`);
+                  ours.push(
+                    `${at}-${n} ${logic.visible[page] && state.visible[block]}`,
+                  );
+                  if (shown) judged.add(`${part.formId} ${block} ${show}`);
+                }
                 if (!q) continue;
                 if (show) {
                   theirs.push(
@@ -1173,11 +1275,35 @@ describe("recipe converter over the recipe files", () => {
       vi.useRealTimers();
     }
     expect(differences.slice(0, 5)).toEqual([]);
+    // Each `show-*` rule's target is judged shown and hidden (#316), but
+    // for these, which can't be.
+    const SAME_AS_PAGE =
+      "shows on the answer that shows its page, so never hidden on it";
+    const NEVER_JUDGED: Record<string, string> = {
+      "post-office-redirection-individual minor-first-name hidden":
+        SAME_AS_PAGE,
+      "post-office-redirection-individual minor-middle-name hidden":
+        SAME_AS_PAGE,
+      "post-office-redirection-individual minor-last-name hidden": SAME_AS_PAGE,
+      "post-office-redirection-individual minor-id-number hidden": SAME_AS_PAGE,
+      "post-office-redirection-individual adult-first-name hidden":
+        SAME_AS_PAGE,
+      "post-office-redirection-individual adult-middle-name hidden":
+        SAME_AS_PAGE,
+      "post-office-redirection-individual adult-last-name hidden": SAME_AS_PAGE,
+      "post-office-redirection-individual adult-id-number hidden": SAME_AS_PAGE,
+    };
+    expect(
+      [...new Set(showTargets)].flatMap((target) =>
+        [true, false]
+          .filter((shown) => !judged.has(`${target} ${shown}`))
+          .map((shown) => `${target} ${shown ? "shown" : "hidden"}`),
+      ),
+    ).toEqual(Object.keys(NEVER_JUDGED));
     // The pages that now join national-id-application's,
     // project-dawn-application's, ydp-performing-arts-registration-2025-2026's
     // and youth-cultural-training-registration-2025's parts draw answers too,
     // which moves every later part's draws (#307).
-    // duties-performed-exam-claim has no rules or block, so this test skips it.
     // Year rules on a number (#309): youthadvance's two pages join its part,
     // with 5 rules, and temp teacher's qualifications page joins its part.
     // nhc-rental-application's part gains its income page, the pages that
@@ -1193,13 +1319,19 @@ describe("recipe converter over the recipe files", () => {
     // (#294). Its two questions draw answers, which moves every later
     // part's draws: entries 17035 to 17015, texts 2420 to 2416 and limits
     // 1246 to 1255.
+    // Draws favour the options and values rules read, and a blank choice,
+    // and the four parts with no rules or block that rename a question join
+    // (#316): bssee-form-b-defer-examination, duties-performed-exam-claim,
+    // non-nationals-secondary-entry and post-office-redirection-deceased.
+    // Parts 55 to 59, runs 11000 to 11800, entries 17015 to 19126, texts
+    // 2416 to 2447 and limits 1255 to 1496.
     expect(counts).toEqual({
-      parts: 55,
+      parts: 59,
       rules: 438,
-      runs: 11000,
-      entries: 17015,
-      texts: 2416,
-      limits: 1255,
+      runs: 11800,
+      entries: 19126,
+      texts: 2447,
+      limits: 1496,
     });
   }, 120_000);
 
