@@ -50,6 +50,7 @@ export {
   el,
   $static,
   $tip,
+  dismissTips,
   $stateTag,
   icon,
   $caretLine,

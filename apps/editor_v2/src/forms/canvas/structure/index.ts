@@ -1,5 +1,6 @@
 import { mergeRegister, type LexicalEditor } from "lexical";
 import { registerEditorHistory } from "@/editor";
+import { dismissTips } from "@/editor/react";
 import { markNesting } from "../nesting";
 import { blockClipboard } from "./structure-clipboard";
 import {
@@ -28,6 +29,7 @@ export const registerBehaviors = (editor: LexicalEditor) =>
     registerEditorHistory(editor),
     markCurrentBlock(editor),
     markBlocks(editor),
+    dismissTips(editor),
     markNesting(editor),
     registerFormEnterBehavior(editor),
     registerFormDeleteBehavior(editor),
