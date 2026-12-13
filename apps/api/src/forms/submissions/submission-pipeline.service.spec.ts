@@ -936,6 +936,59 @@ describe("SubmissionPipelineService", () => {
       });
     });
 
+    // Owner decision on #214: a repeating question's answered items are
+    // counted against its `min` and `max`, on the question. The worked
+    // example's telephone repeats 1 to 3; the test raises its `min` to 2.
+    describe("a repeating question's item count (#214)", () => {
+      const phones = (n: number) => Array<string>(n).fill("+1 246 418 1234");
+      const withPhones = (n: number) => ({
+        ...answers(),
+        "personal-and-contact-details": {
+          ...answers()["personal-and-contact-details"],
+          "applicant-telephone": phones(n),
+        },
+      });
+      const atLeastTwo = async () => {
+        const definition = await workedExample();
+        for (const page of definition.steps)
+          for (const element of page.elements)
+            if (element.type === "question" && element.kind !== "hidden")
+              if (element.repeat)
+                element.repeat = { ...element.repeat, min: 2 };
+        resolveV2(definition);
+      };
+
+      it.each([
+        ["more than its max", 4, "Provide at most 3 entries"],
+        ["fewer than its min", 1, "Provide at least 2 entries"],
+      ])("refuses %s with a 422 on the question", async (_, count, message) => {
+        await atLeastTwo();
+
+        await expect(
+          service.run(v2Dto(withPhones(count))),
+        ).rejects.toMatchObject({
+          status: 422,
+          response: {
+            errors: {
+              "personal-and-contact-details": {
+                "applicant-telephone": [message],
+              },
+            },
+          },
+        });
+      });
+
+      it("accepts a count within its min and max", async () => {
+        await atLeastTwo();
+
+        const result = await service.run(v2Dto(withPhones(3)));
+
+        expect(
+          result.normalizedValues["personal-and-contact-details"],
+        ).toMatchObject({ "applicant-telephone": phones(3) });
+      });
+    });
+
     it.each([
       ["an unknown page key", { "no-such-page": {} }, "unknown_step"],
       [

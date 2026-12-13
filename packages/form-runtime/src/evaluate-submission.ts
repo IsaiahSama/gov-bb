@@ -36,9 +36,11 @@ import { validateQuestion } from "./validate-question";
  *   no rule, bound or calculated value reads it either.
  * - A question is judged as logic leaves it: setRequired's `required`, and
  *   setLabel's label, which a date's messages name. Its messages are its
- *   rules', then logic's `error` messages. A rule's message is rich text: its
- *   references read the answers as logic leaves them, in the entry inside a
- *   repeat, and it is sent as plain text.
+ *   rules', then logic's `error` messages, then a repeat's item count,
+ *   worded as a page's (owner decision on #214). Only an answered repeat is
+ *   counted, its blank items dropped: an unanswered one is `required`'s. A
+ *   rule's message is rich text: its references read the answers as logic
+ *   leaves them, in the entry inside a repeat, and it is sent as plain text.
  * - A required question on a shown page fails when the answers leave it out,
  *   so `{}` passes no form with one. A page that shows on an answer stays
  *   hidden while that answer is Missing.
@@ -77,6 +79,7 @@ import { validateQuestion } from "./validate-question";
  * | A step shown on a `notEqual` condition is skipped like any other when the payload leaves out it and the answer it rests on | `notEqual` converts to any(empty, not selected) (B5), so the page shows while that answer is Missing and is validated | Changed for a client that leaves out a page it showed, such as the chat assistant; the forms app sends each one. Owner-accepted (#407): apply-to-the-barbados-youthadvance-corps's `emergency-contact` and jobstart-plus-programme's `disability-support` |
  * | A repeatable step's `min` is checked only when the payload has its key: "Provide at least N entries" | on every shown repeating page, under `_step` | Changed for a client that leaves a repeating page out, such as the chat assistant; the forms app sends each one |
  * | More entries than `min(max, 500)`: a 400, even on a hidden step | "Provide at most N entries" under `_step` on a shown page; a hidden page's answers are dropped | Changed for crafted requests only: the forms app stops at `max`. The API keeps its 500-entry cap |
+ * | fieldArray `min` and `max`: never checked by the API; the forms app shows `min` inputs and hides "Add" at `max` | "Provide at least N entries" / "Provide at most N entries" on the question, counting its answered items | Changed: a submission with fewer answered items than `min`, or more than `max`, is refused (owner decision on #214). Every recipe's `min` is 1, so today only a crafted request with more than `max` reaches it |
  * | A lone object under a repeatable step: one entry when the submission names a draft, else a 400 | no entries, so below `min` | Changed only for a draft saved before its step repeated: nothing in this repo submits a draft today (#7) |
  * | Stored: the submitted steps' active fields, raw, a file entry's `url` and `scanStatus` stripped | the shown questions' parsed answers; a file entry keeps its other fields (#106) | Kept, in #7's types. Stripping `url` and `scanStatus` stays the API's (#17) |
  */
@@ -104,6 +107,10 @@ export type SubmissionVerdict = {
 };
 
 const has = (record: object) => Object.keys(record).length > 0;
+
+// A page or question repeat's count, worded as the API words `min` today.
+const provide = (bound: "least" | "most", n: number) =>
+  `Provide at ${bound} ${n} entr${n === 1 ? "y" : "ies"}`;
 
 const resolvers = (state: EntryResult) => ({
   answer: (id: string) => state.answers[id],
@@ -141,6 +148,16 @@ const judge = (
       ),
       ...(state.errors[question.id] ?? []),
     ];
+    // A repeat's answered items; an unanswered one is `required`'s (#214).
+    if (
+      question.kind !== "hidden" &&
+      question.repeat &&
+      Array.isArray(answer)
+    ) {
+      const { min, max = Infinity } = question.repeat;
+      if (answer.length < min) messages.push(provide("least", min));
+      else if (answer.length > max) messages.push(provide("most", max));
+    }
     if (messages.length > 0) errors[key] = messages;
     if (
       answer !== Missing &&
@@ -185,12 +202,12 @@ export const evaluateSubmission = (
     const step = [...(logic.errors[page.id] ?? [])];
     if (page.role === "questions" && page.repeat) {
       const count = logic.counts[key];
-      if (count) {
-        const n = count === "below-min" ? page.repeat.min : page.repeat.max!;
+      if (count)
         step.push(
-          `Provide at ${count === "below-min" ? "least" : "most"} ${n} entr${n === 1 ? "y" : "ies"}`,
+          count === "below-min"
+            ? provide("least", page.repeat.min)
+            : provide("most", page.repeat.max!),
         );
-      }
       const entries = logic.entries[key].map((entry) =>
         judge(page, entry, { ...form, entry: resolvers(entry) }),
       );

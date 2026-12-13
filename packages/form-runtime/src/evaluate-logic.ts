@@ -65,8 +65,8 @@ import {
  *   every entry; a hidden question reads as Missing in its own entry only.
  * - A shown repeating page with fewer entries than its `min`, or more than
  *   its `max`, is reported in `counts` under its key, not on a question. A
- *   hidden page's entries aren't counted. A question repeat's `min` is the
- *   inputs it shows at first, so its items aren't counted, as today.
+ *   hidden page's entries aren't counted. A question repeat's items are
+ *   counted by evaluateSubmission, on the question (#214).
  */
 
 export type LogicContext = Pick<
