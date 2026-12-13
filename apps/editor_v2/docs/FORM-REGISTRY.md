@@ -62,7 +62,7 @@ The preview reads the same native declaration and resolves its renderer through 
 
 ## Conversion and evidence
 
-Changing or removing a registry entry does not alter inserted questions. Native metadata and text survive explicit Markdown conversion. The [demo asset](../src/presets/form-registry/demo.ts) supplies complete-form creation for embedding hosts/tests, not a browser-workspace flow.
+Changing or removing an entry that defines its own questions doesn't alter questions already inserted from it. A component's ref follows the registry: a change shows in every form that places it, and a removed component stops the form from saving until the question is replaced. Native metadata and text survive explicit Markdown conversion. The [demo asset](../src/presets/form-registry/demo.ts) supplies complete-form creation for embedding hosts/tests, not a browser-workspace flow.
 
 Historical Markdown preset profiles and SSB provenance remain frozen compatibility data in `forms/formats/markdown/legacy` and `forms/model/legacy-provenance-v1.json`. They are separate from current native registry declarations and must not be regenerated when catalog defaults change.
 
