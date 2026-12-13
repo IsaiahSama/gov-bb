@@ -161,7 +161,7 @@ export function underNestedItem<T>(
     return;
 
   if (depthOf(host) > depthOf(nodes.find((n) => native(n).content?.id === list.id)!))
-    return "A block can't sit under a list's nested item. Move it out a level, under the list.";
+    return "A block can't sit under a list's nested item. Move it out from under the item, or undo your change.";
 }
 
 /**

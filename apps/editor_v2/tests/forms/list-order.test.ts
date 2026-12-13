@@ -17,6 +17,7 @@ import { $turnInto } from "../../src/forms/canvas/form-nodes";
 import { listIndexState } from "../../src/forms/content/list-nodes";
 import { $depth, $setDepth } from "../../src/forms/canvas/block-state";
 import { $describe } from "../../src/forms/canvas/form-gutter";
+import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { $enterList, $exitList } from "../../src/forms/content/lists";
 import { nativeDefinition } from "../helpers/native-definition";
 
@@ -789,7 +790,7 @@ test("a list a rule keeps apart stays apart when the list above it is split (#36
  * out from it, saves where the canvas shows it (#392). One a level under the nested item can't be written: layout
  * names only the list.
  */
-const nested = (ordered: boolean, top: boolean) => ({
+const nested = (ordered: boolean, top: boolean, inner = ["na-1", "na-2"]) => ({
   ...list("n", ["na"], top ? undefined : { under: { block: "name" } }),
   config: {
     ordered,
@@ -797,10 +798,7 @@ const nested = (ordered: boolean, top: boolean) => ({
       {
         id: "na",
         content: "NA",
-        items: [
-          { id: "na-1", content: "NA1" },
-          { id: "na-2", content: "NA2" },
-        ],
+        items: inner.map((id) => ({ id, content: id.replace("-", "").toUpperCase() })),
       },
     ],
   },
@@ -871,8 +869,9 @@ function placed(changes: (() => void)[], definition: AnyFormDefinition) {
   }
 }
 
-const ways: [string, (() => void)[]][] = [
-  ["Enter twice at the end of the nested item", enterTwice],
+// How the line is made, and the nested items left in the list
+const ways: [string, (() => void)[], string[]][] = [
+  ["Enter twice at the end of the nested item", enterTwice, ["na-1", "na-2"]],
   [
     "the last nested item turned into a paragraph",
     [
@@ -880,6 +879,7 @@ const ways: [string, (() => void)[]][] = [
       // SAFETY: the turned line is a paragraph, an element.
       () => (below("na-1") as ElementNode).clear().append($createTextNode("Typed")),
     ],
+    ["na-1"],
   ],
   [
     "Shift+Tab on a line under the nested item",
@@ -888,6 +888,7 @@ const ways: [string, (() => void)[]][] = [
       () => $setDepth(typed(), $depth(typed()) + 1),
       () => $setDepth(typed(), $depth(typed()) - 1),
     ],
+    ["na-1", "na-2"],
   ],
 ];
 
@@ -898,16 +899,17 @@ const lists = [false, true].flatMap((ordered) =>
 );
 
 // At the top of the page its nested items are a level in; under a question, two
-test.each(ways.flatMap(([way, changes]) => lists.map((l) => [way, ...l, changes] as const)))(
+test.each(
+  ways.flatMap(([way, changes, inner]) => lists.map((l) => [way, ...l, changes, inner] as const)),
+)(
   "a line made by %s in a %s list nested %i deep saves and reloads where the canvas shows it (#392)",
-  (_, _kind, deep, ordered, top, changes) => {
+  (_, _kind, deep, ordered, top, changes, inner) => {
     const { line, exported, reloaded } = placed(changes, page([name, nested(ordered, top)]));
 
     expect(line).toEqual({ depth: deep, id: expect.any(String), problem: undefined });
     expect(exported.diagnostics).toEqual([]);
     expect(elements(exported.schema).slice(1)).toEqual([
-      // Turn into took the second nested item
-      { ...nested(ordered, top), config: expect.objectContaining({ ordered }) },
+      nested(ordered, top, inner),
       {
         id: line.id,
         type: "content",
@@ -923,19 +925,152 @@ test.each(ways.flatMap(([way, changes]) => lists.map((l) => [way, ...l, changes]
   },
 );
 
+const underItem =
+  "A block can't sit under a list's nested item. Move it out from under the item, or undo your change.";
+
 // Tab puts the line under the nested item, which layout can't name: refused at the line, and its menu says so
 test.each(lists)(
   "a line under a %s list's nested item, %i deep, is refused by name (#392)",
   (_, deep, ordered, top) => {
-    const message =
-      "A block can't sit under a list's nested item. Move it out a level, under the list.";
-
     const { line, exported } = placed(
       [...enterTwice, () => $setDepth(typed(), $depth(typed()) + 1)],
       page([name, nested(ordered, top)]),
     );
 
-    expect(line).toEqual({ depth: deep + 1, id: expect.any(String), problem: message });
-    expect(exported.diagnostics).toEqual([expect.objectContaining({ blockId: line.id, message })]);
+    expect(line).toEqual({ depth: deep + 1, id: expect.any(String), problem: underItem });
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: line.id, message: underItem }),
+    ]);
   },
 );
+
+/** The canvas depth of each line, by its text, in the editor's state. */
+const depthsOf = (editor: ReturnType<typeof createHeadlessEditor>, texts: string[]) =>
+  editor.getEditorState().read(
+    () =>
+      texts.map((text) =>
+        $depth(
+          $getRoot()
+            .getChildren()
+            .find((node) => node.getTextContent() === text)!,
+        ),
+      ),
+    { editor },
+  );
+
+/** Imports, runs each change as its own edit, and gives the lines' depths, then saves. */
+function opened(definition: AnyFormDefinition, texts: string[], changes: (() => void)[] = []) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    for (const change of changes) editor.update(change, { discrete: true });
+
+    return {
+      depths: depthsOf(editor, texts),
+      ...lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor),
+    };
+  } finally {
+    editor.dispose();
+  }
+}
+
+const under = (id: string, content: string) => ({
+  id,
+  type: "content" as const,
+  kind: "paragraph" as const,
+  content,
+  layout: { under: { block: "n" } },
+});
+
+// The second line is placed after the first, past the list's nested items, at the same depth (#392)
+test.each(lists)(
+  "two lines made below a %s list's nested item, %i deep, save and reload in order (#392)",
+  (_, deep, ordered, top) => {
+    const made = opened(
+      page([name, nested(ordered, top)]),
+      ["Typed", "Second"],
+      [
+        ...enterTwice,
+        () => {
+          // SAFETY: the typed line is a paragraph, an element, and selectEnd makes a range selection.
+          (typed() as ElementNode).selectEnd().insertParagraph();
+          // As the canvas's transform places a new line
+          $normalizeDepths($getRoot());
+        },
+        // SAFETY: the line Enter made is a paragraph, an element.
+        () => (typed().getNextSibling() as ElementNode).append($createTextNode("Second")),
+      ],
+    );
+
+    expect(made.depths).toEqual([deep, deep]);
+    expect(made.diagnostics).toEqual([]);
+    expect(elements(made.schema).slice(1)).toEqual([
+      nested(ordered, top),
+      under(expect.any(String), "Typed"),
+      under(expect.any(String), "Second"),
+    ]);
+
+    const again = opened(made.schema!, ["Typed", "Second"]);
+
+    expect(again.depths).toEqual([deep, deep]);
+    expect(again.diagnostics).toEqual([]);
+    expect(again.schema).toEqual(made.schema);
+  },
+);
+
+test.each(lists)(
+  "two blocks under a %s list that ends in a nested item, %i deep, import in order and save the same (#392)",
+  (_, deep, ordered, top) => {
+    const definition = page([name, nested(ordered, top), under("x", "X"), under("y", "Y")]),
+      loaded = opened(definition, ["X", "Y"]);
+
+    expect(loaded.depths).toEqual([deep, deep]);
+    expect(loaded.diagnostics).toEqual([]);
+    expect(elements(loaded.schema)).toEqual(elements(definition));
+  },
+);
+
+// A hint's line isn't placed by layout, so one under its hint list's nested item isn't refused as one under a list's
+test("a hint line under its hint list's nested item isn't refused as under a list's (#392)", () => {
+  const definition = page([
+    {
+      ...name,
+      hint: [
+        {
+          ...list("hl", ["ha"]),
+          config: { items: [{ id: "ha", content: "HA", items: [{ id: "ha-1", content: "HA1" }] }] },
+        },
+        { id: "hp", type: "content", kind: "paragraph", content: "HP" },
+      ],
+    },
+  ]);
+
+  let problem: string | undefined = "unread";
+
+  const exported = saved(
+    [
+      () => {
+        const line = $getRoot()
+          .getChildren()
+          .find((node) => node.getTextContent() === "HP")!;
+
+        // Tab twice: a level under the nested item
+        $setDepth(line, $depth(item("ha-1")) + 1);
+      },
+      () =>
+        (problem = $describe(
+          $getRoot()
+            .getChildren()
+            .find((node) => node.getTextContent() === "HP")!
+            .getKey(),
+        )!.menu.problem),
+    ],
+    definition,
+  );
+
+  expect(problem).toBeUndefined();
+  expect(exported.diagnostics).toEqual([]);
+});
