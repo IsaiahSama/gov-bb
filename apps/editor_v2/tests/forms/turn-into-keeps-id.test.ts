@@ -8,7 +8,9 @@ import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native, $setNative } from "../../src/forms/formats/native/native-state";
-import { $turnInto } from "../../src/forms/canvas/form-nodes";
+import { $editHint, $hintBlocks, $turnInto } from "../../src/forms/canvas/form-nodes";
+import { $describe } from "../../src/forms/canvas/form-gutter";
+import { $removeBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 
@@ -653,7 +655,7 @@ const neighbours = (): AnyFormDefinition =>
             type: "question",
             kind: "text",
             label: "First",
-            hint: [list("f-l", ["a"])],
+            hint: [list("f-l", ["a", "a2"])],
           },
           {
             id: "second",
@@ -705,10 +707,10 @@ test("the neighbours fixture saves unchanged", () => {
 test.each<[string, () => LexicalNode, number, string, unknown[] | null]>([
   [
     "the first of two questions' hint lists",
-    () => item("a"),
+    () => item("a2"),
     2,
     "first",
-    [list("f-l", ["a"]), typed],
+    [list("f-l", ["a", "a2"]), typed],
   ],
   [
     "the second of two questions' hint lists",
@@ -739,6 +741,107 @@ test.each<[string, () => LexicalNode, number, string, unknown[] | null]>([
       e.id !== at ? [e] : hint ? [{ ...e, hint }] : [e, typed],
     ),
   );
+});
+
+const label = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === id && $native(node).part === "label")!;
+
+// A list that isn't a hint's, put right after a label as pasting there puts it, doesn't make a hint (#341)
+test("a line typed after a list put right after a label stays out of the hint (#341)", () => {
+  const exported = turned(
+    [() => label("bare").insertAfter(item("c")), ...typeAfter(() => item("c"), 2)],
+    neighbours(),
+  );
+
+  expect(element(exported.schema, "bare")).not.toHaveProperty("hint");
+  expect(elements(exported.schema)).toContainEqual(typed);
+});
+
+// Only a question's own hint blocks are its hint: one of another question's, moved in, isn't deleted with it (#341)
+test("deleting a question leaves another question's hint item moved into its hint (#341)", () => {
+  const exported = turned(
+    [() => item("b").insertAfter(item("a2")), () => $removeBlocks([label("second")])],
+    neighbours(),
+  );
+
+  expect(element(exported.schema, "first")).toMatchObject({
+    hint: [{ id: "f-l", config: { items: [{ id: "a" }, { id: "a2" }] } }],
+  });
+});
+
+const calloutHint = (blocks?: unknown[]) => [
+  {
+    id: "h-c",
+    type: "content",
+    kind: "callout",
+    content: "Read",
+    config: { tone: "warning", ...(blocks && { blocks }) },
+  },
+];
+
+// The question menu's hint text actions see a hint of lists and callouts whole (#341)
+describe.each<[string, unknown[]]>([
+  ["a list with an introduction", [{ ...list("h-l", ["a", "b"]), content: "Bring:" }]],
+  ["a list", [list("h-l", ["a", "b"])]],
+  ["a callout", calloutHint()],
+  [
+    "a callout with a further paragraph",
+    calloutHint([{ id: "h-c1", type: "content", kind: "paragraph", content: "More" }]),
+  ],
+])("a hint of %s", (_, hint) => {
+  const definition = () => {
+    const withHint = form();
+
+    Object.assign(element(withHint, "email")!, { hint });
+
+    return withHint;
+  };
+
+  test("offers Edit and Remove hint text, not Add (#341)", () => {
+    let offered: boolean | undefined;
+
+    turned(() => {
+      offered = $describe(label("email").getKey())!.menu.hint;
+    }, definition());
+
+    expect(offered).toBe(true);
+  });
+
+  test("Remove hint text removes all of it (#341)", () => {
+    const exported = turned(
+      () => $hintBlocks(label("email"))!.forEach((block) => block.remove()),
+      definition(),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual(
+      elements(form()).map((e) => (e.id === "email" ? { ...e, hint: undefined } : e)),
+    );
+  });
+
+  test("Edit hint text puts the caret in its first block and changes nothing (#341)", () => {
+    let caret: string | undefined;
+
+    const exported = turned(
+      [
+        () => $editHint(label("email")),
+        () => {
+          const selection = $getSelection();
+
+          caret = $isRangeSelection(selection)
+            ? $native(selection.anchor.getNode().getTopLevelElementOrThrow()).hintOwner
+            : undefined;
+        },
+      ],
+      definition(),
+    );
+
+    expect(caret).toBe("email");
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema).toEqual(definition());
+  });
 });
 
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
