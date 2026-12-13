@@ -61,7 +61,7 @@ function kindMessage(
           : selectionRequiredMessage(label, "Checkboxes")
         : undefined;
     case "dropdown":
-      return rule === "required" ? selectionRequiredMessage(label, "Select") : undefined;
+      return rule === "required" ? selectionRequiredMessage(label, "Dropdown") : undefined;
     case "checkbox-accordion":
       return rule === "required"
         ? selectionRequiredMessage(label, "Grouped checkboxes")
@@ -139,7 +139,7 @@ export function defaultMessage(rule: RuleName, ctx: MessageContext & { value?: S
     case "pattern":
       return (
         formatMessage(String(value ?? ""), answer) ??
-        `Enter ${question ? "your answer" : phrase} in the correct format`
+        `${question ? "Enter your answer" : withVerb("Enter", phrase)} in the correct format`
       );
     case "minSelection":
       return `Select at least ${value}`;
