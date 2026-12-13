@@ -38,6 +38,7 @@ import { $exitCallout } from "../../content/callouts";
 import { registerPlainInput } from "../../content/content-editing";
 import { $exitDisclosure, $pasteDisclosure } from "../../content/details";
 import { $enterHeading } from "../../content/headings";
+import { $isContextLine } from "../../content/list-nodes";
 import { $enterList, $exitList } from "../../content/lists";
 import { $markUnderItself, $moveOut, $normalizeDepths } from "../nesting";
 import {
@@ -318,9 +319,10 @@ export function plainTextBlocks(editor: LexicalEditor) {
         const hit = caretFromPoint(event.clientX, event.clientY, editor.getRootElement());
         const node = hit && $getNearestNodeFromDOMNode(hit.node);
 
-        // A drawn input is kept empty, with no line to take text
+        // A drawn input and a context list's line are kept empty: neither is a line to take text
         const target =
-          $isTextNode(node) || ($isElementNode(node) && node.isEmpty() && !$isDrawnInput(node))
+          $isTextNode(node) ||
+          ($isElementNode(node) && node.isEmpty() && !$isDrawnInput(node) && !$isContextLine(node))
             ? node
             : null;
 

@@ -661,18 +661,28 @@ test("a drag that spans options dropped on a block, not in its text, is refused 
   expect(dragged.drop.defaultPrevented).toBe(true);
 });
 
-// A drawn input's box is an element kept empty, but it has no line to take the text
+// A drawn input's box and a context list's line are elements kept empty, but neither is a line to take the text
 test.each([
-  ["an input", InputNode],
-  ["a long answer", LongAnswerNode],
-])("a drag that spans options dropped on %s is refused (#333)", (_, type) => {
-  const definition = form({ id: "story", type: "question", kind: "long-text", label: "Story" });
+  ["an input", (node: LexicalNode) => node instanceof InputNode],
+  ["a long answer", (node: LexicalNode) => node instanceof LongAnswerNode],
+  [
+    "a context list's line",
+    (node: LexicalNode) =>
+      $native(node).content?.id === "contacts" && $native(node).part === "list-item",
+  ],
+])("a drag that spans options dropped on %s is refused (#333)", (_, match) => {
+  const definition = form(
+    { id: "story", type: "question", kind: "long-text", label: "Story" },
+    {
+      id: "contacts",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: { items: { context: "polyclinicContact" } },
+    },
+  );
 
-  const box = () =>
-    $getRoot()
-      .getChildren()
-      .find((node) => node instanceof type)!;
-
+  const box = () => find(match);
   const before = edited([option("one"), 0], [option("two"), 3], false, () => {}, definition);
   const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [box], definition);
 
