@@ -148,18 +148,70 @@ describe("buildSubmissionSectionsV2", () => {
         page("declaration", [
           block("confirm-statements", "paragraph"),
           list("confirm-statements-2"),
+          block("confirm-statements-3", "callout", {
+            config: { blocks: [block("inner", "paragraph")] },
+          }),
+          block("confirm-statements-4", "expandable", {
+            config: { blocks: [block("body", "paragraph")] },
+          }),
+          block("confirm-statements-5", "list", {
+            config: {
+              ordered: true,
+              items: [
+                { id: "item-1", content: "one", visible: false },
+                { id: "item-2", content: "two" },
+                { id: "item-3", content: "three" },
+              ],
+            },
+          }),
+          block("confirm-statements-6", "paragraph", { visible: false }),
+          // Not the question's: another suffix, another question's.
+          block("confirm-statements-note", "paragraph"),
           block("confirm-statementsx", "paragraph"),
           block("other-statements", "paragraph"),
           choice("confirm", "checkboxes", ["confirmed"], "single"),
           choice("other", "checkboxes", ["confirmed"], "single"),
+          // Only a one-option checkbox's row is its statements.
+          block("colour-statements", "paragraph"),
+          block("pets-statements", "paragraph"),
+          block("size-statements", "paragraph"),
+          choice("colour", "radio", ["blue", "red"]),
+          choice("pets", "checkboxes", ["cat", "dog"]),
+          choice("size", "dropdown", ["small"]),
+        ]),
+        // Another page's block with the question's id isn't its.
+        page("other-page", [
+          block("confirm-statements-9", "paragraph"),
+          question("name"),
         ]),
       ],
-      { declaration: { confirm: "confirmed", other: "confirmed" } },
+      {
+        declaration: {
+          confirm: "confirmed",
+          other: "confirmed",
+          colour: "blue",
+          pets: ["cat"],
+          size: "small",
+        },
+        "other-page": { name: "Ada" },
+      },
     );
 
     expect(sections[0]?.fields.map((f) => f.value)).toEqual([
-      "Text confirm-statements\n\n* a\n* b\n  * c",
+      [
+        "Text confirm-statements",
+        "* a\n* b\n  * c",
+        "Text confirm-statements-3",
+        "Text inner",
+        "Text confirm-statements-4",
+        "Text body",
+        "Text confirm-statements-5",
+        "1. two\n2. three",
+      ].join("\n\n"),
       "Text other-statements",
+      "Label blue",
+      "Label cat",
+      "Label small",
     ]);
   });
 

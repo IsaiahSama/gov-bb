@@ -96,42 +96,61 @@ export function numberText(
 }
 
 type Block = v2.ContentBlock;
-type Item = { content: v2.RichText; items?: Item[] };
+type Item = { id: string; content: v2.RichText; items?: Item[] };
 
 /**
  * A one-option checkbox's statements as its ticked row (#294). The converter
  * moves a list in the option label to content blocks `<id>-statements`,
- * `<id>-statements-2`, … above the question, and the option reads "I agree
- * to the statements above". The row lists the statements, as v1's lists the
- * label's markdown: blocks a blank line apart, each list item a "* " line
- * ("- " in v1's source reads "* " here). "" when it has none. Its one
- * option is the only answer logic keeps, so the row needn't check it.
+ * `<id>-statements-2`, … above the question on its page, and the option
+ * reads "I agree to the statements above". The row lists the statements, as
+ * v1's lists the label's markdown: blocks a blank line apart, each list item
+ * a "* " line ("- " in v1's source reads "* " here), or "1. " in an ordered
+ * list, and a callout's or expandable's body after its first paragraph.
+ * Only what logic shows is listed: a block or item that is `visible: false`
+ * stays off the page until a rule shows it, so the applicant didn't agree to
+ * it. That is how the email's confirmation copy reads blocks too. "" when
+ * it has none.
  */
 function statementsText(
   elements: readonly { type: string; id: string }[],
   id: string,
+  shown: Pick<LogicResult, "visible" | "items">,
   context: RichTextContext,
 ): string {
   const text = (content: v2.RichText) =>
     segmentsToText(resolveRichText(content, context));
-  const lines = (items: Item[], indent: string): string[] =>
-    items.flatMap(({ content, items: inner = [] }) => [
-      `${indent}* ${text(content)}`,
-      ...lines(inner, `${indent}  `),
-    ]);
+  const lines = (
+    list: Extract<Block, { kind: "list" }>,
+    items: Item[],
+    indent: string,
+  ): string[] =>
+    items
+      .filter((item) => shown.items[list.id]?.[item.id])
+      .flatMap((item, i) => [
+        `${indent}${list.config.ordered ? `${i + 1}.` : "*"} ${text(item.content)}`,
+        ...lines(list, item.items ?? [], `${indent}  `),
+      ]);
+  const parts = (block: Block): string[] =>
+    shown.visible[block.id]
+      ? [
+          text(block.content),
+          ...(block.kind === "list" && Array.isArray(block.config.items)
+            ? [lines(block, block.config.items, "").join("\n")]
+            : []),
+          ...(block.kind === "callout" || block.kind === "expandable"
+            ? (block.config?.blocks ?? []).flatMap(parts)
+            : []),
+        ]
+      : [];
+  const prefix = `${id}-statements`;
   return (elements as Block[])
     .filter(
       (block) =>
         block.type === "content" &&
-        (block.id === `${id}-statements` ||
-          block.id.startsWith(`${id}-statements-`)),
+        block.id.startsWith(prefix) &&
+        /^(-\d+)?$/.test(block.id.slice(prefix.length)),
     )
-    .flatMap((block) => [
-      text(block.content),
-      block.kind === "list" && Array.isArray(block.config.items)
-        ? lines(block.config.items, "").join("\n")
-        : "",
-    ])
+    .flatMap(parts)
     .filter(Boolean)
     .join("\n\n");
 }
@@ -144,7 +163,12 @@ function formatValue(
   statements: string,
 ): unknown {
   if (question.kind === "choice") {
-    if (statements) return statements;
+    if (
+      statements &&
+      question.config.presentation === "checkboxes" &&
+      question.options.length === 1
+    )
+      return statements;
     const display = resolveOptionDisplayV2(question, answer, context);
     return Array.isArray(display) ? display.join(", ") : display;
   }
@@ -195,7 +219,9 @@ export function buildSubmissionSectionsV2({
     ),
   );
   const question = (id: string) => questions.get(id) as v2.Question;
-  const elements = definition.steps.flatMap((page) => page.elements);
+  const elements = new Map(
+    definition.steps.map((page) => [page.id, page.elements]),
+  );
   const form: RichTextContext = {
     today: context.today,
     submittedAt: context.submittedAt,
@@ -232,7 +258,12 @@ export function buildSubmissionSectionsV2({
             question(id),
             answer as Value,
             context,
-            statementsText(elements, id, context),
+            statementsText(
+              elements.get(page) ?? [],
+              id,
+              state ?? logic,
+              context,
+            ),
           ),
         }))
         .filter((field) => field.value !== "");
