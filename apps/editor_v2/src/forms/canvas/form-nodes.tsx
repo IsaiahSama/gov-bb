@@ -377,8 +377,13 @@ export const $isPlainText = (node: LexicalNode) =>
   $isShowHideNode(node) ||
   ($isPageHead(node) && !$native($headStart(node)).page);
 
-// Text that can sit inside a question, between its title and its inputs, without breaking it up
-const $isInner = (node: LexicalNode) => $isParagraphNode(node) || $isHeadingNode(node);
+const $isText = (node: LexicalNode, depth: number) =>
+  $depth(node) === depth && ($isParagraphNode(node) || $isHeadingNode(node));
+
+// Text that can sit inside a question, between its title and its inputs, without breaking it up: a paragraph or
+// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341)
+const $isInner = (node: LexicalNode, depth: number) =>
+  $isText(node, depth) || ($depth(node) >= depth && !!$native(node).hintOwner);
 
 /** Finer than getType(): the widget, heading tag, or input/choice kind. */
 export function $blockKind(node: LexicalNode): string {
@@ -441,7 +446,7 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
   if (input) {
     let prev = $prevBlock(input);
 
-    while (prev && $depth(prev) === $depth(input) && $isInner(prev)) prev = $prevBlock(prev);
+    while (prev && $isInner(prev, $depth(input))) prev = $prevBlock(prev);
 
     if ($isQuestionNode(prev) && $depth(prev) === $depth(input)) title = prev;
   }
@@ -453,10 +458,14 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
     const text: LexicalNode[] = [];
     let next = $nextBlock(title);
 
-    for (; next && $depth(next) === $depth(title) && $isInner(next); next = $nextBlock(next))
-      text.push(next);
+    for (; next && $isInner(next, $depth(title)); next = $nextBlock(next)) text.push(next);
 
     if (!next || !$isInput(next) || $depth(next) !== $depth(title)) return group;
+    const owners = [$native(title).owner, $native(next).owner];
+
+    // A block of another question's hint, moved in, splits the question, from either end (#341)
+    if (text.some((n) => !$isText(n, $depth(title)) && !owners.includes($native(n).hintOwner)))
+      return input ? $run(input) : group;
     group.push(...text);
     input = next;
   }
@@ -464,14 +473,19 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
   return input ? [...group, ...$run(input)] : group;
 }
 
-/** A question's hint (GovBB's hint text): the paragraphs between its title and its input. Null without a title. */
+/**
+ * A question's hint (GovBB's hint text): the paragraphs between its title and its input, and the blocks of a hint of
+ * blocks, lists and callouts with their nested lines (#341). Null without a title.
+ */
 export function $hintBlocks(node: LexicalNode) {
   const group = $blockGroup(node);
   const title = group.find($isQuestionNode);
   const input = group.find($isInput);
 
   return title && input
-    ? group.slice(group.indexOf(title) + 1, group.indexOf(input)).filter($isParagraphNode)
+    ? group
+        .slice(group.indexOf(title) + 1, group.indexOf(input))
+        .filter((block) => $isParagraphNode(block) || !!$native(block).hintOwner)
     : null;
 }
 

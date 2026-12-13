@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { $getRoot, $getSelection, $isRangeSelection, type LexicalNode } from "lexical";
+import {
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  type LexicalNode,
+} from "lexical";
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -8,7 +14,15 @@ import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native, $setNative } from "../../src/forms/formats/native/native-state";
-import { $turnInto } from "../../src/forms/canvas/form-nodes";
+import {
+  $blockGroup,
+  $createQuestionNode,
+  $editHint,
+  $hintBlocks,
+  $turnInto,
+} from "../../src/forms/canvas/form-nodes";
+import { $describe } from "../../src/forms/canvas/form-gutter";
+import { $removeBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 
@@ -405,13 +419,18 @@ const hintLine = () =>
     .getChildren()
     .find((node) => $native(node).part === "hint")!;
 
-/** Enter at the end of a block, as the canvas runs it, then a typed word. */
-const enterAfter = (node: LexicalNode) => {
-  node.selectEnd();
+/** Enter where the selection is, as the canvas runs it. */
+const enter = () => {
   const selection = $getSelection();
 
   if (!$enter() && $isRangeSelection(selection)) selection.insertParagraph();
   $normalizeDepths($getRoot());
+};
+
+/** Enter at the end of a block, then a typed word. */
+const enterAfter = (node: LexicalNode) => {
+  node.selectEnd();
+  enter();
   $getSelection()!.insertText("Typed");
 };
 
@@ -561,6 +580,361 @@ test("a hint's list written outside the hint is refused by name, not dropped fro
       message: "This list has moved out of its question's hint. Undo your change.",
     }),
   ]);
+});
+
+/** Enter at the end of a block, Enter again as often as it takes to leave it, then a typed word. */
+const typeAfter = (line: () => LexicalNode, enters: number): Change[] => [
+  () => {
+    line().selectEnd();
+    enter();
+  },
+  ...Array<Change>(enters - 1).fill(enter),
+  () => $getSelection()!.insertText("Typed"),
+];
+
+const content = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).content?.id === id)!;
+
+const typed = { id: expect.any(String), type: "content", kind: "paragraph", content: "Typed" };
+
+const list = (id: string, items: string[]) => ({
+  id,
+  type: "content",
+  kind: "list",
+  content: "",
+  config: { ordered: false, items: items.map((i) => ({ id: i, content: i.toUpperCase() })) },
+});
+
+// A line typed after a hint's list or callout stays in the hint, as a paragraph (#341)
+test.each<[string, unknown[], () => LexicalNode, number]>([
+  ["a list", [list("h-l", ["a", "b"])], () => item("b"), 2],
+  [
+    "a callout",
+    [{ id: "h-c", type: "content", kind: "callout", content: "Read", config: { tone: "warning" } }],
+    () => content("h-c"),
+    1,
+  ],
+  [
+    "a callout's further paragraph",
+    [
+      {
+        id: "h-c",
+        type: "content",
+        kind: "callout",
+        content: "Read",
+        config: {
+          tone: "warning",
+          blocks: [{ id: "h-c1", type: "content", kind: "paragraph", content: "More" }],
+        },
+      },
+    ],
+    () => content("h-c1"),
+    2,
+  ],
+])("a line typed after %s in a hint stays in the hint (#341)", (_, hint, line, enters) => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { hint });
+  const exported = turned(typeAfter(line, enters), definition);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(definition).map((e) => (e.id === "email" ? { ...e, hint: [...hint, typed] } : e)),
+  );
+});
+
+// The hint of blocks ends at the question's input: nothing else is taken into it (#341)
+const neighbours = (): AnyFormDefinition =>
+  nativeDefinition({
+    schemaVersion: 2,
+    id: "neighbours",
+    title: "Neighbours",
+    mode: "application",
+    locale: "en-BB",
+    timeZone: "America/Barbados",
+    settings: { visibility: "preview", hiddenAnswers: "retain" },
+    steps: [
+      {
+        id: "page",
+        role: "questions",
+        title: "Questions",
+        elements: [
+          // Two questions in a row, each with a list hint
+          {
+            id: "first",
+            type: "question",
+            kind: "text",
+            label: "First",
+            hint: [list("f-l", ["a", "a2"])],
+          },
+          {
+            id: "second",
+            type: "question",
+            kind: "text",
+            label: "Second",
+            hint: [list("s-l", ["b"])],
+          },
+          { id: "texted", type: "question", kind: "text", label: "Texted", hint: "Text hint" },
+          // A standalone list after a question with no hint
+          { id: "bare", type: "question", kind: "text", label: "Bare" },
+          list("loose", ["c"]),
+          {
+            id: "radio",
+            type: "question",
+            kind: "choice",
+            label: "Radio",
+            config: { selection: "single", presentation: "radio" },
+            options: [
+              { id: "yes", value: "yes", label: "Yes" },
+              { id: "no", value: "no", label: "No" },
+            ],
+          },
+          // An option's follow-up with a list hint
+          {
+            id: "follow",
+            type: "question",
+            kind: "text",
+            label: "Follow",
+            hint: [list("fu-l", ["d"])],
+            layout: { under: { question: "radio", option: "yes" } },
+          },
+          { id: "after", type: "content", kind: "paragraph", content: "After" },
+        ],
+      },
+      { id: "check", role: "review", title: "Check your answers", elements: [] },
+      { id: "done", role: "confirmation", title: "Confirmation", elements: [] },
+    ],
+  });
+
+test("the neighbours fixture saves unchanged", () => {
+  const exported = turned(() => {}, neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema).toEqual(neighbours());
+});
+
+// `at` is the question whose hint takes the line, or, with no hint given, the block the line stands after
+test.each<[string, () => LexicalNode, number, string, unknown[] | null]>([
+  [
+    "the first of two questions' hint lists",
+    () => item("a2"),
+    2,
+    "first",
+    [list("f-l", ["a", "a2"]), typed],
+  ],
+  [
+    "the second of two questions' hint lists",
+    () => item("b"),
+    2,
+    "second",
+    [list("s-l", ["b"]), typed],
+  ],
+  [
+    "a text hint",
+    () =>
+      $getRoot()
+        .getChildren()
+        .find((node) => node.getTextContent() === "Text hint")!,
+    1,
+    "texted",
+    ["Text hint", { break: true }, "Typed"],
+  ],
+  ["a standalone list after a question with no hint", () => item("c"), 2, "loose", null],
+  ["a follow-up's hint list", () => item("d"), 2, "follow", [list("fu-l", ["d"]), typed]],
+  ["the question's next content", () => content("after"), 1, "after", null],
+])("a line typed after %s goes there and nowhere else (#341)", (_, line, enters, at, hint) => {
+  const exported = turned(typeAfter(line, enters), neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(neighbours()).flatMap<unknown>((e) =>
+      e.id !== at ? [e] : hint ? [{ ...e, hint }] : [e, typed],
+    ),
+  );
+});
+
+const label = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === id && $native(node).part === "label")!;
+
+// A list that isn't a hint's, put right after a label as pasting there puts it, doesn't make a hint (#341)
+test("a line typed after a list put right after a label stays out of the hint (#341)", () => {
+  const exported = turned(
+    [() => label("bare").insertAfter(item("c")), ...typeAfter(() => item("c"), 2)],
+    neighbours(),
+  );
+
+  expect(element(exported.schema, "bare")).not.toHaveProperty("hint");
+  expect(elements(exported.schema)).toContainEqual(typed);
+});
+
+// Only a question's own hint blocks are its hint: one of another question's, moved in, isn't deleted with it (#341)
+test("deleting a question leaves another question's hint item moved into its hint (#341)", () => {
+  const exported = turned(
+    [() => item("b").insertAfter(item("a2")), () => $removeBlocks([label("second")])],
+    neighbours(),
+  );
+
+  expect(element(exported.schema, "first")).toMatchObject({
+    hint: [{ id: "f-l", config: { items: [{ id: "a" }, { id: "a2" }] } }],
+  });
+});
+
+const input = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === id && $native(node).part === "input")!;
+
+/** The keys of the label "First", of the input after its hint's list, and of the group each of them gives. */
+function bothEnds(changes: Change[]) {
+  const ends = { label: "", input: "", fromLabel: [""], fromInput: [""] };
+
+  const exported = turned(
+    [
+      ...changes,
+      () => {
+        const first = $getRoot()
+          .getChildren()
+          .find((node) => node.getType() === "question" && node.getTextContent() === "First")!;
+
+        const answer = item("a2").getNextSibling()!;
+
+        Object.assign(ends, {
+          label: first.getKey(),
+          input: answer.getKey(),
+          fromLabel: $blockGroup(first).map((block) => block.getKey()),
+          fromInput: $blockGroup(answer).map((block) => block.getKey()),
+        });
+      },
+    ],
+    neighbours(),
+  );
+
+  return { exported, ...ends };
+}
+
+// A question's group is the same from its label and from its input, so what the canvas shows is what is saved (#341)
+test("a question whose input is replaced is one question from either end, and saved whole (#341)", () => {
+  const { exported, fromLabel, fromInput } = bothEnds([
+    () => input("first").replace($createDrawnInput("text")),
+  ]);
+
+  // The label, the list's introduction line and two items, and the input
+  expect(fromLabel).toHaveLength(5);
+  expect(fromInput).toEqual(fromLabel);
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toContainEqual(
+    expect.objectContaining({ label: "First", hint: [list("f-l", ["a", "a2"])] }),
+  );
+});
+
+// Authoring gives the label the input's question, so the hint is another question's, and both ends split (#341)
+test("a label and its hint, then another question's input, split the same from either end (#341)", () => {
+  const {
+    label: first,
+    input: answer,
+    fromLabel,
+    fromInput,
+  } = bothEnds([
+    () => $hintBlocks(label("second"))!.forEach((block) => block.remove()),
+    () => label("second").remove(),
+    () => input("first").remove(),
+  ]);
+
+  expect(fromLabel).toEqual([first]);
+  expect(fromInput).toEqual([answer]);
+});
+
+// A new label isn't bound yet: the hint is still its input's question's, so the question stays whole (#341)
+test("a question whose label is replaced keeps its hint (#341)", () => {
+  const exported = turned(() => {
+    const fresh = $createQuestionNode();
+
+    fresh.append($createTextNode("Renamed"));
+    label("second").replace(fresh);
+  }, neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "second")).toMatchObject({
+    label: "Renamed",
+    hint: [list("s-l", ["b"])],
+  });
+});
+
+const calloutHint = (blocks?: unknown[]) => [
+  {
+    id: "h-c",
+    type: "content",
+    kind: "callout",
+    content: "Read",
+    config: { tone: "warning", ...(blocks && { blocks }) },
+  },
+];
+
+// The question menu's hint text actions see a hint of lists and callouts whole (#341)
+describe.each<[string, unknown[]]>([
+  ["a list with an introduction", [{ ...list("h-l", ["a", "b"]), content: "Bring:" }]],
+  ["a list", [list("h-l", ["a", "b"])]],
+  ["a callout", calloutHint()],
+  [
+    "a callout with a further paragraph",
+    calloutHint([{ id: "h-c1", type: "content", kind: "paragraph", content: "More" }]),
+  ],
+])("a hint of %s", (_, hint) => {
+  const definition = () => {
+    const withHint = form();
+
+    Object.assign(element(withHint, "email")!, { hint });
+
+    return withHint;
+  };
+
+  test("offers Edit and Remove hint text, not Add (#341)", () => {
+    let offered: boolean | undefined;
+
+    turned(() => {
+      offered = $describe(label("email").getKey())!.menu.hint;
+    }, definition());
+
+    expect(offered).toBe(true);
+  });
+
+  test("Remove hint text removes all of it (#341)", () => {
+    const exported = turned(
+      () => $hintBlocks(label("email"))!.forEach((block) => block.remove()),
+      definition(),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual(
+      elements(form()).map((e) => (e.id === "email" ? { ...e, hint: undefined } : e)),
+    );
+  });
+
+  test("Edit hint text puts the caret in its first block and changes nothing (#341)", () => {
+    let caret: string | undefined;
+
+    const exported = turned(
+      [
+        () => $editHint(label("email")),
+        () => {
+          const selection = $getSelection();
+
+          caret = $isRangeSelection(selection)
+            ? $native(selection.anchor.getNode().getTopLevelElementOrThrow()).hintOwner
+            : undefined;
+        },
+      ],
+      definition(),
+    );
+
+    expect(caret).toBe("email");
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema).toEqual(definition());
+  });
 });
 
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
