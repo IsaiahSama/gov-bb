@@ -275,7 +275,8 @@ function twoLists(): AnyFormDefinition {
   return definition;
 }
 
-test("a list run that spans two lists turns both, every line of each, keeping their ids (#291)", () => {
+// The lists touch, so the canvas shows one list, and saves one: the first, which the second joins (#362)
+test("a list run that spans two lists turns both, every line of each, keeping their items' ids (#291)", () => {
   let types: string[] = [];
 
   const lines = () =>
@@ -320,15 +321,6 @@ test("a list run that spans two lists turns both, every line of each, keeping th
         items: [
           { id: "a1", content: "A1" },
           { id: "a2", content: "A2" },
-        ],
-      },
-    },
-    {
-      id: "lb",
-      kind: "list",
-      config: {
-        ordered: true,
-        items: [
           { id: "b1", content: "B1", items: [{ id: "b1-1", content: "B1.1" }] },
           { id: "b2", content: "B2" },
         ],
@@ -1003,15 +995,47 @@ test("a line typed after a list put right after a label stays out of the hint (#
   expect(elements(exported.schema)).toContainEqual(typed);
 });
 
-// A hint's list item moved into another question's hint is that question's, but its list stays in the first hint:
-// refused by name, not saved in the first hint (#349)
-test("a hint's list item moved into another question's hint list is refused by name (#349)", () => {
-  const exported = turned(() => item("b").insertAfter(item("a2")), neighbours());
+// A hint's list item moved into another question's hint is that question's (#349). Below that hint's list, it runs
+// on from it, numbered on from it too, so it joins it (#362)
+test.each([false, true])(
+  "a hint's list item moved onto another question's hint list joins it, ordered %s (#349, #362)",
+  (ordered) => {
+    const hint = (id: string, items: string[]) => [
+      { ...list(id, items), config: { ...list(id, items).config, ordered } },
+    ];
+
+    const definition = neighbours();
+
+    Object.assign(element(definition, "first")!, { hint: hint("f-l", ["a", "a2"]) });
+    Object.assign(element(definition, "second")!, { hint: hint("s-l", ["b"]) });
+
+    const exported = turned(() => item("b").insertAfter(item("a2")), definition);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(element(exported.schema, "first")).toEqual({
+      ...element(definition, "first"),
+      hint: hint("f-l", ["a"]),
+    });
+    expect(element(exported.schema, "second")).toEqual({
+      ...element(definition, "second"),
+      hint: hint("s-l", ["b", "a2"]),
+    });
+  },
+);
+
+// One with the id of an item that list has can't join it, so the canvas's one list can't be written (#362)
+test("a hint's list item moved onto another question's hint list with an item of its id is refused by name (#362)", () => {
+  const definition = neighbours();
+
+  Object.assign(element(definition, "second")!, { hint: [list("s-l", ["b", "a2"])] });
+
+  const exported = turned(() => item("b").insertAfter(item("a2")), definition);
 
   expect(exported.diagnostics).toEqual([
     expect.objectContaining({
-      blockId: "f-l",
-      message: "This list has moved out of its question's hint. Undo your change.",
+      blockId: "s-l",
+      message:
+        "An item moved into this list has the same id as an item already in it. Undo your change.",
     }),
   ]);
 });

@@ -1026,6 +1026,22 @@ export function serializedToNativeForm(
         consumed.add(n);
       }
 
+      // Authoring removes an empty one parted from its lines; one with text has nowhere to go (#362)
+      if (introduction && lines.length && nodes[nodes.indexOf(introduction) + 1] !== lines[0])
+        fail(
+          "A list's introduction has to sit right above its first item. Undo your change.",
+          result.id,
+        );
+
+      // Authoring joins lines that run on from another list's onto it, item ids and all (#362)
+      const ids = lines.flatMap((n) => rawNative(n).listItem?.id ?? []);
+
+      if (new Set(ids).size !== ids.length)
+        fail(
+          "An item moved into this list has the same id as an item already in it. Undo your change.",
+          result.id,
+        );
+
       // Items read from a context: the list keeps its one line for them, empty, and nothing is added (#271)
       if (config.items) {
         if (lines.length !== 1)

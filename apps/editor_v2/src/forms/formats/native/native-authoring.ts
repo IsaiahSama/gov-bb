@@ -7,9 +7,16 @@ import {
   $setState,
   RootNode,
   type LexicalEditor,
+  type LexicalNode,
   type NodeKey,
 } from "lexical";
-import { $native, $setNative, statementRuns, type NativeNodeData } from "./native-state";
+import {
+  $native,
+  $setNative,
+  statementOf,
+  statementRuns,
+  type NativeNodeData,
+} from "./native-state";
 import {
   applyNativeQuestionSettings,
   nativeQuestionSettings,
@@ -38,8 +45,8 @@ import { $installedContent } from "../../canvas/field-context";
 import { $formDefinition } from "../../canvas/form-context";
 import { sourceSlug } from "../markdown/identifiers";
 import { nativeCapabilityMatches } from "./schema/validation";
-import type { NativeScalar } from "./schema/types";
-import { settingsState } from "../../canvas/block-state";
+import type { NativeScalar, VisibilityTarget } from "./schema/types";
+import { $depth, settingsState } from "../../canvas/block-state";
 import { compileGroups, groupedChoices } from "../../fields/grouped-checkboxes-groups";
 import { $renameNativeIds, unusedOptionValue } from "./native-copy";
 import { v2 } from "./schema/engine";
@@ -413,6 +420,9 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     } else $setNative(node, { content: own() });
   }
 
+  // Before statements, so a list split among them names its new half a statement too (#362)
+  $keepListsWhole(nodes, taken);
+
   // A block bound just now among a question's statements is one of them, so the email lists it as the page shows it
   // (#353). A block moved there keeps its id, which export refuses by name: a move never renames. Nor does a label left
   // without an answer, which export refuses as that (#363).
@@ -430,6 +440,143 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     });
 
     if (statements.size) $renameNativeIds(statements);
+  }
+}
+
+/**
+ * Two touching lines the canvas numbers as one run, in the same details or under the same option: one list. A list
+ * that is a question's statement joins only its statements: one above them would make the email drop it (#353).
+ */
+function $runsOn(above: LexicalNode, line: LexicalNode) {
+  const a = $native(above),
+    b = $native(line);
+
+  return (
+    a.part === "list-item" &&
+    above.getType() === line.getType() &&
+    $depth(above) === $depth(line) &&
+    !$isContextLine(above) &&
+    !$isContextLine(line) &&
+    a.container === b.container &&
+    JSON.stringify(a.content?.layout) === JSON.stringify(b.content?.layout) &&
+    statementOf(a.owner!)?.question === statementOf(b.owner!)?.question
+  );
+}
+
+/**
+ * A list is one unbroken run of lines, as export writes it in one place (#362). Lines that another block parts from
+ * the run above them, as Turn into or Enter leaves them, are a list of their own with a new id. Lines that run on
+ * from another list's lines, numbered on from them on the canvas, join that list. Every rule naming a list or its
+ * items follows its lines. An empty introduction parted from its lines goes; export refuses one with text. One whose
+ * lines have all gone is left for export, as before (#360).
+ */
+function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
+  // Where each list's runs went that left its id: a list of their own, or one they joined
+  const moved = new Map<string, { id: string; joined: boolean; items: Set<string> }[]>(),
+    kept = new Set<string>(),
+    seen = new Set<string>(),
+    listed = new Set(
+      nodes.flatMap((node) =>
+        $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+      ),
+    );
+
+  let run: { list: string; id: string; content: NativeNodeData["content"] } | undefined;
+
+  for (const node of nodes) {
+    const { part, owner: list, content, listItem } = $native(node);
+
+    if (!list || (part !== "list-item" && part !== "list-content")) {
+      run = undefined;
+      continue;
+    }
+
+    const next = node.getNextSibling();
+
+    if (
+      part === "list-content" &&
+      !node.getTextContent() &&
+      listed.has(list) &&
+      !(next && $native(next).owner === list && $native(next).part === "list-item")
+    ) {
+      node.remove();
+      run = undefined;
+      continue;
+    }
+
+    if (run?.list !== list) {
+      const above = node.getPreviousSibling(),
+        joins = part === "list-item" && !!above && $runsOn(above, node);
+
+      run = joins
+        ? { list, id: $native(above!).owner!, content: $native(above!).content }
+        : { list, id: seen.has(list) ? claimId(list, taken) : list, content };
+
+      if (run.id !== list)
+        moved.set(list, [
+          ...(moved.get(list) ?? []),
+          { id: run.id, joined: joins, items: new Set() },
+        ]);
+    }
+
+    // An introduction left above another block keeps the list's id for the lines below it, so export names it
+    if (part === "list-item") seen.add(list);
+
+    if (run.id === list) {
+      if (part === "list-item") kept.add(list);
+      continue;
+    }
+
+    $setNative(node, { content: { ...run.content!, id: run.id }, owner: run.id });
+
+    if (listItem) moved.get(list)!.at(-1)!.items.add(listItem.id);
+  }
+
+  if (!moved.size) return;
+
+  // A list's id names the lines it kept and each list split from it. A list it joined is named already, or else by
+  // the items it gave it.
+  const retarget = (target: VisibilityTarget, targets: VisibilityTarget[]): VisibilityTarget[] => {
+    if (typeof target === "string") {
+      if (!moved.has(target)) return [target];
+
+      return [
+        ...(kept.has(target) ? [target] : []),
+        ...moved
+          .get(target)!
+          .flatMap(({ id, joined, items }): VisibilityTarget[] =>
+            !joined
+              ? [id]
+              : targets.includes(id)
+                ? []
+                : [...items].map((item) => ({ list: id, item })),
+          ),
+      ];
+    }
+
+    const list =
+      "list" in target && moved.get(target.list)?.find(({ items }) => items.has(target.item));
+
+    return [list ? { ...target, list: list.id } : target];
+  };
+
+  for (const node of nodes) {
+    const logic = $native(node).logic;
+
+    if (!logic) continue;
+
+    const rules = logic.rules.map((rule) => ({
+      ...rule,
+      actions: rule.actions.map((action) =>
+        action.type === "setVisible"
+          ? { ...action, targets: action.targets.flatMap((t) => retarget(t, action.targets)) }
+          : action,
+      ),
+    }));
+
+    // The widget's settings copy too, which a draft reload reads back
+    $setNative(node, { logic: { ...logic, rules } });
+    $setState(node, settingsState, { ...$settings(node), native: { ...logic, rules } });
   }
 }
 
