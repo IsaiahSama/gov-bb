@@ -518,16 +518,25 @@ test.each<[string, () => void]>([
     },
   ],
 ])("a statement list parted by %s is two statements (#353, #362)", (_, change) => {
-  const exported = saved([change], page([list("ok-statements", ["a", "b", "x"]), ok]));
+  const lead = {
+    id: "ok-statements",
+    type: "content",
+    kind: "paragraph",
+    content: "I confirm that:",
+  };
+
+  // A second statement's lower half would be ok-statements-2-2, which the email wouldn't list: it is renamed
+  const exported = saved([change], page([lead, list("ok-statements-2", ["a", "b", "x"]), ok]));
 
   expect(exported.diagnostics).toEqual([]);
   expect(elements(exported.schema)).toEqual([
-    list("ok-statements", ["a"]),
+    lead,
+    list("ok-statements-2", ["a"]),
     { id: statement, type: "content", kind: "paragraph", content: expect.any(String) },
-    { ...list("ok-statements", ["x"]), id: statement },
+    { ...list("ok-statements-2", ["x"]), id: statement },
     ok,
   ]);
-  expect(new Set(elements(exported.schema).map((e) => ("id" in e ? e.id : ""))).size).toBe(4);
+  expect(new Set(elements(exported.schema).map((e) => ("id" in e ? e.id : ""))).size).toBe(5);
 });
 
 // A list above a question's statements, touching the first, stays out of them; two statements join (#353, #362)
