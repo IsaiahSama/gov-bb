@@ -133,7 +133,8 @@ export function introParted<T>(nodes: readonly T[], node: T, native: (node: T) =
 /**
  * The blocks each details or callout holds, by its id, and those it can't hold where they are, by its kind: between two
  * held ones (#273), or at the end of a hint's, which can't place them under it (#350). Export and the block menu both
- * ask, so they say the same.
+ * ask, so they say the same of a content block. A stray label between two held ones is refused as a label, which the
+ * menu says instead.
  */
 export function heldBlocks<T>(
   nodes: readonly T[],

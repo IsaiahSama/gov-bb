@@ -37,6 +37,7 @@ import {
   $moveBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
+import { $setDepth } from "../../src/forms/canvas/block-state";
 import { nativeDefinition } from "../helpers/native-definition";
 
 /*
@@ -1412,18 +1413,22 @@ const lineWith = (words: string) =>
     .getChildren()
     .find((node) => node.getTextContent() === words)!;
 
+const noAnswerMessage =
+  "This question has no answer right under it. Put one there, or undo your change.";
+
 const calloutRefusal = (name: string) =>
   `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`;
 
 // A block at the end of a hint's callout or details that it can't hold would leave it on save, and a hint has no
 // "under" to place it. It is refused by name, and its menu says the same (#350)
-test.each<[string, unknown[], Change[], string, string]>([
+test.each<[string, unknown[], Change[], string, string, string]>([
   [
     "the callout's last paragraph turned into a heading",
     calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
     [() => $turnInto(content("h-c2"), "h2")],
     "Last",
     calloutRefusal("heading"),
+    "h-c2",
   ],
   [
     "the callout's last paragraph turned into a list",
@@ -1431,6 +1436,7 @@ test.each<[string, unknown[], Change[], string, string]>([
     [() => $turnInto(content("h-c2"), "bullet")],
     "Last",
     calloutRefusal("list"),
+    "list",
   ],
   [
     "a line made with Enter in the callout, turned into a heading",
@@ -1438,6 +1444,7 @@ test.each<[string, unknown[], Change[], string, string]>([
     [...typeIn(() => content("h-c1")), () => $turnInto(lineWith("Typed"), "h2")],
     "Typed",
     calloutRefusal("heading"),
+    "paragraph",
   ],
   [
     "a line made with Enter in the details, turned into details",
@@ -1445,12 +1452,83 @@ test.each<[string, unknown[], Change[], string, string]>([
     [...typeIn(() => content("h-d1")), () => $turnInto(lineWith("Typed"), "show-hide")],
     "Typed",
     "Details can't hold another details block. Move it below the details' last block.",
+    "paragraph",
   ],
-])("%s, at the end of a hint's, is refused by name (#350)", (_, hint, changes, words, message) => {
-  const { problems, refused } = menuProblems(changes, withHint(hint)());
+])(
+  "%s, at the end of a hint's, is refused by name (#350)",
+  (_, hint, changes, words, message, id) => {
+    const { problems, refused, named } = menuProblems(changes, withHint(hint)());
 
-  expect(refused).toEqual([message]);
-  expect(problems).toEqual({ [words]: message });
+    expect(refused).toEqual([message]);
+    expect(named).toEqual([id]);
+    expect(problems).toEqual({ [words]: message });
+  },
+);
+
+// A question moved to the end of a hint's callout is refused as a label with no answer and a hint moved out of its
+// question, as before: not as a block the callout can't hold (#350)
+test("a question moved to the end of a hint's callout is refused as before (#350)", () => {
+  const { problems, refused, named } = menuProblems(
+    [
+      () => {
+        const moved = [label("name"), input("name")];
+
+        content("h-c2").insertAfter(moved[0]!);
+        moved[0]!.insertAfter(moved[1]!);
+        moved.forEach((node) => $setDepth(node, 1));
+      },
+    ],
+    withHint(calloutHint([further("h-c1", "More"), further("h-c2", "Last")]))(),
+  );
+
+  expect(refused).toEqual([noAnswerMessage, movedHint("inset or warning text")]);
+  expect(named).toEqual(["question-label", "h-c"]);
+  expect(problems).toEqual({
+    Email: noAnswerMessage,
+    Read: movedHint("inset or warning text"),
+    More: movedHint("block"),
+    Last: movedHint("block"),
+  });
+});
+
+// A paragraph nested under a text hint's line, or under a block dragged into a question with no hint, isn't held by a
+// callout or details, so it doesn't join the hint: it is refused by name, and its menu says the same (#350)
+// `movedHint` is defined further down, so each row's refusals are read when its test runs
+test.each<[string, Change[], () => [[string, string][], Record<string, string>]]>([
+  [
+    "a line typed under a text hint",
+    [
+      () =>
+        worded("Text hint").insertAfter(
+          $setDepth($createParagraphNode().append($createTextNode("Nested")), 1),
+        ),
+    ],
+    () => [
+      [
+        ["question-label", noAnswerMessage],
+        ["hint:texted", movedHint("block")],
+      ],
+      { Texted: noAnswerMessage, "Text hint": movedHint("block") },
+    ],
+  ],
+  [
+    "a block nested under one dragged onto a label",
+    [
+      () =>
+        content("after").insertAfter(
+          $setDepth($createParagraphNode().append($createTextNode("Under")), 1),
+        ),
+      () => $dropBlocks(content("after"), $blockZone(label("bare"))),
+    ],
+    () => [[["question-label", noAnswerMessage]], { Bare: noAnswerMessage }],
+  ],
+])("%s is refused by name (#350)", (_, changes, refusals) => {
+  const { problems, refused, named } = menuProblems(changes),
+    [expected, menu] = refusals();
+
+  expect(refused).toEqual(expected.map(([, message]) => message));
+  expect(named).toEqual(expected.map(([id]) => id));
+  expect(problems).toEqual(menu);
 });
 
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
