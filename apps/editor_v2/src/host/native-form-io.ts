@@ -24,6 +24,7 @@ import {
 import {
   $withDefaultFormMessages,
   nativeKeptMessages,
+  nativeStatementDiagnostics,
 } from "../forms/formats/native/native-bindings";
 import type { DraftStore } from "../persistence/draft-store";
 import type {
@@ -259,9 +260,11 @@ export function exportNativeForm(
   const unavailable = nativeIOUnavailable(store, editor);
 
   if (unavailable) return { diagnostics: [issue(unavailable, "draft-unavailable")] };
-  const result = lexicalToFormSchema(editor.getEditorState(), definition, editor);
 
-  return result.status === "ready"
+  const result = lexicalToFormSchema(editor.getEditorState(), definition, editor),
+    statements = nativeStatementDiagnostics(editor.getEditorState().toJSON());
+
+  return result.status === "ready" && !statements.length
     ? { source: JSON.stringify(result.schema, null, 2) + "\n", diagnostics: result.diagnostics }
-    : { diagnostics: result.diagnostics };
+    : { diagnostics: [...result.diagnostics, ...statements] };
 }

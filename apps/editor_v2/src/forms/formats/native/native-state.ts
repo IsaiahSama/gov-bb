@@ -61,6 +61,42 @@ export const nativeBlockId = (state: NativeNodeData): string | undefined =>
   state.logic?.id ??
   state.calculated?.id;
 
+/**
+ * The question a block's id makes it a statement of: `<question>-statements` or `<question>-statements-<digits>`. A
+ * ticked one-option checkbox's email row lists the blocks so named on its page (#294, submission-summary's
+ * `statementsText`).
+ */
+export function statementOf(id: string) {
+  const match = /^(.+)-statements(-\d+)?$/.exec(id);
+
+  return match && { question: match[1]!, suffix: match[2] ?? "" };
+}
+
+/**
+ * For each block among a question's statements, the index of the question's label (#353). They are the page blocks
+ * directly above the label, from the first named as its statement. A block held in an inset or details is in that
+ * block's text, so it is passed over; any other block ends them.
+ */
+export function statementRuns(natives: readonly NativeNodeData[]) {
+  const labels: (number | undefined)[] = [];
+
+  let run: number[] = [];
+
+  natives.forEach(({ container, content, owner, part }, index) => {
+    if (part === "label" && owner) {
+      const first = run.findIndex(
+        (at) => statementOf(natives[at]!.content!.id)?.question === owner,
+      );
+
+      if (first >= 0) for (const at of run.slice(first)) labels[at] = index;
+    }
+
+    if (!container) run = content ? [...run, index] : [];
+  });
+
+  return labels;
+}
+
 export type NativeRawNode = {
   type: string;
   version: number;

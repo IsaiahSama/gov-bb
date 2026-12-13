@@ -23,6 +23,8 @@ import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
   nativeMetadata,
   rawNative,
+  statementOf,
+  statementRuns,
   withNative,
   type NativeRawNode,
   type NativeNodeData,
@@ -1283,4 +1285,58 @@ export function $withDefaultFormMessages(
       }),
     })),
   };
+}
+
+/**
+ * A question's email row lists the statements its page shows above the tick, and only those (#353). A block among
+ * them not named as one, or a statement away from them on its question's page, is refused where it is. Only the
+ * form's export checks this, not an import: a form that opens with either can be put right on the canvas.
+ */
+export function nativeStatementDiagnostics(state: SerializedEditorState): NativeDiagnostic[] {
+  // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- The editor export carries retained NodeState beyond Lexical base node types; only its native metadata is read here.
+  const natives = (state.root.children as NativeRawNode[]).map(rawNative),
+    runs = statementRuns(natives),
+    asked = new Map<string, number>(),
+    seen = new Set<string>();
+
+  let page = 0;
+
+  const pages = natives.map(({ owner, page: boundary, part }) => {
+    if (boundary) page++;
+
+    if (part === "label" && owner) asked.set(owner, page);
+
+    return page;
+  });
+
+  return natives.flatMap(({ container, content }, index) => {
+    const id = content?.id;
+
+    // A list's lines share its id; a held block is in its holder's text
+    if (!id || container || seen.has(id) || content?.kind === "question-label") return [];
+    seen.add(id);
+
+    const at = runs[index],
+      question = at === undefined ? undefined : natives[at]!.owner,
+      statement = statementOf(id)?.question;
+
+    const message =
+      question && statement !== question
+        ? "This block sits with the statements above the tick, but the email won’t list it. Undo your change."
+        : statement && statement !== question && asked.get(statement) === pages[index]
+          ? "This statement has moved away from its tick, but the email still lists it. Undo your change."
+          : undefined;
+
+    return message
+      ? [
+          {
+            code: "native-statements",
+            severity: "error" as const,
+            message,
+            path: ["blocks", index],
+            blockId: id,
+          },
+        ]
+      : [];
+  });
 }
