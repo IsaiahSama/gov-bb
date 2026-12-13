@@ -247,6 +247,21 @@ export function hintNamed<T>(nodes: readonly T[], node: T, native: (node: T) => 
     return "This statement has moved into its question's hint, where the submission email can't list it. Undo your change.";
 }
 
+/**
+ * Why export refuses a question whose answer is on a Check your answers, confirmation or result page, which hold only
+ * content (#389). Its label and hint go with it. The block menu asks too, so it says the same.
+ */
+export function askedOnPage<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
+  const own = native(node),
+    question = own.question?.id ?? (own.part === "label" ? own.owner : hintOf(own)),
+    answer = question ? nodes.findIndex((n) => native(n).question?.id === question) : -1,
+    page = answer < 0 ? undefined : nodes.slice(0, answer).findLast((n) => native(n).page),
+    role = page && native(page).page?.role;
+
+  if (role === "review" || role === "confirmation" || role === "result")
+    return `A ${role === "review" ? "Check your answers" : role} page can't ask questions. Move this question to another page, or delete it.`;
+}
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -1179,6 +1194,10 @@ export function serializedToNativeForm(
     try {
       const native = rawNative(node);
 
+      // A question on a page that holds only content is refused once, at its answer, with its label and hint, as
+      // the block menu says (#389)
+      if (!native.question && askedOnPage(nodes, node, rawNative)) continue;
+
       refuseMisplaced(node);
 
       if (native.page) {
@@ -1233,6 +1252,14 @@ export function serializedToNativeForm(
       } else if (native.question) {
         const question: QuestionBase = { ...native.question, label: "" };
         const field = resolveNativeField(question, definition);
+        // Every question is written here: one on a page that holds only content is refused by name (#389)
+        const asked = askedOnPage(nodes, node, rawNative);
+
+        // Once for the question, not again at each of its options
+        if (asked) {
+          for (const n of nodes) if (rawNative(n).question?.id === question.id) consumed.add(n);
+          fail(asked, question.id);
+        }
 
         if (!field?.native) return fail(`No installed field handles ${question.kind}`, question.id);
         addElement(
