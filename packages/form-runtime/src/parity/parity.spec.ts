@@ -18,6 +18,7 @@ import {
   Unknown,
   evaluateCondition,
   evaluateLogic,
+  evaluateSubmission,
   isDate,
   parseAnswer,
   resolveRichText,
@@ -577,6 +578,50 @@ describe("other recorded differences", () => {
       v1: true,
       v2: Unknown,
     });
+  });
+
+  it("a fieldArray's min and max: v1 never counts its items, as the forms app only hides Add at max; v2 refuses fewer answered items than min, or more than max (owner decision on #214)", () => {
+    const v1 = {
+      fieldId: "phones",
+      label: "phones",
+      htmlType: "text",
+      behaviours: [{ type: "fieldArray", min: 2, max: 3 }],
+      validations: { required: { value: true, error: "required" } },
+    } as Primitive;
+    const form = {
+      timeZone: "America/Barbados",
+      locale: "en-GB",
+      steps: [
+        {
+          id: "p",
+          title: "p",
+          role: "questions",
+          elements: [
+            {
+              type: "question",
+              id: "phones",
+              label: "phones",
+              kind: "text",
+              repeat: { min: 2, max: 3 },
+              required: { value: true, message: "required" },
+            },
+          ],
+        },
+      ],
+    } as Parameters<typeof evaluateSubmission>[0];
+    const shows = (phones: string[]) => ({
+      v1: validateField(v1, phones, { p: { phones } }, { phones }),
+      v2: evaluateSubmission(form, { p: { phones } }, { today: TODAY }).errors,
+    });
+    expect(shows(["1"])).toEqual({
+      v1: [],
+      v2: { p: { phones: ["Provide at least 2 entries"] } },
+    });
+    expect(shows(["1", "2", "3", "4"])).toEqual({
+      v1: [],
+      v2: { p: { phones: ["Provide at most 3 entries"] } },
+    });
+    expect(shows(["1", "2"])).toEqual({ v1: [], v2: {} });
   });
 
   it("answers only a crafted request sends are Invalid in v2 (#106): files that aren't a list, or a checkbox value twice", () => {

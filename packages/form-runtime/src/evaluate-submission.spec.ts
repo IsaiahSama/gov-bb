@@ -716,6 +716,49 @@ describe("evaluateSubmission on a small form", () => {
     });
   });
 
+  // Owner decision on #214: both bounds, worded as a page repeat's. An
+  // unanswered question is `required`'s alone, and a hidden one isn't judged.
+  it("counts a repeating question's answered items against its `min` and `max` (#214)", () => {
+    const form = small({
+      steps: [
+        page("p1", [
+          question("go"),
+          question("phones", { repeat: { min: 2, max: 3 } }),
+          question("needed", {
+            repeat: { min: 2, max: 3 },
+            required: { value: true, message: "Enter a number" },
+          }),
+        ]),
+      ],
+      logic: [
+        {
+          id: "hide",
+          when: when("go", "no"),
+          actions: [{ type: "setVisible", targets: ["phones"], value: false }],
+        },
+      ],
+    });
+    const errors = (phones: unknown, go = "yes") =>
+      judge({ p1: { go, phones, needed: ["1", "2"] } }, form).errors;
+    expect(errors(["1", "2", "3", "4"])).toEqual({
+      p1: { phones: ["Provide at most 3 entries"] },
+    });
+    expect(errors(["1"])).toEqual({
+      p1: { phones: ["Provide at least 2 entries"] },
+    });
+    // A blank item is dropped, so it doesn't count.
+    expect(errors(["1", ""])).toEqual({
+      p1: { phones: ["Provide at least 2 entries"] },
+    });
+    expect(errors(["1", "2"])).toEqual({});
+    expect(errors(["1", "2", "3"])).toEqual({});
+    expect(errors(undefined)).toEqual({});
+    expect(errors(["1", "2", "3", "4"], "no")).toEqual({});
+    expect(judge({ p1: { go: "yes" } }, form).errors).toEqual({
+      p1: { needed: ["Enter a number"] },
+    });
+  });
+
   it("adds `submit: true` calculated values under `_calculated`, worked out from the answers, never the client's (#181)", () => {
     const number = { kind: "number" };
     const form = {
