@@ -1,4 +1,4 @@
-import type { EditorState, LexicalEditor } from "lexical";
+import { $getRoot, type EditorState, type LexicalEditor } from "lexical";
 import type { FormEditorDefinition } from "../forms/definition";
 import { readFormState } from "../forms/canvas/form-context";
 import {
@@ -6,11 +6,14 @@ import {
   NativeBindingError,
   serializedToNativeForm,
 } from "../forms/formats/native/native-bindings";
+import { $native } from "../forms/formats/native/native-state";
 import {
+  nativePathValues,
   validateFormDefinition,
   type NativeValidationResult,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
+import { v2 } from "../forms/formats/native/schema/engine";
 
 /**
  * Export reads the owning editor without normalizing or allocating identities. A message nobody wrote is worded from
@@ -35,13 +38,35 @@ export function lexicalToFormSchema(
 
         const validated = validateFormDefinition(schema, definition.nativeCapabilities);
 
-        return diagnostics.length
-          ? {
-              status: "blocked",
-              schema: null,
-              diagnostics: [...diagnostics, ...validated.diagnostics],
-            }
-          : validated;
+        if (!diagnostics.length) return validated;
+
+        // A question export refused is left out, and its hint's blocks with it, as is the hint of a question that has
+        // gone: what names them isn't reported as well, so the author sees why once (#376)
+        const kept = new Set(schema.steps.flatMap((step) => step.elements.map(v2.effectiveId))),
+          refused = new Set<unknown>();
+
+        for (const node of $getRoot().getChildren()) {
+          const { question, hintOwner, content } = $native(node);
+
+          if (question && !kept.has(question.id)) refused.add(question.id);
+
+          if (hintOwner && content && !kept.has(hintOwner)) refused.add(content.id);
+        }
+
+        return {
+          status: "blocked",
+          schema: null,
+          diagnostics: [
+            ...diagnostics,
+            ...validated.diagnostics.filter(
+              (issue) =>
+                !(
+                  issue.code === "unknown-reference" &&
+                  nativePathValues(schema, issue.path).some((id) => refused.has(id))
+                ),
+            ),
+          ],
+        };
       },
       editor,
     );

@@ -3,6 +3,7 @@ import {
   nativeBlocks,
   nativeFormFromBlocks,
   nativePlacedForm,
+  nativePathValues,
   nativeSteps,
   validateFormDefinition,
   type AnyFormDefinition,
@@ -114,25 +115,14 @@ export function validateRegistryEntry(
     closed = closedForm(nativeFormFromBlocks(form, nativeBlocks(form))),
     result = validateFormDefinition(closed, definition.nativeCapabilities);
 
-  // What a diagnostic's path holds: an id, or the reference or target that names one
-  const named = (path: readonly (string | number)[]): unknown[] => {
-    const value = path.reduce<unknown>(
-      (at, part) =>
-        at && typeof at === "object"
-          ? Object.entries(at).find(([key]) => key === String(part))?.[1]
-          : undefined,
-      closed,
-    );
-
-    return value && typeof value === "object" ? Object.values(value) : [value];
-  };
-
   // A reference to the destination's own question, an option or a list item resolves once inserted
   const issues = result.diagnostics.filter(
     (issue) =>
       !(
         ["unknown-reference", "unknown-option", "unknown-item"].includes(issue.code) &&
-        named(issue.path).some((id) => typeof id === "string" && external.includes(id))
+        nativePathValues(closed, issue.path).some(
+          (id) => typeof id === "string" && external.includes(id),
+        )
       ),
   );
 
