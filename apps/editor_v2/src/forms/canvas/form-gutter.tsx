@@ -714,6 +714,7 @@ export function $describe(key: NodeKey) {
   const question = $native(holder).question;
   const host = $hostOf(node);
   const unheld = unheldSetting(question);
+  const held = heldBlocks($getRoot().getChildren(), $native, $depth);
 
   const menu: BlockMenuModel = {
     kind,
@@ -742,18 +743,9 @@ export function $describe(key: NodeKey) {
           askedOnPage($getRoot().getChildren(), node, $native) ??
           hintMoved($getRoot().getChildren(), node, $native) ??
           hintLeft($getRoot().getChildren(), node, $native) ??
-          misplacedReason(
-            heldBlocks($getRoot().getChildren(), $native, $depth).misplaced.get(node),
-            $native(node),
-          ) ??
+          misplacedReason(held.misplaced.get(node), $native(node)) ??
           underNestedItem($getRoot().getChildren(), node, $native, $depth) ??
-          underHeld(
-            $getRoot().getChildren(),
-            node,
-            $native,
-            $depth,
-            heldBlocks($getRoot().getChildren(), $native, $depth).containers,
-          ) ??
+          underHeld($getRoot().getChildren(), node, $native, $depth, held.containers) ??
           // Export refuses a held block before it writes the list it introduces
           introParted($getRoot().getChildren(), node, $native) ??
           hintNamed($getRoot().getChildren(), node, $native) ??

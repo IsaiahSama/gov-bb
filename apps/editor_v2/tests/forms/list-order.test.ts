@@ -1195,8 +1195,14 @@ const underDetails = "Details can't hold a block under another of its blocks. Un
 test.each([false, true])(
   "a line under a details' held list's nested item, ordered %s, is refused by name, and its menu says so (#400)",
   (ordered) => {
+    let items: (string | undefined)[] = [];
+
     const { line, exported } = placed(
-      enterTwice,
+      [
+        // Unedited, the list's nested items are written with it, not refused as under its line
+        () => (items = ["na-1", "na-2"].map((id) => $describe(item(id).getKey())!.menu.problem)),
+        ...enterTwice,
+      ],
       page([
         name,
         {
@@ -1209,12 +1215,53 @@ test.each([false, true])(
       ]),
     );
 
+    expect(items).toEqual([undefined, undefined]);
     expect(line).toEqual({ depth: 2, id: expect.any(String), problem: underDetails });
     expect(exported.diagnostics).toEqual([
       expect.objectContaining({ blockId: line.id, message: underDetails }),
     ]);
   },
 );
+
+// Export reads a held list from its first line, so it asks of the introduction too
+test("a held list's introduction moved under a held paragraph is refused by name, and its menu says so (#400)", () => {
+  let problem: string | undefined;
+
+  const exported = saved(
+    [
+      () => {
+        const held = $getRoot()
+          .getChildren()
+          .find((node) => $native(node).content?.id === "dp")!;
+
+        // Tab: the introduction a level under the held paragraph
+        $setDepth(intro("m"), $depth(held) + 1);
+      },
+      () => (problem = $describe(intro("m").getKey())!.menu.problem),
+    ],
+    page([
+      name,
+      {
+        id: "d",
+        type: "content",
+        kind: "expandable",
+        content: "More",
+        config: {
+          blocks: [
+            { id: "dp", type: "content", kind: "paragraph", content: "Held" },
+            { ...list("m", ["ma"]), content: "Intro" },
+          ],
+        },
+      },
+    ]),
+  );
+
+  expect(problem).toBe(underDetails);
+  expect(exported.schema).toBeNull();
+  expect(exported.diagnostics).toContainEqual(
+    expect.objectContaining({ blockId: "m", message: underDetails }),
+  );
+});
 
 test("a list a level under an inset's further paragraph is refused by name, and its menu says so (#400)", () => {
   const message =

@@ -1236,6 +1236,12 @@ export function serializedToNativeForm(
         consumed.add(n);
       }
 
+      // An introduction moved under a held block leaves the list's first line: refused, as the menu says (#400)
+      const heldIntro =
+        introduction &&
+        underHeld(nodes, introduction, rawNative, (n) => Number(n.$?.depth ?? 0), containers);
+
+      if (heldIntro) fail(heldIntro, result.id);
       const parted = introduction && introParted(nodes, introduction, rawNative);
 
       if (parted) fail(parted, result.id);
