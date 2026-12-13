@@ -278,8 +278,8 @@ function nesting(
 describe("recipe converter over the recipe files", () => {
   it("converts each recipe or refuses it at an unsupported construct", () => {
     // The rest use a construct a sibling of #309 under #29 converts: a list
-    // in a one-option checkbox's label (#294), or an upload with no file
-    // types (#312).
+    // in a one-option checkbox's label (#294). driver-licence-renewal's
+    // upload now lists its file types (#312).
     expect(recipes.filter(converts).map(({ formId }) => formId)).toEqual([
       "application-for-job-letter-ministry-of-education",
       "apply-for-conductor-licence",
@@ -308,6 +308,7 @@ describe("recipe converter over the recipe files", () => {
       "csec-private-candidate-registration",
       "cyber-security-training",
       "digital-media-training-programme-application",
+      "driver-licence-renewal",
       "duties-performed-exam-claim",
       "e2e-analytics-check",
       "e2e-j2-publish-check",
@@ -398,7 +399,7 @@ describe("recipe converter over the recipe files", () => {
         }
       });
     expect(stops).toEqual([
-      "driver-licence-renewal: file-types-missing at steps.2.elements.0",
+      "driver-licence-renewal: converts",
       "e2e-j4-case-check: converts",
       "e2e-maintenance-check: converts",
       "national-id-application: converts",
@@ -406,6 +407,29 @@ describe("recipe converter over the recipe files", () => {
       "ydp-performing-arts-registration-2025-2026: converts",
       "youth-cultural-training-registration-2025: converts",
     ]);
+  });
+
+  // driver-licence-renewal's upload took any file in v1. It now takes the
+  // types 62 of the other 87 recipe uploads take, the owner's decision 2 on
+  // #267 (12 Dec), so v1 refuses the rest too (#312).
+  it("has v1 take only a PDF, JPG or PNG on driver-licence-renewal's upload", () => {
+    const recipe = recipes.find(
+      ({ formId }) => formId === "driver-licence-renewal",
+    )!;
+    const upload = hydrateForm(recipe)
+      .steps.find(({ stepId }) => stepId === "documents")!
+      .elements.find(({ fieldId }) => fieldId === "upload-document")!;
+    const errors = (name: string) =>
+      validateField(upload, [{ name, size: 1 }], {}, {});
+    expect(upload.validations?.fileTypes?.value).toEqual([
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+    ]);
+    for (const name of ["licence.pdf", "licence.jpg", "licence.jpeg", "l.PNG"])
+      expect(errors(name)).toEqual([]);
+    for (const name of ["licence.docx", "licence.gif", "licence"])
+      expect(errors(name)).toEqual(["The file must be a PDF, JPG or PNG"]);
   });
 
   it("converts each recipe's steps that convert on their own, together", () => {
@@ -769,10 +793,11 @@ describe("recipe converter over the recipe files", () => {
     // The rest have a condition or conditional text on a question that
     // isn't alone with them, a rule bounded by an answer that isn't, a list
     // in a one-option checkbox's label, a lookup target that doesn't
-    // convert, or an upload with no file types (#312). nhc-rental-application's
-    // income-amount, a scaled max, now places with its frequency (#311):
-    // placed 1633 to 1634, refused 97 to 96.
-    expect(counts).toEqual({ placed: 1634, refused: 96 });
+    // convert. nhc-rental-application's income-amount, a scaled max, now
+    // places with its frequency (#311): placed 1633 to 1634, refused 97 to
+    // 96. driver-licence-renewal's upload-document, now with its file types,
+    // places (#312): placed 1635, refused 95.
+    expect(counts).toEqual({ placed: 1635, refused: 95 });
   });
 
   // layout-parity-84 (from v2-parity-prototypes): each element of each
@@ -860,8 +885,9 @@ describe("recipe converter over the recipe files", () => {
     // page, the pages that read it, its other occupants and its uploads add
     // 46 (#311): page 2459 to 2504, opt 288 to 289.
     // apply-for-lodging-barracks-licence's room-sizes page adds its 8 (#310):
-    // page 2512.
-    expect(counts).toEqual({ page: 2512, opt: 289, sh: 17, indent: 3 });
+    // page 2512. driver-licence-renewal's documents page adds its upload
+    // (#312): page 2513.
+    expect(counts).toEqual({ page: 2513, opt: 289, sh: 17, indent: 3 });
   });
 
   // v1 and v2 on the same answers, over every converted part: the pages and
