@@ -1,4 +1,4 @@
-> **v1 recipes only.** The JSON shapes, id rules and behaviours below are v1's. For a v2 definition (`"schemaVersion": 2`), the design and copy rules still apply, but write the JSON as [SKILL.md's "Editing a v2 definition"](SKILL.md#editing-a-v2-definition) says.
+> **v1 recipes only.** The JSON shapes, id rules and behaviours below are v1's. For a v2 definition (`"schemaVersion": 2`), the design and copy rules still apply, but v2 has no `components/generic-*` and no `blocks/…`: write an inline question of that `kind` for a generic, and place a block's child components as refs. Write the JSON as [SKILL.md's "Editing a v2 definition"](SKILL.md#editing-a-v2-definition) says.
 
 # Role
 
