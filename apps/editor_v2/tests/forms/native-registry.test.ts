@@ -22,6 +22,8 @@ import {
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { question, content, option, rule } from "../../src/forms/form-registry/builders";
 import { validateFormDefinition } from "../../src/forms/formats/native/schema";
+import type { Expression } from "../../src/forms/formats/native/schema/types";
+import { validateRegistryEntry } from "../../src/forms/form-registry/validation";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
 import { demoForm, demoFormEntry } from "../../src/presets/form-registry/demo";
@@ -248,6 +250,179 @@ test("an explicitly bound external reference stays external and is rechecked aga
   expect(() => prepareRegistryEntry(fragment(entry.blocks), govbbFormEditor)).toThrow(
     `"outside" names no question`,
   );
+});
+
+// Only the id a reference names is external: a local question's option is not, though its id is declared (#200)
+test("a declared external id doesn't excuse a local question's missing option", () => {
+  const logic = (rules: Parameters<typeof rule>[0]["rules"]) =>
+    fragment([choice("local-choice"), rule({ id: "logic", rules })], ["outside"]);
+
+  expect(() =>
+    prepareRegistryEntry(
+      logic([
+        {
+          id: "when",
+          when: { op: "selected", question: "local-choice", option: "outside" },
+          actions: [{ type: "setVisible", targets: ["local-choice"], value: true }],
+        },
+      ]),
+      govbbFormEditor,
+    ),
+  ).toThrow(`"local-choice" has no option "outside"`);
+
+  expect(() =>
+    prepareRegistryEntry(
+      logic([
+        {
+          id: "show",
+          when: true,
+          actions: [
+            {
+              type: "setVisible",
+              targets: [{ question: "local-choice", option: "outside" }],
+              value: true,
+            },
+          ],
+        },
+      ]),
+      govbbFormEditor,
+    ),
+  ).toThrow(`"local-choice" has no option "outside"`);
+});
+
+test("an entry with an external reference still gets the canvas's own checks (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "summary",
+        kind: "paragraph",
+        content: [{ answer: "outside", scope: "form" }],
+      }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "ordered",
+            when: { op: "gt", left: "b", right: "a" },
+            actions: [{ type: "setVisible", targets: ["summary"], value: true }],
+          },
+        ],
+      }),
+    ],
+    ["outside"],
+  );
+
+  expect(() => prepareRegistryEntry(entry, govbbFormEditor)).toThrow(
+    "Ordered comparisons require numbers, dates or times",
+  );
+});
+
+test("an external question, option, value, list item and block register when declared (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "summary",
+        kind: "paragraph",
+        content: [
+          { answer: "outside", scope: "form" },
+          { value: "outside-value", scope: "form" },
+        ],
+      }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "show",
+            when: {
+              op: "all",
+              conditions: [
+                { op: "selected", question: "outside", option: "yes", scope: "form" },
+                { op: "contains", left: { answer: "outside-text", scope: "form" }, right: "x" },
+              ],
+            },
+            actions: [
+              {
+                type: "setVisible",
+                targets: [
+                  { question: "outside", option: "yes" },
+                  { list: "outside-list", item: "first" },
+                  "outside-block",
+                ],
+                value: true,
+              },
+            ],
+          },
+        ],
+      }),
+    ],
+    ["outside", "outside-text", "outside-value", "outside-list", "outside-block"],
+  );
+
+  expect(prepareRegistryEntry(entry, govbbFormEditor).blocks).toHaveLength(2);
+});
+
+// The text check skips only what reads an external id, through an operation too (#200)
+const textComparison = (
+  left: Expression,
+  right: Expression = "x",
+  blocks: Parameters<typeof fragment>[0] = [],
+) =>
+  fragment(
+    [
+      ...blocks,
+      content({ id: "summary", kind: "paragraph", content: "Summary" }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "text",
+            when: { op: "contains", left, right },
+            actions: [{ type: "setVisible", targets: ["summary"], value: true }],
+          },
+        ],
+      }),
+    ],
+    ["outside", "outside-value"],
+  );
+
+test("a text comparison over an operation on an external read registers (#200)", () => {
+  for (const read of [
+    { answer: "outside", scope: "form" },
+    { value: "outside-value", scope: "form" },
+  ] as const)
+    expect(
+      prepareRegistryEntry(textComparison({ op: "coalesce", args: [read, ""] }), govbbFormEditor)
+        .blocks,
+    ).toHaveLength(2);
+});
+
+test("a text comparison over a local number is refused (#200)", () => {
+  const entry = textComparison({ answer: "count" }, 5, [
+    question({ id: "count", key: "count", kind: "number", label: "Count" }),
+  ]);
+
+  expect(() => prepareRegistryEntry(entry, govbbFormEditor)).toThrow(
+    "Text comparisons require text operands",
+  );
+});
+
+test("a block placed under a declared external block passes registry validation (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "note",
+        kind: "paragraph",
+        content: "Note",
+        layout: { under: { block: "outside-block" } },
+      }),
+    ],
+    ["outside-block"],
+  );
+
+  expect(() => validateRegistryEntry(entry, govbbFormEditor)).not.toThrow();
+  expect(() =>
+    validateRegistryEntry({ ...entry, externalReferences: ["outside"] }, govbbFormEditor),
+  ).toThrow(`"outside-block" names no question or content block`);
 });
 
 test("page entries insert at page boundaries and permit matching submitted keys in separate repeat scopes", () => {
