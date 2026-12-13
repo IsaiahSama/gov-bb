@@ -6,8 +6,10 @@ import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
  * runs them before it loads one (`parseV2Definition`): the v2 schema, whose
  * refinements reject an id used twice in the form (ADR 0020), an `id` equal
  * to the file name, and the definition validator against the v2 registry
- * (#90). Pure, so editor_v2's save can run the same checks (ADR 0142). The
- * v2 field and processor guards (#94, #95) each join the returned list.
+ * (#90). All but `checkServable`: what the API serves changes as the v2 work
+ * lands, and a stored definition may get ahead of it. Pure, so editor_v2's
+ * save can run the same checks (ADR 0142). The v2 field and processor guards
+ * (#94, #95) each join the returned list.
  *
  * Canonical serialization is the script's, shared with v1: `serializeRecipe`
  * picks the v2 schema's key order.

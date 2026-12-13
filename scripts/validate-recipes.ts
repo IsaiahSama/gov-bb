@@ -26,11 +26,11 @@ import { checkV2Definition } from "./v2-definition-guards";
 // builder's publish flow all point at. Resolve from this file's location (not
 // process.cwd()) so the always-run CI job and the jest spec agree regardless of
 // where they're invoked. The old `process.cwd()/recipes` resolved to nothing,
-// so this guard was a silent no-op (the hole behind #504).
-const RECIPES_ROOT = path.resolve(
-  __dirname,
-  "../apps/api/src/forms/form-definitions/recipes",
-);
+// so this guard was a silent no-op (the hole behind #504). `RECIPES_ROOT` in
+// the environment points it at another folder, for the spec that runs it.
+const RECIPES_ROOT =
+  process.env.RECIPES_ROOT ??
+  path.resolve(__dirname, "../apps/api/src/forms/form-definitions/recipes");
 
 // `--write` normalizes files in place instead of only reporting them, so a
 // hand edit or a /form-design session can canonicalize its own recipe in the
