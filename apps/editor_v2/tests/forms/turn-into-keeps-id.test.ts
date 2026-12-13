@@ -1775,3 +1775,47 @@ test("a reference to no question is reported beside a refused question (#376)", 
     }),
   ]);
 });
+
+type Target = string | { list: string; item: string };
+
+/** `form()` with the email's hint as `hint`, and its rule hiding `target` only. */
+function hidingHint(hint: object[], target: Target) {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { hint });
+  Object.assign(definition.logic![0]!.actions[0]!, { targets: [target] });
+
+  return definition;
+}
+
+const emailHint = [{ id: "email-hint", type: "content", kind: "paragraph", content: "We reply" }];
+
+// A hint block left out with its question isn't reported again by the rule that hides it (#376)
+test.each<[string, object[], Target, Change, unknown[]]>([
+  [
+    "a refused question's hint block",
+    emailHint,
+    "email-hint",
+    () => label("email").remove(),
+    [expect.objectContaining({ blockId: "email-hint", message: movedHint("block") })],
+  ],
+  [
+    "a refused question's hint list item",
+    [list("e-l", ["x", "y"])],
+    { list: "e-l", item: "y" },
+    () => label("email").remove(),
+    [expect.objectContaining({ blockId: "e-l", message: movedHint("list") })],
+  ],
+  [
+    "the hint block of a question that has gone",
+    emailHint,
+    "email-hint",
+    () => input("email").remove(),
+    [noAnswer(), expect.objectContaining({ blockId: "email-hint", message: goneHint("block") })],
+  ],
+])("a rule hiding %s isn't reported as well (#376)", (_, hint, target, change, diagnostics) => {
+  const definition = hidingHint(hint, target);
+
+  expect(turned([], definition).diagnostics).toEqual([]);
+  expect(turned(change, definition).diagnostics).toEqual(diagnostics);
+});

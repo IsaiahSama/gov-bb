@@ -13,6 +13,7 @@ import {
   type NativeValidationResult,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
+import { v2 } from "../forms/formats/native/schema/engine";
 
 /**
  * Export reads the owning editor without normalizing or allocating identities. A message nobody wrote is worded from
@@ -39,17 +40,18 @@ export function lexicalToFormSchema(
 
         if (!diagnostics.length) return validated;
 
-        // A question export refused is left out, so what names it isn't reported as well: the author sees why once (#376)
-        const kept = new Set(schema.steps.flatMap((step) => step.elements.map(({ id }) => id))),
-          refused = new Set<unknown>(
-            $getRoot()
-              .getChildren()
-              .flatMap((node) => {
-                const id = $native(node).question?.id;
+        // A question export refused is left out, and its hint's blocks with it, as is the hint of a question that has
+        // gone: what names them isn't reported as well, so the author sees why once (#376)
+        const kept = new Set(schema.steps.flatMap((step) => step.elements.map(v2.effectiveId))),
+          refused = new Set<unknown>();
 
-                return id && !kept.has(id) ? [id] : [];
-              }),
-          );
+        for (const node of $getRoot().getChildren()) {
+          const { question, hintOwner, content } = $native(node);
+
+          if (question && !kept.has(question.id)) refused.add(question.id);
+
+          if (hintOwner && content && !kept.has(hintOwner)) refused.add(content.id);
+        }
 
         return {
           status: "blocked",
