@@ -37,7 +37,11 @@ import { idSchema, keySchema } from "./ids";
  *
  * Expression ops. Numbers in, a number out, unless said otherwise.
  * - add, subtract, multiply, divide, min, max: two or more arguments, left to
- *   right. Dividing by zero is invalid.
+ *   right. Dividing by zero is invalid. A result that isn't a whole number
+ *   is kept to 12 significant digits, which strips float noise: 5360 ×
+ *   0.1725 is 924.6, not 924.5999999999999, wherever it goes, so a submitted
+ *   calculated value and toText never carry noise (#156). This sets no
+ *   precision: use round for cents. Cents are exact below 10 billion.
  * - round: the nearest multiple of `increment`, halves rounding up.
  * - coalesce: the first argument, or the second when the first is missing.
  * - concat: two or more strings joined. toText: its argument as a string.

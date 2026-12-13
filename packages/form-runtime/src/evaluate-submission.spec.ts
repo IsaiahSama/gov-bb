@@ -785,7 +785,7 @@ describe("evaluateSubmission on a small form", () => {
         ],
       }),
       calculated: [
-        // Unscoped, by key. Not rounded (#156): 0.1 × 3 is 0.30000000000000004.
+        // Unscoped, by key. 0.1 × 3 is 0.30000000000000004 in floats (#156).
         {
           id: "total",
           key: "total-fee",
@@ -846,7 +846,7 @@ describe("evaluateSubmission on a small form", () => {
       fees: { base: 0.1 },
       "crew-key": [{ days: 2, shown: "yes" }, { shown: "no" }],
       _calculated: {
-        "total-fee": 0.30000000000000004,
+        "total-fee": 0.3,
         "crew-key": [{ fee: 20, flat: 5 }, { flat: 5 }],
       },
     });

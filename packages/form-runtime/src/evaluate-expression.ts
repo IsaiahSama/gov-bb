@@ -127,7 +127,14 @@ const ARITHMETIC = {
 const numbers = (args: Value[]): args is number[] =>
   args.every((arg) => typeof arg === "number");
 
-const finite = (result: number) => (Number.isFinite(result) ? result : Invalid);
+// 12 significant digits strip float noise (#156): 5360 × 0.1725 is
+// 924.5999999999999. Whole numbers are kept as they are.
+const finite = (result: number) =>
+  !Number.isFinite(result)
+    ? Invalid
+    : Number.isInteger(result)
+      ? result
+      : Number(result.toPrecision(12));
 
 const resolvers = (
   id: string,

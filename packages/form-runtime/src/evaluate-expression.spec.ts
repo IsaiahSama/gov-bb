@@ -107,6 +107,20 @@ describe("arithmetic", () => {
     expect(op("multiply", 1e308, 10)).toBe(Invalid);
   });
 
+  it("strips float noise to 12 significant digits, without rounding (#156)", () => {
+    // nis.json's `stronger`: 5360 × 0.1725 is 924.5999999999999 in floats.
+    const stronger = { op: "multiply", args: [5360, 0.1725] };
+    expect(run(stronger)).toBe(924.6);
+    expect(run({ op: "toText", args: [stronger] })).toBe("924.6");
+    expect(op("divide", 0.3, 0.1)).toBe(3);
+    expect(op("add", 0.1, 0.2)).toBe(0.3);
+    // Clean values, whole numbers and cents up to BBD 10 billion are kept.
+    expect(op("divide", 2, 3)).toBe(0.666666666667);
+    expect(op("multiply", 1e15, 1)).toBe(1e15);
+    expect(op("add", 1234567890123456, 1)).toBe(1234567890123457);
+    expect(op("add", 9999999999.98, 0.01)).toBe(9999999999.99);
+  });
+
   it.each(["add", "subtract", "multiply", "divide", "min", "max"])(
     "%s takes numbers only: a numeric string or a date is Invalid (#7)",
     (name) => {
