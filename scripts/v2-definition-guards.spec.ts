@@ -92,8 +92,134 @@ describe("checkV2Definition", () => {
         where,
       ),
     ).toEqual([
-      'recipes/a-form.json: unknown-component at steps.0.elements.0.ref: The registry has no "components/nope"',
+      'recipes/a-form.json: unknown-component at steps.0.elements.0.ref (you.nope): The registry has no "components/nope"',
     ]);
+  });
+
+  // v1's field guards on v2 (#94). The file, override-key and ref guards
+  // are validateDefinition's; these prove the script reports them.
+  it("fails a file question with no fileTypes rule, naming its page and question", () => {
+    expect(
+      checkV2Definition(
+        form([
+          page("you", [text("name")]),
+          page("docs", [
+            text("name-2"),
+            { type: "question", id: "upload", kind: "file", label: "Upload" },
+          ]),
+        ]),
+        "a-form",
+        where,
+      ),
+    ).toEqual([
+      "recipes/a-form.json: file-types-missing at steps.1.elements.1 (docs.upload): A file question says which types it takes: give it a fileTypes rule",
+    ]);
+  });
+
+  it("fails an unknown override key", () => {
+    const [error] = checkV2Definition(
+      form([
+        page("you", [
+          {
+            type: "question",
+            ref: "components/first-name",
+            overrides: { fieldId: "given-name" },
+          },
+        ]),
+      ]),
+      "a-form",
+      where,
+    );
+    expect(error).toMatch(/schema validation failed/);
+    expect(error).toContain('Unrecognized key: \\"fieldId\\"');
+  });
+
+  describe("required messages", () => {
+    const required = (id: string, message: unknown, value = true) => ({
+      ...text(id),
+      required: { value, message },
+    });
+    const check = (...pages: unknown[]) =>
+      checkV2Definition(form(pages), "a-form", where);
+
+    it("passes specific messages, a component's own, and a duplicate across pages", () => {
+      expect(
+        check(
+          page("you", [
+            required("name", "Enter your name"),
+            { type: "question", ref: "components/first-name" },
+            required("nickname", "This field is required", false),
+            required("age", ["Enter the age of ", { answer: "name" }]),
+          ]),
+          page("them", [required("their-name", "Enter your name")]),
+        ),
+      ).toEqual([]);
+    });
+
+    it("fails a blank message", () => {
+      expect(check(page("you", [required("name", "  ")]))).toEqual([
+        "recipes/a-form.json: you.name has a blank required.message, so the applicant sees an error with no text — add a message naming what to enter",
+      ]);
+    });
+
+    it("fails a generic message, inline or set on a ref", () => {
+      expect(
+        check(
+          page("you", [
+            required("name", [{ text: "Select an option." }]),
+            {
+              type: "question",
+              ref: "components/first-name",
+              overrides: { required: { message: "This field is required" } },
+            },
+          ]),
+        ),
+      ).toEqual([
+        'recipes/a-form.json: you.name uses the generic "Select an option." as its required.message — replace it with a message naming the question',
+        'recipes/a-form.json: you.first-name (components/first-name) uses the generic "This field is required" as its required.message — replace it with a message naming the question',
+      ]);
+    });
+
+    // first-name's message is its component's own, so it counts only once
+    // the ref is merged.
+    it("fails two required questions on one page with the same message, after overrides", () => {
+      expect(
+        check(
+          page("you", [
+            { type: "question", ref: "components/first-name" },
+            {
+              type: "question",
+              ref: "components/last-name",
+              overrides: { required: { message: "first name is required." } },
+            },
+          ]),
+        ),
+      ).toEqual([
+        'recipes/a-form.json: page you — first-name and last-name both use "First name is required" as required.message, so the error summary shows identical links; give each a message naming its question',
+      ]);
+    });
+
+    // A missing message is the schema's (validation.spec.ts, "v2
+    // requiredRuleSchema"), and on a ref the merge's.
+    it("fails a required question with no message", () => {
+      const [inline] = check(
+        page("you", [{ ...text("name"), required: { value: true } }]),
+      );
+      expect(inline).toMatch(/schema validation failed/);
+      expect(
+        check(
+          page("you", [
+            {
+              type: "question",
+              ref: "components/town",
+              overrides: { required: { value: true } },
+            },
+          ]),
+        ),
+      ).toEqual([
+        "recipes/a-form.json: invalid-override at steps.0.elements.0.overrides.required.message (you.town): Invalid input",
+      ]);
+    });
   });
 });
 
