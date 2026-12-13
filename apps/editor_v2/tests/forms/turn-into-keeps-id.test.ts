@@ -33,6 +33,7 @@ import {
   $turnInto,
 } from "../../src/forms/canvas/form-nodes";
 import { $describe } from "../../src/forms/canvas/form-gutter";
+import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import { strayLabel } from "../../src/forms/formats/native/native-bindings";
 import {
   $blockZone,
@@ -2669,6 +2670,8 @@ test.each(Array.from({ length: 10 }, (_, index) => index + 1))(
 
     expect(exported.diagnostics).toEqual([]);
     expect(savedTwice(exported.schema)).toEqual([]);
+    // Saved, as content or in a hint, and only once
+    expect(JSON.stringify(elements(exported.schema)).split('"After"')).toHaveLength(2);
   },
 );
 
@@ -2736,6 +2739,23 @@ test.each<[string, Change[]]>([
   expect(problems).toEqual({ After: namedInHint });
   expect(refused).toEqual([namedInHint]);
   expect(named).toEqual(["after"]);
+});
+
+// The show or hide picker doesn't offer a block in a hint, which a rule can't name
+test("a paragraph dragged into a question's hint isn't a block a rule can show or hide (#390)", () => {
+  const offered: unknown[][] = [];
+
+  turned(
+    [
+      () => offered.push($nativeTargets().visibility.map(({ target }) => target)),
+      () => $dropBlocks(after(), $blockZone(label("bare"))),
+      () => offered.push($nativeTargets().visibility.map(({ target }) => target)),
+    ],
+    neighbours(),
+  );
+
+  expect(offered[0]).toContain("after");
+  expect(offered[1]).not.toContain("after");
 });
 
 test("a paragraph a rule names, moved through a choice's hint and out, is saved as it was (#390)", () => {

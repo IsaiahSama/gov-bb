@@ -30,10 +30,13 @@ import {
   $takenFieldIds,
 } from "../../src/forms/formats/native/native-copy";
 import {
+  $blockZone,
+  $dropBlocks,
   $duplicateBlocks,
   $duplicateQuestion,
   $removeBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
+import { $describe } from "../../src/forms/canvas/form-gutter";
 import { $setDepth } from "../../src/forms/canvas/block-state";
 import {
   nativePlacementOrder,
@@ -837,6 +840,33 @@ test("a label left without an answer among the statements keeps its id and is re
       }),
     ]);
     expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+const inHint =
+  "This statement has moved into its question's hint, where the submission email can't list it. Undo your change.";
+
+// In its checkbox's hint a statement is the hint's text, with no id the email can list it by: refused by name rather
+// than saved where the email loses it, and refused once, not as a stray statement too (#390)
+test("a statement dragged onto its checkbox's label is refused by name, and its menu says why (#390)", () => {
+  const editor = open();
+
+  try {
+    edit(editor, () =>
+      $dropBlocks(lines(statements)[0]!, $blockZone(label("parent-guardian-confirmed"))),
+    );
+
+    expect(
+      lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).diagnostics,
+    ).toEqual([expect.objectContaining({ blockId: statements, message: inHint })]);
+    expect(refused(editor)).toEqual([]);
+    expect(
+      editor.getEditorState().read(() => $describe(lines(statements)[0]!.getKey())!.menu.problem, {
+        editor,
+      }),
+    ).toBe(inHint);
   } finally {
     editor.dispose();
   }

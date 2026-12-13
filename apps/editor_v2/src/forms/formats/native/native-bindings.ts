@@ -219,8 +219,9 @@ export function misplacedReason(holder: string | undefined, { content, part }: N
 }
 
 /**
- * Why export refuses a block moved into a question's text hint while a rule still names it (#390). In the hint it is
- * that hint's text, with no id of its own, so the rule would name nothing. The block menu asks too, so it says the same.
+ * Why export refuses a block moved into a question's text hint while a rule, or a statement's email, still names it
+ * (#390). In the hint it is that hint's text, with no id of its own, so nothing can name it. The block menu asks too, so
+ * it says the same.
  */
 export function hintNamed<T>(nodes: readonly T[], node: T, native: (node: T) => NativeNodeData) {
   const { part, content } = native(node);
@@ -240,6 +241,10 @@ export function hintNamed<T>(nodes: readonly T[], node: T, native: (node: T) => 
 
   if (named)
     return `This ${blockNames.get(content.kind) ?? "block"} has moved into its question's hint, but a rule still names it. Undo your change, or change the rule.`;
+
+  // A statement is named by its id too, in the email of the question it's for (#294, #353)
+  if (statementOf(content.id))
+    return "This statement has moved into its question's hint, where the submission email can't list it. Undo your change.";
 }
 
 const properties = (type: string, property?: string, value?: string) => ({
@@ -1450,11 +1455,12 @@ export function nativeStatementDiagnostics(state: SerializedEditorState): Native
     return page;
   });
 
-  return natives.flatMap(({ container, content }, index) => {
+  return natives.flatMap(({ container, content, part }, index) => {
     const id = content?.id;
 
-    // A list's lines share its id; a held block is in its holder's text
-    if (!id || container || seen.has(id) || content?.kind === "question-label") return [];
+    // A list's lines share its id; a held block is in its holder's text; a hint's line is refused as that (#390)
+    if (!id || container || part === "hint" || seen.has(id) || content?.kind === "question-label")
+      return [];
     seen.add(id);
 
     const at = runs[index],
