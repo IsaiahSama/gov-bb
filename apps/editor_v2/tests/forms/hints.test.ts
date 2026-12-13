@@ -19,6 +19,7 @@ import {
   $ensureBlockIds,
   $ensureQuestionFields,
   $hintBlocks,
+  $turnInto,
 } from "../../src/forms/canvas/form-nodes";
 import { $createInputNode, $createOptionNode } from "../../src/forms/canvas/answer-nodes";
 import { $depth, $setDepth, $setSettings, $settings } from "../../src/forms/canvas/block-state";
@@ -121,3 +122,23 @@ test("the menu header follows the visible question label while preserving a save
     { discrete: true },
   );
 });
+
+// A list or callout between a label and an input that no question owns yet isn't a hint: they split, from either end (#341)
+test.each(["bullet", "warning"])(
+  "a %s between an unbound label and input splits the question (#341)",
+  (kind) => {
+    const editor = makeEditor();
+    editor.update(
+      () => {
+        const label = $createQuestionNode().append($createTextNode("Name"));
+        const line = $createParagraphNode().append($createTextNode("Not a hint"));
+        const answer = $createInputNode();
+        $getRoot().append($createFormTitleNode(), label, line, answer);
+        $turnInto(line, kind);
+        expect($blockGroup(label).map((n) => n.getKey())).toEqual([label.getKey()]);
+        expect($blockGroup(answer).map((n) => n.getKey())).toEqual([answer.getKey()]);
+      },
+      { discrete: true },
+    );
+  },
+);
