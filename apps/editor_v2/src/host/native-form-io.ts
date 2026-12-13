@@ -305,8 +305,8 @@ export function $refusedBlockName({ blockId }: NativeDiagnostic) {
     kind = $blockKind(node);
 
   if (!text) return kindNames.get(kind) ?? kindTitle(kind);
-  // At the last word that fits
+  // At the last word that fits, unless that leaves too little of the text
   const cut = text.slice(0, 41).lastIndexOf(" ");
 
-  return `“${text.length > 40 ? `${text.slice(0, cut > 0 ? cut : 40).trimEnd()}…` : text}”`;
+  return `“${text.length > 40 ? `${text.slice(0, cut >= 20 ? cut : 40).trimEnd()}…` : text}”`;
 }

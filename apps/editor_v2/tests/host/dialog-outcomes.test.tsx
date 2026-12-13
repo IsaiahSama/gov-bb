@@ -166,6 +166,13 @@ test("an opened v1 recipe says it was converted, and names the ids that changed 
   );
 });
 
+/** Texts longer than a refusal shows, by block id. */
+const excerpts = {
+  "one-word": "x".repeat(50),
+  "forty-then-more": "Bring the papers you got from the office more",
+  "short-first-word": `I ${"x".repeat(50)}`,
+};
+
 /** A form whose download refuses `intro`: it sits among the tick's statements, but isn't one. */
 function refusedIntro(content: string) {
   const form: AnyFormDefinition = {
@@ -192,7 +199,15 @@ function refusedIntro(content: string) {
             config: { selection: "multiple", presentation: "checkboxes" },
             options: [{ id: "yes", label: "I confirm", value: "yes" }],
           },
-          // Below the tick, so not refused; it has no introduction
+          // Below the tick, so not refused
+          {
+            id: "bring",
+            type: "content",
+            kind: "list",
+            content: "Bring:",
+            config: { items: [{ id: "photo", content: "A photo" }] },
+          },
+          // It has no introduction
           {
             id: "steps",
             type: "content",
@@ -200,6 +215,12 @@ function refusedIntro(content: string) {
             content: "",
             config: { items: [{ id: "passport", content: "Your passport" }] },
           },
+          ...Object.entries(excerpts).map(([id, content]) => ({
+            id,
+            type: "content" as const,
+            kind: "paragraph" as const,
+            content,
+          })),
         ],
       },
     ],
@@ -265,6 +286,13 @@ test("a refusal finds its question, page or list by its label, title or first li
       "“Details”",
       "“I confirm that:”",
       "“Your passport”",
+    ]);
+
+    // Cut at the last whole word in 40 characters, or at 40 when that would leave too little
+    expect(Object.keys(excerpts).map(named)).toEqual([
+      `“${"x".repeat(40)}…”`,
+      "“Bring the papers you got from the office…”",
+      `“I ${"x".repeat(38)}…”`,
     ]);
 
     editor.update(
