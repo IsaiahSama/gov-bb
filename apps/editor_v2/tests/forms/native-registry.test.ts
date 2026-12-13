@@ -22,6 +22,7 @@ import {
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { question, content, option, rule } from "../../src/forms/form-registry/builders";
 import { validateFormDefinition } from "../../src/forms/formats/native/schema";
+import { validateRegistryEntry } from "../../src/forms/form-registry/validation";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
 import { demoForm, demoFormEntry } from "../../src/presets/form-registry/demo";
@@ -315,20 +316,29 @@ test("an entry with an external reference still gets the canvas's own checks (#2
   );
 });
 
-test("an external question, option, list item and block register when declared (#200)", () => {
+test("an external question, option, value, list item and block register when declared (#200)", () => {
   const entry = fragment(
     [
       content({
         id: "summary",
         kind: "paragraph",
-        content: [{ answer: "outside", scope: "form" }],
+        content: [
+          { answer: "outside", scope: "form" },
+          { value: "outside-value", scope: "form" },
+        ],
       }),
       rule({
         id: "logic",
         rules: [
           {
             id: "show",
-            when: { op: "selected", question: "outside", option: "yes", scope: "form" },
+            when: {
+              op: "all",
+              conditions: [
+                { op: "selected", question: "outside", option: "yes", scope: "form" },
+                { op: "contains", left: { answer: "outside-text", scope: "form" }, right: "x" },
+              ],
+            },
             actions: [
               {
                 type: "setVisible",
@@ -344,10 +354,29 @@ test("an external question, option, list item and block register when declared (
         ],
       }),
     ],
-    ["outside", "outside-list", "outside-block"],
+    ["outside", "outside-text", "outside-value", "outside-list", "outside-block"],
   );
 
   expect(prepareRegistryEntry(entry, govbbFormEditor).blocks).toHaveLength(2);
+});
+
+test("a block placed under a declared external block passes registry validation (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "note",
+        kind: "paragraph",
+        content: "Note",
+        layout: { under: { block: "outside-block" } },
+      }),
+    ],
+    ["outside-block"],
+  );
+
+  expect(() => validateRegistryEntry(entry, govbbFormEditor)).not.toThrow();
+  expect(() =>
+    validateRegistryEntry({ ...entry, externalReferences: ["outside"] }, govbbFormEditor),
+  ).toThrow(`"outside-block" names no question or content block`);
 });
 
 test("page entries insert at page boundaries and permit matching submitted keys in separate repeat scopes", () => {

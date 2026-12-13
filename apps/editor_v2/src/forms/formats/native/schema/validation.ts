@@ -614,7 +614,18 @@ function validateSemantics(
           blockId,
         );
 
-      if (["contains", "startsWith", "endsWith"].includes(condition.op) && left !== "string")
+      // A read of an id the form doesn't hold is a registry entry's external reference, typed on insertion (#200)
+      const external =
+        typeof condition.left === "object" &&
+        !("op" in condition.left) &&
+        !("context" in condition.left) &&
+        !entries.has("answer" in condition.left ? condition.left.answer : condition.left.value);
+
+      if (
+        ["contains", "startsWith", "endsWith"].includes(condition.op) &&
+        left !== "string" &&
+        !external
+      )
         issue("condition-type", "Text comparisons require text operands.", path, blockId);
     }
   };
