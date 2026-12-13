@@ -1,6 +1,7 @@
 import { $getNodeByKey, $setState, type NodeKey } from "lexical";
 import { $native, $setNative } from "../formats/native/native-state";
 import { $formBlocks, $settings, settingsState } from "../canvas/form-nodes";
+import { $setSettings } from "../canvas/block-state";
 import type {
   CalculatedBlock,
   Condition,
@@ -113,13 +114,91 @@ export function $nativeTargets(): NativeTargets {
   return targets;
 }
 
+/** Every target a Show rule names, by its JSON. Rules awaiting repair name none. */
+function $shownTargets() {
+  const shown = new Map<string, VisibilityTarget>();
+
+  for (const node of $formBlocks()) {
+    const rules = $native(node).logic?.rules;
+
+    for (const rule of Array.isArray(rules) ? rules : [])
+      for (const action of Array.isArray(rule?.actions) ? rule.actions : [])
+        if (action?.type === "setVisible" && action.value && Array.isArray(action.targets))
+          for (const target of action.targets) shown.set(JSON.stringify(target), target);
+  }
+
+  return shown;
+}
+
+/**
+ * What a Show rule shows starts hidden, and the rule shows it (#395): a question or option one names is hidden, as
+ * `$finishNativeFollowUp` hides a follow-up's, and one no Show rule names any more is shown again. The canvas can't
+ * tell one hidden before its rule from one hidden for it, so that one is shown again too. Other targets stay as they are.
+ */
+function $hideForRule(target: VisibilityTarget, hidden: boolean) {
+  const blocks = $formBlocks();
+
+  if (typeof target === "object" && "option" in target) {
+    const node = blocks.find(
+        (node) =>
+          $native(node).question?.id === target.question &&
+          $native(node).option?.id === target.option,
+      ),
+      { question, option } = node ? $native(node) : {};
+
+    if (!node || !option || (option.visible === false) === hidden) return;
+    const { visible: _, ...rest } = option;
+
+    $setNative(node, { option: hidden ? { ...rest, visible: false } : rest });
+    // An option of a hidden choice stays hidden with it
+    $setSettings(node, { hidden: hidden || question?.visible === false });
+
+    return;
+  }
+
+  const members = blocks.filter((node) => {
+      const { question, owner, hintOwner } = $native(node);
+
+      return question?.id === target || owner === target || hintOwner === target;
+    }),
+    asked = members.map((node) => $native(node).question).find(Boolean);
+
+  if (!asked || (asked.visible === false) === hidden) return;
+
+  for (const node of members) {
+    const { question, option, part, hintOwner } = $native(node);
+
+    if (question) {
+      const { visible: _, ...rest } = question;
+
+      $setNative(node, { question: hidden ? { ...rest, visible: false } : rest });
+    }
+
+    // Shown again, each block is as its own visibility has it
+    const own = option
+      ? option.visible
+      : asked.parts?.[part === "label" ? "label" : part === "hint" || hintOwner ? "hint" : "input"]
+          ?.visible;
+
+    $setSettings(node, { hidden: hidden || own === false });
+  }
+}
+
 /** Both the semantic payload and its widget projection change in the same editor transaction. */
 export function $setNativeWidget(nodeKey: NodeKey, block: LogicBlock | CalculatedBlock) {
   const node = $getNodeByKey(nodeKey);
 
   if (!node) return;
+  const before = $shownTargets();
+
   $setNative(node, block.type === "logic" ? { logic: block } : { calculated: block });
   $setState(node, settingsState, { ...$settings(node), native: block });
+
+  const after = $shownTargets();
+
+  for (const [key, target] of after) if (!before.has(key)) $hideForRule(target, true);
+
+  for (const [key, target] of before) if (!after.has(key)) $hideForRule(target, false);
 }
 
 export const expressionKinds = [
