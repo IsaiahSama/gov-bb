@@ -447,6 +447,108 @@ test("warning text and its further paragraph in a details save unchanged, and as
   });
 });
 
+// Into or out of a list a block takes a new id (#291), and keeps its container: it stays held, or is refused (#356)
+test.each([0, 1])("the show/hide's held block %i turned into a list stays held (#356)", (at) => {
+  const exported = turned((block) => $turnInto(block(`d-${at + 1}`), "bullet")),
+    held: unknown[] = [
+      expect.objectContaining({ id: "d-1", kind: "paragraph" }),
+      expect.objectContaining({ id: "d-2", kind: "paragraph" }),
+    ];
+
+  held[at] = expect.objectContaining({
+    kind: "list",
+    config: {
+      ordered: false,
+      items: [{ id: expect.any(String), content: ["Held", "Also held"][at] }],
+    },
+  });
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "d")).toMatchObject({ config: { blocks: held } });
+  expect(elements(exported.schema)).toHaveLength(elements(form()).length);
+});
+
+test("a held list's last line turned into a paragraph stays held, after the list (#356)", () => {
+  const definition = form();
+
+  // SAFETY: form() builds d with a list of held blocks.
+  (element(definition, "d") as { config: { blocks: unknown[] } }).config.blocks.push({
+    id: "d-l",
+    type: "content",
+    kind: "list",
+    content: "",
+    config: {
+      ordered: false,
+      items: [
+        { id: "d-l-1", content: "Listed" },
+        { id: "d-l-2", content: "Unlisted" },
+      ],
+    },
+  });
+
+  const exported = turned(
+    () =>
+      $turnInto(
+        $getRoot()
+          .getChildren()
+          .findLast((n) => $native(n).owner === "d-l")!,
+        "paragraph",
+      ),
+    definition,
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "d")).toMatchObject({
+    config: {
+      blocks: [
+        expect.objectContaining({ id: "d-1" }),
+        expect.objectContaining({ id: "d-2" }),
+        expect.objectContaining({
+          id: "d-l",
+          config: { ordered: false, items: [{ id: "d-l-1", content: "Listed" }] },
+        }),
+        expect.objectContaining({ kind: "paragraph", content: "Unlisted" }),
+      ],
+    },
+  });
+  expect(elements(exported.schema)).toHaveLength(elements(form()).length);
+});
+
+test("a callout's further paragraph turned into a list, before another one, is refused by name (#356)", () => {
+  const exported = turned((block) => $turnInto(block("c-1"), "bullet"));
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      message:
+        "Inset and warning text hold only paragraphs. Move this list below the last paragraph.",
+    }),
+  ]);
+});
+
+test("a callout's last further paragraph turned into a list leaves the callout, as a heading does (#291, #356)", () => {
+  const exported = turned((block) => $turnInto(block("c-2"), "bullet"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "c")).toMatchObject({
+    config: { blocks: [expect.objectContaining({ id: "c-1" })] },
+  });
+  expect(elements(exported.schema)).toContainEqual(
+    expect.objectContaining({ kind: "list", layout: { under: { block: "c" } } }),
+  );
+});
+
+test.each([
+  ["c-1", "its further paragraph"],
+  ["c", "the warning text"],
+])(
+  "in a details, %s turned into a list (%s) is refused by name, not moved out of the details (#340, #356)",
+  (id) => {
+    const exported = turned((block) => $turnInto(block(id), "bullet"), inDetails());
+
+    expect(exported.schema).toBeNull();
+    expect(exported.diagnostics).toEqual([expect.objectContaining({ message: underHeld })]);
+  },
+);
+
 test.each(["h2", "warning"])(
   "the further paragraph of warning text in a details turned into %s is refused by name (#340)",
   (kind) => {

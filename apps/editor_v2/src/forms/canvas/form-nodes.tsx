@@ -948,6 +948,8 @@ export function $turnInto(node: LexicalNode, kind: string) {
       // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
       $setNative(next, { hintOwner, hintShape: "blocks" });
     else if (native.under) $setNative(next, { under: native.under });
+    // Where it takes a new id, a held block stays in its container, or is refused there by name (#356)
+    else if (native.container) $setNative(next, { container: native.container });
 
     block.replace(next, true);
 
