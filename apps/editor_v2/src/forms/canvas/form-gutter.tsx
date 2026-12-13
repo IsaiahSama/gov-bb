@@ -113,6 +113,7 @@ import {
   hintNamed,
   introParted,
   misplacedReason,
+  askedOnPage,
   strayLabel,
 } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
@@ -726,11 +727,13 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
         : (hintGone($getRoot().getChildren(), node, $native) ??
+          // Export refuses a question on a page that holds only content before it writes its hint
+          askedOnPage($getRoot().getChildren(), node, $native) ??
           hintMoved($getRoot().getChildren(), node, $native) ??
           hintLeft($getRoot().getChildren(), node, $native) ??
           misplacedReason(

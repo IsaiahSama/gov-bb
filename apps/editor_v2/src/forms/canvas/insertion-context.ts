@@ -19,10 +19,13 @@ export function $formInsertionContext(block: LexicalNode | null | undefined) {
   let page = block;
 
   while (page && !$isPageBreak(page) && !$isFormTitleNode(page)) page = page.getPreviousSibling();
-  const confirmation = !!page && $pageType(page) === "confirmation";
+
+  const type = page && $pageType(page),
+    confirmation = type === "confirmation",
+    asksNothing = type === "check-answers" || type === "result";
 
   if (!block || !($isQuestionNode(block) || $isParagraphNode(block)))
-    return { confirmation, answer: false };
+    return { confirmation, asksNothing, answer: false };
   const depth = $depth(block);
   let title: LexicalNode | null = block;
 
@@ -32,7 +35,7 @@ export function $formInsertionContext(block: LexicalNode | null | undefined) {
   const answer =
     $isQuestionNode(title) && $depth(title) === depth && !$blockGroup(title).some($isInput);
 
-  return { confirmation, answer };
+  return { confirmation, asksNothing, answer };
 }
 
 /** Field modules supply semantic roles; policy never needs their action IDs. */
@@ -50,6 +53,11 @@ export function $canInsertFormAction(
 
   if (context.confirmation)
     return role === "layout" && (kind === "page-break" || confirmationContentKinds.has(kind ?? ""));
+
+  // A Check your answers or result page asks nothing either, but holds any content, and rules and values, written
+  // for the whole form, can be placed there (#389)
+  if (context.asksNothing && (role === "question" || role === "answer" || role === "registry"))
+    return false;
 
   return role === "answer" ? context.answer : role === "question" ? !context.answer : true;
 }
