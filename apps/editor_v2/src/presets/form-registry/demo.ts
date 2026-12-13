@@ -3,15 +3,15 @@ import { content, question, option } from "../../forms/form-registry/builders";
 import type { AnyFormDefinition, QuestionBase } from "../../forms/formats/native/schema";
 import { componentQuestion } from "./questions";
 
-// No message: export words each from its question's label, “Enter event name”
-const required = { value: true, message: "" };
+// Each message is the one export words from its question's label. A blank one would be kept blank (#359).
+const required = (message: string) => ({ value: true, message });
 
 const field = (
   id: string,
   kind: string,
   label: string,
   extra: Partial<QuestionBase> = {},
-): QuestionBase => question({ id, kind, label, required, ...extra });
+): QuestionBase => question({ id, kind, label, ...extra });
 
 /** The fresh draft and complete-form registry entry share this native definition. */
 export const demoForm: AnyFormDefinition = {
@@ -57,8 +57,9 @@ export const demoForm: AnyFormDefinition = {
             ],
           },
         }),
-        field("event-name", "text", "Event name"),
+        field("event-name", "text", "Event name", { required: required("Enter event name") }),
         field("event-parish", "choice", "Which parish is the event in?", {
+          required: required("Answer “Which parish is the event in?”"),
           config: { selection: "single", presentation: "dropdown" },
           options: [
             option({ id: "christ-church", label: "Christ Church", value: "Christ Church" }),
@@ -66,6 +67,7 @@ export const demoForm: AnyFormDefinition = {
           ],
         }),
         field("event-date", "date", "Event date", {
+          required: required("Enter event date"),
           hint: "For example, 27 3 2026",
           validation: [
             {
@@ -104,6 +106,7 @@ export const demoForm: AnyFormDefinition = {
       title: "Road closure",
       elements: [
         field("close-road", "choice", "Do you need to close a road?", {
+          required: required("Answer “Do you need to close a road?”"),
           config: { selection: "single", presentation: "radio" },
           options: [
             option({ id: "yes", label: "Yes", value: "Yes" }),
@@ -111,6 +114,7 @@ export const demoForm: AnyFormDefinition = {
           ],
         }),
         field("closure-duration", "text", "How long will the road be closed?", {
+          required: required("Answer “How long will the road be closed?”"),
           visible: false,
           layout: { under: { question: "close-road", option: "yes" } },
         }),
@@ -127,12 +131,13 @@ export const demoForm: AnyFormDefinition = {
         }),
         // v2 asks a file question to say which types it takes (#90)
         field("site-plan", "file", "Upload a site plan", {
+          required: required("Upload upload a site plan"),
           validation: [
             {
               id: "fileTypes",
               type: "fileTypes",
               value: ["application/pdf", "image/jpeg", "image/png"],
-              message: "",
+              message: "The file must be a .pdf, .jpg or .png",
             },
           ],
         }),
@@ -149,9 +154,14 @@ export const demoForm: AnyFormDefinition = {
         addLabel: "Add another sound system",
       },
       elements: [
-        field("sound-type", "text", "Type of sound system"),
-        field("speakers", "number", "Number of speakers"),
+        field("sound-type", "text", "Type of sound system", {
+          required: required("Enter type of sound system"),
+        }),
+        field("speakers", "number", "Number of speakers", {
+          required: required("Enter number of speakers"),
+        }),
         field("speaker-brand", "text", "Speaker brand", {
+          required: required("Enter speaker brand"),
           repeat: { min: 1, max: 4, addLabel: "Add another speaker brand" },
         }),
       ],
@@ -169,8 +179,8 @@ export const demoForm: AnyFormDefinition = {
       title: "Declaration",
       elements: [
         field("declaration-confirmation", "choice", "Declaration", {
-          config: { selection: "multiple", presentation: "checkboxes" },
           required: { value: true, message: "You must confirm the declaration to continue" },
+          config: { selection: "multiple", presentation: "checkboxes" },
           options: [
             option({
               id: "confirm",

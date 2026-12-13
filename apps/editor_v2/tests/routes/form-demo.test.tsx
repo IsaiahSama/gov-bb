@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { nativeSemanticEqual } from "../../src/forms";
 import { demoForm } from "../../src/presets/demo";
 import { Route } from "../../src/routes/form-demo";
-import { withDefaultMessages } from "../helpers/native-form";
 
 const rect = new DOMRect(0, 0, 600, 40);
 
@@ -69,8 +68,8 @@ test("the demo page opens the demo form, and Export gives its definition", async
   await act(async () => root.render(<Page />));
   await act(async () => button("Export").click());
 
-  // The demo stores no error messages; export words each from its question's label
-  expect(nativeSemanticEqual(JSON.parse(box().value), withDefaultMessages(demoForm))).toBe(true);
+  // The demo's messages are the ones export words from its labels, so it exports as written (#359)
+  expect(nativeSemanticEqual(JSON.parse(box().value), demoForm)).toBe(true);
   expect(diagnostics()).toBe("");
 
   await paste("{ not a form");

@@ -635,6 +635,6 @@ test("only a kept blank message notes why it is empty: not a default, the author
     ["required", undefined],
     ["minimum", undefined],
     ["maximum", undefined],
-    ["integer", "Empty, as the v1 form has it"],
+    ["integer", "Empty, as the opened file has it"],
   ]);
 });

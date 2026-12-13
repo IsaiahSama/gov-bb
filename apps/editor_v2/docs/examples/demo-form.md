@@ -34,13 +34,16 @@ You will need\:
 - a site plan if you need to close a road
 
 ::text[Event name]{#event-name fieldId="event-name" required}
+::error{rule="required" message="Enter event name"}
 
 ::dropdown[Which parish is the event in?]{#event-parish fieldId="event-parish" required}
+::error{rule="required" message="Answer “Which parish is the event in?”"}
 - :option[Christ Church]{#christ-church optionValue="Christ Church"}
 - :option[Saint Michael]{#saint-michael optionValue="Saint Michael"}
 
 ::date[Event date]{#event-date fieldId="event-date" required relativeDate="futureOrToday"}
 ::hint[For example, 27 3 2026]
+::error{rule="required" message="Enter event date"}
 ::error{rule="dateAfter" message="Enter today or a future date"}
 
 ::text[National Identification (ID) number]{#national-id-number fieldId="national-id-number" required width="medium" mask="999999-9999" pattern="^\\d{6}-\\d{4}$"}
@@ -66,9 +69,11 @@ If you don’t have a National ID number, you can use your passport number inste
 ::page{#page-break pageId="road-closure"}
 
 ::multiple-choice[Do you need to close a road?]{#close-road fieldId="close-road" required}
+::error{rule="required" message="Answer “Do you need to close a road?”"}
 - :option[Yes]{#yes optionValue="Yes"}
 
   ::text[How long will the road be closed?]{#closure-duration fieldId="closure-duration" required hidden}
+  ::error{rule="required" message="Answer “How long will the road be closed?”"}
 
   ::block{#apply-at-least-14-days-before-the-event-if-you-need-to-close}
   ::warning[Apply at least 14 days before the event if you need to close a road.]
@@ -79,6 +84,8 @@ If you don’t have a National ID number, you can use your passport number inste
 ::error{rule="required" message="Enter the roads"}
 
 ::file-upload[Upload a site plan]{#site-plan fieldId="site-plan" required}
+::error{rule="required" message="Upload upload a site plan"}
+::error{rule="fileTypes" message="The file must be a .pdf, .jpg or .png"}
 
 :::logic{#conditional-logic}
 ```json
@@ -118,10 +125,13 @@ If you don’t have a National ID number, you can use your passport number inste
 ::page{#page-break-2 pageId="sound-systems"}
 
 ::text[Type of sound system]{#sound-type fieldId="sound-type" required}
+::error{rule="required" message="Enter type of sound system"}
 
 ::number[Number of speakers]{#speakers fieldId="speakers" required}
+::error{rule="required" message="Enter number of speakers"}
 
 ::text[Speaker brand]{#speaker-brand fieldId="speaker-brand" required}
+::error{rule="required" message="Enter speaker brand"}
 
 ---
 
@@ -366,7 +376,7 @@ We will email you within 5 working days.
               "kind": "text",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Enter event name"
               },
               "type": "question"
             },
@@ -408,7 +418,7 @@ We will email you within 5 working days.
               "kind": "date",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Enter event date"
               },
               "validation": [
                 {
@@ -538,7 +548,7 @@ We will email you within 5 working days.
               "kind": "text",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Answer “How long will the road be closed?”"
               },
               "visible": false,
               "layout": {
@@ -624,7 +634,7 @@ We will email you within 5 working days.
               "kind": "file",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Upload upload a site plan"
               },
               "validation": [
                 {
@@ -635,7 +645,7 @@ We will email you within 5 working days.
                     "image/jpeg",
                     "image/png"
                   ],
-                  "message": ""
+                  "message": "The file must be a .pdf, .jpg or .png"
                 }
               ],
               "type": "question"
@@ -666,7 +676,7 @@ We will email you within 5 working days.
               "kind": "text",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Enter type of sound system"
               },
               "type": "question"
             },
@@ -696,7 +706,7 @@ We will email you within 5 working days.
               "kind": "number",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Enter number of speakers"
               },
               "type": "question"
             },
@@ -733,7 +743,7 @@ We will email you within 5 working days.
               "kind": "text",
               "required": {
                 "value": true,
-                "message": ""
+                "message": "Enter speaker brand"
               },
               "repeat": {
                 "min": 1,
@@ -852,7 +862,7 @@ We will email you within 5 working days.
             "kind": "choice",
             "required": {
               "value": true,
-              "message": ""
+              "message": "Answer “Which parish is the event in?”"
             },
             "config": {
               "selection": "single",
@@ -878,7 +888,7 @@ We will email you within 5 working days.
             "kind": "choice",
             "required": {
               "value": true,
-              "message": ""
+              "message": "Answer “Which parish is the event in?”"
             },
             "config": {
               "selection": "single",
@@ -975,7 +985,7 @@ We will email you within 5 working days.
             "kind": "choice",
             "required": {
               "value": true,
-              "message": ""
+              "message": "Answer “Do you need to close a road?”"
             },
             "config": {
               "selection": "single",
@@ -1001,7 +1011,7 @@ We will email you within 5 working days.
             "kind": "choice",
             "required": {
               "value": true,
-              "message": ""
+              "message": "Answer “Do you need to close a road?”"
             },
             "config": {
               "selection": "single",

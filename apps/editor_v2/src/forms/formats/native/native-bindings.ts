@@ -1217,9 +1217,10 @@ const labelText = (text: RichText): string =>
         .join("");
 
 /**
- * A converted recipe as the canvas opens it. Its messages are v1's own, so one that reads as none written, such as
- * `error: ""` (#346), is kept as one rich-text part: the canvas holds it as written, and export writes it back as it
- * was ($withDefaultMessages). A v2 file's blank message is still none, worded from the label.
+ * An opened form, a v1 recipe's conversion or a v2 file, as the canvas holds it. Its messages were written, so one
+ * that reads as none written, such as `error: ""` (#346, #359), is kept as one rich-text part: the canvas holds it as
+ * written, and export writes it back as it was ($withDefaultMessages). An optional question's required message is
+ * shown nowhere, so it stays none: made required, the question's message is worded from its label.
  */
 export function nativeKeptMessages(form: AnyFormDefinition): AnyFormDefinition {
   const next = structuredClone(form);
@@ -1229,7 +1230,10 @@ export function nativeKeptMessages(form: AnyFormDefinition): AnyFormDefinition {
       if (element.type !== "question") continue;
       const asked = "ref" in element ? element.overrides : element;
 
-      for (const held of [asked?.required, ...Object.values(asked?.validation ?? {})])
+      for (const held of [
+        asked?.required?.value && asked.required,
+        ...Object.values(asked?.validation ?? {}),
+      ])
         // oxlint-disable-next-line anti-slop/no-runtime-typeof -- A message is the contract's RichText: a string or a list of parts.
         if (held && typeof held.message === "string" && !isAuthoredMessage(held.message))
           held.message = [held.message];

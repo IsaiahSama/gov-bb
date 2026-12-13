@@ -387,7 +387,7 @@ test("a v1 message that is empty stays empty through the canvas, and the menu sh
       message: "",
       pinned: true,
       fixed: undefined,
-      note: "Empty, as the v1 form has it",
+      note: "Empty, as the opened file has it",
     };
 
     expect(
@@ -442,6 +442,53 @@ test("a ref's empty v1 messages stay empty through the canvas (#346)", () => {
     overrides: { required: { message: "" } },
   });
   expect(equal).toBe(true);
+});
+
+test("a recipe's empty messages stay empty when its export is opened again as a v2 file (#359)", () => {
+  const blank = structuredClone(recipe);
+
+  // Patrons, an inline question, and the vendor list, a ref: each of their messages is empty
+  for (const element of [blank.steps[2].elements[12], blank.steps[5].elements[0]])
+    for (const rule of Object.values<{ error: string }>(element.overrides.validations))
+      rule.error = "";
+
+  const converted = convertRecipe(blank).definition,
+    // SAFETY: each question is found by its id
+    asked = (form: AnyFormDefinition, id: string) =>
+      form.steps.flatMap(({ elements }) => elements).find((e) => v2.effectiveId(e) === id)!;
+
+  expect(asked(converted, "num-patrons")).toMatchObject({
+    required: { value: true, message: "" },
+    validation: [{ type: "minimum", message: "" }],
+  });
+  expect(asked(converted, "vendor-list")).toMatchObject({
+    overrides: { required: { message: "" } },
+  });
+
+  // The file opened on the canvas and exported, in placement order
+  const reopen = (source: string) => {
+    const pending = open(source);
+
+    expect(pending.diagnostics).toEqual([]);
+
+    const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+    try {
+      return nativePlacementOrder(
+        lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor).schema!,
+      );
+    } finally {
+      editor.dispose();
+    }
+  };
+
+  // Opened as the recipe, then twice as the v2 file the canvas exported
+  const once = reopen(JSON.stringify(blank)),
+    twice = reopen(JSON.stringify(once)),
+    thrice = reopen(JSON.stringify(twice));
+
+  for (const exported of [once, twice, thrice])
+    expect(nativeSemanticEqual(exported, nativePlacementOrder(converted))).toBe(true);
 });
 
 test.each(["Enter an answer", "Enter a valid answer"])(

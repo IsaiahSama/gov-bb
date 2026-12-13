@@ -117,7 +117,7 @@ test("a kept empty message says why it is empty, as the field's description (#34
                 message: "",
                 default: "Enter first choice location in the correct format",
                 pinned: true,
-                note: "Empty, as the v1 form has it",
+                note: "Empty, as the opened file has it",
               },
             ]}
             onChange={vi.fn()}
@@ -135,7 +135,7 @@ test("a kept empty message says why it is empty, as the field's description (#34
   expect(field().value).toBe("");
   expect(field().readOnly).toBe(false);
   expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe(
-    "Empty, as the v1 form has it",
+    "Empty, as the opened file has it",
   );
 });
 
@@ -151,7 +151,7 @@ test("a field's error and its description are both read with it (#346)", async (
             pinned
             onChange={vi.fn()}
             validate={() => "Say what the format is"}
-            description="Empty, as the v1 form has it"
+            description="Empty, as the opened file has it"
             hasDefault
           />
         </Menu.Content>
@@ -164,5 +164,5 @@ test("a field's error and its description are both read with it (#346)", async (
       .getAttribute("aria-describedby")!
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent),
-  ).toEqual(["Say what the format is", "Empty, as the v1 form has it"]);
+  ).toEqual(["Say what the format is", "Empty, as the opened file has it"]);
 });

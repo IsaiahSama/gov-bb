@@ -3507,7 +3507,7 @@
                 "label": "Event name",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Enter event name"
                 },
                 "type": "question"
               },
@@ -3517,7 +3517,7 @@
                 "label": "Which parish is the event in?",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Answer “Which parish is the event in?”"
                 },
                 "config": {
                   "selection": "single",
@@ -3543,7 +3543,7 @@
                 "label": "Event date",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Enter event date"
                 },
                 "hint": "For example, 27 3 2026",
                 "validation": [
@@ -3638,7 +3638,7 @@
                 "label": "Do you need to close a road?",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Answer “Do you need to close a road?”"
                 },
                 "config": {
                   "selection": "single",
@@ -3664,7 +3664,7 @@
                 "label": "How long will the road be closed?",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Answer “How long will the road be closed?”"
                 },
                 "visible": false,
                 "layout": {
@@ -3707,7 +3707,7 @@
                 "label": "Upload a site plan",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Upload upload a site plan"
                 },
                 "validation": [
                   {
@@ -3718,7 +3718,7 @@
                       "image/jpeg",
                       "image/png"
                     ],
-                    "message": ""
+                    "message": "The file must be a .pdf, .jpg or .png"
                   }
                 ],
                 "type": "question"
@@ -3742,7 +3742,7 @@
                 "label": "Type of sound system",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Enter type of sound system"
                 },
                 "type": "question"
               },
@@ -3752,7 +3752,7 @@
                 "label": "Number of speakers",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Enter number of speakers"
                 },
                 "type": "question"
               },
@@ -3762,7 +3762,7 @@
                 "label": "Speaker brand",
                 "required": {
                   "value": true,
-                  "message": ""
+                  "message": "Enter speaker brand"
                 },
                 "repeat": {
                   "min": 1,
