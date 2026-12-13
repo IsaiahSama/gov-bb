@@ -467,21 +467,24 @@ function $runsOn(above: LexicalNode, line: LexicalNode) {
 /**
  * A list is one unbroken run of lines, as export writes it in one place (#362). Lines that another block parts from
  * the run above them, as Turn into or Enter leaves them, are a list of their own with a new id. Lines that run on
- * from another list's lines, numbered on from them on the canvas, join that list. A rule naming a list or its items,
- * and a list hidden until one shows it, still cover the same lines. An empty introduction parted from its lines goes,
- * leaving its place under a question to the block below it; export refuses one with text. One whose lines have all
- * gone is left for export, as before (#360).
+ * from another list's lines, numbered on from them on the canvas, join that list if the two are shown alike: both
+ * hidden or neither, and every rule naming both or neither. Otherwise they stay apart, as before. A rule naming a
+ * list or its items follows its lines. An empty introduction parted from its lines goes, leaving its place under a
+ * question to the block below it; export refuses one with text. One whose lines have all gone is left for export, as
+ * before (#360).
  */
 function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
-  // The list each item is in now, by the list it was in; the items each list has now
+  // The list each item is in now, by the list it was in
   const was = new Map<string, Map<string, string>>(),
-    now = new Map<string, Set<string>>(),
-    // The runs each list is made of now, each hidden or not as the list it came from was
-    runs = new Map<string, { hidden: boolean; lines: LexicalNode[] }[]>(),
     seen = new Set<string>(),
     listed = new Set(
       nodes.flatMap((node) =>
         $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+      ),
+    ),
+    named = nodes.flatMap((node) =>
+      ($native(node).logic?.rules ?? []).flatMap((rule) =>
+        rule.actions.flatMap((action) => (action.type === "setVisible" ? [action.targets] : [])),
       ),
     );
 
@@ -513,26 +516,26 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
 
     if (run?.list !== list) {
       const above = node.getPreviousSibling(),
-        joins = part === "list-item" && !!above && $runsOn(above, node);
+        joins =
+          part === "list-item" &&
+          !!above &&
+          $runsOn(above, node) &&
+          ($native(above).content?.visible !== false) === (content?.visible !== false) &&
+          named.every(
+            (targets) => targets.includes($native(above!).owner!) === targets.includes(list),
+          );
 
       run = joins
         ? { list, id: $native(above!).owner!, content: $native(above!).content }
         : { list, id: seen.has(list) ? claimId(list, taken) : list, content };
       changed ||= run.id !== list;
-      runs.set(run.id, [
-        ...(runs.get(run.id) ?? []),
-        { hidden: content?.visible === false, lines: [] },
-      ]);
     }
 
     // An introduction left above another block keeps the list's id for the lines below it, so export names it
     if (part === "list-item") seen.add(list);
-    runs.get(run.id)!.at(-1)!.lines.push(node);
 
-    if (listItem) {
+    if (listItem)
       was.set(list, (was.get(list) ?? new Map<string, string>()).set(listItem.id, run.id));
-      now.set(run.id, (now.get(run.id) ?? new Set<string>()).add(listItem.id));
-    }
 
     if (run.id !== list)
       $setNative(node, { content: { ...run.content!, id: run.id }, owner: run.id });
@@ -540,94 +543,35 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
 
   if (!changed) return;
 
-  // Joined lists shown and hidden by item, not whole, as an item rule can't show a line in a hidden list and a list
-  // rule can't show an item hidden on its own; and the lists some rule names only in part
-  const byItem = new Set<string>(),
-    partly = new Set<string>();
-
-  // A rule naming a list names the lists its items are in now: each whole that it covers, unless it's shown by item,
-  // or else its items there. One naming an item follows the item's line.
-  const retarget = (targets: VisibilityTarget[]) => {
-    const covered = new Map<string, Set<string>>();
-
-    return targets
-      .map((target): VisibilityTarget | string[] => {
+  // A rule naming a list names the lists its items are in now, each once, which it covers whole as lists only join
+  // when every rule names both. One naming an item follows the item's line.
+  const retarget = (targets: VisibilityTarget[]) => [
+    ...new Set(
+      targets.flatMap((target): VisibilityTarget[] => {
         if (typeof target !== "string") {
           const list = "list" in target && was.get(target.list)?.get(target.item);
 
-          return list ? { ...target, list } : target;
+          return [list ? { ...target, list } : target];
         }
 
         const items = was.get(target);
 
-        if (!items) return target;
-        const lists = [...new Set(items.values())].filter((list) => !covered.has(list));
+        return items ? [...items.values()] : [target];
+      }),
+    ),
+  ];
 
-        for (const [item, list] of items)
-          covered.set(list, (covered.get(list) ?? new Set<string>()).add(item));
+  for (const node of nodes) {
+    const logic = $native(node).logic;
 
-        return lists;
-      })
-      .flatMap((target): VisibilityTarget[] =>
-        !Array.isArray(target)
-          ? [target]
-          : target.flatMap((list): VisibilityTarget[] => {
-              const items = covered.get(list)!,
-                whole = items.size === now.get(list)!.size;
+    if (!logic) continue;
 
-              if (!whole) partly.add(list);
-
-              return whole && !byItem.has(list)
-                ? [list]
-                : [...items].map((item) => ({ list, item }));
-            }),
-      );
-  };
-
-  const logics = nodes.flatMap((node) => {
-      const logic = $native(node).logic;
-
-      return logic ? [{ node, logic }] : [];
-    }),
-    retargeted = (logic: NonNullable<NativeNodeData["logic"]>) =>
-      logic.rules.map((rule) => ({
-        ...rule,
-        actions: rule.actions.map((action) =>
-          action.type === "setVisible" ? { ...action, targets: retarget(action.targets) } : action,
-        ),
-      }));
-
-  // A first pass finds the lists rules name in part
-  for (const { logic } of logics) retargeted(logic);
-
-  // One part hidden and another not, or all hidden and a rule shows one apart from another
-  for (const [id, parts] of runs) {
-    const hidden = new Set(parts.map(({ hidden }) => hidden));
-
-    if (hidden.size > 1 || (hidden.has(true) && partly.has(id))) byItem.add(id);
-  }
-
-  // The hidden parts' items are hidden, and the list isn't
-  for (const id of byItem)
-    for (const { hidden, lines } of runs.get(id)!)
-      for (const line of lines) {
-        const { content, listItem } = $native(line),
-          { visible: _visible, ...shown } = content!;
-
-        $setNative(line, {
-          content: shown,
-          ...(hidden && listItem && { listItem: { ...listItem, visible: false } }),
-        });
-
-        // The widget setting too, which a draft reload reads the list's and its items' back from
-        const { hidden: _hidden, ...settings } = $settings(line);
-
-        if (!listItem) $setState(line, settingsState, settings);
-        else if (hidden) $setState(line, settingsState, { ...settings, hidden: true });
-      }
-
-  for (const { node, logic } of logics) {
-    const rules = retargeted(logic);
+    const rules = logic.rules.map((rule) => ({
+      ...rule,
+      actions: rule.actions.map((action) =>
+        action.type === "setVisible" ? { ...action, targets: retarget(action.targets) } : action,
+      ),
+    }));
 
     // The widget's settings copy too, which a draft reload reads back
     $setNative(node, { logic: { ...logic, rules } });

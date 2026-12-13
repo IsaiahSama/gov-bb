@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { $getRoot, $getSelection, $getState, type ElementNode, type RangeSelection } from "lexical";
+import { $getRoot, $getState, type ElementNode, type RangeSelection } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -418,27 +418,24 @@ test.each<[string, (() => void)[], unknown[]]>([
   expect(exported.schema!.logic).toEqual(hide(targets));
 });
 
-// A rule naming one of two lists that join names its items in the joined list, so it shows or hides what it did;
-// one naming both names the joined list
-test.each<[unknown[], unknown[]]>([
-  [
-    ["m"],
-    [
-      { list: "l", item: "x" },
-      { list: "l", item: "y" },
-    ],
-  ],
-  [["l"], [{ list: "l", item: "a" }]],
-  [["l", "m"], ["l"]],
-])("a rule naming %j names %j once its list joins the one above it (#362)", (targets, joined) => {
+// Lists a rule names apart stay apart, as before. A rule naming both, or only items, follows the lines into the
+// joined list
+test.each<[unknown[], string[], unknown[]]>([
+  [["m"], ["l", "m"], ["m"]],
+  [["l"], ["l", "m"], ["l"]],
+  [["l", "m"], ["l"], ["l"]],
+  [[{ list: "m", item: "x" }], ["l"], [{ list: "l", item: "x" }]],
+])("a rule naming %j leaves the lists %j, naming %j (#362)", (targets, lists, named) => {
   const exported = reloaded(
     [() => introduction("m").remove()],
     page([name, list("l", ["a"]), list("m", ["x", "y"])], hide(targets)),
   );
 
   expect(exported.diagnostics).toEqual([]);
-  expect(elements(exported.schema).slice(1)).toEqual([list("l", ["a", "x", "y"])]);
-  expect(exported.schema!.logic).toEqual(hide(joined));
+  expect(elements(exported.schema).slice(1)).toEqual(
+    lists.length === 1 ? [list("l", ["a", "x", "y"])] : [list("l", ["a"]), list("m", ["x", "y"])],
+  );
+  expect(exported.schema!.logic).toEqual(hide(named));
 });
 
 // Lines the canvas numbers apart, or shows in another place, stay lists of their own. One indented to a held
@@ -555,92 +552,6 @@ test.each<[string, ReturnType<typeof list>[], ReturnType<typeof list>[]]>([
   expect(elements(exported.schema)).toEqual([...joined, ok]);
 });
 
-const show = (targets: unknown[]) => [
-  {
-    id: "show",
-    when: { op: "empty", value: { answer: "name" } },
-    actions: [{ type: "setVisible", targets, value: true }],
-  },
-];
-
-const hidden = (l: ReturnType<typeof list>, items: string[] = []) => ({
-  ...l,
-  config: {
-    items: l.config.items.map((i) => (items.includes(i.id) ? { ...i, visible: false } : i)),
-  },
-});
-
-// A list hidden until a rule shows it, joined to one that isn't: its items are hidden, not the joined list, and the
-// rule shows them. Both hidden, the joined list is (#362)
-test.each<[string, AnyFormDefinition, unknown]>([
-  [
-    "the list below",
-    page([name, list("l", ["a"]), { ...list("m", ["x", "y"]), visible: false }], show(["m"])),
-    [
-      hidden(list("l", ["a", "x", "y"]), ["x", "y"]),
-      show([
-        { list: "l", item: "x" },
-        { list: "l", item: "y" },
-      ]),
-    ],
-  ],
-  [
-    "the list above",
-    page([name, { ...list("l", ["a"]), visible: false }, list("m", ["x", "y"])], show(["l"])),
-    [hidden(list("l", ["a", "x", "y"]), ["a"]), show([{ list: "l", item: "a" }])],
-  ],
-  [
-    "both lists",
-    page(
-      [name, { ...list("l", ["a"]), visible: false }, { ...list("m", ["x", "y"]), visible: false }],
-      show(["l", "m"]),
-    ),
-    [{ ...list("l", ["a", "x", "y"]), visible: false }, show(["l"])],
-  ],
-])(
-  "%s hidden until a rule shows it keeps the same lines hidden once the lists join (#362)",
-  (_, definition, expected) => {
-    const exported = reloaded([() => introduction("m").remove()], definition);
-
-    expect(exported.diagnostics).toEqual([]);
-    expect([element(exported.schema, "l"), exported.schema!.logic]).toEqual(expected);
-  },
-);
-
-// A line added on the canvas has no hidden setting of its own: the join gives it one, so it stays hidden
-test.each([
-  ["saved", saved],
-  ["reloaded", reloaded],
-])(
-  "a line added to a hidden list stays hidden once it joins one that isn't, %s (#362)",
-  (_, save) => {
-    const exported = save(
-      [
-        () => {
-          item("a").selectEnd();
-          // SAFETY: selectEnd makes a range selection.
-          ($getSelection() as RangeSelection).insertParagraph();
-          $getSelection()!.insertText("N");
-        },
-        () => introduction("m").remove(),
-      ],
-      page([name, { ...list("l", ["a"]), visible: false }, list("m", ["x"])]),
-    );
-
-    expect(exported.diagnostics).toEqual([]);
-    expect(element(exported.schema, "l")).toEqual({
-      ...list("l", []),
-      config: {
-        items: [
-          { id: "a", content: "A", visible: false },
-          { id: expect.any(String), content: "N", visible: false },
-          { id: "x", content: "X" },
-        ],
-      },
-    });
-  },
-);
-
 // An empty introduction carries a list's place under a choice question itself; the block it leaves on top takes it
 test("a list under a choice question itself keeps its place when its first line is turned (#296, #362)", () => {
   const under = { under: { block: "radio" } };
@@ -731,9 +642,17 @@ const seen = (schema: AnyFormDefinition | null) =>
       .join("");
   });
 
-// Hidden lists that rules show at different times are shown and hidden by item once they join, so a citizen sees the
-// same lines for every answer as before (#362)
-test.each<[string, unknown[], unknown[], string[]]>([
+/** A list with some of its items hidden. */
+const hiding = (l: ReturnType<typeof list>, items: string[]) => ({
+  ...l,
+  config: {
+    items: l.config.items.map((i) => (items.includes(i.id) ? { ...i, visible: false } : i)),
+  },
+});
+
+// Lists shown differently, by a list's own visibility or a rule naming one, stay apart, as before. Lists shown alike
+// join, each item keeping its own visibility. Either way a citizen sees the same lines for every answer (#362)
+test.each<[string, unknown[], unknown[], string[], string[]]>([
   [
     "both hidden, each shown by its own rule",
     [
@@ -741,12 +660,14 @@ test.each<[string, unknown[], unknown[], string[]]>([
       { ...list("m", ["x", "y"]), visible: false },
     ],
     [shows("name", ["l"]), shows("other", ["m"])],
+    ["l", "m"],
     ["axy", "xy", "a", ""],
   ],
   [
     "the list above hidden, one rule showing both",
     [{ ...list("l", ["a"]), visible: false }, list("m", ["x", "y"])],
     [shows("name", ["l", "m"])],
+    ["l", "m"],
     ["axy", "xy", "axy", "xy"],
   ],
   [
@@ -756,34 +677,60 @@ test.each<[string, unknown[], unknown[], string[]]>([
       { ...list("m", ["x", "y"]), visible: false },
     ],
     [shows("name", ["l", "m"]), shows("other", ["m"])],
+    ["l", "m"],
     ["axy", "xy", "axy", ""],
   ],
-])("%s: a citizen sees the same lines once the lists join (#362)", (_, lists, logic, lines) => {
-  const definition = page([name, other, ...lists], logic),
-    exported = reloaded([() => introduction("m").remove()], definition);
+  [
+    "the list above hidden with a hidden item, a rule showing it and another the item",
+    [{ ...hiding(list("l", ["a", "b"]), ["b"]), visible: false }, list("m", ["x"])],
+    [shows("name", ["l"]), shows("other", [{ list: "l", item: "b" }])],
+    ["l", "m"],
+    ["abx", "x", "ax", "x"],
+  ],
+  [
+    "a hidden item, a rule showing its list",
+    [hiding(list("l", ["a", "b"]), ["b"]), list("m", ["x"])],
+    [shows("name", ["l"])],
+    ["l", "m"],
+    ["ax", "ax", "ax", "ax"],
+  ],
+  [
+    "the list above hidden with a hidden item, a rule showing it",
+    [{ ...hiding(list("l", ["a", "b"]), ["b"]), visible: false }, list("m", ["x"])],
+    [shows("name", ["l"])],
+    ["l", "m"],
+    ["ax", "x", "ax", "x"],
+  ],
+  [
+    "both hidden, one rule showing both",
+    [
+      { ...list("l", ["a"]), visible: false },
+      { ...list("m", ["x", "y"]), visible: false },
+    ],
+    [shows("name", ["l", "m"])],
+    ["l"],
+    ["axy", "", "axy", ""],
+  ],
+  [
+    "a hidden item, no rule",
+    [hiding(list("l", ["a", "b"]), ["b"]), list("m", ["x"])],
+    [],
+    ["l"],
+    ["ax", "ax", "ax", "ax"],
+  ],
+])(
+  "%s: the lists are %j, and a citizen sees the same lines (#362)",
+  (_, lists, logic, ids, lines) => {
+    const definition = page([name, other, ...lists], logic),
+      exported = reloaded([() => introduction("m").remove()], definition);
 
-  expect(exported.diagnostics).toEqual([]);
-  expect(seen(saved([], definition).schema)).toEqual(lines);
-  expect(seen(exported.schema)).toEqual(lines);
-});
-
-// Lists shown at first keep rules that name all of the joined list whole, though another rule names part of it
-test("a rule naming both shown lists names the joined list whole, beside one naming part of it (#362)", () => {
-  const hides = (answer: string, targets: unknown[]) => ({
-      ...shows(answer, targets),
-      actions: [{ type: "setVisible", targets, value: false }],
-    }),
-    exported = reloaded(
-      [() => introduction("m").remove()],
-      page(
-        [name, other, list("l", ["a"]), list("m", ["x", "y"])],
-        [hides("name", ["l"]), hides("other", ["l", "m"])],
+    expect(exported.diagnostics).toEqual([]);
+    expect(
+      elements(exported.schema).flatMap((e) =>
+        e.type === "content" && e.kind === "list" ? [e.id] : [],
       ),
-    );
-
-  expect(exported.diagnostics).toEqual([]);
-  expect(exported.schema!.logic).toEqual([
-    hides("name", [{ list: "l", item: "a" }]),
-    hides("other", ["l"]),
-  ]);
-});
+    ).toEqual(ids);
+    expect(seen(saved([], definition).schema)).toEqual(lines);
+    expect(seen(exported.schema)).toEqual(lines);
+  },
+);
