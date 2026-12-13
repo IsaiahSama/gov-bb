@@ -37,6 +37,7 @@ import {
   $moveBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
+import { $setDepth } from "../../src/forms/canvas/block-state";
 import { nativeDefinition } from "../helpers/native-definition";
 
 /*
@@ -1193,6 +1194,341 @@ describe.each<[string, unknown[]]>([
     expect(exported.diagnostics).toEqual([]);
     expect(exported.schema).toEqual(definition());
   });
+});
+
+/** Enter with the caret `at` characters into a block, or at its end, then a typed word. */
+const typeIn = (line: () => LexicalNode, at?: number): Change[] => [
+  () => {
+    const selection = at === undefined ? line().selectEnd() : line().selectStart();
+
+    if (at)
+      for (const point of [selection.anchor, selection.focus]) point.set(point.key, at, "text");
+    enter();
+  },
+  () => $getSelection()!.insertText("Typed"),
+];
+
+const further = (id: string, content: string) => ({
+  id,
+  type: "content",
+  kind: "paragraph",
+  content,
+});
+
+// A line made inside a hint's callout is a line of that callout, in the hint, and saves there; saved again, it
+// doesn't move (#350)
+test.each<[string, string, () => AnyFormDefinition, Change[], string, object[]]>([
+  [
+    "Enter at the end of the callout's own line",
+    "email",
+    form,
+    typeIn(() => content("h-c")),
+    "Read",
+    [typed, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter in the middle of the callout's own line",
+    "email",
+    form,
+    typeIn(() => content("h-c"), 2),
+    "Re",
+    [{ ...typed, content: "Typedad" }, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1")),
+    "Read",
+    [further("h-c1", "More"), typed, further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the start of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1"), 0),
+    "Read",
+    [{ ...typed, content: "" }, further("h-c1", "TypedMore"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter in the middle of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1"), 2),
+    "Read",
+    [further("h-c1", "Mo"), { ...typed, content: "Typedre" }, further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of the last further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c2")),
+    "Read",
+    [further("h-c1", "More"), further("h-c2", "Last"), typed],
+  ],
+  [
+    "two paragraphs pasted at the end of the last further paragraph",
+    "email",
+    form,
+    [
+      () => {
+        content("h-c2").selectEnd();
+        $getSelection()!.insertNodes(
+          ["One", "Two"].map((words) => $createParagraphNode().append($createTextNode(words))),
+        );
+        $normalizeDepths($getRoot());
+      },
+    ],
+    "Read",
+    [further("h-c1", "More"), further("h-c2", "LastOne"), { ...typed, content: "Two" }],
+  ],
+  [
+    "Enter at the end of the callout's own line in a follow-up's hint",
+    "follow",
+    neighbours,
+    typeIn(() => content("h-c")),
+    "Read",
+    [typed, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of a further paragraph in a follow-up's hint",
+    "follow",
+    neighbours,
+    typeIn(() => content("h-c1")),
+    "Read",
+    [further("h-c1", "More"), typed, further("h-c2", "Last")],
+  ],
+])(
+  "%s keeps the line in the hint's callout (#350)",
+  (_, question, fixture, change, words, blocks) => {
+    const definition = () => {
+      const withHint = fixture();
+
+      Object.assign(element(withHint, question)!, {
+        hint: calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+      });
+
+      return withHint;
+    };
+
+    const exported = turned(change, definition());
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual(
+      elements(definition()).map((e) =>
+        e.id === question ? { ...e, hint: [{ ...calloutHint(blocks)[0], content: words }] } : e,
+      ),
+    );
+
+    const again = turned(() => {}, exported.schema!);
+
+    expect(again.diagnostics).toEqual([]);
+    expect(again.schema).toEqual(exported.schema);
+  },
+);
+
+/** The form with `question`'s hint set, in `fixture`. */
+const withHint =
+  (hint: unknown[], question = "email", fixture = form) =>
+  () => {
+    const definition = fixture();
+
+    Object.assign(element(definition, question)!, { hint });
+
+    return definition;
+  };
+
+const detailsHint = [
+  {
+    id: "h-d",
+    type: "content",
+    kind: "expandable",
+    content: "More",
+    config: { blocks: [further("h-d1", "Held")] },
+  },
+];
+
+// A line made inside a hint's details is held there too, as the canvas draws it (#350)
+test.each<[string, Change[], object[]]>([
+  [
+    "Enter at the end of the summary",
+    typeIn(() => content("h-d")),
+    [typed, further("h-d1", "Held")],
+  ],
+  [
+    "Enter at the end of the last held block",
+    typeIn(() => content("h-d1")),
+    [further("h-d1", "Held"), typed],
+  ],
+])("%s of a hint's details keeps the line in the details (#350)", (_, change, blocks) => {
+  const exported = turned(change, withHint(detailsHint)());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toEqual({
+    ...element(form(), "email"),
+    hint: [{ ...detailsHint[0], config: { blocks } }],
+  });
+
+  const again = turned(() => {}, exported.schema!);
+
+  expect(again.diagnostics).toEqual([]);
+  expect(again.schema).toEqual(exported.schema);
+});
+
+const nestedListHint = [
+  {
+    id: "h-l",
+    type: "content",
+    kind: "list",
+    content: "",
+    config: {
+      ordered: false,
+      items: [{ id: "a", content: "A", items: [{ id: "a1", content: "A1" }] }],
+    },
+  },
+];
+
+// A list's item holds no paragraph, so a line left under a hint list's nested item isn't taken into the hint: it is
+// refused by name, not moved out of the list (#350)
+test.each<[string, string, () => AnyFormDefinition]>([
+  ["a question's", "email", form],
+  ["a follow-up's", "follow", neighbours],
+])(
+  "a line typed under %s hint list's nested item is refused by name (#350)",
+  (_, question, fixture) => {
+    const exported = turned(
+      typeAfter(() => item("a1"), 2),
+      withHint(nestedListHint, question, fixture)(),
+    );
+
+    expect(exported.diagnostics).toEqual([
+      noAnswer(),
+      expect.objectContaining({ blockId: "h-l", message: movedHint("list") }),
+    ]);
+  },
+);
+
+const lineWith = (words: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => node.getTextContent() === words)!;
+
+const noAnswerMessage =
+  "This question has no answer right under it. Put one there, or undo your change.";
+
+const calloutRefusal = (name: string) =>
+  `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`;
+
+// A block at the end of a hint's callout or details that it can't hold would leave it on save, and a hint has no
+// "under" to place it. It is refused by name, and its menu says the same (#350)
+test.each<[string, unknown[], Change[], string, string, string]>([
+  [
+    "the callout's last paragraph turned into a heading",
+    calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+    [() => $turnInto(content("h-c2"), "h2")],
+    "Last",
+    calloutRefusal("heading"),
+    "h-c2",
+  ],
+  [
+    "the callout's last paragraph turned into a list",
+    calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+    [() => $turnInto(content("h-c2"), "bullet")],
+    "Last",
+    calloutRefusal("list"),
+    "list",
+  ],
+  [
+    "a line made with Enter in the callout, turned into a heading",
+    calloutHint([further("h-c1", "More")]),
+    [...typeIn(() => content("h-c1")), () => $turnInto(lineWith("Typed"), "h2")],
+    "Typed",
+    calloutRefusal("heading"),
+    "paragraph",
+  ],
+  [
+    "a line made with Enter in the details, turned into details",
+    detailsHint,
+    [...typeIn(() => content("h-d1")), () => $turnInto(lineWith("Typed"), "show-hide")],
+    "Typed",
+    "Details can't hold another details block. Move it below the details' last block.",
+    "paragraph",
+  ],
+])(
+  "%s, at the end of a hint's, is refused by name (#350)",
+  (_, hint, changes, words, message, id) => {
+    const { problems, refused, named } = menuProblems(changes, withHint(hint)());
+
+    expect(refused).toEqual([message]);
+    expect(named).toEqual([id]);
+    expect(problems).toEqual({ [words]: message });
+  },
+);
+
+// A question moved to the end of a hint's callout is refused as a label with no answer and a hint moved out of its
+// question, as before: not as a block the callout can't hold (#350)
+test("a question moved to the end of a hint's callout is refused as before (#350)", () => {
+  const { problems, refused, named } = menuProblems(
+    [
+      () => {
+        const moved = [label("name"), input("name")];
+
+        content("h-c2").insertAfter(moved[0]!);
+        moved[0]!.insertAfter(moved[1]!);
+        moved.forEach((node) => $setDepth(node, 1));
+      },
+    ],
+    withHint(calloutHint([further("h-c1", "More"), further("h-c2", "Last")]))(),
+  );
+
+  expect(refused).toEqual([noAnswerMessage, movedHint("inset or warning text")]);
+  expect(named).toEqual(["question-label", "h-c"]);
+  expect(problems).toEqual({
+    Email: noAnswerMessage,
+    Read: movedHint("inset or warning text"),
+    More: movedHint("block"),
+    Last: movedHint("block"),
+  });
+});
+
+// A paragraph nested under a text hint's line, or under a block dragged into a question with no hint, isn't held by a
+// callout or details, so it doesn't join the hint: it is refused by name, and its menu says the same (#350)
+// `movedHint` is defined further down, so each row's refusals are read when its test runs
+test.each<[string, Change[], () => [[string, string][], Record<string, string>]]>([
+  [
+    "a line typed under a text hint",
+    [
+      () =>
+        worded("Text hint").insertAfter(
+          $setDepth($createParagraphNode().append($createTextNode("Nested")), 1),
+        ),
+    ],
+    () => [
+      [
+        ["question-label", noAnswerMessage],
+        ["hint:texted", movedHint("block")],
+      ],
+      { Texted: noAnswerMessage, "Text hint": movedHint("block") },
+    ],
+  ],
+  [
+    "a block nested under one dragged onto a label",
+    [
+      () =>
+        content("after").insertAfter(
+          $setDepth($createParagraphNode().append($createTextNode("Under")), 1),
+        ),
+      () => $dropBlocks(content("after"), $blockZone(label("bare"))),
+    ],
+    () => [[["question-label", noAnswerMessage]], { Bare: noAnswerMessage }],
+  ],
+])("%s is refused by name (#350)", (_, changes, refusals) => {
+  const { problems, refused, named } = menuProblems(changes),
+    [expected, menu] = refusals();
+
+  expect(refused).toEqual(expected.map(([, message]) => message));
+  expect(named).toEqual(expected.map(([id]) => id));
+  expect(problems).toEqual(menu);
 });
 
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)

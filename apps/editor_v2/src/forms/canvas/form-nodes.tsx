@@ -37,6 +37,7 @@ import {
   type NativeNodeData,
 } from "../formats/native/native-state";
 import { $isShowHideNode } from "../content/details-node";
+import { $isCallout } from "../content/callout-nodes";
 import { $isContextLine, $isListLine, $listRun } from "../content/list-nodes";
 import { $stateTag, $static, container, el, ghost, icon, placeholder } from "@/editor/react";
 import type { Setting } from "../model/settings";
@@ -391,9 +392,21 @@ const $isText = (node: LexicalNode, depth: number) =>
   $depth(node) === depth && ($isParagraphNode(node) || $isHeadingNode(node));
 
 // Text that can sit inside a question, between its title and its inputs, without breaking it up: a paragraph or
-// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341)
+// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341). A paragraph
+// held in a hint's callout or details, such as one made there with Enter, is the hint's too: authoring binds it (#350)
 const $isInner = (node: LexicalNode, depth: number) =>
-  $isText(node, depth) || ($depth(node) >= depth && !!$native(node).hintOwner);
+  $isText(node, depth) ||
+  ($depth(node) >= depth && !!$native(node).hintOwner) ||
+  ($isParagraphNode(node) && $depth(node) > depth && $heldBy(node));
+
+// The block a nested line sits in is a callout or details: a list's item holds no paragraph (#350)
+const $heldBy = (node: LexicalNode) => {
+  let host = node.getPreviousSibling();
+
+  while (host && $depth(host) >= $depth(node)) host = host.getPreviousSibling();
+
+  return $isCallout(host) || $isShowHideNode(host);
+};
 
 /** Finer than getType(): the widget, heading tag, or input/choice kind. */
 export function $blockKind(node: LexicalNode): string {
