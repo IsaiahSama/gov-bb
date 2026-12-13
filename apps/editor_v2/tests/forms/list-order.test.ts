@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { $getRoot, $getState, type ElementNode, type RangeSelection } from "lexical";
+import { $getRoot, $getSelection, $getState, type ElementNode, type RangeSelection } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -313,6 +313,11 @@ function reloaded(changes: (() => void)[], definition: AnyFormDefinition) {
 
 const below = (id: string) => item(id).getNextSibling()!;
 
+const introduction = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === id && $native(node).part === "list-content")!;
+
 // Lines that touch the list above them again, of its kind and depth, are numbered on from it, so they join it
 test.each<[string, (() => void)[], string[]]>([
   [
@@ -412,7 +417,8 @@ test.each<[string, (() => void)[], unknown[]]>([
   expect(exported.schema!.logic).toEqual(hide(targets));
 });
 
-// A list that joins another is gone: a rule naming it names its items in that list, unless it names that list too
+// A rule naming one of two lists that join names its items in the joined list, so it shows or hides what it did;
+// one naming both names the joined list
 test.each<[unknown[], unknown[]]>([
   [
     ["m"],
@@ -421,16 +427,11 @@ test.each<[unknown[], unknown[]]>([
       { list: "l", item: "y" },
     ],
   ],
+  [["l"], [{ list: "l", item: "a" }]],
   [["l", "m"], ["l"]],
 ])("a rule naming %j names %j once its list joins the one above it (#362)", (targets, joined) => {
   const exported = reloaded(
-    [
-      () =>
-        $getRoot()
-          .getChildren()
-          .find((node) => $native(node).owner === "m" && $native(node).part === "list-content")!
-          .remove(),
-    ],
+    [() => introduction("m").remove()],
     page([name, list("l", ["a"]), list("m", ["x", "y"])], hide(targets)),
   );
 
@@ -438,11 +439,6 @@ test.each<[unknown[], unknown[]]>([
   expect(elements(exported.schema).slice(1)).toEqual([list("l", ["a", "x", "y"])]);
   expect(exported.schema!.logic).toEqual(hide(joined));
 });
-
-const introduction = (id: string) =>
-  $getRoot()
-    .getChildren()
-    .find((node) => $native(node).owner === id && $native(node).part === "list-content")!;
 
 // Lines the canvas numbers apart, or shows in another place, stay lists of their own. One indented to a held
 // list's depth sits under its block, as any block does there.
@@ -556,4 +552,133 @@ test.each<[string, ReturnType<typeof list>[], ReturnType<typeof list>[]]>([
 
   expect(exported.diagnostics).toEqual([]);
   expect(elements(exported.schema)).toEqual([...joined, ok]);
+});
+
+const show = (targets: unknown[]) => [
+  {
+    id: "show",
+    when: { op: "empty", value: { answer: "name" } },
+    actions: [{ type: "setVisible", targets, value: true }],
+  },
+];
+
+const hidden = (l: ReturnType<typeof list>, items: string[] = []) => ({
+  ...l,
+  config: {
+    items: l.config.items.map((i) => (items.includes(i.id) ? { ...i, visible: false } : i)),
+  },
+});
+
+// A list hidden until a rule shows it, joined to one that isn't: its items are hidden, not the joined list, and the
+// rule shows them. Both hidden, the joined list is (#362)
+test.each<[string, AnyFormDefinition, unknown]>([
+  [
+    "the list below",
+    page([name, list("l", ["a"]), { ...list("m", ["x", "y"]), visible: false }], show(["m"])),
+    [
+      hidden(list("l", ["a", "x", "y"]), ["x", "y"]),
+      show([
+        { list: "l", item: "x" },
+        { list: "l", item: "y" },
+      ]),
+    ],
+  ],
+  [
+    "the list above",
+    page([name, { ...list("l", ["a"]), visible: false }, list("m", ["x", "y"])], show(["l"])),
+    [hidden(list("l", ["a", "x", "y"]), ["a"]), show([{ list: "l", item: "a" }])],
+  ],
+  [
+    "both lists",
+    page(
+      [name, { ...list("l", ["a"]), visible: false }, { ...list("m", ["x", "y"]), visible: false }],
+      show(["l", "m"]),
+    ),
+    [{ ...list("l", ["a", "x", "y"]), visible: false }, show(["l"])],
+  ],
+])(
+  "%s hidden until a rule shows it keeps the same lines hidden once the lists join (#362)",
+  (_, definition, expected) => {
+    const exported = reloaded([() => introduction("m").remove()], definition);
+
+    expect(exported.diagnostics).toEqual([]);
+    expect([element(exported.schema, "l"), exported.schema!.logic]).toEqual(expected);
+  },
+);
+
+// A line added on the canvas has no hidden setting of its own: the join gives it one, so it stays hidden
+test.each([
+  ["saved", saved],
+  ["reloaded", reloaded],
+])(
+  "a line added to a hidden list stays hidden once it joins one that isn't, %s (#362)",
+  (_, save) => {
+    const exported = save(
+      [
+        () => {
+          item("a").selectEnd();
+          // SAFETY: selectEnd makes a range selection.
+          ($getSelection() as RangeSelection).insertParagraph();
+          $getSelection()!.insertText("N");
+        },
+        () => introduction("m").remove(),
+      ],
+      page([name, { ...list("l", ["a"]), visible: false }, list("m", ["x"])]),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(element(exported.schema, "l")).toEqual({
+      ...list("l", []),
+      config: {
+        items: [
+          { id: "a", content: "A", visible: false },
+          { id: expect.any(String), content: "N", visible: false },
+          { id: "x", content: "X" },
+        ],
+      },
+    });
+  },
+);
+
+// An empty introduction carries a list's place under a choice question itself; the block it leaves on top takes it
+test("a list under a choice question itself keeps its place when its first line is turned (#296, #362)", () => {
+  const under = { under: { block: "radio" } };
+
+  const exported = saved(
+    [() => $turnInto(item("x"), "paragraph")],
+    page([
+      radio,
+      list("u", ["ua"], { under: { question: "radio", option: "no" } }),
+      { ...list("m", ["x", "y"]), layout: under },
+    ]),
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).slice(2)).toEqual([
+    { id: expect.any(String), type: "content", kind: "paragraph", content: "X", layout: under },
+    { ...list("m", ["y"]), layout: under },
+  ]);
+});
+
+// Lines in two hints, or one and none, don't join: a list above a hint left without its question isn't moved
+test("a list touching a hint's list left without its question stays its own (#362)", () => {
+  const exported = saved(
+    [
+      () => {
+        $getRoot()
+          .getChildren()
+          .find((node) => $native(node).part === "label" && $native(node).owner === "q")!
+          .remove();
+        introduction("h").remove();
+      },
+    ],
+    page([name, list("l", ["a"]), { ...name, id: "q", label: "Q", hint: [list("h", ["ha"])] }]),
+  );
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "h",
+      message: "This list has moved out of its question's hint. Undo your change.",
+    }),
+  ]);
 });
