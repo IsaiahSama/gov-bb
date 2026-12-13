@@ -142,6 +142,12 @@ export function markBlocks(editor: LexicalEditor) {
             .filter(Boolean)
             .join(". ");
 
+          // A hidden block whose question says Hidden on an earlier block says it to a screen reader that lands on it, as
+          // a description, which reading through the question skips (#384). A label hidden alone has its own tag
+          if (hidden && quiet.has(block.getKey()) && !$isQuestionNode(block))
+            dom.setAttribute("aria-description", "Hidden");
+          else dom.removeAttribute("aria-description");
+
           let blockTag = dom.querySelector<HTMLElement>(":scope > [data-block-tag]");
 
           if (words && !blockTag) {

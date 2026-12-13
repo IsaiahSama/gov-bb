@@ -6,7 +6,7 @@ import { $getClipboardDataFromSelection, type LexicalClipboardData } from "@lexi
 import { $getRoot, $isElementNode, $selectAll } from "lexical";
 import { afterEach, expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
-import { container } from "../../src/editor/react/block-dom";
+import { container, dismissTips } from "../../src/editor/react/block-dom";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import {
@@ -395,6 +395,108 @@ test("a hidden question says Hidden once, on its first block; a block on its own
     ["question", "Hidden"],
     ["date", "Hidden"],
   ]);
+});
+
+test("every hidden block has a gutter cue, and one without its tag says Hidden to a screen reader (#384)", () => {
+  const drawn = canvas([
+    { ...birth, visible: true, hint: "For example, 27 3 2007" },
+    {
+      id: "more",
+      type: "content",
+      kind: "expandable",
+      content: "More",
+      config: {
+        blocks: [{ id: "more-text", type: "content", kind: "paragraph", content: "Details" }],
+      },
+    },
+    colour,
+  ]);
+
+  const { editor } = drawn;
+
+  // The title takes its question, and the show/hide its content
+  toggle(drawn, (block) => ["Date of birth", "More"].includes(block.getTextContent()));
+
+  // Each block that is hidden or says so: its kind, its own tag's words, and its description
+  const said = () =>
+    editor.read(() =>
+      $formBlocks().flatMap((block) => {
+        const dom = editor.getElementByKey(block.getKey())!;
+        const description = dom.getAttribute("aria-description");
+
+        return dom.hasAttribute("data-hidden") || description
+          ? [[$blockKind(block), tagOf(dom) && shownText(tagOf(dom)!), description]]
+          : [];
+      }),
+    );
+
+  // The hint and the date input come after the question's tag: each says Hidden as a description, which reading
+  // through the question skips, so it is read once. Colour's title, its label hidden alone, says Label not shown, not
+  // Hidden (#326)
+  expect(said()).toEqual([
+    ["question", "Hidden", null],
+    ["paragraph", null, "Hidden"],
+    ["date", null, "Hidden"],
+    ["show-hide", "Hidden", null],
+    ["paragraph", "Hidden", null],
+    ["question", null, null],
+  ]);
+  expect(drawn.root.textContent!.match(/Hidden/g)).toHaveLength(3);
+
+  // Every hidden block, tagged or not, first in its group or not, draws a dashed rule in its gutter: a shape, so not a
+  // colour alone, and no lighter text
+  for (const dom of drawn.root.querySelectorAll<HTMLElement>("[data-hidden]"))
+    for (const cue of ["data-hidden:after:border-dashed", "data-hidden:after:content-['']"])
+      expect(dom.className).toContain(cue);
+
+  // Shown again, the descriptions go
+  toggle(drawn, (block) => ["Date of birth", "More"].includes(block.getTextContent()));
+  expect(said()).toEqual([["question", null, null]]);
+});
+
+test("a canvas tip stays open while pointed at, and Escape hides it until the pointer moves on (#384)", () => {
+  const { editor, root } = canvas([email]);
+  cleanup.push(dismissTips(editor));
+
+  const trigger = root.querySelector<HTMLElement>("[data-disabled-tag]")!;
+  const tip = trigger.querySelector<HTMLElement>(":scope > span")!;
+  const point = (at: Element) => at.dispatchEvent(new Event("pointerover", { bubbles: true }));
+
+  const press = (key: string) =>
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  const dismissed = () => root.hasAttribute("data-tips-dismissed");
+
+  // Hidden, it stays out of the pointer's way; shown, it takes the pointer, and its after bridges the gap to its
+  // trigger, so the pointer can cross onto it
+  expect(tip.className).toContain("pointer-events-none invisible");
+  expect(tip.className).toContain("group-hover/tip:pointer-events-auto");
+  expect(tip.className).toContain("bottom-full mb-2.5 after:top-full");
+  expect(tip.className).toContain("after:h-2.5");
+  expect(tip.className).toContain("in-data-tips-dismissed:hidden");
+
+  // Escape, wherever the focus is, hides it; other keys don't
+  point(trigger);
+  press("a");
+  expect(dismissed()).toBe(false);
+  press("Escape");
+  expect(dismissed()).toBe(true);
+
+  // Still on its trigger, or on the tip itself, it stays hidden
+  point(tip);
+  point(trigger);
+  expect(dismissed()).toBe(true);
+
+  // Off it, the next hover shows it again
+  point(root.querySelector("p")!);
+  expect(dismissed()).toBe(false);
+
+  // Dismissed off any trigger, the next trigger the pointer reaches shows its tip
+  press("Escape");
+  point(root.querySelector("p")!);
+  expect(dismissed()).toBe(true);
+  point(trigger);
+  expect(dismissed()).toBe(false);
 });
 
 /** Colour with a third option, Green. */
