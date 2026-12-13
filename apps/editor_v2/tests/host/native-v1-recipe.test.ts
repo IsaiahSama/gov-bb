@@ -47,26 +47,9 @@ test("a live v1 recipe opens as its conversion, and exports the converter's v2 d
   expect(pending.source).toBe(source);
   expect(pending.converted).toEqual({ renames: convertRecipe(recipe).renames });
 
-  const start = formSchemaToLexical(pension, govbbFormEditor);
-
-  if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
-
-  const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
-    editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
-    disconnect = store.connect(draftEditorConnection(editor));
-
-  try {
-    const token = beginNativeImport(store, editor).token!;
-    expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
-    await Promise.resolve();
-
-    const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
-    expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
-    expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
-  } finally {
-    disconnect();
-    editor.dispose();
-  }
+  const exported = await canvasExport(source);
+  expect(v2.formDefinitionSchema.safeParse(exported).success).toBe(true);
+  expect(nativeSemanticEqual(exported, convertRecipe(recipe).definition)).toBe(true);
 });
 
 test("the offensive waste licence recipe opens, with a question under its choice question itself kept (#296)", () => {
@@ -182,34 +165,13 @@ test.each(["apply-to-the-barbados-youthadvance-corps", "temp-teacher-application
   "%s, with year rules on a number, opens and exports its conversion (#309)",
   async (formId) => {
     const source = recipeFile(formId);
-    const pending = open(source);
 
-    expect(pending.diagnostics).toEqual([]);
-    expect(pending.status).toBe("ready");
-
-    const start = formSchemaToLexical(pension, govbbFormEditor);
-
-    if (start.status !== "ready") throw Error(JSON.stringify(start.diagnostics));
-
-    const store = new DraftStore(govbbFormCodec.encode(start.state), govbbFormCodec),
-      editor = createHeadlessEditor(govbbFormEditor, store.initial.state),
-      disconnect = store.connect(draftEditorConnection(editor));
-
-    try {
-      const token = beginNativeImport(store, editor).token!;
-      expect(applyNativeImport(pending, token, store, editor).status).toBe("committed");
-      await Promise.resolve();
-
-      // youthadvance lists its no-ID notice before the question placed under the other option (#281)
-      const exported = JSON.parse(exportNativeForm(store, editor, govbbFormEditor).source!);
-      const converted = convertRecipe(JSON.parse(source)).definition;
-      expect(
-        nativeSemanticEqual(nativePlacementOrder(exported), nativePlacementOrder(converted)),
-      ).toBe(true);
-    } finally {
-      disconnect();
-      editor.dispose();
-    }
+    // youthadvance lists its no-ID notice before the question placed under the other option (#281)
+    const exported = await canvasExport(source);
+    const converted = convertRecipe(JSON.parse(source)).definition;
+    expect(
+      nativeSemanticEqual(nativePlacementOrder(exported), nativePlacementOrder(converted)),
+    ).toBe(true);
   },
 );
 
