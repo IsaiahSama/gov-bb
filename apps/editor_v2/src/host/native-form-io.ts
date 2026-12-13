@@ -17,6 +17,7 @@ import { lexicalToFormSchema } from "../converters/lexical-to-form-schema";
 import {
   nativeDiagnostic,
   nativeRoundTripDifference,
+  validateFormDefinition,
   type AnyFormDefinition,
   type NativeDiagnostic,
 } from "../forms/formats/native/schema";
@@ -114,9 +115,14 @@ function prepare(
       // The file as written, not the schema's parse, which adds defaults the recipe doesn't hold.
       // SAFETY: the recipe schema accepted this value just above.
       const conversion = convertRecipe(value as ServiceContractRecipe);
-      value = nativeKeptMessages(conversion.definition);
+      value = conversion.definition;
       original.converted = { renames: conversion.renames };
     }
+
+    // The canvas never exports a blank or placeholder message for one nobody wrote, so an opened form's is kept (#359)
+    if (validateFormDefinition(value, definition.nativeCapabilities).status === "ready")
+      // SAFETY: the check just above accepted this value as a native form definition.
+      value = nativeKeptMessages(value as AnyFormDefinition);
 
     const imported = formSchemaToLexical(value, definition);
 

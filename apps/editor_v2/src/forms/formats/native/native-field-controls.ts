@@ -314,7 +314,7 @@ const messageText = (message: RichText): string =>
         )
         .join("");
 
-/** A message a converted recipe holds that reads as none written, such as `error: ""` (#346), as it was written. */
+/** A message an opened form holds that reads as none written, such as `error: ""` (#346, #359), as it was written. */
 const keptMessage = (message: RichText): RichText =>
   Array.isArray(message) &&
   message.length === 1 &&
@@ -343,7 +343,7 @@ const menuMessage = (message: RichText, fallback: RichText) => {
     ...(pinned && typeof kept !== "string" && { fixed: true as const }),
     // A kept message that is blank says why, so it doesn't read as broken
     ...(kept !== message &&
-      !messageText(message).trim() && { note: "Empty, as the v1 form has it" }),
+      !messageText(message).trim() && { note: "Empty, as the opened file has it" }),
   };
 };
 

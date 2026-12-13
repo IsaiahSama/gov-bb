@@ -14,6 +14,9 @@ import {
   applyNativeImport,
   exportNativeForm,
 } from "../../src/host/native-form-io";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
+import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
+import { $native } from "../../src/forms/formats/native/native-state";
 import form from "../fixtures/forms/v2/pension.json";
 import birth from "../fixtures/forms/v2/get-birth-certificate.json";
 
@@ -166,4 +169,30 @@ test("a Markdown round trip that loses a property names where (#281)", () => {
       blockId: "place-of-baptism",
     },
   ]);
+});
+
+test("an optional question's empty required message in a v2 file is worded once the question is required (#359)", () => {
+  const pending = prepareNativeImport(JSON.stringify(form), govbbFormEditor, govbbFormCodec);
+
+  expect(pending.diagnostics).toEqual([]);
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state),
+    months = () =>
+      $getRoot()
+        .getChildren()
+        .find((node) => $native(node).question?.id === "nopay-months")!;
+
+  try {
+    editor.update(() => $setFormSettings(months(), { required: true }), { discrete: true });
+
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(
+      exported.schema!.steps[0]!.elements.find((element) => element.id === "nopay-months"),
+    ).toMatchObject({
+      required: { value: true, message: "Enter months of no-pay leave (optional)" },
+    });
+  } finally {
+    editor.dispose();
+  }
 });

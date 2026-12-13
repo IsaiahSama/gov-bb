@@ -25,12 +25,7 @@ import { validateFormDefinition } from "../../src/forms/formats/native/schema";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
 import { demoForm, demoFormEntry } from "../../src/presets/form-registry/demo";
-import {
-  emptyNativeForm,
-  nativeHost,
-  nativeOutput,
-  withDefaultMessages,
-} from "../helpers/native-form";
+import { emptyNativeForm, nativeHost, nativeOutput } from "../helpers/native-form";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const fragment = (
@@ -342,7 +337,7 @@ test("native complete-form registry creation keeps the entry's readable block id
   const editor = createHeadlessEditor(govbbFormEditor, loaded.state);
 
   try {
-    expect(nativeOutput(editor)).toEqual(withDefaultMessages(demoForm));
+    expect(nativeOutput(editor)).toEqual(demoForm);
   } finally {
     editor.dispose();
   }
