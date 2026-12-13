@@ -84,7 +84,7 @@ If you don’t have a National ID number, you can use your passport number inste
 ::error{rule="required" message="Enter the roads"}
 
 ::file-upload[Upload a site plan]{#site-plan fieldId="site-plan" required}
-::error{rule="required" message="Upload upload a site plan"}
+::error{rule="required" message="Upload a site plan"}
 ::error{rule="fileTypes" message="The file must be a .pdf, .jpg or .png"}
 
 :::logic{#conditional-logic}
@@ -634,7 +634,7 @@ We will email you within 5 working days.
               "kind": "file",
               "required": {
                 "value": true,
-                "message": "Upload upload a site plan"
+                "message": "Upload a site plan"
               },
               "validation": [
                 {

@@ -366,7 +366,7 @@
               ]
             },
             "errors": {
-              "required": "Upload upload a site plan",
+              "required": "Upload a site plan",
               "fileTypes": "The file must be a .pdf, .jpg or .png"
             }
           }

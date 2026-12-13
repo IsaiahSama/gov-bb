@@ -1,3 +1,9 @@
+/** `Verb phrase`, or the phrase alone when it already opens with the verb: "Upload a site plan", not "Upload upload…" (#369). */
+export const withVerb = (verb: string, phrase: string) =>
+  new RegExp(`^${verb}\\b`, "i").test(phrase)
+    ? phrase.charAt(0).toUpperCase() + phrase.slice(1)
+    : `${verb} ${phrase}`;
+
 /** Existing required-message wording, shared by fields that ask people to choose. */
 export function selectionRequiredMessage(given: string, fallback: string) {
   const label = given.trim() || fallback;
@@ -9,7 +15,7 @@ export function selectionRequiredMessage(given: string, fallback: string) {
     (start) => start[0]!.toLowerCase() + start[1],
   );
 
-  const message = `Select ${phrase}`;
+  const message = withVerb("Select", phrase);
 
   const plain = message
     .trim()

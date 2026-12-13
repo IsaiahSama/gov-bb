@@ -131,7 +131,7 @@ export const demoForm: AnyFormDefinition = {
         }),
         // v2 asks a file question to say which types it takes (#90)
         field("site-plan", "file", "Upload a site plan", {
-          required: required("Upload upload a site plan"),
+          required: required("Upload a site plan"),
           validation: [
             {
               id: "fileTypes",
