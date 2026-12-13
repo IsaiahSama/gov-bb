@@ -2285,7 +2285,6 @@ describe("recipe converter over the recipe files", () => {
       blank: 0,
       unreadableBound: 0,
       max: 0,
-      browserBlank: 0,
     };
     for (const bound of BOUNDS) {
       const property: Loose = bound === undefined ? {} : { [ROOMS]: bound };
@@ -2317,7 +2316,10 @@ describe("recipe converter over the recipe files", () => {
         | undefined
       >;
       // The browser's steps: `room-sizes`, `room-sizes~1`, …, and the
-      // property page as the form holds it.
+      // property page as stored. The browser holds a blank as undefined only
+      // in the field it judges (apps/forms validation-builder.ts
+      // `adaptCurrentValue`); it reads a bound as stored, so a cleared number
+      // of rooms is "", as the API reads it.
       const held = (values: Loose) =>
         Object.fromEntries(
           Object.entries(values).map(([k, v]) => [
@@ -2326,7 +2328,7 @@ describe("recipe converter over the recipe files", () => {
           ]),
         );
       const browserValues: Loose = {
-        ...(bound !== NO_PAGE && { [PROPERTY]: held(property) }),
+        ...(bound !== NO_PAGE && { [PROPERTY]: property }),
         ...Object.fromEntries(
           entries.map((e, i) => [i ? `${SIZES}~${i}` : SIZES, held(e)]),
         ),
@@ -2351,23 +2353,9 @@ describe("recipe converter over the recipe files", () => {
         if (was.length) counts.failed++;
         // v2 fails the max, so it reads the property's answer from the entry.
         if (is.includes(MESSAGE)) counts.max++;
-        // The browser reads the same answer. A blank one it holds as
-        // undefined, which it compares as NaN, failing even a count of 0,
-        // where the API compares "" as 0. v2 skips the rule for both, and
-        // the property page fails either way (validation.ts note 3).
+        // The browser reads the same answer, as the API does.
         const blank = bound !== NO_PAGE && bound !== undefined && !bound.trim();
-        const withoutMax = (messages: string[]) =>
-          messages.filter((m) => m !== MESSAGE);
-        if (same(browser, was)) {
-          // As the API.
-        } else if (
-          blank &&
-          same(withoutMax(browser), withoutMax(was)) &&
-          same(withoutMax(browser), is) &&
-          roomsFail
-        )
-          counts.browserBlank++;
-        else
+        if (!same(browser, was))
           differences.push(
             `${JSON.stringify(bound)} entry ${i} ${JSON.stringify(typed)}: browser ${JSON.stringify(browser)}, API ${JSON.stringify(was)}`,
           );
@@ -2386,6 +2374,7 @@ describe("recipe converter over the recipe files", () => {
             was.filter((m) => !is.includes(m)),
             [MESSAGE],
           ) &&
+          is.every((m) => was.includes(m)) &&
           roomsFail
         ) {
           // A blank number of rooms: v1 compares it as 0, and v2 skips the
@@ -2398,6 +2387,7 @@ describe("recipe converter over the recipe files", () => {
             was.filter((m) => !is.includes(m)),
             [MESSAGE],
           ) &&
+          is.every((m) => was.includes(m)) &&
           roomsFail
         ) {
           // A number of rooms that isn't a number: v1 compares it as NaN,
@@ -2419,7 +2409,7 @@ describe("recipe converter over the recipe files", () => {
     // above each of "5", "5.0", " 5 " and "05", and 3 above "5.5". blank: ""
     // and " " × the 9 counts above 0.
     // unreadableBound: "abc" × the 10 counts typed as numbers, and "1e1"
-    // (10 in v1) × "11". browserBlank: "" and " " × "0".
+    // (10 in v1) × "11".
     expect(counts).toEqual({
       runs: 195,
       failed: 139,
@@ -2427,7 +2417,6 @@ describe("recipe converter over the recipe files", () => {
       blank: 18,
       unreadableBound: 11,
       max: 36,
-      browserBlank: 2,
     });
   });
 

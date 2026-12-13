@@ -15,9 +15,10 @@
  * is bad even when it appears alone. Show/hide conditions are ignored, so two
  * fields that never show together still need their own messages.
  *
- * Unlike the file-field guard this one resolves refs and merges overrides the
- * way the serving path does (`applyFieldOverrides`), because the effective
- * message can come from either side:
+ * Unlike the file-field guard, which does it only for a block's file fields,
+ * this one resolves every ref and merges overrides the way the serving path
+ * does (`applyFieldOverrides`), because the effective message can come from
+ * either side:
  *
  *  - the generic primitives (`components/generic-*`) SHIP the generic message,
  *    so a recipe that only overrides `fieldId` + `label` inherits it;
