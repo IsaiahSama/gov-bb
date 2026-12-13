@@ -58,7 +58,7 @@ const insert = (
   return prepared;
 };
 
-test("all 22 built-ins prepare detached independent native fragments without editor envelope nodes", () => {
+test("every built-in prepares detached independent native fragments without editor envelope nodes", () => {
   for (const value of govbbFormRegistryEntries) {
     const before = JSON.stringify(value.blocks),
       first = prepareRegistryEntry(value, govbbFormEditor),
@@ -72,6 +72,37 @@ test("all 22 built-ins prepare detached independent native fragments without edi
     expect(first.identities).toEqual(second.identities);
     expect(JSON.stringify(value.blocks)).toBe(before);
     expect(Object.isFrozen(first.nodes)).toBe(true);
+  }
+});
+
+test("an address group inserts refs that carry no logic, and its rule as form logic", () => {
+  const editor = nativeHost();
+
+  try {
+    insert(editor, addressCountryEntry);
+
+    const output = nativeOutput(editor),
+      questions = output.steps
+        .flatMap(({ elements }) => elements)
+        .filter((element) => element.type === "question");
+
+    // Each question is a ref: a ref can't carry logic, so the group's rule is the form's (#28)
+    expect(questions.map((element) => "ref" in element && element.ref)).toEqual([
+      "components/address",
+      "components/address",
+      "components/country",
+      "components/parish",
+      "components/postcode",
+    ]);
+    expect(output.logic).toEqual([
+      {
+        id: "show-barbados-address",
+        when: { op: "selected", question: "country", option: "barbados" },
+        actions: [{ type: "setVisible", targets: ["parish", "postcode"], value: true }],
+      },
+    ]);
+  } finally {
+    editor.dispose();
   }
 });
 

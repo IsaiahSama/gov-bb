@@ -33,7 +33,7 @@ function identities(blocks: readonly AnyFormBlock[]) {
 }
 
 for (const entry of govbbFormRegistryEntries)
-  test(`${entry.title}: native insertion and configured preview use the same copied defaults`, () => {
+  test(`${entry.title}: native insertion and configured preview use the same defaults`, () => {
     const editor = nativeHost();
 
     try {
@@ -47,7 +47,7 @@ for (const entry of govbbFormRegistryEntries)
       const document = registryDocument(entry),
         expected = nativeFormFromBlocks(document, nativeBlocks(document)),
         actual = nativeOutput(editor),
-        // SAFETY: no registry entry places a component ref yet (#28).
+        // SAFETY: a ref is compared as export writes it, against the entry's own export of it (#28).
         inserted = actual.steps.flatMap((step) => step.elements) as AnyFormElement[],
         blocks = inserted.slice(0, expected.steps[0]!.elements.length);
 
@@ -82,7 +82,7 @@ for (const entry of govbbFormRegistryEntries)
     }
   });
 
-test("all 22 catalog IDs retain their order and search aliases; complete forms stay outside fragment actions", () => {
+test("every catalog ID retains its order and search aliases; complete forms stay outside fragment actions", () => {
   const actions = govbbFormEditor.actions.filter((action) => action.group === "Form registry");
   expect(actions.map((action) => action.id)).toEqual(baseline);
 

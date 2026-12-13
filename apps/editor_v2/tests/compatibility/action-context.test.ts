@@ -43,7 +43,7 @@ test("configured form actions preserve ordering and contextual bare-answer choic
           const expected = [...insertionOrder];
 
           expected.splice(
-            expected.indexOf("GOVBB_ADDRESS_LOOKUP"),
+            expected.indexOf("GOVBB_NAME"),
             0,
             "question_INPUT_BOOLEAN",
             "question_DECLARATION",

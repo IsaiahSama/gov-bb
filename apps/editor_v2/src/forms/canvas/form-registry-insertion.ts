@@ -197,7 +197,8 @@ function copyDocument(entry: FormRegistryEntry, definition: FormEditorDefinition
     // A key equal to the id is no key
     if (block.type === "question" && block.key === block.id) delete block.key;
 
-    if (block.type === "question" && block.options)
+    // A ref question keeps its component's option ids, which its overrides and the form's logic name (#28)
+    if (block.type === "question" && block.options && !block.component)
       options.set(
         block.id,
         new Map(block.options.map((option) => [option.id, `option-${crypto.randomUUID()}`])),

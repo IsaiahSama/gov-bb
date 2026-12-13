@@ -1,59 +1,58 @@
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
+import { v2 } from "@govtech-bb/form-types";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import { $registryBlocks as $govbbField } from "../../src/forms/canvas/form-registry-module";
 import { $isInput, $isQuestionNode, $updateSettings } from "../../src/forms/canvas/form-nodes";
-import { COMPONENTS } from "../../src/presets/form-registry/components";
-import { FORMATS } from "../../src/forms/model/formats";
 import {
-  nativeQuestions,
   nativeRegistryEditor,
   nativeRegistryForm,
   reloadNativeRegistryEditor,
 } from "../helpers/native-registry-editor";
 
-test("customizing a team field changes one editable native copy and survives Markdown", () => {
-  const original = structuredClone(COMPONENTS["components/national-id-number"]!);
+/*
+ * A registry component inserts as a ref to it, not a copy (#28). An edit in the canvas is an override on that ref, so
+ * the registry stays the source of everything the form doesn't change.
+ */
+
+const component = REGISTRY_COMPONENTS_V2["components/national-id-number"]!;
+
+/** The form's elements, each ref as written. */
+const elements = (editor: ReturnType<typeof nativeRegistryEditor>) =>
+  nativeRegistryForm(editor).steps.flatMap(({ elements }) => elements);
+
+test("inserting a component twice writes two refs with distinct readable ids, and an edit writes only overrides", () => {
+  const original = structuredClone(component);
   const form = nativeRegistryEditor();
 
   try {
     form.update(
       () => {
-        const first = $govbbField("GOVBB_NATIONAL_ID");
+        const first = $govbbField("components/national-id-number");
         $getRoot().append(...first);
-        $getRoot().append(...$govbbField("GOVBB_NATIONAL_ID"));
+        $getRoot().append(...$govbbField("components/national-id-number"));
         first.find($isQuestionNode)!.clear().append($createTextNode("Membership number"));
-        $updateSettings(first.find($isInput)!, {
-          required: false,
-          width: "long",
-          pattern: "^[A-Z]{2}[0-9]{6}$",
-          mask: "AA999999",
-        });
+        $updateSettings(first.find($isInput)!, { width: "long" });
       },
       { discrete: true },
     );
     const loaded = reloadNativeRegistryEditor(form);
 
     try {
-      const [first, second] = nativeQuestions(nativeRegistryForm(loaded));
-      expect(first).toMatchObject({
-        id: "national-id-number",
-        label: "Membership number",
-        required: { value: false },
-        config: { width: "long", mask: "AA999999" },
+      const [first, second] = elements(loaded);
+
+      // The first keeps the default id, so the ref leaves it out; the second takes the next suffix (#41)
+      expect(first).toEqual({
+        type: "question",
+        ref: "components/national-id-number",
+        overrides: { label: "Membership number", config: { width: "long" } },
       });
-      expect(first!.validation).toContainEqual(
-        expect.objectContaining({ type: "pattern", pattern: "^[A-Z]{2}[0-9]{6}$" }),
-      );
-      // Inserting twice gives the second readable id the next suffix; keys follow the ids (#41)
-      expect(second).toMatchObject({
+      expect(second).toEqual({
+        type: "question",
+        ref: "components/national-id-number",
         id: "national-id-number-2",
-        required: { value: true },
-        config: { width: "medium", mask: "999999-9999" },
       });
-      expect(second!.validation).toContainEqual(
-        expect.objectContaining({ type: "pattern", pattern: FORMATS.nationalId.pattern }),
-      );
-      expect(COMPONENTS["components/national-id-number"]).toEqual(original);
+      expect(component).toEqual(original);
     } finally {
       loaded.dispose();
     }
@@ -62,31 +61,62 @@ test("customizing a team field changes one editable native copy and survives Mar
   }
 });
 
-test("removing a copied format survives Markdown without changing the registry definition", () => {
+test("a registry change shows in a form that places the component, except where it overrides", () => {
   const form = nativeRegistryEditor();
 
   try {
     form.update(
       () => {
-        const blocks = $govbbField("GOVBB_NATIONAL_ID");
+        const first = $govbbField("components/national-id-number");
+        $getRoot().append(...first);
+        $getRoot().append(...$govbbField("components/national-id-number"));
+        first.find($isQuestionNode)!.clear().append($createTextNode("Membership number"));
+      },
+      { discrete: true },
+    );
+    // SAFETY: the form places only the two refs inserted above.
+    const [first, second] = elements(form) as v2.ComponentRef[];
+
+    // The API and the canvas both resolve a ref against the registry they are built with
+    const changed: v2.Component = { ...component, label: "National ID" };
+
+    expect(v2.applyOverrides(changed, second!)).toMatchObject({
+      id: "national-id-number-2",
+      label: "National ID",
+    });
+    expect(v2.applyOverrides(changed, first!)).toMatchObject({
+      id: "national-id-number",
+      label: "Membership number",
+    });
+  } finally {
+    form.dispose();
+  }
+});
+
+test("removing an inherited rule writes null for its id and leaves the registry alone", () => {
+  const form = nativeRegistryEditor();
+
+  try {
+    form.update(
+      () => {
+        const blocks = $govbbField("components/national-id-number");
         $getRoot().append(...blocks);
-        $updateSettings(blocks.find($isInput)!, { pattern: undefined, mask: undefined });
+        $updateSettings(blocks.find($isInput)!, { pattern: undefined });
       },
       { discrete: true },
     );
     const loaded = reloadNativeRegistryEditor(form);
 
     try {
-      const [question] = nativeQuestions(nativeRegistryForm(loaded));
-      expect(question!.id).toBe("national-id-number");
-      expect(question!.required?.value).toBe(true);
-      expect(question!.validation?.some((rule) => rule.type === "pattern")).toBe(false);
-      expect(question!.config).toEqual({ width: "medium" });
-      expect(COMPONENTS["components/national-id-number"]!.config).toMatchObject({
-        mask: "999999-9999",
-      });
-      expect(COMPONENTS["components/national-id-number"]!.validation).toContainEqual(
-        expect.objectContaining({ type: "pattern", pattern: FORMATS.nationalId.pattern }),
+      expect(elements(loaded)).toEqual([
+        {
+          type: "question",
+          ref: "components/national-id-number",
+          overrides: { validation: { pattern: null } },
+        },
+      ]);
+      expect("validation" in component && component.validation).toContainEqual(
+        expect.objectContaining({ id: "pattern" }),
       );
     } finally {
       loaded.dispose();

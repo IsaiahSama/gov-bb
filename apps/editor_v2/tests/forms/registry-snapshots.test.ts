@@ -10,7 +10,6 @@ import {
 } from "../../src/forms/canvas/form-nodes";
 import { $createOptionNode, $isOptionNode } from "../../src/forms/canvas/answer-nodes";
 import { $native } from "../../src/forms/formats/native/native-state";
-import { COMPONENTS } from "../../src/presets/form-registry/components";
 import {
   nativeQuestions,
   nativeRegistryEditor,
@@ -21,19 +20,13 @@ import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const congoLabel = "Democratic Republic of the Congo";
 
-test("team copies retain submitted values and keys when labels or registry definitions change", () => {
+test("an inserted component keeps its submitted values and keys when its labels change", () => {
   const editor = nativeRegistryEditor();
 
-  const preset = COMPONENTS["components/country"]!,
-    original = structuredClone(preset);
-
   try {
-    editor.update(() => $getRoot().append(...$govbbField("GOVBB_COUNTRY")), { discrete: true });
-    preset.options = preset.options!.map((option) => ({
-      ...option,
-      value: `changed-${option.value}`,
-    }));
-    preset.label = "Changed country";
+    editor.update(() => $getRoot().append(...$govbbField("components/country")), {
+      discrete: true,
+    });
     editor.update(
       () => {
         const country = $getRoot().getChildren().find($isQuestionNode)!;
@@ -68,7 +61,6 @@ test("team copies retain submitted values and keys when labels or registry defin
       loaded.dispose();
     }
   } finally {
-    Object.assign(preset, original);
     editor.dispose();
   }
 });
@@ -123,7 +115,9 @@ test("copied Team option values survive choice-type changes and Markdown", () =>
   let editor = nativeRegistryEditor();
 
   try {
-    editor.update(() => $getRoot().append(...$govbbField("GOVBB_COUNTRY")), { discrete: true });
+    editor.update(() => $getRoot().append(...$govbbField("components/country")), {
+      discrete: true,
+    });
     const original = nativeQuestions(nativeRegistryForm(editor))[0]!;
 
     for (const [kind, selection, presentation] of [
@@ -158,7 +152,7 @@ test("authored option values survive conversion and generic labels cannot rewrit
     editor.update(
       () => {
         $getRoot().append(
-          ...$govbbField("GOVBB_COUNTRY"),
+          ...$govbbField("components/country"),
           $createQuestionNode().append($createTextNode("Another question")),
           $createOptionNode("multiple-choice").append($createTextNode("First answer")),
         );
