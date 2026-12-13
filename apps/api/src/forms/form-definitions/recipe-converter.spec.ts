@@ -934,9 +934,9 @@ describe("recipe converter over the recipe files", () => {
     };
     const pick = <T>(values: T[]) =>
       values[Math.floor(random() * values.length)];
-    // Each question the part's rules read, with the option or value they
-    // compare it to, so a rare one a condition names (one country of about
-    // 200, or "other" typed) is drawn (#316).
+    // Each question the part's rules and v1's conditions read, with the
+    // option or value they compare it to, so a rare one a condition names
+    // (one country of about 200, or "other" typed) is drawn (#316).
     let named: unknown[][] = [];
     const readsOf = (node: unknown): unknown[][] => {
       if (Array.isArray(node)) return node.flatMap(readsOf);
@@ -949,8 +949,9 @@ describe("recipe converter over the recipe files", () => {
         ...Object.values(node).flatMap(readsOf),
       ];
     };
-    const reads = (q: v2.Question) =>
-      named.flatMap(([id, what]) => (id === q.id ? [what] : []));
+    const reads = (q: v2.Question) => [
+      ...new Set(named.flatMap(([id, what]) => (id === q.id ? [what] : []))),
+    ];
     const answer = (q: v2.Question): unknown => {
       // A fieldArray's inputs: none, blank, part blank, and full (#265).
       if ("repeat" in q && q.repeat)
@@ -969,8 +970,11 @@ describe("recipe converter over the recipe files", () => {
           if (q.config.selection === "multiple")
             return pick([undefined, values.filter(() => random() < 0.5)]);
           // Blank, any option, or one a rule reads, however long the list.
+          const wanted = reads(q);
           const read = q.options
-            .filter(({ id }) => reads(q).includes(id))
+            .filter(
+              ({ id, value }) => wanted.includes(id) || wanted.includes(value),
+            )
             .map(({ value }) => value);
           return pick([
             undefined,
@@ -1011,25 +1015,73 @@ describe("recipe converter over the recipe files", () => {
       texts: 0,
       limits: 0,
     };
-    // Each `show-*` rule's targets, and each `${formId} ${id} ${shown}`
-    // judged: a question's on a shown page, so its own rule decides (#316).
+    // The targets of each `show-*` rule and each v1 reveal, and each
+    // `${formId} ${id} ${shown}` judged: a question's on a shown page, so
+    // its own rule decides (#316).
     const showTargets: string[] = [];
     const judged = new Set<string>();
     try {
       for (const part of recipes.map(convertibleSteps)) {
         if (part.steps.length < 2) continue;
         const { definition, ids, renames } = convertRecipe(part);
-        // A part with no rules, unless it holds a block's children (#306)
-        // or renames a question (#316).
+        const hydrated = hydrateForm(part);
+        const idOf = (stepId: string, fieldId: string) =>
+          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
+          fieldId;
+        // v1's own conditions, each with the page and the v2 id it sits on,
+        // so a rule the converter drops is still drawn and judged (#316).
+        const conditions: (Loose & { stepId: string; target: string })[] =
+          hydrated.steps.flatMap((step) => [
+            ...(step.behaviours ?? []).map((b) => ({
+              stepId: step.stepId,
+              target: step.stepId,
+              ...(b as Loose),
+            })),
+            ...step.elements.flatMap((field) =>
+              ((field as { behaviours?: Behaviour[] }).behaviours ?? []).map(
+                (b) => ({
+                  stepId: step.stepId,
+                  target: idOf(step.stepId, field.fieldId),
+                  ...(b as Loose),
+                }),
+              ),
+            ),
+          ]);
+        const conditional = conditions.filter(({ type }) =>
+          ["stepConditionalOn", "fieldConditionalOn", "optionalIf"].includes(
+            String(type),
+          ),
+        );
+        // A part with no rules, unless it holds a block's children (#306),
+        // renames a question or has a v1 condition (#316).
         if (
           !definition.logic &&
           !part.steps.some(({ elements }) =>
             elements.some(({ ref }) => ref.startsWith("blocks/")),
           ) &&
-          !renames.some(({ what }) => what === "question")
+          !renames.some(({ what }) => what === "question") &&
+          !conditional.length
         )
           continue;
-        named = readsOf(definition.logic);
+        named = [
+          ...readsOf(definition.logic),
+          ...conditional.flatMap((c) =>
+            ["equal", "notEqual", "in"].includes(String(c.operator))
+              ? [c.value]
+                  .flat()
+                  .map((value) => [
+                    idOf(
+                      String(c.targetStepId ?? c.stepId),
+                      String(c.targetFieldId),
+                    ),
+                    value,
+                  ])
+              : [],
+          ),
+        ];
+        for (const { type, target } of conditional)
+          if (type !== "optionalIf")
+            showTargets.push(`${part.formId} ${target}`);
         for (const { id, actions } of definition.logic ?? [])
           if (id.startsWith("show-"))
             for (const action of actions)
@@ -1041,7 +1093,6 @@ describe("recipe converter over the recipe files", () => {
         counts.parts++;
         counts.rules += definition.logic?.length ?? 0;
         const placedForm = placeRefs(definition, REGISTRY_COMPONENTS_V2);
-        const hydrated = hydrateForm(part);
         const question = new Map(
           placedForm.steps.flatMap(({ elements }) =>
             elements.flatMap((e) =>
@@ -1049,9 +1100,6 @@ describe("recipe converter over the recipe files", () => {
             ),
           ),
         );
-        const idOf = (stepId: string, fieldId: string) =>
-          ids.find((e) => e.stepId === stepId && e.fieldId === fieldId)?.id ??
-          fieldId;
         const repeats = new Map(
           placedForm.steps.flatMap((page) =>
             page.role === "questions" && page.repeat
@@ -1246,7 +1294,7 @@ describe("recipe converter over the recipe files", () => {
       "post-office-redirection-individual adult-id-number hidden": SAME_AS_PAGE,
     };
     expect(
-      showTargets.flatMap((target) =>
+      [...new Set(showTargets)].flatMap((target) =>
         [true, false]
           .filter((shown) => !judged.has(`${target} ${shown}`))
           .map((shown) => `${target} ${shown ? "shown" : "hidden"}`),
