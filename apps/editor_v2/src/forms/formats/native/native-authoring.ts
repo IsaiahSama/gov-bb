@@ -173,6 +173,9 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     return key;
   };
 
+  // The lines each question's hint holds in this pass
+  const hinted = new Set<NodeKey>();
+
   for (const node of nodes) {
     const field = $isInput(node) ? $fieldForNode(node) : undefined;
 
@@ -260,6 +263,8 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     for (const hint of group.filter((member) => member !== label && !answers.includes(member))) {
       const { owner, part, hintOwner } = $native(hint);
 
+      hinted.add(hint.getKey());
+
       // A hint is the hint of the question it sits in: one moved here, or one kept when the question's id
       // changed, joins it (#349)
       if (hintOwner) {
@@ -339,6 +344,13 @@ export function $bindNativeAuthoring(root = $getRoot()) {
   for (const node of nodes)
     if ($native(node).part === "label" && !$blockGroup(node).some($isInput))
       $setNative(node, { owner: undefined, part: undefined });
+
+  // A block that was content keeps its id in a text hint, where it is the hint's text. Moved on out of the hint, it is
+  // content again, as it was before it moved in (#390)
+  for (const node of nodes)
+    if ($native(node).part === "hint" && $native(node).content && !hinted.has(node.getKey()))
+      // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
+      $setNative(node, { owner: undefined, part: undefined, hintShape: undefined });
 
   for (const node of nodes) {
     const native = $native(node);

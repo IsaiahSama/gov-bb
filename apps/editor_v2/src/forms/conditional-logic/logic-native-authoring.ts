@@ -97,7 +97,8 @@ export function $nativeTargets(): NativeTargets {
       if (targets.pages.length > 1) addVisibility(native.page.id, label);
     }
 
-    if (native.content && !seen.has(native.content.id)) {
+    // A block moved into a question's text hint is that hint's text: a rule can't name it (#390)
+    if (native.content && native.part !== "hint" && !seen.has(native.content.id)) {
       seen.add(native.content.id);
       addVisibility(native.content.id, node.getTextContent() || native.content.kind);
     }
