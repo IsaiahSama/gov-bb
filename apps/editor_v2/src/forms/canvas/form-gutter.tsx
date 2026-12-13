@@ -116,6 +116,7 @@ import {
   askedOnPage,
   optionsHidden,
   strayLabel,
+  underHeld,
   underNestedItem,
   unheldSetting,
 } from "../formats/native/native-bindings";
@@ -732,7 +733,7 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389, #392, #387, #193)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389, #392, #400, #387, #193)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
@@ -746,6 +747,13 @@ export function $describe(key: NodeKey) {
             $native(node),
           ) ??
           underNestedItem($getRoot().getChildren(), node, $native, $depth) ??
+          underHeld(
+            $getRoot().getChildren(),
+            node,
+            $native,
+            $depth,
+            heldBlocks($getRoot().getChildren(), $native, $depth).containers,
+          ) ??
           // Export refuses a held block before it writes the list it introduces
           introParted($getRoot().getChildren(), node, $native) ??
           hintNamed($getRoot().getChildren(), node, $native) ??

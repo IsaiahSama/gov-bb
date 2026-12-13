@@ -1185,3 +1185,72 @@ test("a hint list's typed introduction stays in the hint as text when its only l
     ],
   });
 });
+
+/*
+ * Layout can't name a block that details or inset or warning text holds, so export refuses one under it (#340). The
+ * block menu says the same, at the block, before the author saves (#400).
+ */
+const underDetails = "Details can't hold a block under another of its blocks. Undo your change.";
+
+test.each([false, true])(
+  "a line under a details' held list's nested item, ordered %s, is refused by name, and its menu says so (#400)",
+  (ordered) => {
+    const { line, exported } = placed(
+      enterTwice,
+      page([
+        name,
+        {
+          id: "d",
+          type: "content",
+          kind: "expandable",
+          content: "More",
+          config: { blocks: [nested(ordered, true)] },
+        },
+      ]),
+    );
+
+    expect(line).toEqual({ depth: 2, id: expect.any(String), problem: underDetails });
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: line.id, message: underDetails }),
+    ]);
+  },
+);
+
+test("a list a level under an inset's further paragraph is refused by name, and its menu says so (#400)", () => {
+  const message =
+    "Inset and warning text can't hold a block under one of its paragraphs. Undo your change.";
+
+  let problem: string | undefined;
+
+  const exported = saved(
+    [
+      () => {
+        const nodes = $getRoot().getChildren(),
+          held = nodes.find((node) => $native(node).content?.id === "ip")!;
+
+        // Tab: the list, its introduction and lines, a level under the held paragraph
+        for (const node of nodes.filter((n) => $native(n).content?.id === "m"))
+          $setDepth(node, $depth(held) + 1);
+      },
+      () => (problem = $describe(item("ma").getKey())!.menu.problem),
+    ],
+    page([
+      name,
+      {
+        id: "i",
+        type: "content",
+        kind: "callout",
+        content: "Inset",
+        config: {
+          tone: "inset",
+          blocks: [{ id: "ip", type: "content", kind: "paragraph", content: "Held" }],
+        },
+      },
+      list("m", ["ma", "mb"]),
+    ]),
+  );
+
+  expect(problem).toBe(message);
+  expect(exported.schema).toBeNull();
+  expect(exported.diagnostics).toContainEqual(expect.objectContaining({ blockId: "m", message }));
+});

@@ -190,6 +190,34 @@ export function underNestedItem<T>(
 }
 
 /**
+ * Why export refuses a block under one its details or inset or warning text holds (#340): layout can't name a held
+ * block, so nothing can go under one. `containers` is heldBlocks'. The block menu asks too, so it says the same (#400).
+ */
+export function underHeld<T>(
+  nodes: readonly T[],
+  node: T,
+  native: (node: T) => NativeNodeData,
+  depthOf: (node: T) => number,
+  containers: ReadonlyMap<T, string>,
+) {
+  const depth = depthOf(node);
+
+  if (!depth || containers.has(node) || native(node).hintOwner) return;
+
+  const host = nodes.slice(0, nodes.indexOf(node)).findLast((n) => depthOf(n) < depth),
+    holder = host && containers.get(host);
+
+  // A held list's nested item is its own line, written with the list
+  if (!holder || native(node).content?.id === native(host).content?.id) return;
+
+  return nodes.some(
+    (n) => native(n).content?.id === holder && native(n).content!.kind === "callout",
+  )
+    ? "Inset and warning text can't hold a block under one of its paragraphs. Undo your change."
+    : "Details can't hold a block under another of its blocks. Undo your change.";
+}
+
+/**
  * The blocks each details or callout holds, by its id, and those it can't hold where they are, by its kind: between two
  * held ones (#273), or at the end of a hint's, which can't place them under it (#350). Export and the block menu both
  * ask, so they say the same of a content block. A stray label between two held ones is refused as a label, which the
@@ -1014,6 +1042,9 @@ export function serializedToNativeForm(
     const nested = underNestedItem(nodes, node, rawNative, (n) => Number(n.$?.depth ?? 0));
 
     if (nested) fail(nested, result.id);
+    const held = underHeld(nodes, node, rawNative, (n) => Number(n.$?.depth ?? 0), containers);
+
+    if (held) fail(held, result.id);
     const at = nodes.indexOf(node);
 
     for (let index = at - 1; index >= 0; index--) {
@@ -1021,19 +1052,7 @@ export function serializedToNativeForm(
 
       if (Number(previous.$?.depth ?? 0) >= depth) continue;
 
-      const native = rawNative(previous),
-        holder = containers.get(previous);
-
-      // Layout can't name a block held in details or inset or warning text, so nothing can go under one (#340)
-      if (holder)
-        fail(
-          nodes.some(
-            (n) => rawNative(n).content?.id === holder && rawNative(n).content!.kind === "callout",
-          )
-            ? "Inset and warning text can't hold a block under one of its paragraphs. Undo your change."
-            : "Details can't hold a block under another of its blocks. Undo your change.",
-          result.id,
-        );
+      const native = rawNative(previous);
 
       if (native.question && native.option)
         result.layout = {
