@@ -80,7 +80,7 @@ export const pageEntries: Entry[] = [
       options: ["I confirm that the information I have given is correct"],
     },
     available: () =>
-      !!$installedField("checkboxes") &&
+      !!$installedField("declaration") &&
       !$getRoot()
         .getChildren()
         .some((node) => $pageType(node) === "declaration"),
@@ -91,7 +91,7 @@ export const pageEntries: Entry[] = [
       }),
       $createQuestionNode().append($createTextNode("Declaration")),
       $setSettings(
-        $createOptionNode("checkboxes").append(
+        $createOptionNode("declaration").append(
           $createTextNode("I confirm that the information I have given is correct"),
         ),
         { required: true },
@@ -105,7 +105,7 @@ export function PageInsertionPreview({ entry }: { entry: Entry }) {
 
   return entry.id === "DECLARATION_PAGE" ? (
     <PreviewQuestion label={entry.sample?.label}>
-      <RendererHost name="field-preview:checkboxes" props={{ options: entry.sample?.options }} />
+      <RendererHost name="field-preview:declaration" props={{ options: entry.sample?.options }} />
     </PreviewQuestion>
   ) : (
     <>

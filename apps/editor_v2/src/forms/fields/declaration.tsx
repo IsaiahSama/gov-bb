@@ -13,7 +13,8 @@ import { OptionValues } from "./choice-options-controls";
 
 /**
  * One checkbox that submits its option's value, as a string: a declaration or consent tick (#190). The contract allows
- * single selection on checkboxes only with one option, so a second option is refused when the form is exported.
+ * single selection on checkboxes only with one option, so a second option is refused, in the block menu and at export
+ * (oneCheckbox, #242).
  */
 export const declarationField = defineField({
   native: nativeField("declaration", {
@@ -55,6 +56,7 @@ export const declarationField = defineField({
     optionalClass: govbbMarkerLabel,
     marker: () => $static("span", govbbCheckbox),
   }),
+  turnInto: { group: "choice", order: 3, create: () => $createChoiceInput("declaration")[0]! },
 });
 
 function DeclarationControls({ m, a }: FieldControlsProps) {

@@ -115,6 +115,7 @@ import {
   misplacedReason,
   askedOnPage,
   optionsHidden,
+  oneCheckbox,
   strayLabel,
   underHeld,
   underNestedItem,
@@ -751,6 +752,7 @@ export function $describe(key: NodeKey) {
           hintNamed($getRoot().getChildren(), node, $native) ??
           // Export asks once it has written the question's hint
           optionsHidden($getRoot().getChildren(), node, $native) ??
+          oneCheckbox(kind, options.length) ??
           unheld?.problem),
     fieldId: question
       ? {
@@ -791,7 +793,9 @@ export function $describe(key: NodeKey) {
     turnInto: turnGroup && {
       value: kind,
       options: turnGroup.flatMap(([k, label]) =>
-        $unholdable(k, node) ? [] : [[k, label, kindIcon(k, !$isInput(holder))] as const],
+        $unholdable(k, node) || oneCheckbox(k, options.length)
+          ? []
+          : [[k, label, kindIcon(k, !$isInput(holder))] as const],
       ),
     },
   };

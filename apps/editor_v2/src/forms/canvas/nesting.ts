@@ -271,7 +271,7 @@ export function $statementLines(group: LexicalNode[]) {
   if (
     options.length !== 1 ||
     !option ||
-    $blockKind(option) !== "checkboxes" ||
+    !["checkboxes", "declaration"].includes($blockKind(option)) ||
     !$onDeclarationPage(option)
   )
     return [];

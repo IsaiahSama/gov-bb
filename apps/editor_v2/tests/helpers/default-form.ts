@@ -1,5 +1,10 @@
 import { fieldWidthOf as fieldWidth } from "../../src/forms/canvas/preset-settings";
-import { createEditor as createLexicalEditor, type EditorState, type LexicalEditor } from "lexical";
+import {
+  $setState,
+  createEditor as createLexicalEditor,
+  type EditorState,
+  type LexicalEditor,
+} from "lexical";
 import { registerEditorDefinition } from "../../src/editor/core/context";
 import { govbbFormEditor, govbbFormCodec } from "../../src/presets/govbb-form";
 import { createFormSourceDialect } from "../../src/forms/formats/markdown/dialect";
@@ -17,6 +22,8 @@ import {
 } from "../../src/forms/formats/legacy-ssb/legacy-ssb-rules";
 import { defaultMessage as message } from "../../src/forms/formats/native/native-field-controls";
 import { fieldArrayKinds as repeatKinds } from "../../src/forms/repetition/repetition-queries";
+import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
+import { choiceKindState } from "../../src/forms/canvas/answer-nodes";
 
 /** Explicit preset fixture for tests written before editor composition existed. */
 export function createEditor(options: Parameters<typeof createLexicalEditor>[0]) {
@@ -46,6 +53,17 @@ export const prepareSource = govbbFormCodec.prepare;
 
 export const compileForm = (state: EditorState, editor?: LexicalEditor) =>
   compile(state, govbbFormEditor, editor);
+
+/**
+ * The Declaration page with a Checkboxes option, as it was before #242, for the legacy SSB compile: legacy SSB has no
+ * Declaration mapping, and #40 removes it.
+ */
+export function $legacyDeclarationPage() {
+  const blocks = pageEntries.find(({ id }) => id === "DECLARATION_PAGE")!.create();
+  $setState(blocks.at(-1)!, choiceKindState, "checkboxes");
+
+  return blocks;
+}
 
 export const preflight = (schema: Parameters<typeof check>[0]) =>
   check(schema, {
