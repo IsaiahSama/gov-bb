@@ -1033,47 +1033,55 @@ test.each(lists)(
   },
 );
 
-// A hint's line isn't placed by layout, so one under its hint list's nested item isn't refused as one under a list's
-test("a hint line under its hint list's nested item isn't refused as under a list's (#392)", () => {
-  const definition = page([
-    {
-      ...name,
-      hint: [
-        {
-          ...list("hl", ["ha"]),
-          config: { items: [{ id: "ha", content: "HA", items: [{ id: "ha-1", content: "HA1" }] }] },
-        },
-        { id: "hp", type: "content", kind: "paragraph", content: "HP" },
-      ],
-    },
-  ]);
+const underHintList =
+  "A hint's block can't sit under a list in the hint. Move it out from under the list, or undo your change.";
 
-  let problem: string | undefined = "unread";
-
-  const exported = saved(
-    [
-      () => {
-        const line = $getRoot()
-          .getChildren()
-          .find((node) => node.getTextContent() === "HP")!;
-
-        // Tab twice: a level under the nested item
-        $setDepth(line, $depth(item("ha-1")) + 1);
+// A hint's blocks are written one after another, with no layout, so a line under its hint's list would reload a level
+// out: below the nested item a level out from it (Enter twice), or under it (Tab). Refused at the line, as its menu says
+test.each(
+  [false, true].flatMap((ordered) =>
+    [1, 2].map((deep) => [ordered ? "numbered" : "bulleted", deep, ordered] as const),
+  ),
+)(
+  "a hint line below a %s hint list's nested item, %i deep, is refused by name (#399)",
+  (_, deep, ordered) => {
+    const definition = page([
+      {
+        ...name,
+        hint: [
+          {
+            ...list("hl", ["ha"]),
+            config: {
+              ordered,
+              items: [{ id: "ha", content: "HA", items: [{ id: "ha-1", content: "HA1" }] }],
+            },
+          },
+          { id: "hp", type: "content", kind: "paragraph", content: "HP" },
+        ],
       },
-      () =>
-        (problem = $describe(
-          $getRoot()
-            .getChildren()
-            .find((node) => node.getTextContent() === "HP")!
-            .getKey(),
-        )!.menu.problem),
-    ],
-    definition,
-  );
+    ]);
 
-  expect(problem).toBeUndefined();
-  expect(exported.diagnostics).toEqual([]);
-});
+    const line = () =>
+      $getRoot()
+        .getChildren()
+        .find((node) => node.getTextContent() === "HP")!;
+
+    let problem: string | undefined;
+
+    const exported = saved(
+      [
+        () => $setDepth(line(), $depth(item("ha-1")) + deep - 1),
+        () => (problem = $describe(line().getKey())!.menu.problem),
+      ],
+      definition,
+    );
+
+    expect(problem).toBe(underHintList);
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: "hp", message: underHintList }),
+    ]);
+  },
+);
 
 const one = page([
   name,
