@@ -1776,6 +1776,7 @@ function menuProblems(changes: Change[], definition = neighbours()) {
     problems,
     refused: exported.diagnostics.map(({ message }) => message),
     named: exported.diagnostics.map(({ blockId }) => blockId),
+    schema: exported.schema,
   };
 }
 
@@ -1945,41 +1946,87 @@ const listMadeHere: Change[] = [
 
 const listsHint = firstHint([list("f-l", ["a", "a2"]), list("f-m", ["m"])]);
 
-test("a hint list's line moved down into the next question's hint is refused, and its menu says why (#380)", () => {
-  const { problems, refused, named } = menuProblems([
+/** What export writes as `first`'s and `second`'s hints: each list's id and its items' words. */
+const written = (schema: AnyFormDefinition | null) =>
+  schema &&
+  Object.fromEntries(
+    ["first", "second"].map((id) => [
+      id,
+      // SAFETY: neighbours' first two questions have list hints, or none once their lines have gone.
+      (element(schema, id) as { hint?: ContentBase[] }).hint?.map((hint) => [
+        hint.id,
+        (hint.config as { items: { content: string }[] }).items.map((item) => item.content),
+      ]),
+    ]),
+  );
+
+/** `neighbours()` with the introductions of `first`'s and `second`'s lists worded. */
+const introduced = () => {
+  const definition = neighbours();
+
+  for (const [id, content] of [
+    ["first", "Intro F"],
+    ["second", "Intro S"],
+  ] as const)
+    // SAFETY: neighbours' first two questions each have one list as their hint.
+    Object.assign((element(definition, id) as { hint: ContentBase[] }).hint[0]!, { content });
+
+  return definition;
+};
+
+const partedIntroduction =
+  "A list's introduction has to sit right above its first item. Undo your change.";
+
+// A line moved out of its list is a list of its own, and lines it runs on into join it (#362): it no longer leaves its
+// list, and is written once, where it is (#380)
+test("a hint list's line moved down into the next question's hint joins the list there, as the canvas shows (#380)", () => {
+  const result = menuProblems([
     ...moves(3, () => item("a2"), true),
-    // In `second`'s hint, still a line of `first`'s list
-    () => expect($native(item("a2"))).toMatchObject({ hintOwner: "second", owner: "f-l" }),
+    // In `second`'s hint, a list of its own that `second`'s line runs on from
+    () => expect($native(item("a2"))).toMatchObject({ hintOwner: "second", owner: "f-l-2" }),
   ]);
 
-  expect(problems).toEqual({ A2: movedHint("list") });
-  expect(refused).toEqual([movedHint("list")]);
-  expect(named).toEqual(["f-l"]);
+  expect(result.problems).toEqual({});
+  expect(result.refused).toEqual([]);
+  expect(written(result.schema)).toEqual({
+    first: [["f-l", ["A"]]],
+    second: [["f-l-2", ["A2", "B"]]],
+  });
 });
 
-// Export writes a list whole where its introduction is, or with none its first line: a line in another hint, or out of
-// any hint, is refused, and the menu of the line says so (#380)
-test.each<[string, Change[], () => AnyFormDefinition, Record<string, string>, string[]]>([
+// Export writes a list whole where its introduction is, or with none its first line: a line out of any hint is refused,
+// and the menu of the line says so. A line moved into another hint is a list of its own there, or joins the list it
+// runs on into, and saves as the canvas shows it (#380, #362).
+test.each<
+  [string, Change[], () => AnyFormDefinition, Record<string, string>, string[], object | null]
+>([
   [
     "a line moved below its question's answer",
     moves(1, () => item("a2"), true),
     neighbours,
     { A2: movedHint("list") },
-    ["f-l"],
+    // Was `f-l`: the line parted from its list is a list of its own
+    ["f-l-2"],
+    null,
   ],
   [
     "a line moved to the end of the next question's hint",
     moves(4, () => item("a2"), true),
     neighbours,
-    { A2: movedHint("list") },
-    ["f-l"],
+    // Was refused
+    {},
+    [],
+    // `second`'s line ran on from the moved one as it passed, and joined its list
+    { first: [["f-l", ["A"]]], second: [["f-l-2", ["B", "A2"]]] },
   ],
   [
     "a line moved below the next question's answer",
     moves(5, () => item("a2"), true),
     neighbours,
     { A2: movedHint("list") },
-    ["f-l"],
+    // Was `f-l`
+    ["f-l-2-2"],
+    null,
   ],
   [
     "a line moved above its question's label",
@@ -1987,28 +2034,56 @@ test.each<[string, Change[], () => AnyFormDefinition, Record<string, string>, st
     neighbours,
     { A: movedHint("list") },
     ["f-l"],
+    null,
   ],
   [
     "a line moved up into the previous question's hint",
     moves(3, () => item("b"), false),
     neighbours,
-    { B: movedHint("list") },
-    ["s-l"],
+    // Was refused
+    {},
+    [],
+    // It runs on from `first`'s list, and joins it; `second`'s list had no other line
+    { first: [["f-l", ["A", "A2", "B"]]], second: undefined },
   ],
+  // Was "an introduction moved below its question's answer", whose empty introduction authoring now removes
   [
     "an introduction moved below its question's answer",
     moves(3, () => introduction("f-l"), true),
-    neighbours,
-    { "": movedHint("list") },
-    ["f-l"],
+    introduced,
+    { "Intro F": movedHint("list") },
+    // Parted from its lines, it is a list of its own
+    ["f-l-2"],
+    null,
   ],
-  // The list stays where its introduction is, so the line left behind is the one in another hint
+  [
+    "an empty introduction moved down between its list's lines",
+    moves(1, () => introduction("f-l"), true),
+    neighbours,
+    { "": partedIntroduction },
+    ["f-l"],
+    null,
+  ],
+  [
+    "an empty introduction moved down below its list's lines",
+    [
+      ...moves(2, () => introduction("f-l"), true),
+      () => expect(introduction("f-l")).toBeUndefined(),
+    ],
+    neighbours,
+    {},
+    [],
+    { first: [["f-l", ["A", "A2"]]], second: [["s-l", ["B"]]] },
+  ],
+  // The list stays where its introduction is, so the line left behind is the one in another hint: a move that
+  // still leaves a list's line in another hint. Was an empty introduction, which authoring now removes
   [
     "an introduction moved up into the previous question's hint",
     moves(2, () => introduction("s-l"), false),
-    neighbours,
-    { B: movedHint("list") },
-    ["s-l"],
+    introduced,
+    { "Intro S": partedIntroduction, B: movedHint("list") },
+    ["s-l", "s-l"],
+    null,
   ],
   [
     "an option's follow-up's line moved below its answer",
@@ -2016,36 +2091,56 @@ test.each<[string, Change[], () => AnyFormDefinition, Record<string, string>, st
     neighbours,
     { D: movedHint("list") },
     ["fu-l"],
+    null,
   ],
   [
     "a line of a list with no introduction moved into the next question's hint",
     [...listMadeHere, ...moves(2, () => worded("Typed"), true)],
     noIntroduction,
-    { Typed: movedHint("list") },
-    // A new list's id, as authoring gives it
-    ["list"],
+    // Was refused
+    {},
+    [],
+    {
+      first: [["list", ["Moved"]]],
+      second: [
+        ["list-2", ["Typed"]],
+        ["s-l", ["B"]],
+      ],
+    },
   ],
   [
     "a line of a list with no introduction moved to the end of the next question's hint",
     [...listMadeHere, ...moves(4, () => worded("Typed"), true)],
     noIntroduction,
-    { Typed: movedHint("list") },
-    ["list"],
+    // Was refused
+    {},
+    [],
+    { first: [["list", ["Moved"]]], second: [["list-2", ["B", "Typed"]]] },
   ],
   [
     "a line moved into the next question's hint, from a hint of two lists",
     moves(4, () => item("a2"), true),
     listsHint,
-    { A2: movedHint("list") },
-    ["f-l"],
+    // Was refused
+    {},
+    [],
+    // The hint's other list ran on from the moved line as it passed, and the lines left join as one
+    {
+      first: [["f-l", ["A", "M"]]],
+      second: [
+        ["f-l-2", ["A2"]],
+        ["s-l", ["B"]],
+      ],
+    },
   ],
-  // Within one hint, a line moved from one list into the other stays in its own list
+  // Within one hint, a line moved into the other list joins the lines it runs on with
   [
     "a line moved into another list of its hint",
     moves(2, () => item("a2"), true),
     listsHint,
     {},
     [],
+    { first: [["f-l", ["A", "M", "A2"]]], second: [["s-l", ["B"]]] },
   ],
   [
     "a list's line moved into the hint's other list",
@@ -2053,50 +2148,58 @@ test.each<[string, Change[], () => AnyFormDefinition, Record<string, string>, st
     listsHint,
     {},
     [],
+    { first: [["f-l", ["M", "A", "A2"]]], second: [["s-l", ["B"]]] },
   ],
 ])(
   "the menu of %s says why it won't save, as export does (#380)",
-  (_, changes, definition, expected, named) => {
+  (_, changes, definition, expected, named, saved) => {
     const result = menuProblems(changes, definition());
 
     expect(result.problems).toEqual(expected);
     expect(new Set(result.refused)).toEqual(new Set(Object.values(expected)));
     expect(result.named).toEqual(named);
+    expect(written(result.schema)).toEqual(saved);
   },
 );
 
-// Export used to refuse a list's line in another hint only once an earlier question had written the list, so these
-// drafts, already refused, now say more: the menu and export agree on each (#380)
-test.each<[string, Change[], Record<string, string>, string[], string[]]>([
+// Each list's line in another hint is a list of its own there (#362), so the menu and export still agree on each (#380)
+test.each<[string, Change[], Record<string, string>, string[], string[], object | null]>([
   [
     "a line of each of two lists moved into the other's hint",
     [...moves(3, () => item("a2"), true), ...moves(4, () => item("b"), false)],
-    { A2: movedHint("list"), B: movedHint("list") },
-    // Was `s-l` alone, `first` taking both lists
-    [movedHint("list"), movedHint("list")],
-    ["s-l", "f-l"],
+    // Was refused for each list
+    {},
+    [],
+    [],
+    { first: [["f-l", ["B", "A"]]], second: [["f-l-2-2", ["A2"]]] },
   ],
   [
     "a line moved into the next question's hint, its own question's label then removed",
     [...moves(3, () => item("a2"), true), () => label("first").remove()],
-    { "": movedHint("list"), A: movedHint("list"), A2: movedHint("list") },
-    // Was `f-l` once, `second` taking the list
-    [movedHint("list"), movedHint("list")],
-    ["f-l", "f-l"],
+    // Was `A2` too, refused for `f-l` twice
+    { "": movedHint("list"), A: movedHint("list") },
+    [movedHint("list")],
+    ["f-l"],
+    null,
   ],
   [
     "a line moved into the next question's hint, its own question's answer then deleted",
     [...moves(3, () => item("a2"), true), () => input("first").remove()],
-    { First: strayLabel, "": goneHint("list"), A: goneHint("list"), A2: movedHint("list") },
-    // Was the first two only, `second` taking the list
-    [strayLabel, goneHint("list"), movedHint("list")],
-    ["question-label", "f-l", "f-l"],
+    // Was `A2` too, refused for `f-l` again
+    { First: strayLabel, "": goneHint("list"), A: goneHint("list") },
+    [strayLabel, goneHint("list")],
+    ["question-label", "f-l"],
+    null,
   ],
-])("%s is refused for each list (#380)", (_, changes, expected, refused, named) => {
-  const result = menuProblems(changes);
+])(
+  "%s: the menu says what export refuses (#380)",
+  (_, changes, expected, refused, named, saved) => {
+    const result = menuProblems(changes);
 
-  expect(result.problems).toEqual(expected);
-  expect(result.refused).toEqual(refused);
-  expect(new Set(result.refused)).toEqual(new Set(Object.values(expected)));
-  expect(result.named).toEqual(named);
-});
+    expect(result.problems).toEqual(expected);
+    expect(result.refused).toEqual(refused);
+    expect(new Set(result.refused)).toEqual(new Set(Object.values(expected)));
+    expect(result.named).toEqual(named);
+    expect(written(result.schema)).toEqual(saved);
+  },
+);
