@@ -8,6 +8,7 @@ import {
   ArrowElbowDownRight,
   ArrowsSplit,
   Copy,
+  Eraser,
   Eye,
   EyeSlash,
   ListPlus,
@@ -57,6 +58,11 @@ export function BlockMenu({
           <p id={problemId} className="px-3.5 py-1.5 text-12 text-error">
             {m.problem}
           </p>
+          {m.fix && (
+            <Action icon={<Eraser />} onClick={() => a.onSettings(m.fix!.patch)}>
+              {m.fix.action}
+            </Action>
+          )}
         </div>
       )}
       {!m.header && !m.multi && m.fieldId && (

@@ -4,10 +4,12 @@ import type { ActionContext } from "@/editor";
 import {
   $blockGroup,
   $depth,
+  $depthAt,
   $isFormTitleNode,
   $isInput,
   $isPageBreak,
   $isQuestionNode,
+  $isShowHideNode,
   $pageType,
   confirmationContentKinds,
 } from "./form-nodes";
@@ -38,6 +40,29 @@ export function $formInsertionContext(block: LexicalNode | null | undefined) {
   return { confirmation, asksNothing, answer };
 }
 
+/**
+ * A block of this kind made at `depth` after `block`, or in its place, that a v2 definition can't hold (#193): a
+ * question label on a page that can't ask a question, so no answer can follow it, or a Details inside another.
+ */
+export function $unholdable(kind: string | undefined, block: LexicalNode, depth = $depth(block)) {
+  if (kind === "question") {
+    const { confirmation, asksNothing } = $formInsertionContext(block);
+
+    return confirmation || asksNothing;
+  }
+
+  if (kind !== "show-hide") return false;
+
+  // The blocks it would sit under, outward
+  for (let host: LexicalNode | null = block; host && depth > 0; host = host.getPreviousSibling())
+    if ($depth(host) < depth) {
+      if ($isShowHideNode(host)) return true;
+      depth = $depth(host);
+    }
+
+  return false;
+}
+
 /** Field modules supply semantic roles; policy never needs their action IDs. */
 export function $canInsertFormAction(
   { target, request }: ActionContext,
@@ -50,6 +75,15 @@ export function $canInsertFormAction(
   )
     return false;
   const context = $formInsertionContext(target);
+
+  if (
+    $unholdable(
+      kind,
+      target,
+      $isParagraphNode(target) && target.isEmpty() ? $depth(target) : $depthAt(target),
+    )
+  )
+    return false;
 
   if (context.confirmation)
     return role === "layout" && (kind === "page-break" || confirmationContentKinds.has(kind ?? ""));
