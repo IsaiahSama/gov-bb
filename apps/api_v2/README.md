@@ -818,20 +818,20 @@ Sandbox runs it whenever a deploy adds seed collections or records. Staging and 
 
 ## Importing form recipes (#3212)
 
-`import-forms` copies api v1's form recipe files (`apps/api/src/forms/form-definitions/recipes`) into the `forms` table. The files stay the one source while only files can change a form, so every run makes the table match the files in the image: the build copies them to `dist/form-recipes`. It is compiled into the image beside the other imports:
+`import-forms` copies api v1's form recipe files (`apps/api/src/forms/form-definitions/recipes`) into the `forms` table. The table holds v1 recipes and v2 definitions (`schemaVersion: 2`) alike, each as its file's text (#96). The files stay the one source while only files can change a form, so every run makes the table match the files in the image: the build copies them to `dist/form-recipes`. It is compiled into the image beside the other imports:
 
 ```sh
-node dist/src/import-forms.js [--dry-run]
+node dist/src/import-forms.js [--dry-run] [--folder <dir>]
 ```
 
-Locally, from this directory, run `pnpm import-forms --dry-run` (or without `--dry-run`); it reads `.env` like `pnpm dev`, and reads the recipes from `apps/api`. No `--` separator.
+Locally, from this directory, run `pnpm import-forms --dry-run` (or without `--dry-run`); it reads `.env` like `pnpm dev`, and reads the recipes from `apps/api`. No `--` separator. `--folder` reads the recipe files from another folder instead; the recipes chain check uses it for a set that mixes v1 and v2.
 
 What it does, in one transaction:
 
 - It adds each recipe the table does not have, updates each one whose text differs from its file, and removes each one whose file is gone. A second run with no file change writes nothing.
 - It stores the file's text as written, in a `json` column: api v1 runs a field's validation rules in the order the file lists them, and `jsonb` would re-sort them. So a change in spacing or key order alone is a change.
 - `recipe_sha256` is the SHA-256 of that text, and a check constraint refuses a row whose hash is not its own text's.
-- It refuses, with exit code 1, a folder with no recipe files, a file that is not JSON, a recipe whose `formId` is not its file name (api v1 would not load either) and a form id longer than `forms.form_id`, and writes nothing. A dry run refuses the same files.
+- It refuses, with exit code 1, a folder with no recipe files, a file that is not JSON, a recipe whose `formId` (a v2 definition's `id`) is not its file name (api v1 would not load either) and a form id longer than `forms.form_id`, and writes nothing. A dry run refuses the same files.
 - The `record_change` trigger records each change in `change_events` by `system`, under the entity kind `form`. Those events don't move `GET /site-version`.
 - It holds `forms` against other writes until it commits; reads carry on.
 

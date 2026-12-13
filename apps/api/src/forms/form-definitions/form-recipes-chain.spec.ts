@@ -7,7 +7,8 @@
  *   → `RecipeFileLoaderService.replaceAll` → `FormDefinitionsService`
  *
  * It compares that with what `FormDefinitionsService` resolves from the
- * files, for every form.
+ * files, for every form. The script's set mixes v1 recipes and a v2
+ * definition (#96).
  *
  * It needs a running api_v2 that has imported this checkout's recipes, so
  * it is skipped unless `FORM_RECIPES_CHAIN_URL` is set. CI sets it up in the
@@ -24,7 +25,7 @@ import { Logger } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Client } from "pg";
-import type { Processor } from "@govtech-bb/form-types";
+import { v2, type Processor } from "@govtech-bb/form-types";
 import { ServiceStatus } from "@/database/entities/service-status.entity";
 import { RegistryService } from "@/registry/registry.service";
 import type { ServiceStatusService } from "@/services/service-status.service";
@@ -38,7 +39,9 @@ const CHAIN_SECRET = process.env.FORM_RECIPES_CHAIN_SECRET ?? "";
 // The database the api_v2 under test reads, for the control at the end.
 const CHAIN_DATABASE_URL = process.env.FORM_RECIPES_CHAIN_DATABASE_URL ?? "";
 
-const RECIPES_ROOT = path.join(__dirname, "recipes");
+// The files api_v2 imported: the script's set that mixes v1 and v2 (#96).
+const RECIPES_ROOT =
+  process.env.FORM_RECIPES_CHAIN_FOLDER ?? path.join(__dirname, "recipes");
 const INSTALL_TIMEOUT_MS = 30_000;
 /** After every recipe's closing date, so a form with one is closed. */
 const LONG_AFTER_ANY_CLOSING_DATE = new Date("2100-01-01T00:00:00Z");
@@ -51,14 +54,20 @@ const byFormId = (a: { formId: string }, b: { formId: string }) =>
 
 type RecipeSourceMode = "files" | "api_v2";
 
+interface FormSettings {
+  visibility?: string;
+  closingDateTime?: string;
+}
+
+/** A v1 recipe keeps these under `meta`, a v2 definition under `settings` (#96). */
 interface RecipeFile {
   formId: string;
   text: string;
-  recipe: {
-    title: string;
-    meta?: { visibility?: string; closingDateTime?: string };
-  };
+  recipe: { title: string; meta?: FormSettings; settings?: FormSettings };
 }
+
+const settingsOf = ({ recipe }: RecipeFile) =>
+  v2.formSchemaVersion(recipe) === 2 ? recipe.settings : recipe.meta;
 
 async function readRecipeFiles(): Promise<RecipeFile[]> {
   const names = (await fs.readdir(RECIPES_ROOT)).filter((name) =>
@@ -86,10 +95,10 @@ async function readRecipeFiles(): Promise<RecipeFile[]> {
  */
 function standIns(files: readonly RecipeFile[]) {
   const visibilityOf = (file: RecipeFile) =>
-    file.recipe.meta?.visibility ?? "preview";
+    settingsOf(file)?.visibility ?? "preview";
   const publicForm = files.find((file) => visibilityOf(file) === "public");
   const previewForm = files.find((file) => visibilityOf(file) === "preview");
-  const closingForm = files.find((file) => file.recipe.meta?.closingDateTime);
+  const closingForm = files.find((file) => settingsOf(file)?.closingDateTime);
   if (!publicForm || !previewForm || !closingForm) {
     throw new Error(
       "The recipe files no longer have a public form, a preview form and one with a closing date; pick other forms for this spec's stand-ins.",
@@ -227,6 +236,12 @@ describe.skipIf(!CHAIN_URL)(
     afterAll(() => {
       for (const side of started) side.apiV2Recipes?.onModuleDestroy();
       vi.restoreAllMocks();
+    });
+
+    it("reads a set that mixes v1 recipes and v2 definitions (#96)", () => {
+      expect(
+        new Set(files.map(({ recipe }) => v2.formSchemaVersion(recipe))),
+      ).toEqual(new Set([1, 2]));
     });
 
     it("installs one recipe for each recipe file", async () => {

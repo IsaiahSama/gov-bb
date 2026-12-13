@@ -8,6 +8,9 @@
 # apps/api/src/forms/form-definitions/form-recipes-chain.spec.ts against that
 # server, then stops the server and drops the database.
 #
+# The set mixes v1 and v2 (#96): #5's worked example, a v2 definition, takes
+# the place of its v1 twin, in a copy of the recipes folder.
+#
 # Needs a Postgres it may create a database in. Optional environment:
 #   DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD — default localhost, 5432,
 #                 postgres, postgres (ci.yml's Postgres service).
@@ -28,6 +31,7 @@ export DB_NAME="form_recipes_chain_$$"
 # Not secrets: they open only the scratch database's server, on loopback.
 FORM_RECIPES_SECRET=form-recipes-chain-key
 SERVER_LOG=$(mktemp)
+RECIPES=$(mktemp -d)
 SERVER_PID=""
 
 # Runs SQL against the server's maintenance database, with api_v2's pg.
@@ -59,11 +63,15 @@ cleanup() {
   fi
   admin_sql "drop database if exists $DB_NAME with (force)" || true
   rm -f "$SERVER_LOG"
+  rm -rf "$RECIPES"
 }
 trap cleanup EXIT
 
 cd "$ROOT"
 pnpm exec nx run api_v2:build
+
+cp apps/api/src/forms/form-definitions/recipes/*.json "$RECIPES"
+cp packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json "$RECIPES"
 
 admin_sql "create database $DB_NAME"
 
@@ -90,7 +98,7 @@ api_v2() {
     GOOGLE_ALLOWED_DOMAINS=govtech.bb \
     API_V2_ADMIN_EMAILS=admin@govtech.bb \
     FORM_RECIPES_SECRET="$FORM_RECIPES_SECRET" \
-    node "$API_V2/dist/src/$1"
+    node "$API_V2/dist/src/$@"
 }
 
 api_v2 main.js > "$SERVER_LOG" 2>&1 &
@@ -114,7 +122,7 @@ for attempt in $(seq 1 120); do
   sleep 0.5
 done
 
-api_v2 import-forms.js
+api_v2 import-forms.js --folder "$RECIPES"
 
 # One read before the spec. It proves the route and the key, and it warms
 # the server: api v1's first read has 5 s, and its next read is 60 s later.
@@ -129,6 +137,7 @@ fi
 # Coverage off: api v1's thresholds are for its whole suite, not one spec.
 FORM_RECIPES_CHAIN_URL="$API_V2_URL" \
   FORM_RECIPES_CHAIN_SECRET="$FORM_RECIPES_SECRET" \
+  FORM_RECIPES_CHAIN_FOLDER="$RECIPES" \
   FORM_RECIPES_CHAIN_DATABASE_URL="postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME" \
   pnpm exec vitest run --coverage.enabled=false \
   src/forms/form-definitions/form-recipes-chain.spec.ts \
