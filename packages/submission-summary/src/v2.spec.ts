@@ -341,6 +341,69 @@ describe("buildSubmissionSectionsV2", () => {
     ).toEqual(["Title vehicles"]);
   });
 
+  it("lists each entry's statements as its own rules show them (#294)", () => {
+    const sections = build(
+      [
+        page(
+          "people",
+          [
+            question("mode"),
+            {
+              type: "content",
+              id: "ok-statements",
+              kind: "paragraph",
+              content: "I confirm that:",
+            },
+            {
+              type: "content",
+              id: "ok-statements-2",
+              kind: "list",
+              content: "",
+              config: {
+                ordered: true,
+                items: [
+                  { id: "item-1", content: "a" },
+                  { id: "item-2", content: "b" },
+                  { id: "item-3", content: "c" },
+                ],
+              },
+            },
+            choice("ok", "checkboxes", ["confirmed"], "single"),
+          ],
+          { repeat: { min: 1, addLabel: "Add another?" } },
+        ),
+      ],
+      {
+        people: [
+          { mode: "show", ok: "confirmed" },
+          { mode: "hide", ok: "confirmed" },
+        ],
+      },
+      [
+        {
+          id: "hide-statements",
+          scope: "people",
+          when: { op: "eq", left: { answer: "mode" }, right: "hide" },
+          actions: [
+            {
+              type: "setVisible",
+              targets: [
+                "ok-statements",
+                { list: "ok-statements-2", item: "item-1" },
+              ],
+              value: false,
+            },
+          ],
+        },
+      ],
+    );
+
+    expect(sections.map((s) => s.fields.at(-1)?.value)).toEqual([
+      "I confirm that:\n\n1. a\n2. b\n3. c",
+      "1. b\n2. c",
+    ]);
+  });
+
   it("leaves out hidden questions, hidden pages and pages a goTo skips", () => {
     const sections = build(
       [
