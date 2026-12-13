@@ -1286,7 +1286,29 @@ test("a hint whose question's answer is deleted is refused by name, not dropped 
   expect(exported.diagnostics).toEqual([
     expect.objectContaining({
       blockId: "f-l",
-      message: "This list is the hint of a question whose answer was deleted. Undo your change.",
+      message:
+        "This list is the hint of a question that isn't on this form any more. Undo your change.",
+    }),
+  ]);
+});
+
+// After shape 2 the question still owns the old label: a new label put before its answer leaves the old label and its
+// hint outside the question on the canvas, so the hint is refused, not saved in the question (#349)
+test("a hint left outside its question by a new label is refused by name, not saved in the question (#349)", () => {
+  const exported = turned(
+    [
+      () => $hintBlocks(label("second"))!.forEach((block) => block.remove()),
+      () => label("second").remove(),
+      () => input("first").remove(),
+      () => item("a2").insertAfter($createQuestionNode().append($createTextNode("New B"))),
+    ],
+    neighbours(),
+  );
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "f-l",
+      message: "This list has moved out of its question's hint. Undo your change.",
     }),
   ]);
 });
