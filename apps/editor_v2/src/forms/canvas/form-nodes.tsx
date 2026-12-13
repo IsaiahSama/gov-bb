@@ -377,14 +377,13 @@ export const $isPlainText = (node: LexicalNode) =>
   $isShowHideNode(node) ||
   ($isPageHead(node) && !$native($headStart(node)).page);
 
-// Text that can sit inside a question (`of` is its title or first input), between its title and its inputs, without
-// breaking it up: a paragraph or heading at its level, or a block of its own hint of blocks, a list's or callout's
-// nested lines too (#341)
-const $isInner = (node: LexicalNode, of: LexicalNode) =>
-  ($depth(node) === $depth(of) && ($isParagraphNode(node) || $isHeadingNode(node))) ||
-  ($depth(node) >= $depth(of) &&
-    !!$native(node).hintOwner &&
-    $native(node).hintOwner === $native(of).owner);
+const $isText = (node: LexicalNode, depth: number) =>
+  $depth(node) === depth && ($isParagraphNode(node) || $isHeadingNode(node));
+
+// Text that can sit inside a question, between its title and its inputs, without breaking it up: a paragraph or
+// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341)
+const $isInner = (node: LexicalNode, depth: number) =>
+  $isText(node, depth) || ($depth(node) >= depth && !!$native(node).hintOwner);
 
 /** Finer than getType(): the widget, heading tag, or input/choice kind. */
 export function $blockKind(node: LexicalNode): string {
@@ -447,7 +446,7 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
   if (input) {
     let prev = $prevBlock(input);
 
-    while (prev && $isInner(prev, input)) prev = $prevBlock(prev);
+    while (prev && $isInner(prev, $depth(input))) prev = $prevBlock(prev);
 
     if ($isQuestionNode(prev) && $depth(prev) === $depth(input)) title = prev;
   }
@@ -459,9 +458,14 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
     const text: LexicalNode[] = [];
     let next = $nextBlock(title);
 
-    for (; next && $isInner(next, title); next = $nextBlock(next)) text.push(next);
+    for (; next && $isInner(next, $depth(title)); next = $nextBlock(next)) text.push(next);
 
     if (!next || !$isInput(next) || $depth(next) !== $depth(title)) return group;
+    const owners = [$native(title).owner, $native(next).owner];
+
+    // A block of another question's hint, moved in, splits the question, from either end (#341)
+    if (text.some((n) => !$isText(n, $depth(title)) && !owners.includes($native(n).hintOwner)))
+      return input ? $run(input) : group;
     group.push(...text);
     input = next;
   }

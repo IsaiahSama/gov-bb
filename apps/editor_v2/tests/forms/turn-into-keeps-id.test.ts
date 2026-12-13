@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { $getRoot, $getSelection, $isRangeSelection, type LexicalNode } from "lexical";
+import {
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  type LexicalNode,
+} from "lexical";
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -8,7 +14,13 @@ import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native, $setNative } from "../../src/forms/formats/native/native-state";
-import { $editHint, $hintBlocks, $turnInto } from "../../src/forms/canvas/form-nodes";
+import {
+  $blockGroup,
+  $createQuestionNode,
+  $editHint,
+  $hintBlocks,
+  $turnInto,
+} from "../../src/forms/canvas/form-nodes";
 import { $describe } from "../../src/forms/canvas/form-gutter";
 import { $removeBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
@@ -768,6 +780,87 @@ test("deleting a question leaves another question's hint item moved into its hin
 
   expect(element(exported.schema, "first")).toMatchObject({
     hint: [{ id: "f-l", config: { items: [{ id: "a" }, { id: "a2" }] } }],
+  });
+});
+
+const input = (id: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => $native(node).owner === id && $native(node).part === "input")!;
+
+/** The keys of the label "First", of the input after its hint's list, and of the group each of them gives. */
+function bothEnds(changes: Change[]) {
+  const ends = { label: "", input: "", fromLabel: [""], fromInput: [""] };
+
+  const exported = turned(
+    [
+      ...changes,
+      () => {
+        const first = $getRoot()
+          .getChildren()
+          .find((node) => node.getType() === "question" && node.getTextContent() === "First")!;
+
+        const answer = item("a2").getNextSibling()!;
+
+        Object.assign(ends, {
+          label: first.getKey(),
+          input: answer.getKey(),
+          fromLabel: $blockGroup(first).map((block) => block.getKey()),
+          fromInput: $blockGroup(answer).map((block) => block.getKey()),
+        });
+      },
+    ],
+    neighbours(),
+  );
+
+  return { exported, ...ends };
+}
+
+// A question's group is the same from its label and from its input, so what the canvas shows is what is saved (#341)
+test("a question whose input is replaced is one question from either end, and saved whole (#341)", () => {
+  const { exported, fromLabel, fromInput } = bothEnds([
+    () => input("first").replace($createDrawnInput("text")),
+  ]);
+
+  // The label, the list's introduction line and two items, and the input
+  expect(fromLabel).toHaveLength(5);
+  expect(fromInput).toEqual(fromLabel);
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toContainEqual(
+    expect.objectContaining({ label: "First", hint: [list("f-l", ["a", "a2"])] }),
+  );
+});
+
+// Authoring gives the label the input's question, so the hint is another question's, and both ends split (#341)
+test("a label and its hint, then another question's input, split the same from either end (#341)", () => {
+  const {
+    label: first,
+    input: answer,
+    fromLabel,
+    fromInput,
+  } = bothEnds([
+    () => $hintBlocks(label("second"))!.forEach((block) => block.remove()),
+    () => label("second").remove(),
+    () => input("first").remove(),
+  ]);
+
+  expect(fromLabel).toEqual([first]);
+  expect(fromInput).toEqual([answer]);
+});
+
+// A new label isn't bound yet: the hint is still its input's question's, so the question stays whole (#341)
+test("a question whose label is replaced keeps its hint (#341)", () => {
+  const exported = turned(() => {
+    const fresh = $createQuestionNode();
+
+    fresh.append($createTextNode("Renamed"));
+    label("second").replace(fresh);
+  }, neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "second")).toMatchObject({
+    label: "Renamed",
+    hint: [list("s-l", ["b"])],
   });
 });
 
