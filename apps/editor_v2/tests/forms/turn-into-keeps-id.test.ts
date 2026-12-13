@@ -3,6 +3,7 @@ import {
   $createNodeSelection,
   $createTextNode,
   $getEditor,
+  $getNodeByKey,
   $getRoot,
   $getSelection,
   $isRangeSelection,
@@ -782,10 +783,12 @@ test("an item added to an imported hint's list stays in the hint's list (#321)",
 });
 
 test("a hint's list written outside the hint is refused by name, not dropped from the hint (#321)", () => {
-  // A line of the list that has lost its hint, so the list is written before the question
+  // A line of the list that has lost its hint, so the list is written before the question. It splits the label from
+  // the answer on the canvas, so the label is refused too (#363)
   const exported = turned(() => $setNative(item("b"), { hintOwner: undefined }), listHint());
 
   expect(exported.diagnostics).toEqual([
+    noAnswer(),
     expect.objectContaining({
       blockId: "h-l",
       message: "This list has moved out of its question's hint. Undo your change.",
@@ -971,13 +974,29 @@ const label = (id: string) =>
     .getChildren()
     .find((node) => $native(node).owner === id && $native(node).part === "label")!;
 
-// A list that isn't a hint's, put right after a label as pasting there puts it, doesn't make a hint (#341)
-test("a line typed after a list put right after a label stays out of the hint (#341)", () => {
-  const exported = turned(
-    [() => label("bare").insertAfter(item("c")), ...typeAfter(() => item("c"), 2)],
-    neighbours(),
-  );
+/** A question label by its words, whether or not it has an answer. */
+const labelled = (text: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => node.getType() === "question" && node.getTextContent() === text)!;
 
+/** A label left without an answer, refused at the id authoring gives it (#363). */
+const noAnswer = (blockId = "question-label") =>
+  expect.objectContaining({
+    blockId,
+    message: "This question has no answer. Add one under it, or undo your change.",
+  });
+
+// A list that isn't a hint's, put right after a label as pasting there puts it, doesn't make a hint (#341)
+// The list splits the label from its answer, so the label is refused by name until it goes (#363)
+test("a line typed after a list put right after a label stays out of the hint (#341)", () => {
+  const changes = [() => label("bare").insertAfter(item("c")), ...typeAfter(() => item("c"), 2)];
+
+  expect(turned(changes, neighbours()).diagnostics).toEqual([noAnswer()]);
+
+  const exported = turned([...changes, () => labelled("Bare").remove()], neighbours());
+
+  expect(exported.diagnostics).toEqual([]);
   expect(element(exported.schema, "bare")).not.toHaveProperty("hint");
   expect(elements(exported.schema)).toContainEqual(typed);
 });
@@ -1161,15 +1180,21 @@ test.each<[string, Change[], unknown]>([
   expect(element(exported.schema, "email")).toEqual({ ...element(textHint(), "email"), hint });
 });
 
-// A hint's line made a question label leaves the hint: it isn't kept as an empty hint of blocks (#321)
+// A hint's line made a question label leaves the hint: it isn't kept as an empty hint of blocks (#321). It is the
+// question's label now, as the canvas shows it, and the old label is left without an answer (#363)
 test.each([
   ["block", form, (block: (id: string) => LexicalNode) => block("email-hint")],
   ["text", textHint, hintLine],
 ])("a %s hint's line turned into a question label leaves no hint (#321)", (_, definition, line) => {
-  const exported = turned((block) => $turnInto(line(block), "question"), definition());
+  const turn: Change = (block) => $turnInto(line(block), "question");
+
+  expect(turned(turn, definition()).diagnostics).toEqual([noAnswer()]);
+
+  const exported = turned([turn, () => labelled("Email").remove()], definition());
 
   expect(exported.diagnostics).toEqual([]);
   expect(element(exported.schema, "email")).not.toHaveProperty("hint");
+  expect(element(exported.schema, "email")).toMatchObject({ label: "We reply" });
 });
 
 // A question's id comes from its label, so the label doesn't take the paragraph's
@@ -1284,6 +1309,7 @@ test("a hint whose question's answer is deleted is refused by name, not dropped 
   const exported = turned(() => input("first").remove(), neighbours());
 
   expect(exported.diagnostics).toEqual([
+    noAnswer(),
     expect.objectContaining({
       blockId: "f-l",
       message:
@@ -1305,10 +1331,148 @@ test("a hint left outside its question by a new label is refused by name, not sa
     neighbours(),
   );
 
+  // The old label is left without an answer too (#363)
   expect(exported.diagnostics).toEqual([
+    noAnswer(),
     expect.objectContaining({
       blockId: "f-l",
       message: "This list has moved out of its question's hint. Undo your change.",
     }),
   ]);
+});
+
+const hintGone = (blockId: string) =>
+  expect.objectContaining({
+    blockId,
+    message:
+      "This text is the hint of a question that isn't on this form any more. Undo your change.",
+  });
+
+// A label whose answer is deleted stands alone on the canvas: it is refused by name at the label, and its text hint
+// too, rather than dropped (#363)
+test.each<[string, string, unknown[]]>([
+  ["a label", "bare", [noAnswer()]],
+  ["a label with a text hint", "texted", [noAnswer(), hintGone("hint:texted")]],
+])("%s whose answer is deleted is refused by name, not dropped (#363)", (_, id, diagnostics) => {
+  expect(turned(() => input(id).remove(), neighbours()).diagnostics).toEqual(diagnostics);
+});
+
+// Once for the whole hint, not once a line
+test.each<[string, Change[]]>([
+  ["one line", []],
+  ["two lines", [() => enterAfter(labelled("Texted").getNextSibling()!)]],
+])(
+  "a text hint of %s whose question's label and answer are deleted is refused once by name (#363)",
+  (_, before) => {
+    const exported = turned(
+      [...before, () => input("texted").remove(), () => labelled("Texted").remove()],
+      neighbours(),
+    );
+
+    expect(exported.diagnostics).toEqual([hintGone("hint:texted")]);
+  },
+);
+
+// An answer deleted, then another put in its place: the label and hint are the question's again (#363)
+test.each([
+  ["no hint", "bare"],
+  ["a text hint", "texted"],
+  ["a list hint", "first"],
+])(
+  "a question whose answer is deleted, then added again, keeps its label and %s (#363)",
+  (_, id) => {
+    let before = "";
+
+    const exported = turned(
+      [
+        () => {
+          before = input(id).getPreviousSibling()!.getKey();
+          input(id).remove();
+        },
+        () => $getNodeByKey(before)!.insertAfter($createDrawnInput("text")),
+      ],
+      neighbours(),
+    );
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(exported.schema).toEqual(neighbours());
+  },
+);
+
+// A label typed alone is refused by name until it has an answer, then saved as its question's (#363)
+test("a label typed alone is refused by name, and saved once it has an answer (#363)", () => {
+  const alone: Change = () =>
+    content("after").insertAfter($createQuestionNode().append($createTextNode("Alone")));
+
+  expect(turned(alone, neighbours()).diagnostics).toEqual([noAnswer()]);
+
+  const exported = turned(
+    [alone, () => labelled("Alone").insertAfter($createDrawnInput("text"))],
+    neighbours(),
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).at(-1)).toMatchObject({ id: "alone", label: "Alone" });
+});
+
+// Shape 2, then a new label put before the answer. The canvas shows the new label with the answer and the old one
+// alone, and so does the menu: the old label is refused by name, not saved as the question's (#363)
+const relabelled: Change[] = [
+  () => $hintBlocks(label("first"))!.forEach((block) => block.remove()),
+  () => $hintBlocks(label("second"))!.forEach((block) => block.remove()),
+  () => label("second").remove(),
+  () => input("first").remove(),
+  () => labelled("First").insertAfter($createQuestionNode().append($createTextNode("New B"))),
+];
+
+test("a question with a new label keeps the one the canvas shows and refuses the old one by name (#363)", () => {
+  const menus: Record<string, string | undefined> = {};
+
+  const exported = turned(
+    [
+      ...relabelled,
+      () => {
+        for (const text of ["First", "New B"])
+          menus[text] = $describe(labelled(text).getKey())!.menu.header?.name;
+      },
+    ],
+    neighbours(),
+  );
+
+  expect(menus).toEqual({ First: undefined, "New B": "New B" });
+  expect(exported.diagnostics).toEqual([noAnswer()]);
+
+  const fixed = turned([...relabelled, () => labelled("First").remove()], neighbours());
+
+  expect(fixed.diagnostics).toEqual([]);
+  expect(element(fixed.schema, "second")).toMatchObject({ label: "New B" });
+});
+
+/** Copy a block with Lexical's generic clipboard, bindings and all, and paste it after another. */
+const copyPaste =
+  (of: () => LexicalNode, after: () => LexicalNode): Change =>
+  () => {
+    const selection = $createNodeSelection();
+
+    selection.add(of().getKey());
+    const { nodes } = $generateJSONFromSelectedNodes($getEditor(), selection);
+
+    after().insertAfter($generateNodesFromSerializedNodes(nodes)[0]!);
+  };
+
+// A copy of a label pasted after its question's answer stands alone on the canvas: the copy is refused by name, and
+// the question's untouched hint isn't refused for it (#363)
+test.each([
+  ["a text hint", "texted"],
+  ["a list hint", "first"],
+])("a label with %s copied after its answer is refused by name, not its hint (#363)", (_, id) => {
+  const exported = turned(
+    copyPaste(
+      () => label(id),
+      () => input(id),
+    ),
+    neighbours(),
+  );
+
+  expect(exported.diagnostics).toEqual([noAnswer()]);
 });
