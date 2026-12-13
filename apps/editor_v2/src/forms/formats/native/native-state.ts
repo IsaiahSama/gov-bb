@@ -9,6 +9,7 @@ import type {
   LogicBlock,
   CalculatedBlock,
 } from "./schema/types";
+import { v2 } from "./schema/engine";
 
 /** Native identities are independent of Markdown anchors and Lexical session keys. */
 export type NativeNodeData = {
@@ -73,9 +74,26 @@ export function statementOf(id: string) {
 }
 
 /**
+ * Whether the email lists the statements of the question whose label is at `label`: it does for a one-option
+ * checkbox (#373). Its answers are the ones after its label, up to its next label: a question nested under one of its
+ * options sits among them.
+ */
+export function listsStatements(natives: readonly NativeNodeData[], label: number) {
+  const { owner } = natives[label]!,
+    next = natives.findIndex(
+      (native, index) => index > label && native.part === "label" && native.owner === owner,
+    ),
+    answers = natives
+      .slice(label + 1, next < 0 ? undefined : next)
+      .filter((native) => native.owner === owner && native.question);
+
+  return !!answers[0] && v2.isOneOptionCheckbox({ ...answers[0].question!, options: answers });
+}
+
+/**
  * For each block among a question's statements, the index of the question's label (#353). They are the page blocks
- * directly above the label, from the first named as its statement. A block held in an inset or details is in that
- * block's text, so it is passed over; any other block ends them.
+ * directly above the label, from the first named as its statement, of a question whose email lists them. A block held
+ * in an inset or details is in that block's text, so it is passed over; any other block ends them.
  */
 export function statementRuns(natives: readonly NativeNodeData[]) {
   const labels: (number | undefined)[] = [];
@@ -83,7 +101,7 @@ export function statementRuns(natives: readonly NativeNodeData[]) {
   let run: number[] = [];
 
   natives.forEach(({ container, content, owner, part }, index) => {
-    if (part === "label" && owner) {
+    if (part === "label" && owner && listsStatements(natives, index)) {
       const first = run.findIndex(
         (at) => statementOf(natives[at]!.content!.id)?.question === owner,
       );

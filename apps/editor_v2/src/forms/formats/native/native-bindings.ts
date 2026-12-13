@@ -21,6 +21,7 @@ import {
 } from "./schema/component-refs";
 import type { NativeDiagnostic } from "./schema/diagnostics";
 import {
+  listsStatements,
   nativeMetadata,
   rawNative,
   statementOf,
@@ -143,6 +144,15 @@ const builtInContents = new Set([
   "callout",
   "list",
   "expandable",
+]);
+
+const blockNames = new Map([
+  ["heading", "heading"],
+  ["list", "list"],
+  ["callout", "inset or warning text"],
+  ["expandable", "details block"],
+  // A question with no answer yet
+  ["question-label", "question"],
 ]);
 
 function assertOwnedRaw(node: NativeRawNode, settings: ReadonlySet<string>, blockId: string) {
@@ -730,15 +740,6 @@ export function serializedToNativeForm(
       ancestors.push({ id: content.id, depth, kind: content.kind, free: [], foreign: [] });
   }
 
-  const blockNames = new Map([
-    ["heading", "heading"],
-    ["list", "list"],
-    ["callout", "inset or warning text"],
-    ["expandable", "details block"],
-    // A question with no answer yet
-    ["question-label", "question"],
-  ]);
-
   function refuseMisplaced(node: NativeRawNode) {
     const holder = misplaced.get(node);
 
@@ -1288,6 +1289,14 @@ export function $withDefaultFormMessages(
   };
 }
 
+/** Why export refuses a block among a declaration's statements that isn't one (#373). A paragraph is "text" on the canvas. */
+export const unlistedStatement = (kind: string) =>
+  `This ${blockNames.get(kind) ?? "text"} is among the statements above the declaration checkbox, but the submission email won't list it. Move it above the first statement or below the checkbox, or delete it.`;
+
+/** Why export refuses a statement away from its declaration checkbox on the same page (#373). */
+export const strayStatement =
+  "This statement is no longer above its declaration checkbox, but the submission email still lists it. Move it back above the checkbox, or delete it.";
+
 /**
  * A question's email row lists the statements its page shows above the tick, and only those (#353). A block among
  * them not named as one, or a statement away from them on its question's page, is refused where it is. Only the
@@ -1302,10 +1311,10 @@ export function nativeStatementDiagnostics(state: SerializedEditorState): Native
 
   let page = 0;
 
-  const pages = natives.map(({ owner, page: boundary, part }) => {
+  const pages = natives.map(({ owner, page: boundary, part }, index) => {
     if (boundary) page++;
 
-    if (part === "label" && owner) asked.set(owner, page);
+    if (part === "label" && owner && listsStatements(natives, index)) asked.set(owner, page);
 
     return page;
   });
@@ -1323,9 +1332,9 @@ export function nativeStatementDiagnostics(state: SerializedEditorState): Native
 
     const message =
       question && statement !== question
-        ? "This block sits with the statements above the tick, but the email won’t list it. Undo your change."
+        ? unlistedStatement(content!.kind)
         : statement && statement !== question && asked.get(statement) === pages[index]
-          ? "This statement has moved away from its tick, but the email still lists it. Undo your change."
+          ? strayStatement
           : undefined;
 
     return message

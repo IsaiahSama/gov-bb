@@ -146,16 +146,40 @@ export function $remapNativeCopies(pairs: [LexicalNode, LexicalNode][]) {
 
   for (const id of [...partialQuestions, ...partialLists]) blocks.delete(id);
 
-  // A copy among a question's statements is one of them: the question's, or its copy's when that was copied too (#353)
-  const runs = statementRuns(nodes.map((node) => $native(node))),
+  // A copy among a question's statements is one of them: the question's, or its copy's when that was copied too (#353).
+  // A copy named as a statement starts a span only when its question was copied with it, and one outside every span
+  // isn't a statement, so the blocks the author didn't touch stay as they were (#373)
+  const copiedQuestions = new Set(
+      nodes.map(
+        (node) =>
+          copies.has(node.getKey()) && $native(node).part === "label" && $native(node).owner,
+      ),
+    ),
+    runs = statementRuns(
+      nodes.map((node) => {
+        const native = $native(node),
+          statement = native.content && statementOf(native.content.id);
+
+        return copies.has(node.getKey()) && statement && !copiedQuestions.has(statement.question)
+          ? { ...native, content: { ...native.content!, id: "" } }
+          : native;
+      }),
+    ),
     named = new Set<string>();
 
   nodes.forEach((node, index) => {
     const at = runs[index],
-      id = $native(node).content?.id;
+      { content } = $native(node),
+      id = content?.id;
 
-    if (at === undefined || !id || !copies.has(node.getKey()) || !blocks.has(id) || named.has(id))
+    if (!id || !copies.has(node.getKey()) || !blocks.has(id) || named.has(id)) return;
+
+    if (at === undefined) {
+      if (statementOf(id))
+        blocks.set(id, claimId(autoId(content!.kind, "content", "content-"), taken));
+
       return;
+    }
 
     const label = nodes[at]!,
       owner = $native(label).owner!,
