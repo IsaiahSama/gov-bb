@@ -540,28 +540,13 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
 
   if (!changed) return;
 
-  // Lists joined, one hidden and one not: the hidden one's items are, and the list isn't
-  for (const parts of runs.values())
-    if (new Set(parts.map(({ hidden }) => hidden)).size > 1)
-      for (const { hidden, lines } of parts)
-        for (const line of lines) {
-          const { content, listItem } = $native(line),
-            { visible: _visible, ...shown } = content!;
+  // Joined lists shown and hidden by item, not whole, as an item rule can't show a line in a hidden list and a list
+  // rule can't show an item hidden on its own; and the lists some rule names only in part
+  const byItem = new Set<string>(),
+    partly = new Set<string>();
 
-          $setNative(line, {
-            content: shown,
-            ...(hidden && listItem && { listItem: { ...listItem, visible: false } }),
-          });
-
-          // The widget setting too, which a draft reload reads the list's and its items' back from
-          const { hidden: _hidden, ...settings } = $settings(line);
-
-          if (!listItem) $setState(line, settingsState, settings);
-          else if (hidden) $setState(line, settingsState, { ...settings, hidden: true });
-        }
-
-  // A rule naming a list names the lists its items are in now: each whole that it covers, or else its items there.
-  // One naming an item follows the item's line.
+  // A rule naming a list names the lists its items are in now: each whole that it covers, unless it's shown by item,
+  // or else its items there. One naming an item follows the item's line.
   const retarget = (targets: VisibilityTarget[]) => {
     const covered = new Map<string, Set<string>>();
 
@@ -587,26 +572,62 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
         !Array.isArray(target)
           ? [target]
           : target.flatMap((list): VisibilityTarget[] => {
-              const items = covered.get(list)!;
+              const items = covered.get(list)!,
+                whole = items.size === now.get(list)!.size;
 
-              return items.size === now.get(list)!.size
+              if (!whole) partly.add(list);
+
+              return whole && !byItem.has(list)
                 ? [list]
                 : [...items].map((item) => ({ list, item }));
             }),
       );
   };
 
-  for (const node of nodes) {
-    const logic = $native(node).logic;
+  const logics = nodes.flatMap((node) => {
+      const logic = $native(node).logic;
 
-    if (!logic) continue;
+      return logic ? [{ node, logic }] : [];
+    }),
+    retargeted = (logic: NonNullable<NativeNodeData["logic"]>) =>
+      logic.rules.map((rule) => ({
+        ...rule,
+        actions: rule.actions.map((action) =>
+          action.type === "setVisible" ? { ...action, targets: retarget(action.targets) } : action,
+        ),
+      }));
 
-    const rules = logic.rules.map((rule) => ({
-      ...rule,
-      actions: rule.actions.map((action) =>
-        action.type === "setVisible" ? { ...action, targets: retarget(action.targets) } : action,
-      ),
-    }));
+  // A first pass finds the lists rules name in part
+  for (const { logic } of logics) retargeted(logic);
+
+  // One part hidden and another not, or all hidden and a rule shows one apart from another
+  for (const [id, parts] of runs) {
+    const hidden = new Set(parts.map(({ hidden }) => hidden));
+
+    if (hidden.size > 1 || (hidden.has(true) && partly.has(id))) byItem.add(id);
+  }
+
+  // The hidden parts' items are hidden, and the list isn't
+  for (const id of byItem)
+    for (const { hidden, lines } of runs.get(id)!)
+      for (const line of lines) {
+        const { content, listItem } = $native(line),
+          { visible: _visible, ...shown } = content!;
+
+        $setNative(line, {
+          content: shown,
+          ...(hidden && listItem && { listItem: { ...listItem, visible: false } }),
+        });
+
+        // The widget setting too, which a draft reload reads the list's and its items' back from
+        const { hidden: _hidden, ...settings } = $settings(line);
+
+        if (!listItem) $setState(line, settingsState, settings);
+        else if (hidden) $setState(line, settingsState, { ...settings, hidden: true });
+      }
+
+  for (const { node, logic } of logics) {
+    const rules = retargeted(logic);
 
     // The widget's settings copy too, which a draft reload reads back
     $setNative(node, { logic: { ...logic, rules } });

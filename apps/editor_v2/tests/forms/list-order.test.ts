@@ -5,6 +5,7 @@ import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
+import type { VisibilityTarget } from "../../src/forms/formats/native/schema/types";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $turnInto } from "../../src/forms/canvas/form-nodes";
 import { listIndexState } from "../../src/forms/content/list-nodes";
@@ -680,5 +681,109 @@ test("a list touching a hint's list left without its question stays its own (#36
       blockId: "h",
       message: "This list has moved out of its question's hint. Undo your change.",
     }),
+  ]);
+});
+
+const other = { ...name, id: "other", label: "Other" };
+
+/** A rule showing its targets while a question is unanswered, named for the question. */
+const shows = (answer: string, targets: unknown[]) => ({
+  id: answer,
+  when: { op: "empty", value: { answer } },
+  actions: [{ type: "setVisible", targets, value: true }],
+});
+
+/**
+ * The list lines a citizen sees with no answer, a name, another answer, and both, decided as form-runtime's
+ * `evaluateLogic` does: the last matching rule wins, and an item shows only in a shown list. (editor_v2 can't import
+ * form-runtime, whose source doesn't type-check under its stricter settings.)
+ */
+const seen = (schema: AnyFormDefinition | null) =>
+  [[], ["name"], ["other"], ["name", "other"]].map((answered) => {
+    const show = (start: boolean | undefined, target: VisibilityTarget) =>
+      (schema!.logic ?? []).reduce((shown, rule) => {
+        const action = answered.includes(rule.id)
+          ? undefined
+          : rule.actions.find(
+              (a) =>
+                a.type === "setVisible" &&
+                a.targets.some((t) => JSON.stringify(t) === JSON.stringify(target)),
+            );
+
+        return action?.type === "setVisible" ? action.value : shown;
+      }, start !== false);
+
+    // SAFETY: every list on these pages is one `list` makes, maybe hidden, and its items maybe hidden too.
+    const lists = elements(schema).filter((e) => e.type === "content" && e.kind === "list") as {
+      id: string;
+      visible?: boolean;
+      config: { items: { id: string; visible?: boolean }[] };
+    }[];
+
+    return lists
+      .flatMap((e) =>
+        show(e.visible, e.id)
+          ? e.config.items
+              .filter((i) => show(i.visible, { list: e.id, item: i.id }))
+              .map((i) => i.id)
+          : [],
+      )
+      .join("");
+  });
+
+// Hidden lists that rules show at different times are shown and hidden by item once they join, so a citizen sees the
+// same lines for every answer as before (#362)
+test.each<[string, unknown[], unknown[], string[]]>([
+  [
+    "both hidden, each shown by its own rule",
+    [
+      { ...list("l", ["a"]), visible: false },
+      { ...list("m", ["x", "y"]), visible: false },
+    ],
+    [shows("name", ["l"]), shows("other", ["m"])],
+    ["axy", "xy", "a", ""],
+  ],
+  [
+    "the list above hidden, one rule showing both",
+    [{ ...list("l", ["a"]), visible: false }, list("m", ["x", "y"])],
+    [shows("name", ["l", "m"])],
+    ["axy", "xy", "axy", "xy"],
+  ],
+  [
+    "both hidden, one rule showing both and another the list below",
+    [
+      { ...list("l", ["a"]), visible: false },
+      { ...list("m", ["x", "y"]), visible: false },
+    ],
+    [shows("name", ["l", "m"]), shows("other", ["m"])],
+    ["axy", "xy", "axy", ""],
+  ],
+])("%s: a citizen sees the same lines once the lists join (#362)", (_, lists, logic, lines) => {
+  const definition = page([name, other, ...lists], logic),
+    exported = reloaded([() => introduction("m").remove()], definition);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(seen(saved([], definition).schema)).toEqual(lines);
+  expect(seen(exported.schema)).toEqual(lines);
+});
+
+// Lists shown at first keep rules that name all of the joined list whole, though another rule names part of it
+test("a rule naming both shown lists names the joined list whole, beside one naming part of it (#362)", () => {
+  const hides = (answer: string, targets: unknown[]) => ({
+      ...shows(answer, targets),
+      actions: [{ type: "setVisible", targets, value: false }],
+    }),
+    exported = reloaded(
+      [() => introduction("m").remove()],
+      page(
+        [name, other, list("l", ["a"]), list("m", ["x", "y"])],
+        [hides("name", ["l"]), hides("other", ["l", "m"])],
+      ),
+    );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema!.logic).toEqual([
+    hides("name", [{ list: "l", item: "a" }]),
+    hides("other", ["l"]),
   ]);
 });
