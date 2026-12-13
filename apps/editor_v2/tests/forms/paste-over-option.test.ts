@@ -5,6 +5,7 @@ import {
   $getEditor,
   $createRangeSelection,
   $getRoot,
+  $getSelection,
   $isElementNode,
   $isTextNode,
   $setSelection,
@@ -23,6 +24,7 @@ import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema
 import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { registerBehaviors } from "../../src/forms/canvas/structure";
+import { InputNode, LongAnswerNode } from "../../src/forms/canvas/answer-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 import bindings from "../fixtures/forms/v2/bindings.json";
 
@@ -482,34 +484,82 @@ test.each(["insertFromDrop", "insertFromYank"])(
   },
 );
 
-test("text dragged within the canvas into an option's label (#323)", () => {
-  // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
-  const change = () => {
-    const editor = $getEditor();
-    const data: Record<string, string> = {};
-    const [key, offset] = $point([option("one"), 1]);
-    const range = document.createRange();
+/** What a drag carries, as Lexical's drag start and drop read and write it. */
+type Dragged = PastedData & {
+  setData(type: string, value: string): void;
+  clearData(): void;
+  effectAllowed: string;
+};
 
-    // What Lexical's own drag start writes
-    const dragged = {
-      ...transfer(data),
-      get types() {
-        return Object.keys(data);
-      },
-      setData: (type: string, value: string) => void (data[type] = value),
-    };
+/**
+ * Drag the selection, through Lexical's own drag start, and drop it at a point in a block's text, or on the block
+ * itself, as on an empty line. What the drag carried, and its drop.
+ */
+function $drag([block, offset]: [block: () => LexicalNode, offset?: number]) {
+  const editor = $getEditor();
+  const selection = $getSelection()!;
+  const range = document.createRange();
 
-    range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
-    // jsdom has no layout: the drop point is the caret
-    document.caretRangeFromPoint = () => range;
-    // SAFETY: a DragEvent as far as Lexical's drag start reads it
-    editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
-    // SAFETY: a DragEvent as far as Lexical's drop reads it
-    editor.dispatchCommand(DROP_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  const data: Record<string, string> = {};
+
+  const dragged: Dragged = {
+    ...transfer(data),
+    get types() {
+      return Object.keys(data);
+    },
+    setData: (type, value) => void (data[type] = value),
+    clearData: () => {
+      for (const type of Object.keys(data)) delete data[type];
+    },
+    effectAllowed: "all",
   };
 
+  // What the browser writes for the selected text before Lexical's drag start adds to it
+  dragged.setData("text/plain", selection.getTextContent());
+  dragged.setData(
+    "text/html",
+    [...new Set(selection.getNodes().map((node) => node.getTopLevelElementOrThrow()))]
+      .map((block) => editor.getElementByKey(block.getKey())!.outerHTML)
+      .join(""),
+  );
+
+  if (offset === undefined) range.setStart(editor.getElementByKey(block().getKey())!, 0);
+  else {
+    const [key] = $point([block, offset]);
+
+    range.setStart(editor.getElementByKey(key)!.firstChild!, offset);
+  }
+
+  // jsdom has no layout: the drop point is the caret
+  document.caretRangeFromPoint = () => range;
+  const drop = new FakeDragEvent(dragged);
+
+  // SAFETY: a DragEvent as far as Lexical's drag start reads it
+  editor.dispatchCommand(DRAGSTART_COMMAND, new FakeDragEvent(dragged) as DragEvent);
+  // SAFETY: a DragEvent as far as Lexical's drop reads it
+  editor.dispatchCommand(DROP_COMMAND, drop as DragEvent);
+
+  return { dragged, drop };
+}
+
+/** Drag a selection that spans options and drop it: what then exports, and the drag. */
+function draggedOut(
+  start: End,
+  end: End,
+  backward: boolean,
+  at: Parameters<typeof $drag>[0],
+  definition?: AnyFormDefinition,
+) {
+  let drag: ReturnType<typeof $drag> | undefined;
+  const exported = edited(start, end, backward, () => void (drag = $drag(at)), definition);
+
+  return { ...exported, ...drag! };
+}
+
+test("text dragged within the canvas into an option's label (#323)", () => {
+  // Drag "der two" and "Af", from the follow-up under option two into the paragraph after it, and drop them at "O|ne"
   const elements = expectExport(
-    edited([content("two-note"), 2], [content("after"), 2], false, change),
+    edited([content("two-note"), 2], [content("after"), 2], false, () => $drag([option("one"), 1])),
     [
       ["zero", "Zero"],
       ["one", "Oder twone"],
@@ -523,6 +573,195 @@ test("text dragged within the canvas into an option's label (#323)", () => {
   expect(elements.find((element) => "id" in element && element.id === "two-note")).toMatchObject({
     content: "Unter",
   });
+});
+
+/*
+ * A drag that spans options copies its text, a line per block, as a cut copies it. Moving it would remove the range as
+ * typing over it does, which merges the options and moves their follow-ups (#333).
+ */
+
+const unchanged: [unknown, string][] = [
+  ["zero", "Zero"],
+  ["one", "One"],
+  ["two", "Two"],
+];
+
+// The drop is the canvas's: the browser's own would put the text in over the dragged range, merging the options
+test.each([false, true])(
+  "text dragged from option one through option two into a paragraph is copied as lines, backwards: %s (#333)",
+  (backward) => {
+    const dragged = draggedOut([option("one"), 0], [option("two"), 3], backward, [
+      content("after"),
+      2,
+    ]);
+
+    const elements = expectExport(dragged, unchanged, [
+      "radio",
+      "zero-note",
+      "two-note",
+      "after",
+      added,
+      "about",
+    ]);
+
+    expect(elements.slice(3, 5)).toMatchObject([{ content: "AfOne" }, { content: "Twoter" }]);
+    expect(dragged.drop.defaultPrevented).toBe(true);
+  },
+);
+
+// A drop at either end of the dragged range is outside it, as Lexical's own drop judges it
+const intoOptions: [string, End, [unknown, string][]][] = [
+  [
+    "option zero's label",
+    [option("zero"), 2],
+    [["zero", "ZeOnero"], [added, "Two"], ...unchanged.slice(1)],
+  ],
+  [
+    "the start of the dragged range",
+    [option("one"), 0],
+    [
+      ["zero", "Zero"],
+      ["one", "OneOne"],
+      [added, "Two"],
+      ["two", "Two"],
+    ],
+  ],
+  [
+    "the end of the dragged range",
+    [option("two"), 3],
+    [...unchanged.slice(0, 2), ["two", "TwoOne"], [added, "Two"]],
+  ],
+];
+
+test.each(intoOptions)(
+  "text dragged from option one through option two to %s is copied as options (#333)",
+  (_, at, options) => {
+    expectExport(draggedOut([option("one"), 0], [option("two"), 3], false, at), options, unmoved);
+  },
+);
+
+// Letting go on the dragged text itself cancels the drag, as on the base
+test.each([false, true])(
+  "text dragged from option one through option two and dropped inside itself changes nothing, backwards: %s (#333)",
+  (backward) => {
+    const dragged = draggedOut([option("one"), 0], [option("two"), 3], backward, [
+      option("two"),
+      1,
+    ]);
+
+    expectExport(dragged, unchanged, unmoved);
+    expect(dragged.drop.defaultPrevented).toBe(true);
+  },
+);
+
+test("a drag that spans options dropped on a block, not in its text, is refused (#333)", () => {
+  const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [content("after")]);
+
+  expect(expectExport(dragged, unchanged, unmoved)[3]).toMatchObject({ content: "After" });
+  expect(dragged.drop.defaultPrevented).toBe(true);
+});
+
+// A drawn input's box and a context list's line are elements kept empty, but neither is a line to take the text
+test.each([
+  ["an input", (node: LexicalNode) => node instanceof InputNode],
+  ["a long answer", (node: LexicalNode) => node instanceof LongAnswerNode],
+  [
+    "a context list's line",
+    (node: LexicalNode) =>
+      $native(node).content?.id === "contacts" && $native(node).part === "list-item",
+  ],
+])("a drag that spans options dropped on %s is refused (#333)", (_, match) => {
+  const definition = form(
+    { id: "story", type: "question", kind: "long-text", label: "Story" },
+    {
+      id: "contacts",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: { items: { context: "polyclinicContact" } },
+    },
+  );
+
+  const box = () => find(match);
+  const before = edited([option("one"), 0], [option("two"), 3], false, () => {}, definition);
+  const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [box], definition);
+
+  expect(dragged.diagnostics).toEqual([]);
+  expect(dragged.schema).toEqual(before.schema);
+  expect(dragged.drop.defaultPrevented).toBe(true);
+});
+
+// An empty line has no text to drop into: the drop goes in at its start
+test("text dragged from option one through option two onto an empty paragraph is copied as lines (#333)", () => {
+  const blank = { id: "blank", type: "content", kind: "paragraph", content: "" };
+
+  const dragged = draggedOut(
+    [option("one"), 0],
+    [option("two"), 3],
+    false,
+    [content("blank")],
+    form(blank),
+  );
+
+  const elements = expectExport(dragged, unchanged, [...unmoved, "blank", added]);
+
+  expect(elements.slice(5)).toMatchObject([{ content: "One" }, { content: "Two" }]);
+});
+
+test("text dragged from option one through option two onto an empty option is copied as options (#333)", () => {
+  const definition = form();
+
+  // SAFETY: the radio form() builds first
+  (definition.steps[0]!.elements[0] as { options: object[] }).options.push({
+    id: "three",
+    value: 3,
+    label: "",
+  });
+
+  expectExport(
+    draggedOut([option("one"), 0], [option("two"), 3], false, [option("three")], definition),
+    [...unchanged, ["three", "One"], [added, "Two"]],
+    unmoved,
+  );
+});
+
+// Only text leaves the canvas, and as a copy, so a drop anywhere else can't take the options either
+test("a drag that spans options carries only its text, as a copy (#333)", () => {
+  const { dragged, ...exported } = draggedOut([option("one"), 1], [content("two-note"), 2], false, [
+    content("after"),
+    2,
+  ]);
+
+  expectExport(exported, unchanged, [
+    "radio",
+    "zero-note",
+    "two-note",
+    "after",
+    added,
+    added,
+    "about",
+  ]);
+  expect(dragged.types).toEqual(["text/plain"]);
+  expect(dragged.getData("text/plain")).toBe("ne\nTwo\nUn");
+  expect(dragged.effectAllowed).toBe("copy");
+});
+
+// Within one label a drag still moves, as on the base: it takes the text from that label only
+test.each([
+  ["part of the label", 1, 2, "Oe", "Afnter"],
+  ["the whole label", 0, 3, "", "AfOneter"],
+])("%s dragged into a paragraph moves there (#333)", (_, start, end, label, after) => {
+  const elements = expectExport(
+    edited([option("one"), start], [option("one"), end], false, () => $drag([content("after"), 2])),
+    [
+      ["zero", "Zero"],
+      ["one", label],
+      ["two", "Two"],
+    ],
+    unmoved,
+  );
+
+  expect(elements[3]).toMatchObject({ content: after });
 });
 
 /*
