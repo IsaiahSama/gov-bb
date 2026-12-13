@@ -1,8 +1,12 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
 import { NATIONAL_ID_FORMAT, NATIONAL_ID_LABEL } from "@govtech-bb/registry";
 import { hydrateForm } from "@/registry/hydrate-form";
+import {
+  readRecipeFolder,
+  v2Pages,
+  type RecipeFolder,
+} from "./__fixtures__/recipe-folder";
 
 // One name for one document (#2732). A Barbados ID field was labelled nine
 // ways across the forms, its required error worded seventeen ways, and its
@@ -15,7 +19,6 @@ import { hydrateForm } from "@/registry/hydrate-form";
 // or via a block) arrives after hydration, and it also catches a recipe that
 // restates the pattern in its own words. Plain-text fields that ask for the
 // same number are pinned by id below, so they stay checked if they lose it.
-const RECIPES_DIR = path.resolve(__dirname, "recipes");
 
 const CHILD_LABEL = `Child's ${NATIONAL_ID_LABEL}`;
 const SPECIMEN = "850101-0001";
@@ -142,31 +145,32 @@ export function checkNationalIdWording(
   return problems;
 }
 
-async function hydratedRecipes(): Promise<
-  { formId: string; steps: HydratedStep[] }[]
-> {
-  const files = (await fs.readdir(RECIPES_DIR))
-    .filter((f) => f.endsWith(".json"))
-    .sort();
-  return Promise.all(
-    files.map(async (file) => {
-      const raw = JSON.parse(
-        await fs.readFile(path.join(RECIPES_DIR, file), "utf8"),
-      );
+/**
+ * Every form's steps with their fields hydrated: a v1 recipe's by
+ * hydrateForm, a v2 definition's (#97) placed from the v2 registry, its
+ * questions read as fields (`v2Pages`).
+ */
+function hydratedRecipes({
+  v1,
+  v2: definitions,
+}: RecipeFolder): { formId: string; steps: HydratedStep[] }[] {
+  return [
+    ...v1.map(({ formId, raw }) => {
       const recipe = serviceContractRecipeSchema.parse(raw);
       const hydrated = hydrateForm(recipe);
       return {
-        formId: file.replace(/\.json$/, ""),
+        formId,
         steps: hydrated.steps as unknown as HydratedStep[],
       };
     }),
-  );
+    ...definitions.map(({ formId, raw }) => ({ formId, steps: v2Pages(raw) })),
+  ];
 }
 
-it("every Barbados ID field uses the one name, error wording and example number", async () => {
-  const recipes = await hydratedRecipes();
-  expect(recipes.length).toBeGreaterThan(50);
-
+/** Every ID field's problems, and what the scan found, over the forms. */
+function scanNationalIdFields(
+  recipes: { formId: string; steps: HydratedStep[] }[],
+) {
   const problems: string[] = [];
   let idFormatFields = 0;
   const genericSeen = new Set<string>();
@@ -195,6 +199,15 @@ it("every Barbados ID field uses the one name, error wording and example number"
       }
     }
   }
+  return { problems, idFormatFields, genericSeen };
+}
+
+it("every Barbados ID field uses the one name, error wording and example number", () => {
+  const recipes = hydratedRecipes(readRecipeFolder());
+  expect(recipes.length).toBeGreaterThan(50);
+
+  const { problems, idFormatFields, genericSeen } =
+    scanNationalIdFields(recipes);
 
   // Can't pass vacuously: if hydration stops carrying the pattern, or a pinned
   // field is renamed, this fails instead of checking nothing.
@@ -205,6 +218,56 @@ it("every Barbados ID field uses the one name, error wording and example number"
     [...GENERIC_NATIONAL_ID_FIELDS].sort(),
   );
   expect(problems).toEqual([]);
+});
+
+// The scan fails when the rule is broken, on a real recipe and on its v2
+// definition from the recipe converter (#31): no recipe file is v2 yet.
+describe("the scan over a v1 recipe and a v2 definition", () => {
+  const v1 = readRecipeFolder().v1.find(
+    ({ formId }) => formId === "apply-for-funeral-embalmer-licence",
+  )!;
+  const v2 = {
+    ...v1,
+    raw: convertRecipe(serviceContractRecipeSchema.parse(v1.raw)).definition,
+  };
+  const scan = (folder: RecipeFolder) =>
+    scanNationalIdFields(hydratedRecipes(folder));
+  // The ID field's label, as a recipe that drifted would write it.
+  const LABEL = "National ID number";
+
+  it("finds the ID field and passes it", () => {
+    for (const folder of [
+      { v1: [v1], v2: [] },
+      { v1: [], v2: [v2] },
+    ]) {
+      expect(scan(folder)).toMatchObject({ problems: [], idFormatFields: 1 });
+    }
+  });
+
+  it("fails on another name for it", () => {
+    const recipe = structuredClone(v1.raw) as {
+      steps: { elements: { ref: string; overrides?: object }[] }[];
+    };
+    for (const el of recipe.steps.flatMap((s) => s.elements))
+      if (el.ref === "components/national-id-number")
+        el.overrides = { ...el.overrides, label: LABEL };
+    expect(scan({ v1: [{ ...v1, raw: recipe }], v2: [] }).problems).toEqual([
+      expect.stringContaining(`label "${LABEL}"`),
+      expect.stringContaining("required error"),
+    ]);
+
+    const definition = structuredClone(v2.raw);
+    for (const page of definition.steps)
+      for (const el of page.elements)
+        if ("ref" in el && el.ref === "components/national-id-number")
+          el.overrides = { ...el.overrides, label: LABEL };
+    expect(scan({ v1: [], v2: [{ ...v2, raw: definition }] }).problems).toEqual(
+      [
+        expect.stringContaining(`label "${LABEL}"`),
+        expect.stringContaining("required error"),
+      ],
+    );
+  });
 });
 
 describe("checkNeighbourWording", () => {

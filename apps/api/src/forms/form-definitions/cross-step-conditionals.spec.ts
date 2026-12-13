@@ -1,7 +1,10 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import { serviceContractRecipeSchema } from "@govtech-bb/form-types";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
 import { hydrateForm } from "@/registry/hydrate-form";
+import {
+  readRecipeFolder,
+  type RecipeFolder,
+} from "./__fixtures__/recipe-folder";
 
 // A condition that names a field on ANOTHER step must say so with
 // `targetStepId`. The client defaults an absent `targetStepId` to the field's
@@ -25,7 +28,11 @@ import { hydrateForm } from "@/registry/hydrate-form";
 // shape as `mapped-webhook-applicant-paths.spec.ts`, and for the same reason —
 // path-level existence needs registry-ref expansion, so the file-level lint in
 // `scripts/validate-recipes.ts` cannot see it.
-const RECIPES_DIR = path.resolve(__dirname, "recipes");
+//
+// v2 definitions are skipped (#97). A v2 condition names a question by its id,
+// which is unique across the form, and has no `targetStepId` to default to the
+// wrong step, so this failure can't happen there. The definition validator
+// (#90) resolves every id a condition reads.
 
 /** Behaviour types that point at another field, and so can point at nothing. */
 const TARGETING_BEHAVIOURS = new Set([
@@ -105,30 +112,22 @@ export function checkCrossStepConditionals(
   return problems;
 }
 
-async function hydratedRecipes(): Promise<
-  { formId: string; steps: HydratedStep[] }[]
-> {
-  const files = (await fs.readdir(RECIPES_DIR))
-    .filter((f) => f.endsWith(".json"))
-    .sort();
-
-  return Promise.all(
-    files.map(async (file) => {
-      const raw = JSON.parse(
-        await fs.readFile(path.join(RECIPES_DIR, file), "utf8"),
-      );
-      const recipe = serviceContractRecipeSchema.parse(raw);
-      const hydrated = hydrateForm(recipe);
-      return {
-        formId: file.replace(/\.json$/, ""),
-        steps: hydrated.steps as unknown as HydratedStep[],
-      };
-    }),
-  );
+/** The v1 recipes, hydrated. The v2 definitions are skipped: see above. */
+function hydratedRecipes({
+  v1,
+}: RecipeFolder): { formId: string; steps: HydratedStep[] }[] {
+  return v1.map(({ formId, raw }) => {
+    const recipe = serviceContractRecipeSchema.parse(raw);
+    const hydrated = hydrateForm(recipe);
+    return {
+      formId,
+      steps: hydrated.steps as unknown as HydratedStep[],
+    };
+  });
 }
 
-it("every condition points at a field the step it resolves to actually has", async () => {
-  const recipes = await hydratedRecipes();
+it("every condition points at a field the step it resolves to actually has", () => {
+  const recipes = hydratedRecipes(readRecipeFolder());
   expect(recipes.length).toBeGreaterThan(50);
 
   // Cannot pass vacuously: if the walk ever stops finding behaviours (a shape
@@ -141,6 +140,19 @@ it("every condition points at a field the step it resolves to actually has", asy
     checkCrossStepConditionals(r.formId, r.steps),
   );
   expect(problems).toEqual([]);
+});
+
+it("checks a v1 recipe and skips a v2 definition", () => {
+  const v1 = readRecipeFolder().v1.find(
+    ({ formId }) => formId === "apply-for-funeral-embalmer-licence",
+  )!;
+  const v2 = {
+    ...v1,
+    raw: convertRecipe(serviceContractRecipeSchema.parse(v1.raw)).definition,
+  };
+  expect(
+    hydratedRecipes({ v1: [v1], v2: [v2] }).map(({ formId }) => formId),
+  ).toEqual([v1.formId]);
 });
 
 describe("checkCrossStepConditionals", () => {

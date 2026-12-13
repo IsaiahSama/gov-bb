@@ -1,15 +1,24 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { afterEach, describe, expect, it, beforeAll, vi } from "vitest";
 import { Logger } from "@nestjs/common";
 import { POLYCLINIC_CONTACTS } from "@govtech-bb/form-conditions";
-import type { PlacedForm } from "@govtech-bb/form-runtime";
+import { placeRefs, type PlacedForm } from "@govtech-bb/form-runtime";
 import {
   serviceContractRecipeSchema,
+  v2,
   type ServiceContractRecipe,
 } from "@govtech-bb/form-types";
-import { convertProcessors, questionId } from "@govtech-bb/recipe-converter";
+import {
+  convertProcessors,
+  convertRecipe,
+  questionId,
+} from "@govtech-bb/recipe-converter";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import { hydrateForm } from "@/registry/hydrate-form";
+import {
+  readRecipeFolder,
+  type RecipeFile,
+  type RecipeFolder,
+} from "@/forms/form-definitions/__fixtures__/recipe-folder";
 import { writeAnswer } from "@/forms/submissions/answers";
 import {
   catchmentRoutingOf,
@@ -338,10 +347,10 @@ function convertCams(recipe: ServiceContractRecipe): PlacedForm {
 }
 
 describe("programme codes are unchanged by composition (golden)", () => {
-  const RECIPES_ROOT = path.resolve(
-    __dirname,
-    "../forms/form-definitions/recipes",
-  );
+  // v1 recipes and v2 definitions alike (#97).
+  const folder = readRecipeFolder();
+  const fileOf = (formId: string) =>
+    [...folder.v1, ...folder.v2].find((file) => file.formId === formId)!;
 
   // One coordinate inside each serving catchment and inside no other,
   // confirmed against the GeoJSON via a throwaway script. Branford Taitt has
@@ -502,70 +511,86 @@ describe("programme codes are unchanged by composition (golden)", () => {
     },
   };
 
-  /** The recipe's own webhook `mapping.programmeCode`, read off the real file. */
-  function recipeProgrammeCode(formId: string): string {
-    const recipe = JSON.parse(
-      fs.readFileSync(path.join(RECIPES_ROOT, `${formId}.json`), "utf8"),
-    ) as {
-      processors?: {
-        type: string;
-        config?: { mapping?: { programmeCode?: string } };
-      }[];
-    };
-    const code = recipe.processors?.find((p) => p.type === "webhook")?.config
-      ?.mapping?.programmeCode;
-    if (!code)
-      throw new Error(`${formId} has no webhook mapping.programmeCode`);
+  type Raw = {
+    catchmentRouting?: unknown;
+    processors?: { type: string; config?: { catchmentRouting?: unknown } }[];
+  };
+
+  /**
+   * The form's own programme code, read off the real file: a v1 recipe's
+   * webhook `mapping.programmeCode`, a v2 definition's CaMS connector's.
+   */
+  function recipeProgrammeCode({ formId, raw }: RecipeFile): string {
+    const code = programmeCodeFromProcessors((raw as Raw).processors ?? []);
+    if (!code) throw new Error(`${formId} has no programme code`);
     return code;
   }
+
+  /** A v2 definition's refs placed, or a v1 recipe converted to v2 (#82). */
+  function placedForm({ raw }: RecipeFile): PlacedForm {
+    return v2.formSchemaVersion(raw) === 2
+      ? placeRefs(v2.formDefinitionSchema.parse(raw), REGISTRY_COMPONENTS_V2)
+      : convertCams(serviceContractRecipeSchema.parse(raw));
+  }
+
+  /** The forms that route by catchment, v1 or v2. */
+  const routedFormIds = ({ v1, v2: definitions }: RecipeFolder) => [
+    ...v1
+      .filter(({ raw }) => (raw as Raw).catchmentRouting !== undefined)
+      .map(({ formId }) => formId),
+    ...definitions
+      .filter(({ raw }) =>
+        (raw as Raw).processors?.some(
+          (p) => p.type === "cams" && p.config?.catchmentRouting,
+        ),
+      )
+      .map(({ formId }) => formId),
+  ];
 
   const svc = new CatchmentRoutingService(new CatchmentGeometryService());
   svc.onModuleInit();
 
+  const resolveFromFile = (file: RecipeFile, catchment: string) =>
+    svc.resolve({
+      formId: file.formId,
+      programmeCode: recipeProgrammeCode(file),
+      coordinates: POINT_IN[catchment],
+    });
+
+  // Through the v2 CAMS connector's base code and routing, as submit runs it.
+  function resolvePlaced(file: RecipeFile, catchment: string) {
+    const definition = placedForm(file);
+    const routing = catchmentRoutingOf(definition);
+    if (!routing) throw new Error(`${file.formId} converts with no routing`);
+    const values = writeAnswer(
+      {},
+      routing.coordinatesField,
+      POINT_IN[catchment],
+    );
+    return svc.resolve({
+      formId: file.formId,
+      programmeCode: programmeCodeFromProcessors(definition.processors ?? []),
+      coordinates: readPath(values, routing.coordinatesField) ?? undefined,
+    });
+  }
+
   for (const [formId, byCatchment] of Object.entries(EXPECTED)) {
     for (const [catchment, expected] of Object.entries(byCatchment)) {
       it(`${formId} / ${catchment} → ${expected}`, () => {
-        const r = svc.resolve({
-          formId,
-          programmeCode: recipeProgrammeCode(formId),
-          coordinates: POINT_IN[catchment],
-        });
+        const r = resolveFromFile(fileOf(formId), catchment);
         expect(r?.polyclinic).toBe(catchment);
         expect(r?.programmeCode).toBe(expected);
       });
     }
   }
 
-  // The same table for each recipe converted to v2 (#82): each converted
-  // CAMS connector's base code and routing compose the same codes. Submit's
-  // wiring is submissions.service.v2.spec.ts's.
+  // The same table for each form as v2 (#82): each CAMS connector's base
+  // code and routing compose the same codes. A v1 recipe is converted first.
+  // Submit's wiring is submissions.service.v2.spec.ts's.
   for (const [formId, byCatchment] of Object.entries(EXPECTED)) {
     for (const [catchment, expected] of Object.entries(byCatchment)) {
       it(`v2: ${formId} / ${catchment} → ${expected}`, () => {
-        const definition = convertCams(
-          serviceContractRecipeSchema.parse(
-            JSON.parse(
-              fs.readFileSync(
-                path.join(RECIPES_ROOT, `${formId}.json`),
-                "utf8",
-              ),
-            ),
-          ),
-        );
-        const routing = catchmentRoutingOf(definition);
-        if (!routing) throw new Error(`${formId} converts with no routing`);
-        const values = writeAnswer(
-          {},
-          routing.coordinatesField,
-          POINT_IN[catchment],
-        );
-        const r = svc.resolve({
-          formId,
-          programmeCode: programmeCodeFromProcessors(
-            definition.processors ?? [],
-          ),
-          coordinates: readPath(values, routing.coordinatesField) ?? undefined,
-        });
+        const r = resolvePlaced(fileOf(formId), catchment);
         expect(r?.polyclinic).toBe(catchment);
         expect(r?.programmeCode).toBe(expected);
       });
@@ -573,17 +598,81 @@ describe("programme codes are unchanged by composition (golden)", () => {
   }
 
   it("every catchment-routed recipe is covered by the table above", () => {
-    const routed = fs
-      .readdirSync(RECIPES_ROOT)
-      .filter((f) => f.endsWith(".json"))
-      .filter((f) => {
-        const raw = JSON.parse(
-          fs.readFileSync(path.join(RECIPES_ROOT, f), "utf8"),
-        ) as { catchmentRouting?: unknown };
-        return raw.catchmentRouting !== undefined;
-      })
-      .map((f) => f.replace(/\.json$/, ""));
-    expect(routed.sort()).toEqual(Object.keys(EXPECTED).sort());
+    expect(routedFormIds(folder).sort()).toEqual(Object.keys(EXPECTED).sort());
+  });
+
+  // Each rule fails when broken, on a real recipe and on its v2 definition
+  // from the recipe converter (#31): no recipe file is v2 yet.
+  describe("each rule fails when broken, on a v1 recipe and a v2 definition", () => {
+    const FIXTURE = "apply-for-funeral-embalmer-licence";
+    const CATCHMENT = "St. Philip Polyclinic";
+    const v1Fixture = fileOf(FIXTURE);
+    const v2Fixture: RecipeFile = {
+      ...v1Fixture,
+      raw: convertRecipe(serviceContractRecipeSchema.parse(v1Fixture.raw))
+        .definition,
+    };
+    type Processors = {
+      processors: {
+        type: string;
+        config: {
+          programmeCode?: string;
+          mapping?: { programmeCode: string };
+          catchmentRouting?: unknown;
+        };
+      }[];
+      catchmentRouting?: unknown;
+    };
+    const broken = (fixture: RecipeFile, change: (raw: Processors) => void) => {
+      const raw = structuredClone(fixture.raw) as Processors;
+      change(raw);
+      return { ...fixture, raw };
+    };
+    const renameCode = (raw: Processors) => {
+      for (const { config } of raw.processors) {
+        if (config.mapping) config.mapping.programmeCode = "RENAMED";
+        if (config.programmeCode) config.programmeCode = "RENAMED";
+      }
+    };
+    const dropRouting = (raw: Processors) => {
+      delete raw.catchmentRouting;
+      for (const { config } of raw.processors) delete config.catchmentRouting;
+    };
+    const expected = EXPECTED[FIXTURE][CATCHMENT];
+
+    it("the composed code follows the form's own programme code", () => {
+      expect(resolveFromFile(v1Fixture, CATCHMENT)?.programmeCode).toBe(
+        expected,
+      );
+      expect(resolveFromFile(v2Fixture, CATCHMENT)?.programmeCode).toBe(
+        expected,
+      );
+      expect(resolvePlaced(v2Fixture, CATCHMENT)?.programmeCode).toBe(expected);
+      for (const renamed of [
+        broken(v1Fixture, renameCode),
+        broken(v2Fixture, renameCode),
+      ]) {
+        expect(resolveFromFile(renamed, CATCHMENT)?.programmeCode).not.toBe(
+          expected,
+        );
+        expect(resolvePlaced(renamed, CATCHMENT)?.programmeCode).not.toBe(
+          expected,
+        );
+      }
+    });
+
+    it("finds a routed form, and misses it once it stops routing", () => {
+      expect(routedFormIds({ v1: [v1Fixture], v2: [v2Fixture] })).toEqual([
+        FIXTURE,
+        FIXTURE,
+      ]);
+      expect(
+        routedFormIds({
+          v1: [broken(v1Fixture, dropRouting)],
+          v2: [broken(v2Fixture, dropRouting)],
+        }),
+      ).toEqual([]);
+    });
   });
 });
 

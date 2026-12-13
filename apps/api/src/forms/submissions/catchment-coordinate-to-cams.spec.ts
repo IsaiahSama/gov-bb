@@ -1,12 +1,21 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
-import type { PlacedForm } from "@govtech-bb/form-runtime";
+import { placeRefs, type PlacedForm } from "@govtech-bb/form-runtime";
 import {
   serviceContractRecipeSchema,
+  v2,
   type ServiceContractRecipe,
   type WebhookMapping,
 } from "@govtech-bb/form-types";
-import { convertProcessors, questionId } from "@govtech-bb/recipe-converter";
+import {
+  convertProcessors,
+  convertRecipe,
+  questionId,
+} from "@govtech-bb/recipe-converter";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import {
+  readRecipeFolder,
+  type RecipeFile,
+  type RecipeFolder,
+} from "@/forms/form-definitions/__fixtures__/recipe-folder";
 import {
   PARISH_ROUTING_POINTS,
   fillParishRoutingCoordinate,
@@ -44,8 +53,12 @@ import type { SubmissionValues } from "./submissions.types";
  * those shapes and carries them the rest of the way to the wire. A new routed
  * form is held to all of them automatically; adding one here holds every
  * existing form to it.
+ *
+ * A v2 definition (#97) is held to the same: its routing and case mapping are
+ * its CAMS connector's, as paths by key, and a page that repeats or starts
+ * hidden is v2's `repeatable` and `stepConditionalOn`.
  */
-const RECIPES_DIR = path.resolve(__dirname, "../form-definitions/recipes");
+const folder = readRecipeFolder();
 
 const GEOCODED = "13.0975,-59.6167";
 const PARISH = "st-michael";
@@ -113,59 +126,62 @@ interface RoutedRecipe {
   routingStepBehaviours: { stepId: string; types: string[] }[];
 }
 
-async function routedRecipes(): Promise<RoutedRecipe[]> {
-  const files = (await fs.readdir(RECIPES_DIR)).filter((f) =>
-    f.endsWith(".json"),
-  );
-  const routed: RoutedRecipe[] = [];
+function routedRecipes({ v1, v2: definitions }: RecipeFolder): RoutedRecipe[] {
+  const routed = [
+    ...v1.flatMap(routedV1Recipe),
+    ...definitions.flatMap(routedV2Definition),
+  ];
+  // A rename that drops the last routed recipe must fail, not pass vacuously.
+  if (routed.length === 0) throw new Error("no catchment-routed recipes found");
+  return routed;
+}
 
-  for (const file of files.sort()) {
-    const recipe = serviceContractRecipeSchema.parse(
-      JSON.parse(await fs.readFile(path.join(RECIPES_DIR, file), "utf8")),
-    );
-    const routing = recipe.catchmentRouting;
-    if (!routing) continue;
+function routedV1Recipe({ raw }: RecipeFile): RoutedRecipe[] {
+  const recipe = serviceContractRecipeSchema.parse(raw);
+  const routing = recipe.catchmentRouting;
+  if (!routing) return [];
 
-    const webhook = recipe.processors?.find((p) => p.type === "webhook");
-    const mapping =
-      webhook?.type === "webhook" ? webhook.config.mapping : undefined;
-    // The recipe loader refuses to boot a routed recipe with no mapped webhook,
-    // so this is unreachable — but skipping silently would make the suite pass
-    // vacuously if that ever changed.
-    if (!mapping) throw new Error(`${recipe.formId}: routed with no mapping`);
+  const webhook = recipe.processors?.find((p) => p.type === "webhook");
+  const mapping =
+    webhook?.type === "webhook" ? webhook.config.mapping : undefined;
+  // The recipe loader refuses to boot a routed recipe with no mapped webhook,
+  // so this is unreachable — but skipping silently would make the suite pass
+  // vacuously if that ever changed.
+  if (!mapping) throw new Error(`${recipe.formId}: routed with no mapping`);
 
-    const hydrated = hydrateForm(recipe);
-    const coordinateStepId = routing.coordinatesField.split(".")[0];
+  const hydrated = hydrateForm(recipe);
+  const coordinateStepId = routing.coordinatesField.split(".")[0];
 
-    // The address lookup whose `geocodeTargets` writes the routing coordinate —
-    // the only thing that ever populates it, so its parish target is the parish
-    // the applicant will have answered on the non-geocoded conditions.
-    let lookupParishField: string | undefined;
-    for (const step of hydrated.steps) {
-      for (const element of step.elements) {
-        const targets = (
-          element as {
-            geocodeTargets?: {
-              coordinatesFieldId?: string;
-              parishFieldId?: string;
-            };
-          }
-        ).geocodeTargets;
-        if (!targets?.coordinatesFieldId) continue;
-        if (
-          `${step.stepId}.${targets.coordinatesFieldId}` !==
-          routing.coordinatesField
-        ) {
-          continue;
+  // The address lookup whose `geocodeTargets` writes the routing coordinate —
+  // the only thing that ever populates it, so its parish target is the parish
+  // the applicant will have answered on the non-geocoded conditions.
+  let lookupParishField: string | undefined;
+  for (const step of hydrated.steps) {
+    for (const element of step.elements) {
+      const targets = (
+        element as {
+          geocodeTargets?: {
+            coordinatesFieldId?: string;
+            parishFieldId?: string;
+          };
         }
-        lookupParishField = targets.parishFieldId
-          ? `${step.stepId}.${targets.parishFieldId}`
-          : undefined;
+      ).geocodeTargets;
+      if (!targets?.coordinatesFieldId) continue;
+      if (
+        `${step.stepId}.${targets.coordinatesFieldId}` !==
+        routing.coordinatesField
+      ) {
+        continue;
       }
+      lookupParishField = targets.parishFieldId
+        ? `${step.stepId}.${targets.parishFieldId}`
+        : undefined;
     }
+  }
 
-    const parishStepId = routing.parishField.split(".")[0];
-    routed.push({
+  const parishStepId = routing.parishField.split(".")[0];
+  return [
+    {
       formId: recipe.formId,
       mapping,
       coordinatesField: routing.coordinatesField,
@@ -179,12 +195,72 @@ async function routedRecipes(): Promise<RoutedRecipe[]> {
           ).map((b) => b.type),
         }),
       ),
-    });
-  }
+    },
+  ];
+}
 
-  // A rename that drops the last routed recipe must fail, not pass vacuously.
-  if (routed.length === 0) throw new Error("no catchment-routed recipes found");
-  return routed;
+function routedV2Definition({ formId, raw }: RecipeFile): RoutedRecipe[] {
+  const definition = placeRefs(
+    v2.formDefinitionSchema.parse(raw),
+    REGISTRY_COMPONENTS_V2,
+  );
+  const routing = catchmentRoutingOf(definition);
+  if (!routing) return [];
+  const connector = definition.processors?.find((p) => p.type === "cams");
+  if (connector?.type !== "cams")
+    throw new Error(`${formId}: routed with no CAMS connector`);
+
+  // Each question id's "pageKey.questionKey", the path its answer has.
+  const pathOf = new Map(
+    definition.steps.flatMap((page) =>
+      page.elements.flatMap((q) =>
+        q.type === "question"
+          ? [[q.id, `${v2.effectiveKey(page)}.${v2.effectiveKey(q)}`] as const]
+          : [],
+      ),
+    ),
+  );
+  // The address lookup whose targets fill the routing coordinate.
+  const lookup = definition.steps
+    .flatMap((page) => page.elements)
+    .map(
+      (q) =>
+        (
+          q as {
+            config?: { targets?: { coordinates?: string; parish?: string } };
+          }
+        ).config?.targets,
+    )
+    .find(
+      (targets) =>
+        targets?.coordinates &&
+        pathOf.get(targets.coordinates) === routing.coordinatesField,
+    );
+  const pageKeyOf = (path: string) => path.split(".")[0];
+  return [
+    {
+      formId,
+      mapping: camsMapping(connector.config, definition),
+      coordinatesField: routing.coordinatesField,
+      parishField: routing.parishField,
+      lookupParishField: lookup?.parish && pathOf.get(lookup.parish),
+      routingStepBehaviours: definition.steps
+        .filter((page) =>
+          [routing.coordinatesField, routing.parishField]
+            .map(pageKeyOf)
+            .includes(v2.effectiveKey(page)),
+        )
+        .map((page) => ({
+          stepId: v2.effectiveKey(page),
+          types: [
+            ...("repeat" in page && page.repeat ? ["repeatable"] : []),
+            ...("visible" in page && page.visible === false
+              ? ["stepConditionalOn"]
+              : []),
+          ],
+        })),
+    },
+  ];
 }
 
 /** Where the coordinate should land on the payload, given `groupByStep`. */
@@ -240,69 +316,167 @@ function coordinateSentFor(
   );
 }
 
-describe("every catchment-routed form sends the CMS a coordinate", () => {
-  it.each(ADDRESS_CONDITIONS)(
-    "when the applicant $what",
-    async ({ coordinate, expected }) => {
-      const wrong: string[] = [];
+/** Each routed form that sends the wrong coordinate for one condition. */
+function wrongCoordinates(
+  recipes: RoutedRecipe[],
+  { coordinate, expected }: (typeof ADDRESS_CONDITIONS)[number],
+): string[] {
+  const wrong: string[] = [];
+  for (const recipe of recipes) {
+    const sent = coordinateSentFor(recipe, coordinate);
+    if (sent !== expected) {
+      wrong.push(
+        `${recipe.formId}: expected ${recipe.coordinatesField} on form_data ` +
+          `to be ${JSON.stringify(expected)}, got ${JSON.stringify(sent)}`,
+      );
+    }
+  }
+  return wrong;
+}
 
-      for (const recipe of await routedRecipes()) {
-        const sent = coordinateSentFor(recipe, coordinate);
-        if (sent !== expected) {
-          wrong.push(
-            `${recipe.formId}: expected ${recipe.coordinatesField} on form_data ` +
-              `to be ${JSON.stringify(expected)}, got ${JSON.stringify(sent)}`,
-          );
-        }
-      }
+const mismatchedLookups = (recipes: RoutedRecipe[]) =>
+  recipes
+    .filter((r) => r.lookupParishField !== r.parishField)
+    .map(
+      (r) =>
+        `${r.formId}: lookup writes ${r.lookupParishField ?? "no parish"}, ` +
+        `routing reads ${r.parishField}`,
+    );
 
-      expect(wrong).toEqual([]);
-    },
+// Neither routing field may sit on a step the citizen can miss or repeat:
+//
+//  - `repeatable` — both paths are read with a two-level `stepId.fieldId`
+//    lookup that refuses an array, so nothing resolves, the fill has nothing
+//    to write to, and the coordinate guard rejects EVERY submission.
+//  - `stepConditionalOn` — a step the citizen's earlier answer skipped lands
+//    in `hiddenStepIds`, and `normalizeForStorage` drops it whole. That branch
+//    of the form then has no parish to fill from and is rejected, while the
+//    other branch works — the same one-branch-routes-nowhere shape that hid in
+//    `apply-for-hair-salon-licence` until #2569, one level up from the field.
+//
+// Cheaper to catch here than in a live outage.
+const FORBIDDEN_STEP_BEHAVIOURS = ["repeatable", "stepConditionalOn"];
+
+const offendingSteps = (recipes: RoutedRecipe[]) =>
+  recipes.flatMap((r) =>
+    r.routingStepBehaviours.flatMap((step) =>
+      step.types
+        .filter((type) => FORBIDDEN_STEP_BEHAVIOURS.includes(type))
+        .map((type) => `${r.formId}: routing step "${step.stepId}" is ${type}`),
+    ),
   );
+
+describe("every catchment-routed form sends the CMS a coordinate", () => {
+  it.each(ADDRESS_CONDITIONS)("when the applicant $what", (condition) => {
+    expect(wrongCoordinates(routedRecipes(folder), condition)).toEqual([]);
+  });
 
   // Both non-geocoded conditions fill from the parish the ADDRESS LOOKUP writes,
   // because that is the parish the applicant will have on screen. If the lookup
   // populates a different field from the one `catchmentRouting` reads, those two
   // conditions send no coordinate at all — and the geocoded condition still
   // works, so this drifts silently.
-  it("points the address lookup's parish target at the field the routing reads", async () => {
-    const mismatched = (await routedRecipes())
-      .filter((r) => r.lookupParishField !== r.parishField)
-      .map(
-        (r) =>
-          `${r.formId}: lookup writes ${r.lookupParishField ?? "no parish"}, ` +
-          `routing reads ${r.parishField}`,
-      );
-
-    expect(mismatched).toEqual([]);
+  it("points the address lookup's parish target at the field the routing reads", () => {
+    expect(mismatchedLookups(routedRecipes(folder))).toEqual([]);
   });
 
-  // Neither routing field may sit on a step the citizen can miss or repeat:
-  //
-  //  - `repeatable` — both paths are read with a two-level `stepId.fieldId`
-  //    lookup that refuses an array, so nothing resolves, the fill has nothing
-  //    to write to, and the coordinate guard rejects EVERY submission.
-  //  - `stepConditionalOn` — a step the citizen's earlier answer skipped lands
-  //    in `hiddenStepIds`, and `normalizeForStorage` drops it whole. That branch
-  //    of the form then has no parish to fill from and is rejected, while the
-  //    other branch works — the same one-branch-routes-nowhere shape that hid in
-  //    `apply-for-hair-salon-licence` until #2569, one level up from the field.
-  //
-  // Cheaper to catch here than in a live outage.
-  const FORBIDDEN_STEP_BEHAVIOURS = ["repeatable", "stepConditionalOn"];
+  it("keeps the routing fields on a step every applicant reaches exactly once", () => {
+    expect(offendingSteps(routedRecipes(folder))).toEqual([]);
+  });
+});
 
-  it("keeps the routing fields on a step every applicant reaches exactly once", async () => {
-    const offending = (await routedRecipes()).flatMap((r) =>
-      r.routingStepBehaviours.flatMap((step) =>
-        step.types
-          .filter((type) => FORBIDDEN_STEP_BEHAVIOURS.includes(type))
-          .map(
-            (type) => `${r.formId}: routing step "${step.stepId}" is ${type}`,
-          ),
-      ),
-    );
+// Each rule fails when broken, on a real recipe and on its v2 definition from
+// the recipe converter (#31): no recipe file is v2 yet.
+describe("each rule fails when broken, on a v1 recipe and a v2 definition", () => {
+  const v1Fixture = folder.v1.find(
+    ({ formId }) => formId === "apply-for-funeral-embalmer-licence",
+  )!;
+  const v2Fixture: RecipeFile = {
+    ...v1Fixture,
+    raw: convertRecipe(serviceContractRecipeSchema.parse(v1Fixture.raw))
+      .definition,
+  };
+  // The routing fields' step or page, on both.
+  const ROUTING_STEP = "personal-details";
+  // The address lookup's step element or question.
+  type Lookup = {
+    overrides: {
+      geocodeTargets?: { parishFieldId?: string };
+      config?: { targets?: { parish?: string } };
+    };
+  };
+  type Raw = {
+    processors: {
+      type: string;
+      config: { mapping?: object; excludeSteps?: string[] };
+    }[];
+    steps: {
+      stepId?: string;
+      id?: string;
+      visible?: boolean;
+      behaviours?: object[];
+      elements: Lookup[];
+    }[];
+  };
+  const routingStep = (raw: Raw) =>
+    raw.steps.find((s) => (s.stepId ?? s.id) === ROUTING_STEP)!;
+  const lookupOf = (raw: Raw) =>
+    routingStep(raw).elements.find(
+      (e) => e.overrides?.geocodeTargets ?? e.overrides?.config?.targets,
+    )!;
 
-    expect(offending).toEqual([]);
+  const cases: {
+    rule: string;
+    problems: (recipes: RoutedRecipe[]) => string[];
+    v1: (r: Raw) => void;
+    v2: (d: Raw) => void;
+  }[] = [
+    {
+      rule: "the coordinate reaches form_data",
+      problems: (recipes) => wrongCoordinates(recipes, ADDRESS_CONDITIONS[0]),
+      v1: (r) => {
+        const { config } = r.processors.find((p) => p.config.mapping)!;
+        Object.assign(config.mapping!, { excludeSteps: [ROUTING_STEP] });
+      },
+      v2: (d) => {
+        d.processors.find((p) => p.type === "cams")!.config.excludeSteps = [
+          ROUTING_STEP,
+        ];
+      },
+    },
+    {
+      rule: "the lookup fills the routing parish",
+      problems: mismatchedLookups,
+      v1: (r) => {
+        lookupOf(r).overrides.geocodeTargets!.parishFieldId = "address-line-2";
+      },
+      v2: (d) => {
+        lookupOf(d).overrides.config!.targets!.parish = "address-line-2";
+      },
+    },
+    {
+      rule: "the routing step is reached exactly once",
+      problems: offendingSteps,
+      v1: (r) => {
+        routingStep(r).behaviours = [{ type: "repeatable", min: 1, max: 5 }];
+      },
+      v2: (d) => {
+        routingStep(d).visible = false;
+      },
+    },
+  ];
+
+  const broken = (fixture: RecipeFile, change: (raw: Raw) => void) => {
+    const raw = structuredClone(fixture.raw) as Raw;
+    change(raw);
+    return { ...fixture, raw };
+  };
+
+  it.each(cases)("$rule", ({ problems, v1, v2: change }) => {
+    const routed = (folder: RecipeFolder) => problems(routedRecipes(folder));
+    expect(routed({ v1: [v1Fixture], v2: [v2Fixture] })).toEqual([]);
+    expect(routed({ v1: [broken(v1Fixture, v1)], v2: [] })).not.toEqual([]);
+    expect(routed({ v1: [], v2: [broken(v2Fixture, change)] })).not.toEqual([]);
   });
 });
 
@@ -330,19 +504,15 @@ function convertCams(recipe: ServiceContractRecipe): PlacedForm {
   } as unknown as PlacedForm;
 }
 
-// The address conditions above, for each routed recipe converted to v2
+// The address conditions above, for each routed v1 recipe converted to v2
 // (#82): the routing is its CAMS connector's, read by question id, and the
-// case is built from the connector's mapping.
+// case is built from the connector's mapping. A v2 definition goes through
+// the conditions above as it is.
 describe("every catchment-routed form sends the CMS a coordinate, v2", () => {
-  async function routedDefinitions() {
-    const files = (await fs.readdir(RECIPES_DIR)).filter((f) =>
-      f.endsWith(".json"),
-    );
+  function routedDefinitions() {
     const routed = [];
-    for (const file of files.sort()) {
-      const recipe = serviceContractRecipeSchema.parse(
-        JSON.parse(await fs.readFile(path.join(RECIPES_DIR, file), "utf8")),
-      );
+    for (const { raw } of folder.v1) {
+      const recipe = serviceContractRecipeSchema.parse(raw);
       if (recipe.catchmentRouting)
         routed.push({ formId: recipe.formId, definition: convertCams(recipe) });
     }
@@ -353,10 +523,10 @@ describe("every catchment-routed form sends the CMS a coordinate, v2", () => {
 
   it.each(ADDRESS_CONDITIONS)(
     "when the applicant $what",
-    async ({ coordinate, expected }) => {
+    ({ coordinate, expected }) => {
       const wrong: string[] = [];
 
-      for (const { formId, definition } of await routedDefinitions()) {
+      for (const { formId, definition } of routedDefinitions()) {
         const routing = catchmentRoutingOf(definition);
         const connector = definition.processors?.find((p) => p.type === "cams");
         if (!routing || connector?.type !== "cams")
