@@ -154,12 +154,13 @@ export function dismissTips(editor: LexicalEditor) {
       root.setAttribute("data-tips-dismissed", "");
     };
 
-    root.addEventListener("pointerover", over);
+    // The whole page: the pointer can leave a trigger through the block rail or the sheet's padding, outside the root
+    document.addEventListener("pointerover", over);
     // Capture: a menu that closes on Escape may stop it on its way up
     document.addEventListener("keydown", escape, true);
 
     return () => {
-      root.removeEventListener("pointerover", over);
+      document.removeEventListener("pointerover", over);
       document.removeEventListener("keydown", escape, true);
       root.removeAttribute("data-tips-dismissed");
     };

@@ -19,6 +19,7 @@ import {
   $settings,
   $toggleHidden,
 } from "../../src/forms/canvas/form-nodes";
+import { registerBehaviors } from "../../src/forms/canvas/structure";
 import { markBlocks } from "../../src/forms/canvas/structure/structure-projection";
 import { formTheme } from "../../src/forms/canvas/form-theme";
 import { headingTheme } from "../../src/forms/content/headings";
@@ -497,6 +498,39 @@ test("a canvas tip stays open while pointed at, and Escape hides it until the po
   expect(dismissed()).toBe(true);
   point(trigger);
   expect(dismissed()).toBe(false);
+
+  // Off it through something outside the canvas, such as the block rail, it shows again too
+  press("Escape");
+  point(trigger);
+  expect(dismissed()).toBe(true);
+  point(document.body);
+  expect(dismissed()).toBe(false);
+});
+
+test("the canvas dismisses tips on Escape, even when a menu stops it, and stops listening once unregistered", () => {
+  const editor = createHeadlessEditor(govbbFormEditor);
+  const root = document.createElement("div");
+  root.contentEditable = "true";
+  document.body.append(root);
+  editor.setRootElement(root);
+  const stop = registerBehaviors(editor);
+  const menu = document.body.appendChild(document.createElement("div"));
+  cleanup.push(() => {
+    editor.dispose();
+    root.remove();
+    menu.remove();
+  });
+  menu.addEventListener("keydown", (event) => event.stopPropagation());
+
+  const press = () =>
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+  press();
+  expect(root.hasAttribute("data-tips-dismissed")).toBe(true);
+  stop();
+  expect(root.hasAttribute("data-tips-dismissed")).toBe(false);
+  press();
+  expect(root.hasAttribute("data-tips-dismissed")).toBe(false);
 });
 
 /** Colour with a third option, Green. */
