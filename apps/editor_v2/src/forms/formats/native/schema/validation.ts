@@ -144,6 +144,8 @@ export function nativeCapabilityMatches(
 export function validateFormDefinition(
   value: unknown,
   capabilities?: NativeSchemaCapabilities,
+  // A contract issue the caller resolves elsewhere, such as a registry entry's external reference (#200)
+  resolvedElsewhere?: (code: string, path: NativePath) => boolean,
 ): NativeValidationResult {
   const diagnostics: NativeDiagnostic[] = [];
 
@@ -230,12 +232,11 @@ export function validateFormDefinition(
   }
 
   // The contract's own checks (#90). Its paths are zod's: strings and numbers.
-  for (const { code, message, path } of v2.validateDefinition(value, REGISTRY_COMPONENTS_V2))
-    issue(
-      code,
-      message,
-      path.map((part) => (typeof part === "symbol" ? String(part) : part)),
-    );
+  for (const { code, message, path } of v2.validateDefinition(value, REGISTRY_COMPONENTS_V2)) {
+    const at = path.map((part) => (typeof part === "symbol" ? String(part) : part));
+
+    if (!resolvedElsewhere?.(code, at)) issue(code, message, at);
+  }
 
   if (diagnostics.length) return blocked();
   // SAFETY: the contract parsed this value as a v2 definition just above.

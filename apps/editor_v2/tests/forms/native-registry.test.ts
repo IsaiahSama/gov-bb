@@ -250,6 +250,106 @@ test("an explicitly bound external reference stays external and is rechecked aga
   );
 });
 
+// Only the id a reference names is external: a local question's option is not, though its id is declared (#200)
+test("a declared external id doesn't excuse a local question's missing option", () => {
+  const logic = (rules: Parameters<typeof rule>[0]["rules"]) =>
+    fragment([choice("local-choice"), rule({ id: "logic", rules })], ["outside"]);
+
+  expect(() =>
+    prepareRegistryEntry(
+      logic([
+        {
+          id: "when",
+          when: { op: "selected", question: "local-choice", option: "outside" },
+          actions: [{ type: "setVisible", targets: ["local-choice"], value: true }],
+        },
+      ]),
+      govbbFormEditor,
+    ),
+  ).toThrow(`"local-choice" has no option "outside"`);
+
+  expect(() =>
+    prepareRegistryEntry(
+      logic([
+        {
+          id: "show",
+          when: true,
+          actions: [
+            {
+              type: "setVisible",
+              targets: [{ question: "local-choice", option: "outside" }],
+              value: true,
+            },
+          ],
+        },
+      ]),
+      govbbFormEditor,
+    ),
+  ).toThrow(`"local-choice" has no option "outside"`);
+});
+
+test("an entry with an external reference still gets the canvas's own checks (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "summary",
+        kind: "paragraph",
+        content: [{ answer: "outside", scope: "form" }],
+      }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "ordered",
+            when: { op: "gt", left: "b", right: "a" },
+            actions: [{ type: "setVisible", targets: ["summary"], value: true }],
+          },
+        ],
+      }),
+    ],
+    ["outside"],
+  );
+
+  expect(() => prepareRegistryEntry(entry, govbbFormEditor)).toThrow(
+    "Ordered comparisons require numbers, dates or times",
+  );
+});
+
+test("an external question, option, list item and block register when declared (#200)", () => {
+  const entry = fragment(
+    [
+      content({
+        id: "summary",
+        kind: "paragraph",
+        content: [{ answer: "outside", scope: "form" }],
+      }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "show",
+            when: { op: "selected", question: "outside", option: "yes", scope: "form" },
+            actions: [
+              {
+                type: "setVisible",
+                targets: [
+                  { question: "outside", option: "yes" },
+                  { list: "outside-list", item: "first" },
+                  "outside-block",
+                ],
+                value: true,
+              },
+            ],
+          },
+        ],
+      }),
+    ],
+    ["outside", "outside-list", "outside-block"],
+  );
+
+  expect(prepareRegistryEntry(entry, govbbFormEditor).blocks).toHaveLength(2);
+});
+
 test("page entries insert at page boundaries and permit matching submitted keys in separate repeat scopes", () => {
   const page = defineFormRegistryEntry({
     scope: "page",

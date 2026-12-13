@@ -3,7 +3,6 @@ import {
   nativeBlocks,
   nativeFormFromBlocks,
   nativePlacedForm,
-  nativePathValues,
   nativeSteps,
   validateFormDefinition,
   type AnyFormDefinition,
@@ -111,21 +110,27 @@ export function validateRegistryEntry(
   definition: FormEditorDefinition,
 ): void {
   const form = registryDocument(entry),
-    external = [...(entry.externalReferences ?? [])],
-    closed = closedForm(nativeFormFromBlocks(form, nativeBlocks(form))),
-    result = validateFormDefinition(closed, definition.nativeCapabilities);
+    external: readonly unknown[] = entry.externalReferences ?? [],
+    closed = closedForm(nativeFormFromBlocks(form, nativeBlocks(form)));
 
-  // A reference to the destination's own question, an option or a list item resolves once inserted
-  const issues = result.diagnostics.filter(
-    (issue) =>
-      !(
-        ["unknown-reference", "unknown-option", "unknown-item"].includes(issue.code) &&
-        nativePathValues(closed, issue.path).some(
-          (id) => typeof id === "string" && external.includes(id),
-        )
-      ),
-  );
+  // A reference to the destination's own question, list or block resolves once inserted. The contract reports it as
+  // unknown-reference at the id or the reference that names it; its option, item, scope, part or format is not the
+  // external id, and the canvas's own checks still run (#200).
+  const result = validateFormDefinition(closed, definition.nativeCapabilities, (code, path) => {
+    if (code !== "unknown-reference") return false;
+    const reference: unknown = path.reduce<unknown>((at, part) => Object(at)[part], closed);
 
-  if (issues.length)
-    throw new Error(`Registry ${entry.key}: ${issues[0]!.message} at ${issues[0]!.path.join(".")}`);
+    return external.includes(
+      typeof reference === "string"
+        ? reference
+        : ["question", "answer", "value", "list", "block"]
+            .map((key) => Object(reference)[key])
+            .find((id) => typeof id === "string"),
+    );
+  });
+
+  if (result.diagnostics.length)
+    throw new Error(
+      `Registry ${entry.key}: ${result.diagnostics[0]!.message} at ${result.diagnostics[0]!.path.join(".")}`,
+    );
 }
