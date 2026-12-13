@@ -147,6 +147,52 @@ test("native export words the default messages each built-in type has of its own
   }
 });
 
+// #369: a label that already opens with the message's verb isn't given it twice ("Upload upload a site plan")
+test("a label that starts with the message's verb keeps it once", () => {
+  const imported = formSchemaToLexical(
+    form([
+      question("site-plan", "file", "Upload a site plan", {
+        validation: [
+          { id: "site-plan-types", type: "fileTypes", value: ["application/pdf"], message: "" },
+        ],
+      }),
+      question("name", "text", "Enter your full name"),
+      question("birth", "date", "Enter your date of birth"),
+      question("parish", "choice", "Select your parish", {
+        config: { selection: "single", presentation: "radio" },
+        options: options("St Michael", "Christ Church"),
+      }),
+      question("district", "choice", "Select your district", {
+        config: { selection: "single", presentation: "dropdown" },
+        options: options("North", "South"),
+      }),
+      // Only the whole word counts
+      question("uploaded", "file", "Uploaded documents", {
+        validation: [
+          { id: "uploaded-types", type: "fileTypes", value: ["application/pdf"], message: "" },
+        ],
+      }),
+    ]),
+    govbbFormEditor,
+  );
+
+  if (imported.status !== "ready") throw Error(imported.diagnostics[0]?.message);
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  try {
+    expect(Object.values(messages(nativeOutput(editor))).map(([required]) => required)).toEqual([
+      "Upload a site plan",
+      "Enter your full name",
+      "Enter your date of birth",
+      "Select your parish",
+      "Select your district",
+      "Upload uploaded documents",
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
 // Only the legacy-ssb path reaches this: native export writes a date's age limits as minAge and maxAge. Pinned
 // until the adapter goes (#40).
 test("a date's legacy minimum and maximum are worded as an age", () => {

@@ -3707,7 +3707,7 @@
                 "label": "Upload a site plan",
                 "required": {
                   "value": true,
-                  "message": "Upload upload a site plan"
+                  "message": "Upload a site plan"
                 },
                 "validation": [
                   {

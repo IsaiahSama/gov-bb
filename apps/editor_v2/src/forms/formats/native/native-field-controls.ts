@@ -8,7 +8,7 @@ import type { Setting } from "../../model/settings";
 import { parseDay } from "../../model/dates";
 import { formatMessage } from "../../canvas/preset-settings";
 import { kindName } from "../../canvas/readable-ids";
-import { selectionRequiredMessage } from "../../fields/field-wording";
+import { selectionRequiredMessage, withVerb } from "../../fields/field-wording";
 import { fileExtensions, fileTypesOf } from "../../fields/file-upload-file-types";
 import { $native, $setNative, type NativeNodeData } from "./native-state";
 import { nativeQuestionSettings } from "./native-settings";
@@ -33,10 +33,13 @@ function kindMessage(
           : undefined;
     case "file-upload":
       return rule === "required" && !label.trim().endsWith("?")
-        ? `Upload ${(label.trim() || "File upload")
-            .replace(/[?:]$/, "")
-            .trim()
-            .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1])}`
+        ? withVerb(
+            "Upload",
+            (label.trim() || "File upload")
+              .replace(/[?:]$/, "")
+              .trim()
+              .replace(/^[A-Z][a-z]/, (start) => start[0]!.toLowerCase() + start[1]),
+          )
         : rule === "fileTypes"
           ? `The file must be a ${fileExtensions(fileTypesOf({ allowedFiles: value ?? [] }))}`
           : rule === "itemMaxSize"
@@ -93,7 +96,7 @@ export function defaultMessage(rule: RuleName, ctx: MessageContext & { value?: S
   switch (rule) {
     case "required": {
       if (question) return `Answer “${label}”`;
-      const message = `Enter ${phrase}`;
+      const message = withVerb("Enter", phrase);
 
       return isFieldless(message) ? `Answer “${label}”` : message;
     }
