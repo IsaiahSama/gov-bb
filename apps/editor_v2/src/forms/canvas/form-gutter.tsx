@@ -793,7 +793,7 @@ export function $describe(key: NodeKey) {
     turnInto: turnGroup && {
       value: kind,
       options: turnGroup.flatMap(([k, label]) =>
-        $unholdable(k, node) || oneCheckbox(k, options.length)
+        $unholdable(k, node) || (k !== kind && oneCheckbox(k, options.length))
           ? []
           : [[k, label, kindIcon(k, !$isInput(holder))] as const],
       ),

@@ -324,6 +324,9 @@ test("a declaration given a second option is refused, in the block menu and at e
       expect.objectContaining({ message: words, blockId: "declaration-confirmed" }),
     ]);
     expect(menu().problem).toBe(words);
+    // Turn into still shows the declaration as what it is
+    expect(menu().turnInto!.value).toBe("declaration");
+    expect(menu().turnInto!.options.map(([kind]) => kind)).toContain("declaration");
   } finally {
     editor.dispose();
   }
@@ -348,6 +351,19 @@ test("Turn into makes a declaration one-option Checkboxes and back, and offers D
 
     expect(back.diagnostics).toEqual([]);
     expect(declarationOf(back.schema)).toEqual(declarationOf(keepable()));
+
+    // And by way of Radios: one radio submits a string too
+    const radios = change(() => $turnInto($option(), "multiple-choice"));
+
+    expect(radios.diagnostics).toEqual([]);
+    expect(declarationOf(radios.schema)).toMatchObject({
+      config: { selection: "single", presentation: "radio" },
+      options: [{ value: "confirmed" }],
+    });
+    expect(offered()).toContain("declaration");
+    expect(declarationOf(change(() => $turnInto($option(), "declaration")).schema)).toEqual(
+      declarationOf(keepable()),
+    );
 
     // Checkboxes with two options can't become a declaration
     change(() => {
