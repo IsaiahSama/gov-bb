@@ -382,15 +382,82 @@ test("a v1 message that is empty stays empty through the canvas, and the menu sh
       return nativeErrorMessages(question, { kind: "number", label: "Patrons", optionCount: 0 });
     });
 
-    // The author's own, empty, and plain text to type over: not fixed
-    expect(menu.map(({ message, pinned, fixed }) => ({ message, pinned, fixed }))).toEqual([
-      { message: "", pinned: true, fixed: undefined },
-      { message: "", pinned: true, fixed: undefined },
-    ]);
+    // The author's own, empty, and plain text to type over: not fixed, with a note that says why it is empty
+    const kept = {
+      message: "",
+      pinned: true,
+      fixed: undefined,
+      note: "Empty, as the v1 form has it",
+    };
+
+    expect(
+      menu.map(({ message, pinned, fixed, note }) => ({ message, pinned, fixed, note })),
+    ).toEqual([kept, kept]);
   } finally {
     editor.dispose();
   }
 });
+
+/** A recipe opened on the canvas and exported, beside its conversion, each in placement order. */
+function roundTrip(source: string) {
+  const converted = convertRecipe(JSON.parse(source)).definition,
+    pending = open(source);
+
+  expect(pending.diagnostics).toEqual([]);
+
+  const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+  try {
+    const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+    expect(exported.diagnostics).toEqual([]);
+
+    return {
+      converted,
+      equal: nativeSemanticEqual(
+        nativePlacementOrder(exported.schema!),
+        nativePlacementOrder(converted),
+      ),
+    };
+  } finally {
+    editor.dispose();
+  }
+}
+
+test("a ref's empty v1 messages stay empty through the canvas (#346)", () => {
+  const blank = structuredClone(recipe);
+
+  // The vendor list, an upload a ref places: each of its messages is empty
+  for (const rule of Object.values<{ error: string }>(
+    blank.steps[5].elements[0].overrides.validations,
+  ))
+    rule.error = "";
+
+  const { converted, equal } = roundTrip(JSON.stringify(blank));
+
+  expect(
+    converted.steps[5]!.elements.find((element) => v2.effectiveId(element) === "vendor-list"),
+  ).toMatchObject({
+    ref: "components/upload-document",
+    overrides: { required: { message: "" } },
+  });
+  expect(equal).toBe(true);
+});
+
+test.each(["Enter an answer", "Enter a valid answer"])(
+  "a v1 message that is an old placeholder, %j, is kept as written (#346)",
+  (placeholder) => {
+    const { converted, equal } = roundTrip(
+      recipeFile("apply-for-national-summer-camp-programme").replaceAll(
+        '"error": ""',
+        `"error": ${JSON.stringify(placeholder)}`,
+      ),
+    );
+
+    expect(JSON.stringify(converted.steps[0])).toContain(JSON.stringify(placeholder));
+    expect(equal).toBe(true);
+  },
+);
 
 test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
   const duties = recipeFile("duties-performed-exam-claim"),

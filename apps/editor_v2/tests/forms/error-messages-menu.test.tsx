@@ -101,3 +101,40 @@ test("a rich-text message is shown fixed, so typing can't drop the answer it sho
   await act(async () => reset()!.click());
   expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ rule: "gt" }), undefined);
 });
+
+test("a kept empty message says why it is empty, as the field's description (#346)", async () => {
+  await act(async () =>
+    root.render(
+      <Menu.Root defaultOpen>
+        <Menu.Trigger>Settings</Menu.Trigger>
+        <Menu.Content aria-label="Settings">
+          <ErrorMessages
+            errors={[
+              {
+                native: true,
+                rule: "pattern",
+                label: "Format",
+                message: "",
+                default: "Enter first choice location in the correct format",
+                pinned: true,
+                note: "Empty, as the v1 form has it",
+              },
+            ]}
+            onChange={vi.fn()}
+          />
+        </Menu.Content>
+      </Menu.Root>,
+    ),
+  );
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.textContent?.startsWith("Error messages"))!
+      .click(),
+  );
+
+  expect(field().value).toBe("");
+  expect(field().readOnly).toBe(false);
+  expect(document.getElementById(field().getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Empty, as the v1 form has it",
+  );
+});

@@ -157,6 +157,8 @@ export type NativeErrorMessage = Omit<ErrorMessage, "rule"> & {
   format?: "email" | "phone";
   /** A rich-text message, such as one that shows an answer (#272): shown, kept and reset, but not typed over. */
   fixed?: true;
+  /** Says why a kept message is empty (#346), so it doesn't read as broken. */
+  note?: string;
 };
 
 const ruleLabels: Record<ValidationRule["type"], string> = {
@@ -329,7 +331,8 @@ const keptMessage = (message: RichText): RichText =>
 const menuMessage = (message: RichText, fallback: RichText) => {
   const own = isAuthoredMessage(message),
     worded = messageText(fallback),
-    pinned = own && JSON.stringify(message) !== JSON.stringify(fallback);
+    pinned = own && JSON.stringify(message) !== JSON.stringify(fallback),
+    kept = keptMessage(message);
 
   return {
     message: own ? messageText(message) : worded,
@@ -337,7 +340,10 @@ const menuMessage = (message: RichText, fallback: RichText) => {
     pinned,
     // A kept message is plain text, so it can be typed over
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- RichText is a string or a list of parts.
-    ...(pinned && typeof keptMessage(message) !== "string" && { fixed: true as const }),
+    ...(pinned && typeof kept !== "string" && { fixed: true as const }),
+    // A kept message that is blank says why, so it doesn't read as broken
+    ...(kept !== message &&
+      !messageText(message).trim() && { note: "Empty, as the v1 form has it" }),
   };
 };
 
