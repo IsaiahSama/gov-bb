@@ -2,396 +2,88 @@
   "format": "native-registry-fixtures",
   "entries": [
     {
-      "key": "GOVBB_ADDRESS_LOOKUP",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "address-lookup",
-          "label": "Address",
-          "required": {
-            "value": true,
-            "message": "Address is required"
-          },
-          "validation": [
-            {
-              "id": "minLength",
-              "type": "minLength",
-              "value": 5,
-              "message": "Address must be at least 5 characters"
-            }
-          ],
-          "id": "address-lookup",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_OPENING_HOURS",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "opening-hours",
-          "label": "Opening hours",
-          "required": {
-            "value": true,
-            "message": "Add hours for at least one day"
-          },
-          "hint": "Select \"Add hours\" for each day you are open. Open 24 hours? Enter 12:00 AM to 11:59 PM.",
-          "validation": [
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (([01]\\d|2[0-3]):[0-5]\\d) - (?!\\2$)([01]\\d|2[0-3]):[0-5]\\d$",
-              "flags": "u",
-              "message": "Enter an opening and a closing time that are different — for 24 hours, enter 12:00 AM to 11:59 PM"
-            }
-          ],
-          "id": "opening-hours",
-          "type": "question"
-        }
-      ]
-    },
-    {
       "key": "GOVBB_NAME",
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "text",
+          "type": "question",
+          "id": "first-name",
           "label": "First name",
           "required": {
             "value": true,
-            "message": "Enter first name"
+            "message": "First name is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "First name must be at least 2 characters",
               "type": "minLength",
-              "value": 2,
-              "message": "First name must be at least 2 characters"
+              "value": 2
             },
             {
               "id": "pattern",
+              "message": "First name must contain only letters, spaces, hyphens, apostrophes, or periods",
               "type": "pattern",
               "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
-              "flags": "u",
-              "message": "First name must contain only letters, spaces, hyphens, apostrophes, or periods"
+              "flags": "u"
             }
           ],
-          "id": "first-name",
-          "type": "question"
+          "kind": "text",
+          "component": {
+            "ref": "components/first-name"
+          }
         },
         {
-          "kind": "text",
-          "label": "Middle name(s)",
-          "required": {
-            "value": false,
-            "message": "Enter middle name(s)"
-          },
-          "hint": "If you have more than one, add them in order",
-          "validation": [
-            {
-              "id": "minLength",
-              "type": "minLength",
-              "value": 2,
-              "message": "Middle name(s) must be at least 2 characters"
-            },
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
-              "flags": "u",
-              "message": "Middle name(s) must contain only letters, spaces, hyphens, apostrophes, or periods"
-            }
-          ],
+          "type": "question",
           "id": "middle-name",
-          "type": "question"
+          "label": "Middle name",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Middle name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            },
+            {
+              "id": "pattern",
+              "message": "Middle name must contain only letters, spaces, hyphens, apostrophes, or periods",
+              "type": "pattern",
+              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/middle-name"
+          }
         },
         {
-          "kind": "text",
+          "type": "question",
+          "id": "last-name",
           "label": "Last name",
           "required": {
             "value": true,
-            "message": "Enter last name"
+            "message": "Last name is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "Last name must be at least 2 characters",
               "type": "minLength",
-              "value": 2,
-              "message": "Last name must be at least 2 characters"
+              "value": 2
             },
             {
               "id": "pattern",
+              "message": "Last name must contain only letters, spaces, hyphens, apostrophes, or periods",
               "type": "pattern",
               "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
-              "flags": "u",
-              "message": "Last name must contain only letters, spaces, hyphens, apostrophes, or periods"
+              "flags": "u"
             }
           ],
-          "id": "last-name",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_FULL_NAME",
-      "scope": "fragment",
-      "blocks": [
-        {
           "kind": "text",
-          "label": "Full name",
-          "required": {
-            "value": true,
-            "message": "Enter full name"
-          },
-          "validation": [
-            {
-              "id": "minLength",
-              "type": "minLength",
-              "value": 2,
-              "message": "Full name must be at least 2 characters"
-            },
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
-              "flags": "u",
-              "message": "Full name must contain only letters, spaces, hyphens, apostrophes, or periods"
-            }
-          ],
-          "id": "name",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_TITLE",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Title",
-          "required": {
-            "value": true,
-            "message": "Select title"
-          },
-          "config": {
-            "width": "short",
-            "selection": "single",
-            "presentation": "dropdown"
-          },
-          "options": [
-            {
-              "id": "mr",
-              "label": "Mr",
-              "value": "mr"
-            },
-            {
-              "id": "miss",
-              "label": "Miss",
-              "value": "miss"
-            },
-            {
-              "id": "ms",
-              "label": "Ms",
-              "value": "ms"
-            },
-            {
-              "id": "mrs",
-              "label": "Mrs",
-              "value": "mrs"
-            },
-            {
-              "id": "dr",
-              "label": "Dr",
-              "value": "dr"
-            }
-          ],
-          "id": "title",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_DATE_OF_BIRTH",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "date",
-          "label": "Date of birth",
-          "required": {
-            "value": true,
-            "message": "Enter date of birth"
-          },
-          "hint": "For example, 27 3 1990",
-          "validation": [
-            {
-              "id": "before-today",
-              "type": "dateBefore",
-              "value": {
-                "context": "today"
-              },
-              "inclusive": false,
-              "message": "Enter a date in the past"
-            }
-          ],
-          "id": "date-of-birth",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_SEX",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Sex",
-          "required": {
-            "value": true,
-            "message": "Select sex"
-          },
-          "config": {
-            "selection": "single",
-            "presentation": "radio"
-          },
-          "options": [
-            {
-              "id": "male",
-              "label": "Male",
-              "value": "male"
-            },
-            {
-              "id": "female",
-              "label": "Female",
-              "value": "female"
-            }
-          ],
-          "id": "sex",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_NATIONAL_ID",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "text",
-          "label": "National Identification (ID) number",
-          "required": {
-            "value": true,
-            "message": "Enter your National ID number"
-          },
-          "hint": "This is on your National Registration card. For example, 900314-0052",
-          "config": {
-            "width": "medium",
-            "mask": "999999-9999"
-          },
-          "validation": [
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^\\d{6}-\\d{4}$",
-              "flags": "u",
-              "message": "Enter a valid National ID number (for example, 900314-0052)"
-            }
-          ],
-          "id": "national-id-number",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_NATIONAL_INSURANCE",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "text",
-          "label": "National Insurance number",
-          "required": {
-            "value": true,
-            "message": "Enter your National Insurance number"
-          },
-          "config": {
-            "width": "short",
-            "mask": "999999"
-          },
-          "validation": [
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^\\d{6}$",
-              "flags": "u",
-              "message": "Enter a valid National Insurance number (for example, 123456)"
-            }
-          ],
-          "id": "national-insurance-number",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_PASSPORT",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "text",
-          "label": "Passport number",
-          "required": {
-            "value": true,
-            "message": "Enter passport number"
-          },
-          "config": {
-            "width": "short"
-          },
-          "validation": [
-            {
-              "id": "minLength",
-              "type": "minLength",
-              "value": 6,
-              "message": "Passport number must be at least 6 characters"
-            }
-          ],
-          "id": "passport-number",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_TAMIS",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "text",
-          "label": "TAMIS number",
-          "required": {
-            "value": true,
-            "message": "Enter tAMIS number"
-          },
-          "validation": [
-            {
-              "id": "minLength",
-              "type": "minLength",
-              "value": 10,
-              "message": "TAMIS number must be at least 10 characters"
-            },
-            {
-              "id": "maxLength",
-              "type": "maxLength",
-              "value": 15,
-              "message": "TAMIS number must be no more than 15 characters"
-            },
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^\\d+$",
-              "flags": "u",
-              "message": "Enter a valid TAMIS number (digits only)"
-            }
-          ],
-          "id": "tamis-number",
-          "type": "question"
+          "component": {
+            "ref": "components/last-name"
+          }
         }
       ]
     },
@@ -400,52 +92,66 @@
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "text",
+          "type": "question",
+          "id": "address",
           "label": "Address line 1",
           "required": {
             "value": true,
-            "message": "Enter address line 1"
+            "message": "Address is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "Address must be at least 5 characters",
               "type": "minLength",
-              "value": 5,
-              "message": "Address line 1 must be at least 5 characters"
+              "value": 5
             }
           ],
-          "id": "address",
-          "type": "question"
+          "kind": "text",
+          "component": {
+            "ref": "components/address",
+            "overrides": {
+              "label": "Address line 1"
+            }
+          }
         },
         {
-          "kind": "text",
+          "type": "question",
+          "id": "address-line-2",
           "label": "Address line 2",
           "required": {
             "value": false,
-            "message": "Enter address line 1"
+            "message": "Address is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "Address must be at least 5 characters",
               "type": "minLength",
-              "value": 5,
-              "message": "Address line 1 must be at least 5 characters"
+              "value": 5
             }
           ],
-          "id": "address-line-2",
-          "type": "question"
+          "kind": "text",
+          "component": {
+            "ref": "components/address",
+            "overrides": {
+              "label": "Address line 2",
+              "required": {
+                "value": false
+              }
+            },
+            "writesId": true
+          }
         },
         {
-          "kind": "choice",
+          "type": "question",
+          "id": "parish",
           "label": "Parish",
           "required": {
             "value": true,
-            "message": "Select parish"
+            "message": "Parish is required"
           },
-          "config": {
-            "selection": "single",
-            "presentation": "dropdown"
-          },
+          "kind": "choice",
           "options": [
             {
               "id": "christ-church",
@@ -503,30 +209,35 @@
               "value": "st-thomas"
             }
           ],
-          "id": "parish",
-          "type": "question"
+          "config": {
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "long"
+          },
+          "component": {
+            "ref": "components/parish"
+          }
         },
         {
-          "kind": "text",
+          "type": "question",
+          "id": "postcode",
           "label": "Postcode",
-          "required": {
-            "value": false,
-            "message": "Enter postcode"
-          },
-          "config": {
-            "width": "short"
-          },
           "validation": [
             {
               "id": "pattern",
+              "message": "Enter a valid postcode (for example, BB17004)",
               "type": "pattern",
               "pattern": "^[Bb]{2} ?\\d{5}$",
-              "flags": "u",
-              "message": "Enter a valid postcode (for example, BB17004)"
+              "flags": "u"
             }
           ],
-          "id": "postcode",
-          "type": "question"
+          "kind": "text",
+          "config": {
+            "width": "short"
+          },
+          "component": {
+            "ref": "components/postcode"
+          }
         }
       ]
     },
@@ -535,52 +246,66 @@
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "text",
+          "type": "question",
+          "id": "address",
           "label": "Address line 1",
           "required": {
             "value": true,
-            "message": "Enter address line 1"
+            "message": "Address is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "Address must be at least 5 characters",
               "type": "minLength",
-              "value": 5,
-              "message": "Address line 1 must be at least 5 characters"
+              "value": 5
             }
           ],
-          "id": "address",
-          "type": "question"
+          "kind": "text",
+          "component": {
+            "ref": "components/address",
+            "overrides": {
+              "label": "Address line 1"
+            }
+          }
         },
         {
-          "kind": "text",
+          "type": "question",
+          "id": "address-line-2",
           "label": "Address line 2",
           "required": {
             "value": false,
-            "message": "Enter address line 1"
+            "message": "Address is required"
           },
           "validation": [
             {
               "id": "minLength",
+              "message": "Address must be at least 5 characters",
               "type": "minLength",
-              "value": 5,
-              "message": "Address line 1 must be at least 5 characters"
+              "value": 5
             }
           ],
-          "id": "address-line-2",
-          "type": "question"
+          "kind": "text",
+          "component": {
+            "ref": "components/address",
+            "overrides": {
+              "label": "Address line 2",
+              "required": {
+                "value": false
+              }
+            },
+            "writesId": true
+          }
         },
         {
-          "kind": "choice",
+          "type": "question",
+          "id": "country",
           "label": "Country",
           "required": {
             "value": true,
-            "message": "Select country"
+            "message": "Country is required"
           },
-          "config": {
-            "selection": "single",
-            "presentation": "dropdown"
-          },
+          "kind": "choice",
           "options": [
             {
               "id": "barbados",
@@ -1223,20 +948,30 @@
               "value": "other"
             }
           ],
-          "id": "country",
-          "type": "question"
-        },
-        {
-          "kind": "choice",
-          "label": "Parish",
-          "required": {
-            "value": true,
-            "message": "Select parish"
-          },
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/country"
+          }
+        },
+        {
+          "type": "question",
+          "id": "parish",
+          "visible": false,
+          "layout": {
+            "under": {
+              "question": "country",
+              "option": "barbados"
+            }
+          },
+          "label": "Parish",
+          "required": {
+            "value": true,
+            "message": "Parish is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "christ-church",
@@ -1294,43 +1029,41 @@
               "value": "st-thomas"
             }
           ],
-          "id": "parish",
-          "type": "question",
-          "visible": false,
-          "layout": {
-            "under": {
-              "question": "country",
-              "option": "barbados"
-            }
+          "config": {
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "long"
+          },
+          "component": {
+            "ref": "components/parish"
           }
         },
         {
-          "kind": "text",
-          "label": "Postcode",
-          "required": {
-            "value": false,
-            "message": "Enter postcode"
-          },
-          "config": {
-            "width": "short"
-          },
-          "validation": [
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^[Bb]{2} ?\\d{5}$",
-              "flags": "u",
-              "message": "Enter a valid postcode (for example, BB17004)"
-            }
-          ],
-          "id": "postcode",
           "type": "question",
+          "id": "postcode",
           "visible": false,
           "layout": {
             "under": {
               "question": "country",
               "option": "barbados"
             }
+          },
+          "label": "Postcode",
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter a valid postcode (for example, BB17004)",
+              "type": "pattern",
+              "pattern": "^[Bb]{2} ?\\d{5}$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "config": {
+            "width": "short"
+          },
+          "component": {
+            "ref": "components/postcode"
           }
         },
         {
@@ -1360,20 +1093,877 @@
       ]
     },
     {
-      "key": "GOVBB_PARISH",
+      "key": "components/first-name",
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "choice",
-          "label": "Parish",
+          "type": "question",
+          "id": "first-name",
+          "label": "First name",
           "required": {
             "value": true,
-            "message": "Select parish"
+            "message": "First name is required"
           },
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "First name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            },
+            {
+              "id": "pattern",
+              "message": "First name must contain only letters, spaces, hyphens, apostrophes, or periods",
+              "type": "pattern",
+              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/first-name"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/middle-name",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "middle-name",
+          "label": "Middle name",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Middle name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            },
+            {
+              "id": "pattern",
+              "message": "Middle name must contain only letters, spaces, hyphens, apostrophes, or periods",
+              "type": "pattern",
+              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/middle-name"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/last-name",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "last-name",
+          "label": "Last name",
+          "required": {
+            "value": true,
+            "message": "Last name is required"
+          },
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Last name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            },
+            {
+              "id": "pattern",
+              "message": "Last name must contain only letters, spaces, hyphens, apostrophes, or periods",
+              "type": "pattern",
+              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/last-name"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/name",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "name",
+          "label": "Name",
+          "required": {
+            "value": true,
+            "message": "Name is required"
+          },
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            },
+            {
+              "id": "pattern",
+              "message": "Name must contain only letters, spaces, hyphens, apostrophes, or periods",
+              "type": "pattern",
+              "pattern": "^\\s*\\p{L}(?:[\\p{L}\\p{M}\\s'’.-]*[\\p{L}\\p{M}.])?\\s*$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/name"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/address",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "address",
+          "label": "Address",
+          "required": {
+            "value": true,
+            "message": "Address is required"
+          },
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Address must be at least 5 characters",
+              "type": "minLength",
+              "value": 5
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/address"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/town",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "town",
+          "label": "City / Town",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "City / Town must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/town"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/bank",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "bank",
+          "label": "Bank",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Bank name must be at least 2 characters",
+              "type": "minLength",
+              "value": 2
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/bank"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/account-name",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "account-name",
+          "label": "Account name",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Account name must be at least 5 characters",
+              "type": "minLength",
+              "value": 5
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/account-name"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/account-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "account-number",
+          "label": "Account number",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Account number must be at least 5 characters",
+              "type": "minLength",
+              "value": 5
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/account-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/passport-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "passport-number",
+          "label": "Passport number",
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Passport number must be at least 6 characters",
+              "type": "minLength",
+              "value": 6
+            }
+          ],
+          "kind": "text",
+          "config": {
+            "width": "short"
+          },
+          "component": {
+            "ref": "components/passport-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/national-id-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "national-id-number",
+          "label": "Barbados National Identification (ID) number",
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter a valid Barbados National Identification (ID) number (for example, 850101-0001)",
+              "type": "pattern",
+              "pattern": "^\\d{6}-\\d{4}$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "config": {
+            "width": "short",
+            "mask": "999999-9999"
+          },
+          "component": {
+            "ref": "components/national-id-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/national-insurance-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "national-insurance-number",
+          "label": "National Insurance number",
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter a valid National Insurance number (for example, 123456)",
+              "type": "pattern",
+              "pattern": "^\\d{6}$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "config": {
+            "width": "short",
+            "mask": "999999"
+          },
+          "component": {
+            "ref": "components/national-insurance-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/tamis-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "tamis-number",
+          "label": "TAMIS number",
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter a valid TAMIS number (digits only)",
+              "type": "pattern",
+              "pattern": "^\\d+$",
+              "flags": "u"
+            },
+            {
+              "id": "minLength",
+              "message": "TAMIS number must be at least 10 digits",
+              "type": "minLength",
+              "value": 10
+            },
+            {
+              "id": "maxLength",
+              "message": "TAMIS number must be 15 digits or fewer",
+              "type": "maxLength",
+              "value": 15
+            }
+          ],
+          "kind": "text",
+          "component": {
+            "ref": "components/tamis-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/postcode",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "postcode",
+          "label": "Postcode",
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter a valid postcode (for example, BB17004)",
+              "type": "pattern",
+              "pattern": "^[Bb]{2} ?\\d{5}$",
+              "flags": "u"
+            }
+          ],
+          "kind": "text",
+          "config": {
+            "width": "short"
+          },
+          "component": {
+            "ref": "components/postcode"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/email",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "email",
+          "label": "Email address",
+          "required": {
+            "value": true,
+            "message": "Email address is required"
+          },
+          "validation": [
+            {
+              "id": "email",
+              "message": "Please enter a valid email address",
+              "type": "email"
+            }
+          ],
+          "kind": "email",
+          "component": {
+            "ref": "components/email"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/telephone",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "telephone",
+          "label": "Telephone number",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "required": {
+            "value": true,
+            "message": "Telephone number is required"
+          },
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/telephone"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/contact-telephone",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "contact-telephone",
+          "label": "Telephone number",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/contact-telephone"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/mobile-telephone",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "mobile-telephone",
+          "label": "Mobile telephone",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/mobile-telephone"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/home-telephone",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "home-telephone",
+          "label": "Home telephone",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/home-telephone"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/work-telephone",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "work-telephone",
+          "label": "Work telephone",
+          "hint": "For example, 421-1234 for a Barbados number or +1 876 210 1234 for a number outside Barbados.",
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Enter a valid telephone number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/work-telephone"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/fax-number",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "fax-number",
+          "label": "Fax number",
+          "validation": [
+            {
+              "id": "phone",
+              "message": "Please enter a valid fax number",
+              "type": "phone"
+            }
+          ],
+          "kind": "phone",
+          "component": {
+            "ref": "components/fax-number"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/additional-details",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "additional-details",
+          "label": "Additional details",
+          "kind": "long-text",
+          "component": {
+            "ref": "components/additional-details"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/date-of-birth",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "date-of-birth",
+          "label": "Date of birth",
+          "hint": "For example, 30 12 1986",
+          "validation": [
+            {
+              "id": "past",
+              "message": "Date of birth must be in the past",
+              "type": "dateBefore",
+              "value": {
+                "context": "today"
+              },
+              "inclusive": false
+            }
+          ],
+          "kind": "date",
+          "component": {
+            "ref": "components/date-of-birth"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/date",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "date",
+          "label": "Date",
+          "hint": "For example, 30 12 1986",
+          "kind": "date",
+          "component": {
+            "ref": "components/date"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/money-bds",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "money-bds",
+          "label": "Amount",
+          "hint": "In BDS dollars",
+          "required": {
+            "value": true,
+            "message": "Enter the amount"
+          },
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter the amount as a number, like 1250 or 1250.50",
+              "type": "maxDecimalPlaces",
+              "value": 2
+            },
+            {
+              "id": "min",
+              "message": "The amount must be 0 or more",
+              "type": "minimum",
+              "value": 0,
+              "inclusive": true
+            }
+          ],
+          "kind": "number",
+          "config": {
+            "width": "short",
+            "step": 0.01,
+            "prefix": "BDS $"
+          },
+          "component": {
+            "ref": "components/money-bds"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/upload-document",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "upload-document",
+          "label": "Upload document",
+          "validation": [
+            {
+              "id": "fileTypes",
+              "message": "The file must be a .pdf, .jpg or .png",
+              "type": "fileTypes",
+              "value": [
+                "application/pdf",
+                "image/jpeg",
+                "image/png"
+              ]
+            }
+          ],
+          "kind": "file",
+          "config": {
+            "multiple": false
+          },
+          "component": {
+            "ref": "components/upload-document",
+            "overrides": {
+              "validation": {
+                "fileTypes": {
+                  "type": "fileTypes",
+                  "value": [
+                    "application/pdf",
+                    "image/jpeg",
+                    "image/png"
+                  ],
+                  "message": "The file must be a .pdf, .jpg or .png"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/address-lookup",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "address-lookup",
+          "label": "Address",
+          "required": {
+            "value": true,
+            "message": "Address is required"
+          },
+          "validation": [
+            {
+              "id": "minLength",
+              "message": "Address must be at least 5 characters",
+              "type": "minLength",
+              "value": 5
+            }
+          ],
+          "kind": "address-lookup",
+          "config": {
+            "width": "long"
+          },
+          "component": {
+            "ref": "components/address-lookup"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/opening-hours",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "opening-hours",
+          "label": "Opening hours",
+          "hint": "Select \"Add hours\" for each day you are open. Open 24 hours? Enter 12:00 AM to 11:59 PM.",
+          "required": {
+            "value": true,
+            "message": "Add hours for at least one day"
+          },
+          "validation": [
+            {
+              "id": "pattern",
+              "message": "Enter an opening and a closing time that are different — for 24 hours, enter 12:00 AM to 11:59 PM",
+              "type": "pattern",
+              "pattern": "^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (([01]\\d|2[0-3]):[0-5]\\d) - (?!\\2$)([01]\\d|2[0-3]):[0-5]\\d$",
+              "flags": "u"
+            }
+          ],
+          "kind": "opening-hours",
+          "component": {
+            "ref": "components/opening-hours"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/account-type",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "account-type",
+          "label": "Account type",
+          "required": {
+            "value": true,
+            "message": "Account type is required"
+          },
+          "kind": "choice",
+          "options": [
+            {
+              "id": "checking",
+              "label": "Checking",
+              "value": "checking"
+            },
+            {
+              "id": "savings",
+              "label": "Savings",
+              "value": "savings"
+            },
+            {
+              "id": "business",
+              "label": "Business",
+              "value": "business"
+            },
+            {
+              "id": "joint",
+              "label": "Joint",
+              "value": "joint"
+            }
+          ],
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/account-type"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/title",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "title",
+          "label": "Title",
+          "required": {
+            "value": true,
+            "message": "Title is required"
+          },
+          "kind": "choice",
+          "options": [
+            {
+              "id": "mr",
+              "label": "Mr",
+              "value": "mr"
+            },
+            {
+              "id": "miss",
+              "label": "Miss",
+              "value": "miss"
+            },
+            {
+              "id": "ms",
+              "label": "Ms",
+              "value": "ms"
+            },
+            {
+              "id": "mrs",
+              "label": "Mrs",
+              "value": "mrs"
+            },
+            {
+              "id": "dr",
+              "label": "Dr",
+              "value": "dr"
+            }
+          ],
+          "config": {
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "short"
+          },
+          "component": {
+            "ref": "components/title"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/parish",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "parish",
+          "label": "Parish",
+          "required": {
+            "value": true,
+            "message": "Parish is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "christ-church",
@@ -1431,54 +2021,30 @@
               "value": "st-thomas"
             }
           ],
-          "id": "parish",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_POSTCODE",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "text",
-          "label": "Postcode",
-          "required": {
-            "value": false,
-            "message": "Enter postcode"
-          },
           "config": {
-            "width": "short"
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "long"
           },
-          "validation": [
-            {
-              "id": "pattern",
-              "type": "pattern",
-              "pattern": "^[Bb]{2} ?\\d{5}$",
-              "flags": "u",
-              "message": "Enter a valid postcode (for example, BB17004)"
-            }
-          ],
-          "id": "postcode",
-          "type": "question"
+          "component": {
+            "ref": "components/parish"
+          }
         }
       ]
     },
     {
-      "key": "GOVBB_COUNTRY",
+      "key": "components/country",
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "choice",
+          "type": "question",
+          "id": "country",
           "label": "Country",
           "required": {
             "value": true,
-            "message": "Select country"
+            "message": "Country is required"
           },
-          "config": {
-            "selection": "single",
-            "presentation": "dropdown"
-          },
+          "kind": "choice",
           "options": [
             {
               "id": "barbados",
@@ -2121,26 +2687,29 @@
               "value": "other"
             }
           ],
-          "id": "country",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_NATIONALITY",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Nationality",
-          "required": {
-            "value": true,
-            "message": "Select nationality"
-          },
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/country"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/nationality",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "nationality",
+          "label": "Nationality / Citizenship",
+          "required": {
+            "value": true,
+            "message": "Nationality is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "barbadian",
@@ -2793,26 +3362,29 @@
               "value": "other"
             }
           ],
-          "id": "nationality",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_RELATIONSHIP",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Relationship",
-          "required": {
-            "value": true,
-            "message": "Select relationship"
-          },
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/nationality"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/relationship",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "relationship",
+          "label": "Relationship",
+          "required": {
+            "value": true,
+            "message": "Relationship is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "spouse",
@@ -2860,26 +3432,29 @@
               "value": "other"
             }
           ],
-          "id": "relationship",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_MARITAL_STATUS",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Marital status",
-          "required": {
-            "value": true,
-            "message": "Select marital status"
-          },
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/relationship"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/marital-status",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "marital-status",
+          "label": "Marital status",
+          "required": {
+            "value": true,
+            "message": "Marital status is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "single",
@@ -2897,26 +3472,29 @@
               "value": "divorced"
             }
           ],
-          "id": "marital-status",
-          "type": "question"
-        }
-      ]
-    },
-    {
-      "key": "GOVBB_PRIMARY_SCHOOL",
-      "scope": "fragment",
-      "blocks": [
-        {
-          "kind": "choice",
-          "label": "Primary school",
-          "required": {
-            "value": true,
-            "message": "Select primary school"
-          },
           "config": {
             "selection": "single",
             "presentation": "dropdown"
           },
+          "component": {
+            "ref": "components/marital-status"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/primary-school",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "primary-school",
+          "label": "Primary School",
+          "required": {
+            "value": true,
+            "message": "Primary School is required"
+          },
+          "kind": "choice",
           "options": [
             {
               "id": "a-dacosta-edwards",
@@ -3269,26 +3847,30 @@
               "value": "workmans-primary"
             }
           ],
-          "id": "primary-school",
-          "type": "question"
+          "config": {
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "long"
+          },
+          "component": {
+            "ref": "components/primary-school"
+          }
         }
       ]
     },
     {
-      "key": "GOVBB_SECONDARY_SCHOOL",
+      "key": "components/secondary-school",
       "scope": "fragment",
       "blocks": [
         {
-          "kind": "choice",
-          "label": "Secondary school",
+          "type": "question",
+          "id": "secondary-school",
+          "label": "Secondary School",
           "required": {
             "value": true,
-            "message": "Select secondary school"
+            "message": "Secondary School is required"
           },
-          "config": {
-            "selection": "single",
-            "presentation": "dropdown"
-          },
+          "kind": "choice",
           "options": [
             {
               "id": "alexandra-school",
@@ -3396,50 +3978,94 @@
               "value": "st-michael-school"
             }
           ],
-          "id": "secondary-school",
-          "type": "question"
+          "config": {
+            "selection": "single",
+            "presentation": "dropdown",
+            "width": "long"
+          },
+          "component": {
+            "ref": "components/secondary-school"
+          }
         }
       ]
     },
     {
-      "key": "GOVBB_ACCOUNT_TYPE",
+      "key": "components/sex",
       "scope": "fragment",
       "blocks": [
         {
+          "type": "question",
+          "id": "sex",
+          "label": "Sex",
           "kind": "choice",
-          "label": "Account type",
-          "required": {
-            "value": true,
-            "message": "Select account type"
-          },
-          "config": {
-            "selection": "single",
-            "presentation": "dropdown"
-          },
           "options": [
             {
-              "id": "checking",
-              "label": "Checking",
-              "value": "checking"
+              "id": "male",
+              "label": "Male",
+              "value": "male"
             },
             {
-              "id": "savings",
-              "label": "Savings",
-              "value": "savings"
-            },
-            {
-              "id": "business",
-              "label": "Business",
-              "value": "business"
-            },
-            {
-              "id": "joint",
-              "label": "Joint",
-              "value": "joint"
+              "id": "female",
+              "label": "Female",
+              "value": "female"
             }
           ],
-          "id": "account-type",
-          "type": "question"
+          "config": {
+            "selection": "single",
+            "presentation": "radio"
+          },
+          "component": {
+            "ref": "components/sex"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/confirmation",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "confirmation",
+          "label": "I confirm...",
+          "required": {
+            "value": true,
+            "message": "You must confirm the declaration to continue"
+          },
+          "kind": "choice",
+          "options": [
+            {
+              "id": "confirmed",
+              "label": "I confirm",
+              "value": "confirmed"
+            }
+          ],
+          "config": {
+            "selection": "single",
+            "presentation": "checkboxes"
+          },
+          "component": {
+            "ref": "components/confirmation"
+          }
+        }
+      ]
+    },
+    {
+      "key": "components/show-hide",
+      "scope": "fragment",
+      "blocks": [
+        {
+          "type": "question",
+          "id": "show-hide",
+          "label": "Show / hide",
+          "review": false,
+          "kind": "boolean",
+          "config": {
+            "presentation": "disclosure"
+          },
+          "component": {
+            "ref": "components/show-hide"
+          }
         }
       ]
     },
@@ -3560,28 +4186,8 @@
                 "type": "question"
               },
               {
-                "kind": "text",
-                "label": "National Identification (ID) number",
-                "required": {
-                  "value": true,
-                  "message": "Enter your National ID number"
-                },
-                "hint": "This is on your National Registration card. For example, 900314-0052",
-                "config": {
-                  "width": "medium",
-                  "mask": "999999-9999"
-                },
-                "validation": [
-                  {
-                    "id": "pattern",
-                    "type": "pattern",
-                    "pattern": "^\\d{6}-\\d{4}$",
-                    "flags": "u",
-                    "message": "Enter a valid National ID number (for example, 900314-0052)"
-                  }
-                ],
-                "id": "national-id-number",
-                "type": "question"
+                "type": "question",
+                "ref": "components/national-id-number"
               },
               {
                 "id": "passport-help",
@@ -3600,25 +4206,8 @@
                 "type": "content"
               },
               {
-                "kind": "text",
-                "label": "Passport number",
-                "required": {
-                  "value": true,
-                  "message": "Enter passport number"
-                },
-                "config": {
-                  "width": "short"
-                },
-                "validation": [
-                  {
-                    "id": "minLength",
-                    "type": "minLength",
-                    "value": 6,
-                    "message": "Passport number must be at least 6 characters"
-                  }
-                ],
-                "id": "passport-number",
                 "type": "question",
+                "ref": "components/passport-number",
                 "layout": {
                   "under": {
                     "block": "passport-help"

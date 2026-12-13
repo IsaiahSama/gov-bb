@@ -1,6 +1,6 @@
 # 0005 Insert registry entries as independent copies
 
-Status: Accepted (implemented in this repository)
+Status: Superseded for components by v2 component refs (#28). A component, and each component in a group, now inserts as a `components/…` ref to `@govtech-bb/registry`, and an edit in the canvas is an override on that ref, so a registry change reaches every form that places the component. A complete-form entry, and a fragment entry that defines its own questions, still insert as independent copies.
 
 Recorded: 2026-10-05
 

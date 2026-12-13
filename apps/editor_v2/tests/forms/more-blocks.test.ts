@@ -114,7 +114,7 @@ test("opening hours use registry pattern, supported array operators and no repea
   expect(pattern.test("Monday 25:00 - 17:00")).toBe(false);
   const editor = makeEditor();
   run(editor, () => {
-    $getRoot().append($createFormTitleNode(), ...$govbbField("GOVBB_OPENING_HOURS"));
+    $getRoot().append($createFormTitleNode(), ...$govbbField("components/opening-hours"));
     const field = $fields()[0]!;
     expect(field.multiple).toBe(true);
     expect(comparisons(field)).toEqual(["IS_EMPTY", "IS_NOT_EMPTY"]);
@@ -161,7 +161,7 @@ test("new widgets compile within a disclosure and repeating page without new nes
       $createFormTitleNode(),
       $setSettings($createWidgetNode("page-break"), { repeatable: { min: 1, max: 3 } }),
       $createShowHideNode().append($createTextNode("Business hours")),
-      ...$govbbField("GOVBB_OPENING_HOURS").map((node) => $setDepth(node, 1)),
+      ...$govbbField("components/opening-hours").map((node) => $setDepth(node, 1)),
     );
   });
   const schema = compileForm(editor.getEditorState());

@@ -46,18 +46,15 @@ You will need\:
 ::error{rule="required" message="Enter event date"}
 ::error{rule="dateAfter" message="Enter today or a future date"}
 
-::text[National Identification (ID) number]{#national-id-number fieldId="national-id-number" required width="medium" mask="999999-9999" pattern="^\\d{6}-\\d{4}$"}
-::hint[This is on your National Registration card. For example, 900314-0052]
-::error{rule="required" message="Enter your National ID number"}
-::error{rule="pattern" message="Enter a valid National ID number (for example, 900314-0052)"}
+::text[Barbados National Identification (ID) number]{#national-id-number fieldId="national-id-number" width="short" mask="999999-9999" pattern="^\\d{6}-\\d{4}$"}
+::error{rule="pattern" message="Enter a valid Barbados National Identification (ID) number (for example, 850101-0001)"}
 
 :::show-hide[Use passport number instead]{#use-passport-number-instead}
 
 ::block{#if-you-don-t-have-a-national-id-number-you-can-use-your-pass}
 If you don’t have a National ID number, you can use your passport number instead.
 
-::text[Passport number]{#passport-number fieldId="passport-number" required width="short" hasMinCharacters minCharacters="6"}
-::error{rule="required" message="Enter passport number"}
+::text[Passport number]{#passport-number fieldId="passport-number" width="short" hasMinCharacters minCharacters="6"}
 ::error{rule="minLength" message="Passport number must be at least 6 characters"}
 
 :::
@@ -455,26 +452,25 @@ We will email you within 5 working days.
         "state": {
           "native": {
             "question": {
-              "kind": "text",
-              "required": {
-                "value": true,
-                "message": "Enter your National ID number"
-              },
-              "config": {
-                "width": "medium",
-                "mask": "999999-9999"
-              },
+              "type": "question",
+              "id": "national-id-number",
               "validation": [
                 {
                   "id": "pattern",
+                  "message": "Enter a valid Barbados National Identification (ID) number (for example, 850101-0001)",
                   "type": "pattern",
                   "pattern": "^\\d{6}-\\d{4}$",
-                  "flags": "u",
-                  "message": "Enter a valid National ID number (for example, 900314-0052)"
+                  "flags": "u"
                 }
               ],
-              "id": "national-id-number",
-              "type": "question"
+              "kind": "text",
+              "config": {
+                "width": "short",
+                "mask": "999999-9999"
+              },
+              "component": {
+                "ref": "components/national-id-number"
+              }
             },
             "owner": "national-id-number",
             "part": "input"
@@ -498,28 +494,27 @@ We will email you within 5 working days.
         "state": {
           "native": {
             "question": {
-              "kind": "text",
-              "required": {
-                "value": true,
-                "message": "Enter passport number"
-              },
-              "config": {
-                "width": "short"
-              },
-              "validation": [
-                {
-                  "id": "minLength",
-                  "type": "minLength",
-                  "value": 6,
-                  "message": "Passport number must be at least 6 characters"
-                }
-              ],
-              "id": "passport-number",
               "type": "question",
+              "id": "passport-number",
               "layout": {
                 "under": {
                   "block": "passport-help"
                 }
+              },
+              "validation": [
+                {
+                  "id": "minLength",
+                  "message": "Passport number must be at least 6 characters",
+                  "type": "minLength",
+                  "value": 6
+                }
+              ],
+              "kind": "text",
+              "config": {
+                "width": "short"
+              },
+              "component": {
+                "ref": "components/passport-number"
               }
             },
             "owner": "passport-number",
@@ -915,16 +910,6 @@ We will email you within 5 working days.
         }
       },
       "identity": "hint:event-date"
-    },
-    "national-id-number:hint-1": {
-      "state": {
-        "native": {
-          "owner": "national-id-number",
-          "part": "hint",
-          "hintShape": "rich"
-        }
-      },
-      "identity": "hint:national-id-number"
     },
     "if-you-don-t-have-a-national-id-number-you-can-use-your-pass": {
       "state": {

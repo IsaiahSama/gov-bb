@@ -1,7 +1,6 @@
 import { defineFormRegistryEntry } from "../../forms/form-registry/definition";
 import { content, question, option } from "../../forms/form-registry/builders";
 import type { AnyFormDefinition, QuestionBase } from "../../forms/formats/native/schema";
-import { componentQuestion } from "./questions";
 
 // Each message is the one export words from its question's label. A blank one would be kept blank (#359).
 const required = (message: string) => ({ value: true, message });
@@ -79,7 +78,7 @@ export const demoForm: AnyFormDefinition = {
             },
           ],
         }),
-        componentQuestion("components/national-id-number", "national-id-number"),
+        { type: "question", ref: "components/national-id-number" },
         content({
           id: "passport-help",
           kind: "expandable",
@@ -95,9 +94,11 @@ export const demoForm: AnyFormDefinition = {
             ],
           },
         }),
-        componentQuestion("components/passport-number", "passport-number", {
+        {
+          type: "question",
+          ref: "components/passport-number",
           layout: { under: { block: "passport-help" } },
-        }),
+        },
       ],
     },
     {

@@ -29,7 +29,6 @@ import {
   $createFormTitleNode,
   $ensureBlockIds,
   $ensureQuestionFields,
-  $hintBlocks,
   $isInput,
   $isQuestionNode,
   $shareQuestionSettings,
@@ -42,10 +41,15 @@ import {
 } from "../../src/forms/canvas/answer-nodes";
 import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
-import { COMPONENTS } from "../../src/presets/form-registry/components";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import type { v2 } from "@govtech-bb/form-types";
 import { FORMATS } from "../../src/forms/model/formats";
 import { govbbFormRegistryEntries } from "../../src/presets/form-registry/entries";
 import { registryPreviewQuestions } from "../../src/presets/form-registry/preview";
+
+// SAFETY: Country is a choice component, so it has options.
+const countries = (REGISTRY_COMPONENTS_V2["components/country"] as { options: v2.Option[] })
+  .options;
 
 const fieldQuestions = (key: string) =>
   registryPreviewQuestions(govbbFormRegistryEntries.find((entry) => entry.key === key)!);
@@ -188,12 +192,13 @@ test("field width follows the kind's default and ignores unsupported kinds", () 
   expect(fieldWidthOf("multiple-choice", { width: "medium" })).toBeUndefined();
 });
 
-test("the Form registry follows Questions with 22 validated native fragments and one complete form", () => {
+test("the Form registry follows Questions with the groups, every registry component and one complete form", () => {
   const groups = newEditor().read(() => $insertionGroups(null));
   const index = groups.findIndex(([name]) => name === "Form registry");
   expect(index).toBe(groups.findIndex(([name]) => name === "Questions") + 1);
   const fragments = govbbFormRegistryEntries;
-  expect(fragments).toHaveLength(22);
+  // The catalog lists each component in the registry, after the groups of them (#28)
+  expect(fragments.map((entry) => entry.key).slice(3)).toEqual(Object.keys(REGISTRY_COMPONENTS_V2));
   expect(groups[index]![1].map(({ id }) => id)).toEqual(fragments.map((entry) => entry.key));
   expect(
     govbbFormEditor.registry.filter((entry) => entry.scope === "form").map((entry) => entry.key),
@@ -201,18 +206,9 @@ test("the Form registry follows Questions with 22 validated native fragments and
 
   for (const entry of govbbFormRegistryEntries)
     expect(() => validateRegistryEntry(entry, govbbFormEditor)).not.toThrow();
-
-  for (const component of Object.values(COMPONENTS)) {
-    const values =
-      ("options" in component ? component.options : undefined)?.map((option) => option.value) ?? [];
-
-    expect(new Set(values).size).toBe(values.length);
-    expect(component).not.toHaveProperty("ref");
-    expect(component).not.toHaveProperty("settings");
-  }
 });
 
-test("GovBB name and address entries create labelled questions with their optional fields and hints", () => {
+test("GovBB name and address entries create labelled questions with their optional fields", () => {
   const editor = newEditor();
   run(editor, () => {
     const name = $govbbField("GOVBB_NAME");
@@ -221,13 +217,10 @@ test("GovBB name and address entries create labelled questions with their option
     const titles = name.filter($isQuestionNode);
     expect(titles.map((title) => title.getTextContent())).toEqual([
       "First name",
-      "Middle name(s)",
+      "Middle name",
       "Last name",
     ]);
-    expect($hintBlocks(titles[1]!)?.map((hint) => hint.getTextContent())).toEqual([
-      "If you have more than one, add them in order",
-    ]);
-    expect($settings($blockGroup(titles[1]!).find($isInput)!).required).toBe(false);
+    expect($settings($blockGroup(titles[1]!).find($isInput)!).required).not.toBe(true);
     expect($settings($blockGroup(titles[0]!).find($isInput)!)).toMatchObject({
       hasMinCharacters: true,
       minCharacters: 2,
@@ -250,28 +243,25 @@ test("GovBB name and address entries create labelled questions with their option
 test("National ID stores its format in an empty input and Country folds its options with stable values", () => {
   const editor = newEditor();
   run(editor, () => {
-    const nationalId = $govbbField("GOVBB_NATIONAL_ID");
-    const country = $govbbField("GOVBB_COUNTRY");
+    const nationalId = $govbbField("components/national-id-number");
+    const country = $govbbField("components/country");
     $getRoot().append($createFormTitleNode(), ...nationalId, ...country);
     const input = nationalId.find($isInput)!;
     expect(input.getTextContent()).toBe("");
     expect($settings(input)).toMatchObject({
-      width: "medium",
+      width: "short",
       mask: "999999-9999",
       pattern: FORMATS.nationalId.pattern,
-      errors: { required: "Enter your National ID number" },
     });
     expect($settings(country.find($isQuestionNode)!).folded).toBe(true);
     const options = country.filter($isOptionNode);
     expect(options).toHaveLength(128);
     expect(options.map((option) => $native(option).option?.value)).toEqual(
-      COMPONENTS["components/country"]!.options!.map((option) => option.value),
+      countries.map((option) => option.value),
     );
   });
-  const preview = fieldQuestions("GOVBB_COUNTRY")!;
-  expect(preview[0]!.options).toEqual(
-    COMPONENTS["components/country"]!.options!.slice(0, 3).map((option) => String(option.label)),
-  );
+  const preview = fieldQuestions("components/country")!;
+  expect(preview[0]!.options).toEqual(countries.slice(0, 3).map((option) => String(option.label)));
   expect(preview[0]!.more).toBe(125);
   expect(fieldQuestions("GOVBB_ADDRESS")!.map(({ required }) => required)).toEqual([
     true,
@@ -279,8 +269,8 @@ test("National ID stores its format in an empty input and Country folds its opti
     true,
     false,
   ]);
-  expect(fieldQuestions("GOVBB_NATIONAL_ID")![0]).toMatchObject({
-    width: "medium",
+  expect(fieldQuestions("components/national-id-number")![0]).toMatchObject({
+    width: "short",
     mask: "999999-9999",
   });
 });
@@ -320,7 +310,7 @@ test("preset readable ids remain stable after retitling and suffix repeated entr
       () => {
         $getRoot().append(...$govbbField("GOVBB_NAME"));
         $getRoot().append(...$govbbField("GOVBB_NAME"));
-        $getRoot().append(...$govbbField("GOVBB_NATIONAL_ID"));
+        $getRoot().append(...$govbbField("components/national-id-number"));
         $getRoot()
           .getChildren()
           .filter($isQuestionNode)[1]!
@@ -353,7 +343,7 @@ test("a copied Country keeps the registry's stable submitted option values", () 
   try {
     editor.update(
       () => {
-        $getRoot().append(...$govbbField("GOVBB_COUNTRY"));
+        $getRoot().append(...$govbbField("components/country"));
         $duplicateQuestion($getRoot().getChildren().find($isQuestionNode)!);
       },
       { discrete: true },
@@ -378,7 +368,7 @@ test("Parish turned into multiple choice keeps native values and changes present
   try {
     editor.update(
       () => {
-        const parish = $govbbField("GOVBB_PARISH");
+        const parish = $govbbField("components/parish");
         $getRoot().append(...parish);
         $turnInto(parish.find($isOptionNode)!, "multiple-choice");
       },
@@ -401,22 +391,25 @@ test("the name entry supplies all three applicant name parts in a declaration pr
     const declaration = pageEntries.find(({ id }) => id === "DECLARATION_PAGE")!.create();
     $getRoot().append($createFormTitleNode(), ...$govbbField("GOVBB_NAME"), ...declaration);
     $settle();
-    expect($pagePreview(declaration[0]!).applicant).toBe(
-      "[First name] [Middle name(s)] [Last name]",
-    );
+    expect($pagePreview(declaration[0]!).applicant).toBe("[First name] [Middle name] [Last name]");
   });
 });
 
-test("National ID exports its native format, width and authored messages", () => {
+test("National ID exports as a ref to the registry's format and width", () => {
   const editor = nativeRegistryEditor();
 
   try {
-    editor.update(() => $getRoot().append(...$govbbField("GOVBB_NATIONAL_ID")), { discrete: true });
-    const field = nativeQuestions(nativeRegistryForm(editor))[0]!;
-    expect(field.config).toEqual({ width: "medium", mask: "999999-9999" });
-    expect(field.validation).toEqual(COMPONENTS["components/national-id-number"]!.validation);
-    expect(field.required).toEqual({ value: true, message: "Enter your National ID number" });
-    expect(field).not.toHaveProperty("ref");
+    editor.update(() => $getRoot().append(...$govbbField("components/national-id-number")), {
+      discrete: true,
+    });
+    const form = nativeRegistryForm(editor);
+    expect(form.steps[0]!.elements).toEqual([
+      { type: "question", ref: "components/national-id-number" },
+    ]);
+    const field = nativeQuestions(form)[0]!;
+    expect(field.config).toEqual({ width: "short", mask: "999999-9999" });
+    const nationalId = REGISTRY_COMPONENTS_V2["components/national-id-number"]!;
+    expect(field.validation).toEqual("validation" in nationalId && nationalId.validation);
     expect(field).not.toHaveProperty("settings");
   } finally {
     editor.dispose();
@@ -450,8 +443,8 @@ test("plain fields compile to generic refs and the declaration to confirmation",
 test("turning a preset into another kind drops unsupported compiled settings and keeps its stored settings", () => {
   const editor = newEditor();
   run(editor, () => {
-    const nationalId = $govbbField("GOVBB_NATIONAL_ID");
-    const parish = $govbbField("GOVBB_PARISH");
+    const nationalId = $govbbField("components/national-id-number");
+    const parish = $govbbField("components/parish");
     $getRoot().append($createFormTitleNode(), ...nationalId, ...parish);
     $turnInto(nationalId.find($isInput)!, "long-answer");
     const option = parish.find($isOptionNode)!;

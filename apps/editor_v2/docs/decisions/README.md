@@ -8,7 +8,7 @@ These records explain the choices that shape editor modules, document formats an
 | [0002](0002-use-a-native-form-json-contract.md) | Use a native form JSON contract |
 | [0003](0003-preserve-editable-drafts-in-markdown.md) | Preserve editable drafts in Markdown |
 | [0004](0004-own-conditional-behavior-in-logic-blocks.md) | Keep conditional behavior in explicit logic blocks |
-| [0005](0005-insert-registry-entries-as-independent-copies.md) | Insert registry entries as independent copies |
+| [0005](0005-insert-registry-entries-as-independent-copies.md) | Insert registry entries as independent copies (superseded for components, #28) |
 | [0006](0006-keep-draft-persistence-in-the-host.md) | Keep draft persistence in the host |
 | [0007](0007-service-workspaces-and-markdown-pages.md) | Separate service pages from form documents |
 | [0008](0008-one-lost-answer-policy-for-every-editor-write.md) | One lost-answer policy for every editor write |

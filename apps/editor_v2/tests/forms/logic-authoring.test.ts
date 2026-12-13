@@ -430,7 +430,7 @@ test("duplicating a question copies its self-contained Show rule without unrelat
   editor.update(
     () => {
       const { title, yes } = setup();
-      const created = $govbbField("GOVBB_POSTCODE");
+      const created = $govbbField("components/postcode");
       followUp(yes, created);
       const original = $logicNodes()[0]!;
       $setSettings(original, {

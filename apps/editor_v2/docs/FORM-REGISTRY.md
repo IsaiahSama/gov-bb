@@ -1,6 +1,6 @@
 # Form registry
 
-Registry entries are native JSON definitions copied into the owning editor. The built-in catalog contains 22 question/group fragments and one complete loud-music permit form. “Team blocks” and “GovBB fields” remain search aliases. Inserted definitions have no live template dependency.
+Registry entries are native JSON definitions inserted into the owning editor. The built-in catalog lists every component in `@govtech-bb/registry`'s `REGISTRY_COMPONENTS_V2`, three groups of them (name, Barbados address, address with country) and one complete loud-music permit form. “Team blocks” and “GovBB fields” remain search aliases. A component inserts as a `components/…` ref, not a copy: an edit is an override on the ref, and a registry change shows in every form that places it (#28). A ref carries no logic, so a group's rule is inserted beside its refs as form logic. Any other definition is copied, with no live template dependency.
 
 ## Declare an entry
 
@@ -44,7 +44,7 @@ For a built-in complete form, see the [current native demo](../src/presets/form-
 
 ## Identity, values and references
 
-Registry instantiation keeps the entry's readable block, question, page and calculated value ids, adding the next free suffix (`name-2`) where the form already uses one: ids are unique across the form. Option and list-item identities are fresh. Option identities are scoped to their owning question, so separate questions may both declare an option `yes`. Typed reference positions are remapped; literal strings and submitted option values, including `false` and zero, retain their value. Configured native module reference callbacks handle custom configuration references.
+Registry instantiation keeps the entry's readable block, question, page and calculated value ids, adding the next free suffix (`name-2`) where the form already uses one: ids are unique across the form. Option and list-item identities are fresh, except a ref's options, which keep their component's. Option identities are scoped to their owning question, so separate questions may both declare an option `yes`. Typed reference positions are remapped; literal strings and submitted option values, including `false` and zero, retain their value. Configured native module reference callbacks handle custom configuration references.
 
 Submitted answer keys are allocated separately and checked against the current destination at insertion, with the same suffix rule; a key equal to its id is left out. Answer keys are unique per page (#42), so any two pages may both submit an answer named `name`: the second keeps that key beside its id `name-2`. Page keys (a repeating page's collection key, otherwise its id) and calculated values' keys remain distinct at form scope, so a new page or calculated value also takes its id off those keys. Explicit reference scopes remain explicit.
 
@@ -62,8 +62,8 @@ The preview reads the same native declaration and resolves its renderer through 
 
 ## Conversion and evidence
 
-Changing or removing a registry entry does not alter inserted questions. Native metadata and text survive explicit Markdown conversion. The [demo asset](../src/presets/form-registry/demo.ts) supplies complete-form creation for embedding hosts/tests, not a browser-workspace flow.
+Changing or removing an entry that defines its own questions doesn't alter questions already inserted from it. A component's ref follows the registry: a change shows in every form that places it, and a removed component stops the form from saving until the question is replaced. Native metadata and text survive explicit Markdown conversion. The [demo asset](../src/presets/form-registry/demo.ts) supplies complete-form creation for embedding hosts/tests, not a browser-workspace flow.
 
 Historical Markdown preset profiles and SSB provenance remain frozen compatibility data in `forms/formats/markdown/legacy` and `forms/model/legacy-provenance-v1.json`. They are separate from current native registry declarations and must not be regenerated when catalog defaults change.
 
-`native-registry.test.ts`, `registry-insertion.test.ts`, `registry-contracts.test.ts`, and `registry-entries.test.ts` cover typed remapping, all 22 entries, configured preview dispatch, external bindings, repeat scopes, failed actions, one-use copies, undo/redo, source reload, and independent complete-form creation. The capability checker additionally requires actual native fixture evidence.
+`native-registry.test.ts`, `registry-insertion.test.ts`, `registry-contracts.test.ts`, and `registry-entries.test.ts` cover typed remapping, every entry, configured preview dispatch, external bindings, repeat scopes, failed actions, one-use copies, undo/redo, source reload, and independent complete-form creation. The capability checker additionally requires actual native fixture evidence.

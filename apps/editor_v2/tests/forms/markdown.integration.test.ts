@@ -19,7 +19,8 @@ import { formNodes } from "../helpers/default-form";
 import { newGroup } from "../../src/forms/fields/grouped-checkboxes-groups";
 import { fromEditor, readMarkdown, toEditor, writeMarkdown } from "../helpers/default-form";
 import { prepareSource } from "../helpers/default-form";
-import { COMPONENTS } from "../../src/presets/form-registry/components";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
+import type { v2 } from "@govtech-bb/form-types";
 
 const makeEditor = () =>
   createEditor({
@@ -225,7 +226,12 @@ test("version 1 followups and wording migrate once; deleting the new rules survi
 });
 
 test("both source versions expand Team shorthand from frozen defaults despite registry changes", () => {
-  const preset = COMPONENTS["components/country"]!;
+  // SAFETY: Country is a choice component, so it has options.
+  const preset = REGISTRY_COMPONENTS_V2["components/country"] as {
+    options: v2.Option[];
+    label: string;
+  };
+
   const original = { options: preset.options, label: preset.label };
 
   try {

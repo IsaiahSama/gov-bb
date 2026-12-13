@@ -1103,183 +1103,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_NATIONAL_ID",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_ADDRESS_COUNTRY",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_ADDRESS_LOOKUP",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_OPENING_HOURS",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
       "name": "GOVBB_NAME",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_FULL_NAME",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_TITLE",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_DATE_OF_BIRTH",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_SEX",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_NATIONAL_INSURANCE",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_PASSPORT",
-      "native": {
-        "scope": "fragment"
-      },
-      "owner": "src/presets/form-registry/entries.tsx",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_TAMIS",
       "native": {
         "scope": "fragment"
       },
@@ -1311,7 +1135,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_PARISH",
+      "name": "GOVBB_ADDRESS_COUNTRY",
       "native": {
         "scope": "fragment"
       },
@@ -1327,7 +1151,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_POSTCODE",
+      "name": "components/first-name",
       "native": {
         "scope": "fragment"
       },
@@ -1343,7 +1167,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_COUNTRY",
+      "name": "components/middle-name",
       "native": {
         "scope": "fragment"
       },
@@ -1359,7 +1183,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_NATIONALITY",
+      "name": "components/last-name",
       "native": {
         "scope": "fragment"
       },
@@ -1375,7 +1199,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_RELATIONSHIP",
+      "name": "components/name",
       "native": {
         "scope": "fragment"
       },
@@ -1391,7 +1215,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_MARITAL_STATUS",
+      "name": "components/address",
       "native": {
         "scope": "fragment"
       },
@@ -1407,7 +1231,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_PRIMARY_SCHOOL",
+      "name": "components/town",
       "native": {
         "scope": "fragment"
       },
@@ -1423,7 +1247,7 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_SECONDARY_SCHOOL",
+      "name": "components/bank",
       "native": {
         "scope": "fragment"
       },
@@ -1439,11 +1263,539 @@
     },
     {
       "category": "registry",
-      "name": "GOVBB_ACCOUNT_TYPE",
+      "name": "components/account-name",
       "native": {
         "scope": "fragment"
       },
       "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/account-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/passport-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/national-id-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/national-insurance-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/tamis-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/postcode",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/email",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/telephone",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/contact-telephone",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/mobile-telephone",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/home-telephone",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/work-telephone",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/fax-number",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/additional-details",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/date-of-birth",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/date",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/money-bds",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/upload-document",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/address-lookup",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/opening-hours",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/account-type",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/title",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/parish",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/country",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/nationality",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/relationship",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/marital-status",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/primary-school",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/secondary-school",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/sex",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/confirmation",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "components/show-hide",
+      "native": {
+        "scope": "fragment"
+      },
+      "owner": "src/presets/form-registry/entries.tsx",
+      "status": "complete",
+      "tests": [
+        "tests/forms/native-registry.test.ts",
+        "tests/forms/registry-entries.test.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/forms/v2/registry.json"
+      ]
+    },
+    {
+      "category": "registry",
+      "name": "GOVBB_LOUD_MUSIC_PERMIT",
+      "native": {
+        "scope": "form"
+      },
+      "owner": "src/presets/form-registry/demo.ts",
       "status": "complete",
       "tests": [
         "tests/forms/native-registry.test.ts",
@@ -1672,22 +2024,6 @@
       "tests": [
         "tests/forms/native-form-fixtures.test.ts",
         "tests/forms/native-capability-fixtures.test.ts"
-      ],
-      "fixtures": [
-        "tests/fixtures/forms/v2/registry.json"
-      ]
-    },
-    {
-      "category": "registry",
-      "name": "GOVBB_LOUD_MUSIC_PERMIT",
-      "native": {
-        "scope": "form"
-      },
-      "owner": "src/presets/form-registry/demo.ts",
-      "status": "complete",
-      "tests": [
-        "tests/forms/native-registry.test.ts",
-        "tests/forms/registry-entries.test.ts"
       ],
       "fixtures": [
         "tests/fixtures/forms/v2/registry.json"
