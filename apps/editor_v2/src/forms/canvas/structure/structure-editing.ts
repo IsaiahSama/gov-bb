@@ -1,6 +1,7 @@
 import { $insertDataTransferForRichText, caretFromPoint } from "@lexical/clipboard";
 import {
   $createParagraphNode,
+  $createPoint,
   $createRangeSelectionFromDom,
   $createTextNode,
   $getNearestNodeFromDOMNode,
@@ -305,19 +306,34 @@ export function plainTextBlocks(editor: LexicalEditor) {
       COMMAND_PRIORITY_LOW,
     ),
     // Its drop puts the text in at the drop point, as a drop from outside goes in (#323). The selection is still the
-    // dragged range, which the browser's own drop would replace.
-    // ponytail: a drop that lands on no text (an empty line) is refused; resolve element points as Lexical's drop does
-    // if authors need it
+    // dragged range, which the browser's own drop would replace. It lands in text or on an empty line; anywhere else
+    // it is refused
     editor.registerCommand(
       DROP_COMMAND,
       (event) => {
-        if (!$spansOptions()) return false;
+        const selection = $getSelection();
+
+        if (!$spansOptions(selection)) return false;
         event.preventDefault();
         const hit = caretFromPoint(event.clientX, event.clientY, editor.getRootElement());
         const node = hit && $getNearestNodeFromDOMNode(hit.node);
+        const target = $isTextNode(node) || ($isElementNode(node) && node.isEmpty()) ? node : null;
 
-        if (!$isTextNode(node) || !event.dataTransfer) return true;
-        const at = node.select(hit!.offset, hit!.offset);
+        if (!target || !event.dataTransfer) return true;
+
+        const [offset, type] = $isTextNode(target)
+          ? [hit!.offset, "text" as const]
+          : [0, "element" as const];
+
+        const drop = $createPoint(target.getKey(), offset, type);
+
+        const [start, end] = selection.isBackward()
+          ? [selection.focus, selection.anchor]
+          : [selection.anchor, selection.focus];
+
+        // Let go on the dragged text itself and nothing changes, as Lexical's own drop does. Its ends are outside it
+        if (start.isBefore(drop) && drop.isBefore(end)) return true;
+        const at = target.select(offset, offset);
 
         if (!$insert($plain(at), event.dataTransfer.getData("text/plain")))
           $insertDataTransferForRichText(event.dataTransfer, at);
