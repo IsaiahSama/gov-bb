@@ -27,6 +27,11 @@ Three adaptations to the guardrails' rules in this context:
 
 Recipes are flat files, one per form: `apps/api/src/forms/form-definitions/recipes/<formId>.json`.
 
+**Before any edit, check the file's `schemaVersion`.** The folder holds two formats while forms are converted to v2:
+
+- **No `schemaVersion`:** a v1 recipe. Follow the rest of this skill as written.
+- **`"schemaVersion": 2`:** a v2 definition. Follow [Editing a v2 definition](#editing-a-v2-definition) instead of the v1 shapes here and in guardrails.md. Never add a v1 key to it.
+
 - **New form:** create `recipes/<form-id>.json`.
 - **Edit:** change the file in place.
 
@@ -44,13 +49,13 @@ Required fields: give every required field a `required.error` that names it — 
 
 ## Step 3 — Verify
 
-After writing or editing any recipe:
+After every edit, to a v1 recipe or a v2 definition:
 
 ```bash
 pnpm validate-recipes
 ```
 
-This schema-validates every recipe file and checks the invariants above. It is the fastest gate and the one to reach for first — nothing else in the repo catches invalid recipe JSON, since the format check (which skips recipes), lint, build and type check all pass on a malformed recipe.
+This schema-validates every recipe file and checks the invariants above. On a v2 definition it runs the checks the API runs before it loads one (`scripts/v2-definition-guards.ts`): the v2 schema, `id` against the file name, `validateDefinition` against the v2 registry (unknown components and override keys, file questions without `fileTypes`, ids that a rule or processor names but the form doesn't hold, CAMS references), and a `required.message` that names each required question. It also warns when a file of either format is not in canonical form: `pnpm validate-recipes --write` rewrites it. It is the fastest gate and the one to reach for first — nothing else in the repo catches invalid recipe JSON, since the format check (which skips recipes), lint, build and type check all pass on a malformed recipe.
 
 For the full spec suite behind it:
 
@@ -106,6 +111,19 @@ This is the only check that shows that the spec agrees with the recipe. Do this 
 
 The Form Builder writes `Publish form:` PRs without this skill, so those PRs can make a spec stale.
 
+## Editing a v2 definition
+
+This section is a bridge until the skill is rewritten for v2 (#36). The contract is `packages/form-types/src/v2/`, one file per concern. Each file's header comment gives its rules and a table of how each v1 property converts. #5's worked example, `packages/form-types/src/v2/fixtures/apply-for-offensive-matter-licence.json`, shows every part below. Copy its shapes, not the JSON in guardrails.md.
+
+guardrails.md still decides what to ask and how to word it: component choice (CATEGORY 0 to 5), the copy rules (CATEGORY 6) and the declaration (Rule 17). Its JSON shapes, id rules and behaviours are v1's. The v2 schema is strict, so a v1 key (`formId`, `stepId`, `fieldId`, `validations`, `behaviours`, `meta`, `recipientField`) fails it.
+
+- **Ids and keys** (`ids.ts`). The form's `id` equals the file name. Pages are `steps`, each with `id`, `title`, `role` and `elements`. Every page, element and calculated value has a kebab-case `id`, unique across the whole form, not just its page. Rules and processors name an element by its id alone, never `"step.field"`. A `key` names the answer in the submission and defaults to the id. If you rename an id that has no `key`, add `"key": "<old id>"` so the submitted answer keeps its name.
+- **Pages** (`pages.ts`). `role` is `questions`, `review`, `declaration` or `confirmation`, in that order. The review page is written in the file; the platform does not add it. A repeating page has `repeat` (`min`, `max`, `addLabel`, `itemLabel`).
+- **`kind`** (`questions.ts`). An element is an inline question (`"type": "question"` with a `kind`), a component ref (`"type": "question"`, `"ref": "components/<name>"`, optional `overrides`) or content (`"type": "content"`, written inline: there is no `components/content`). `kind` replaces v1's field type: `text`, `long-text`, `email`, `phone`, `number`, `date`, `time`, `file`, `opening-hours`, `address-lookup`, `boolean`, `choice` or `hidden`. One `choice` kind covers radios, dropdowns and checkboxes: set `config.selection` (`single` or `multiple`) and `config.presentation` (`radio`, `dropdown`, `checkboxes` or `accordion`). Each option has `id`, `label` and `value`. A ref with no `id` takes its component's name. Overrides can't change `kind`. Refs resolve in the v2 registry, `REGISTRY_COMPONENTS_V2` (`packages/registry/src/v2-components.ts`).
+- **Logic rules** (`logic.ts`, `expressions.ts`). Conditions sit in one form-level `logic` list, never on an element. A rule has an `id`, a `when` condition and `actions`. v1's `fieldConditionalOn` becomes `"visible": false` on the element plus a `setVisible` rule; `stepConditionalOn` does the same on a page; `optionalIf` becomes a `setRequired` rule, and the question keeps its `required` with a message. A condition names an option by its id: `{ "op": "selected", "question": "<id>", "option": "<option id>" }`. A rule inside a repeating page has a `scope`. The API serves only `setVisible`, `setRequired`, `setLabel`, `setHint` and `setTitle` for now, and `validate-recipes` does not check this.
+- **The validation list** (`validation.ts`). `required` is `{ "value": true, "message": "…" }`: `message`, not `error`, and it names the question. Every other rule is an entry in an ordered `validation` list: `{ "id", "type", "message", … }`. The order is the order errors show. Some types are renamed (v1's `min` and `max` are `minimum` and `maximum`); the table in validation.ts maps each one. On a ref, `overrides.validation` patches the component's rules by id, and `null` removes one.
+- **Processors** (`processors.ts`). `email`, `webhook`, `cams` and `payment`. The applicant's receipt is an `email` with `"recipient": { "answer": "<email question id>" }`. A value that depends on answers is an expression. A webhook names its endpoint and secret by `FORM_WEBHOOK_…` env var, never a literal URL or key.
+
 ## Common mistakes
 
 | Mistake                                                                    | Fix                                                                                                   |
@@ -117,3 +135,4 @@ The Form Builder writes `Publish form:` PRs without this skill, so those PRs can
 | `fieldConditionalOn`/`optionalIf` value set to a display label             | Values are always lowercased + kebab-cased option values (`"christ-church"`, never `"Christ Church"`) |
 | Rediscovering conventions from loader source code                          | Everything you need is in guardrails.md + this skill                                                  |
 | You change a recipe and leave its smoke spec stale or absent               | Create or update `apps/forms/e2e/smoke/<formId>.smoke.spec.ts` to agree with the new form (Step 4)    |
+| Adding v1 keys (`fieldId`, `validations`, `behaviours`) to a v2 definition | Check `schemaVersion` first (Step 2), and write v2 shapes (Editing a v2 definition)                   |
