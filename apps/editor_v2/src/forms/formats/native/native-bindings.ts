@@ -706,8 +706,10 @@ export function serializedToNativeForm(
           : ["paragraph", "heading", "list", "callout"]
         ).includes(content.kind);
 
-    // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291)
-    if (holder && container && holds) {
+    // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291).
+    // One a level deeper sits under another block, not in the container, even when Turn into made that block a kind
+    // that holds nothing (#340)
+    if (holder && depth === holder.depth + 1 && container && holds) {
       containers.set(node, holder.id);
       // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
       holder.free.forEach((line) => containers.set(line, holder.id));
@@ -771,7 +773,20 @@ export function serializedToNativeForm(
       const previous = nodes[index]!;
 
       if (Number(previous.$?.depth ?? 0) >= depth) continue;
-      const native = rawNative(previous);
+
+      const native = rawNative(previous),
+        holder = containers.get(previous);
+
+      // Layout can't name a block held in details or inset or warning text, so nothing can go under one (#340)
+      if (holder)
+        fail(
+          nodes.some(
+            (n) => rawNative(n).content?.id === holder && rawNative(n).content!.kind === "callout",
+          )
+            ? "Inset and warning text can't hold a block under one of its paragraphs. Undo your change."
+            : "Details can't hold a block under another of its blocks. Undo your change.",
+          result.id,
+        );
 
       if (native.question && native.option)
         result.layout = {

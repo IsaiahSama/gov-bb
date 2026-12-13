@@ -388,6 +388,88 @@ test("a callout's last further paragraph turned into a heading leaves the callou
   expect(element(exported.schema, "c-2")).toMatchObject({ kind: "heading", content: "Third" });
 });
 
+test("warning text turned into a heading keeps its further paragraphs under it (#340)", () => {
+  const exported = turned((block) => $turnInto(block("c"), "h2"));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(["c", "c-1", "c-2"].map((id) => element(exported.schema, id))).toEqual([
+    { id: "c", type: "content", kind: "heading", content: "First", config: { level: 2 } },
+    ...["Second", "Third"].map((content, at) => ({
+      id: `c-${at + 1}`,
+      type: "content",
+      kind: "paragraph",
+      content,
+      layout: { under: { block: "c" } },
+    })),
+  ]);
+});
+
+// The details `d` holds the warning text `c`, whose one further paragraph is `c-1`. Layout can't name a block held in
+// details, so what sits under one there can't be placed as it is at the top of the page (#340).
+const inDetails = () => {
+  const definition = form(),
+    page = definition.steps[0]!,
+    // SAFETY: form() builds c and d with a list of held blocks each.
+    [c, d] = ["c", "d"].map((id) => element(definition, id)) as { config: { blocks: unknown[] } }[];
+
+  c!.config.blocks.splice(1);
+  page.elements = page.elements.filter((e) => e.id !== "c");
+  d!.config.blocks.push(c);
+
+  return nativeDefinition(definition);
+};
+
+const underHeld = "Details can't hold a block under another of its blocks. Undo your change.";
+
+test("warning text and its further paragraph in a details save unchanged, and as inset text (#340)", () => {
+  const unchanged = turned(() => {}, inDetails());
+
+  expect(unchanged.diagnostics).toEqual([]);
+  expect(unchanged.schema).toEqual(inDetails());
+
+  const exported = turned((block) => $turnInto(block("c"), "inset"), inDetails());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "d")).toMatchObject({
+    config: {
+      blocks: [
+        expect.anything(),
+        expect.anything(),
+        {
+          id: "c",
+          config: {
+            tone: "inset",
+            blocks: [{ id: "c-1", type: "content", kind: "paragraph", content: "Second" }],
+          },
+        },
+      ],
+    },
+  });
+});
+
+test.each(["h2", "warning"])(
+  "the further paragraph of warning text in a details turned into %s is refused by name (#340)",
+  (kind) => {
+    const exported = turned((block) => $turnInto(block("c-1"), kind), inDetails());
+
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: "c-1", message: underHeld }),
+    ]);
+  },
+);
+
+test.each(["h2", "paragraph"])(
+  "warning text in a details turned into %s doesn't take its further paragraph into the details, and is refused by name (#340)",
+  (kind) => {
+    const exported = turned((block) => $turnInto(block("c"), kind), inDetails());
+
+    expect(exported.schema).toBeNull();
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: "c-1", message: underHeld }),
+    ]);
+  },
+);
+
 test("a hint's paragraph turned into warning text stays in the hint, with its id (#291)", () => {
   const exported = turned((block) => $turnInto(block("email-hint"), "warning"));
 

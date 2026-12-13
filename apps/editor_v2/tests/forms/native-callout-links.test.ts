@@ -568,7 +568,7 @@ test("a question dragged between a callout's further paragraphs is refused by na
   );
 });
 
-test("a line one level under a further paragraph isn't held, and is refused as under it (#273)", () => {
+test("a line one level under a further paragraph isn't held, and is refused by name as under it (#273, #340)", () => {
   const exported = edited(() => {
     const second = content("renewal-warning-2");
 
@@ -577,7 +577,12 @@ test("a line one level under a further paragraph isn't held, and is refused as u
     );
   });
 
-  expect(exported.diagnostics.map(({ code }) => code)).toContain("layout-order");
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      message:
+        "Inset and warning text can't hold a block under one of its paragraphs. Undo your change.",
+    }),
+  ]);
 });
 
 test("a heading after a callout's last further paragraph is placed under the callout, as before (#273)", () => {
