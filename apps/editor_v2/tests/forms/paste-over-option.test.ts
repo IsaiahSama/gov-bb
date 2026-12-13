@@ -872,3 +872,30 @@ test.each(keptEmpty)(
     expect(dragged.drop.defaultPrevented).toBe(true);
   },
 );
+
+// A selection that starts in a block kept empty is refused too, whichever way it was made
+test.each([false, true])(
+  "lines pasted over text from a long answer into the paragraph after it change nothing, backwards: %s (#352)",
+  (backward) => {
+    const definition = () =>
+      form(
+        { id: "story", type: "question", kind: "long-text", label: "Story" },
+        { id: "tail", type: "content", kind: "paragraph", content: "Tail" },
+      );
+
+    const from: End = [() => find((node) => node instanceof LongAnswerNode), 0];
+    const to: End = [content("tail"), 2];
+    const before = edited(from, to, backward, () => {}, definition());
+
+    const { schema, diagnostics } = edited(
+      from,
+      to,
+      backward,
+      $paste({ "text/plain": "One\nTwo" }),
+      definition(),
+    );
+
+    expect(diagnostics).toEqual([]);
+    expect(schema).toEqual(before.schema);
+  },
+);
