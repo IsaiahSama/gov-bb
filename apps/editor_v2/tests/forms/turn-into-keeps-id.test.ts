@@ -1552,3 +1552,118 @@ test("a question with no label, or an empty one, still saves (#368)", () => {
   expect(exported.diagnostics).toEqual([]);
   expect(exported.schema).toEqual(empty);
 });
+
+/** The fixture, with `email` given this hint. */
+const hinted = (hint: string | object[]) => () => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { hint });
+
+  return definition;
+};
+
+const paragraphs = [
+  { id: "email-hint", type: "content", kind: "paragraph", content: "We reply" },
+  { id: "soon", type: "content", kind: "paragraph", content: "Soon" },
+];
+
+const strayLabel =
+  "This question has no answer right under it. Put one there, or undo your change.";
+
+/** Records each question label's menu problem, by its words, and the words of the labels bound to `email`. */
+const labels = (problems: Record<string, string | undefined>, bound: string[]) => () => {
+  for (const node of $getRoot().getChildren())
+    if (node.getType() === "question") {
+      problems[node.getTextContent()] = $describe(node.getKey())!.menu.problem;
+
+      if ($native(node).owner === "email" && $native(node).part === "label")
+        bound.push(node.getTextContent());
+    }
+};
+
+// A hint's line turned into a question label is never dropped, nor bound as a second label of its question (#339).
+// The canvas shows it with the answer under it, so it labels that answer, and the hint after it stays that question's
+// hint. The old label, left with no answer, is refused by name and its menu says why, as any such label is (#363, #368).
+describe.each<[string, () => AnyFormDefinition, () => LexicalNode, object]>([
+  ["a text hint", hinted("We reply"), hintLine, {}],
+  ["a hint of blocks", hinted(paragraphs), () => content("email-hint"), { hint: [paragraphs[1]] }],
+])("the first line of %s turned into a question label", (_, definition, line, rest) => {
+  const turn = () => $turnInto(line(), "question");
+
+  test("labels the answer, and the old label is refused by name (#339)", () => {
+    const problems: Record<string, string | undefined> = {},
+      bound: string[] = [];
+
+    const exported = turned([turn, labels(problems, bound)], definition());
+
+    expect(exported.diagnostics).toEqual([noAnswer()]);
+    expect(problems).toEqual({ Name: undefined, Email: strayLabel, "We reply": undefined });
+    expect(bound).toEqual(["We reply"]);
+  });
+
+  test("saves once the old label is removed (#339)", () => {
+    const exported = turned([turn, () => labelled("Email").remove()], definition());
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(element(exported.schema, "email")).toEqual({
+      id: "email",
+      type: "question",
+      kind: "text",
+      label: "We reply",
+      ...rest,
+    });
+  });
+});
+
+// The rest of a hint's list, left under the label, is no longer the list it was in: refused by name too (#339)
+test("the first item of a hint's list turned into a question label labels the answer (#339)", () => {
+  const problems: Record<string, string | undefined> = {},
+    bound: string[] = [];
+
+  const exported = turned(
+    [() => $turnInto(item("a"), "question"), labels(problems, bound)],
+    hinted([list("h-l", ["a", "b"])])(),
+  );
+
+  expect(exported.diagnostics).toEqual([
+    noAnswer(),
+    expect.objectContaining({
+      blockId: "h-l",
+      message: "This list has moved out of its question's hint. Undo your change.",
+    }),
+  ]);
+  expect(problems).toEqual({ Name: undefined, Email: strayLabel, A: undefined });
+  expect(bound).toEqual(["A"]);
+});
+
+// A hint's line before the turned one is left above a label, outside any hint: refused by name, not dropped (#339)
+test("a hint's later line turned into a question label refuses the line before it by name (#339)", () => {
+  const exported = turned(
+    () => $turnInto(content("email-hint"), "question"),
+    hinted([...paragraphs].reverse())(),
+  );
+
+  expect(exported.diagnostics).toEqual([
+    noAnswer(),
+    expect.objectContaining({
+      blockId: "soon",
+      message: "This block has moved out of its question's hint. Undo your change.",
+    }),
+  ]);
+});
+
+// A callout's further paragraph turned into a question label is held by the callout, with no answer right under it:
+// refused at that line by name, and its menu says why (#339)
+test("a hint callout's further paragraph turned into a question label is refused at that line (#339)", () => {
+  const problems: Record<string, string | undefined> = {};
+
+  const exported = turned(
+    [() => $turnInto(content("h-c1"), "question"), labels(problems, [])],
+    hinted(
+      calloutHint([{ id: "h-c1", type: "content", kind: "paragraph", content: "We reply" }]),
+    )(),
+  );
+
+  expect(exported.diagnostics).toEqual(expect.arrayContaining([noAnswer("question-label-2")]));
+  expect(problems["We reply"]).toBe(strayLabel);
+});
