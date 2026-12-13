@@ -241,8 +241,9 @@ export function $bindNativeAuthoring(root = $getRoot()) {
         metadata = { ...metadata, default: metadata.default[0] };
     }
 
-    if (label && $native(label).owner !== metadata.id)
-      $setNative(label, { owner: metadata.id, part: "label" });
+    // A label given its answer after it stood alone stops being one with no answer (#363)
+    if (label && ($native(label).owner !== metadata.id || $native(label).content))
+      $setNative(label, { owner: metadata.id, part: "label", content: undefined });
 
     // A line added to a hint of blocks is a block too, which authoring binds below (#321)
     const blocks = group.some((member) => $native(member).hintShape === "blocks");
@@ -322,6 +323,13 @@ export function $bindNativeAuthoring(root = $getRoot()) {
       });
     }
   }
+
+  // A label the canvas shows without an answer, its input deleted, a label put between them, or a copy pasted
+  // elsewhere, is no question's: it is bound below as a label with no answer, which export refuses by name. It
+  // rejoins a question once an answer is put under it (#363)
+  for (const node of nodes)
+    if ($native(node).part === "label" && !$blockGroup(node).some($isInput))
+      $setNative(node, { owner: undefined, part: undefined });
 
   for (const node of nodes) {
     const native = $native(node);

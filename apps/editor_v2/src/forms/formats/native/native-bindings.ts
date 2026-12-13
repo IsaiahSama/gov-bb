@@ -1106,6 +1106,12 @@ export function serializedToNativeForm(
             exportQuestion: (kind) => exportQuestion(node, kind),
           }),
         );
+      } else if (native.content?.kind === "question-label") {
+        // A label with no answer, typed alone or left by its answer, is refused rather than dropped (#363)
+        fail(
+          "This question has no answer. Add one under it, or undo your change.",
+          native.content.id,
+        );
       } else if (native.content || native.logic || native.calculated) {
         if (native.logic && native.logic.type !== "logic")
           fail(
@@ -1129,6 +1135,17 @@ export function serializedToNativeForm(
             ),
             exportContent: () => exportContent(node),
           }),
+        );
+      } else if (
+        native.part === "hint" &&
+        !nodes.some((n) => rawNative(n).question?.id === native.owner)
+      ) {
+        // A text hint whose question has gone is refused once, as a hint of blocks is (#349, #363)
+        for (const n of nodes)
+          if (rawNative(n).part === "hint" && rawNative(n).owner === native.owner) consumed.add(n);
+        fail(
+          "This text is the hint of a question that isn't on this form any more. Undo your change.",
+          String(node.$?.id ?? ""),
         );
       } else if (!native.owner && !(node.type === "paragraph" && !plain(node))) {
         fail(`This ${node.type} block needs a native binding`, String(node.$?.id ?? ""), [
