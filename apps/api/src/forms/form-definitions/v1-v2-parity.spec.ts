@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { HttpException, Logger, NotFoundException } from "@nestjs/common";
+import MarkdownIt from "markdown-it";
 import type { ConfigService } from "@nestjs/config";
 import type { SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { of } from "rxjs";
@@ -230,16 +231,48 @@ const textAt = (answers: Answers, page: string, question: string) => {
 /**
  * #9's receipt fix: v1 sends the receipt to an answer no question collects,
  * so it fails; the conversion sends it to the email the form asks, where
- * that is answered.
+ * that is answered: the recipe's receipt, with its subject, title and
+ * confirmation copy.
  */
-const receiptRepointed = (page: string, question: string): AcceptedPayload => ({
+const receiptRepointed = (
+  formId: string,
+  page: string,
+  question: string,
+  submissionId: string,
+): AcceptedPayload => ({
   why: `v1's receipt reads an answer no question collects, so it fails; v2 sends it to ${page}.${question} (owner decision on #9, applied by #308)`,
   when: (answers) => textAt(answers, page, question) !== undefined,
-  holds: (fromV1, fromV2, answers) =>
-    sortedJson(fromV1) === sortedJson(["failed"]) &&
-    sortedJson((fromV2 as { to?: unknown }[]).map(({ to }) => to)) ===
-      sortedJson([[textAt(answers, page, question)]]),
+  holds: (fromV1, fromV2, answers) => {
+    const recipe = JSON.parse(
+      fs.readFileSync(path.join(RECIPES_ROOT, `${formId}.json`), "utf8"),
+    ) as ServiceContractRecipe;
+    const markdown = recipe.steps.find(
+      (step) => step.stepId === "submission-confirmation",
+    )?.markdownContent;
+    const receipt = {
+      to: [textAt(answers, page, question)],
+      subject: recipe.processors!.find((p) => p.type === "email")!.config
+        .subject,
+      template: "submission-received",
+      formTitle: recipe.title,
+      submissionId,
+      trackable: false,
+      departmentName: "Test department",
+      markdownHtml: markdown && new MarkdownIt().render(markdown),
+      attachments: [],
+    };
+    return (
+      sortedJson(fromV1) === sortedJson(["failed"]) &&
+      sortedJson(fromV2) === sortedJson([receipt])
+    );
+  },
 });
+
+/** v2's copy links a bare email address: v1's left it as text. */
+const linked = (sent: unknown) =>
+  sortedJson(sent).replace(/<a href=\\"mailto:([^"\\]+)\\">\1<\/a>/g, "$1");
+const MAILTO =
+  "v2's confirmation copy links a bare email address (mailto:), where v1's showed it as text (recipe-converter content.ts): awaiting owner decision, asked on #408";
 const CERTIFICATES = [
   "get-birth-certificate",
   "get-death-certificate",
@@ -268,18 +301,58 @@ const ACCEPTED_PAYLOADS: Record<string, AcceptedPayload> = {
       sortedJson(fromV2) === "[]",
   },
   "community-elder-care-programme-application receipt": receiptRepointed(
+    "community-elder-care-programme-application",
     "address-and-contact",
     "email",
+    "CECPA-2610-TAIL",
   ),
   "request-assistance-transportation-disabilities receipt": receiptRepointed(
+    "request-assistance-transportation-disabilities",
     "applicant-contact-information",
     "email",
+    "RATD-2610-TAIL",
+  ),
+  ...Object.fromEntries(
+    [
+      "apply-to-the-barbados-youthadvance-corps",
+      "apply-to-use-a-public-area",
+      "get-a-primary-school-textbook-grant",
+      "national-summer-camp-2025-registration",
+      "nhc-rental-application",
+      "pathways-employability-programme-application-2026",
+      "temp-teacher-application-barbados",
+      "youth-leadership-workshop-registration-2026",
+    ].map((formId) => [
+      `${formId} receipt`,
+      {
+        why: MAILTO,
+        holds: (fromV1: unknown, fromV2: unknown) =>
+          sortedJson(fromV1) === linked(fromV2),
+      },
+    ]),
   ),
   "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026 notification":
     {
       why: "the declaration: v1 shows its tick's markdown label, each list item a '- ' line; v2 shows the statements the converter moved above the tick, each a '* ' line (submission-summary's v2.ts table, owner decision on #294)",
       holds: (fromV1, fromV2) =>
-        sortedJson(fromV1).replaceAll("\\n- ", "\\n* ") === sortedJson(fromV2),
+        sortedJson(fromV1) ===
+        sortedJson(
+          (
+            fromV2 as {
+              sections: { fields: { label: string; value: string }[] }[];
+            }[]
+          ).map((sent) => ({
+            ...sent,
+            sections: sent.sections.map((section) => ({
+              ...section,
+              fields: section.fields.map((field) =>
+                field.label === "Parent or guardian confirmation"
+                  ? { ...field, value: field.value.replaceAll("\n* ", "\n- ") }
+                  : field,
+              ),
+            })),
+          })),
+        ),
     },
   ...Object.fromEntries(
     CERTIFICATES.flatMap((formId) => [
@@ -287,8 +360,31 @@ const ACCEPTED_PAYLOADS: Record<string, AcceptedPayload> = {
         `${formId} payment`,
         {
           why: PAYMENT_NOT_CONVERTED,
-          holds: (fromV1: unknown, fromV2: unknown) =>
-            (fromV1 as unknown[]).length === 1 && sortedJson(fromV2) === "[]",
+          // v1 asks EZPay for form_config's payment.
+          holds: (fromV1: unknown, fromV2: unknown, answers: Answers) => {
+            const { paymentCode, amount, description } = PAYMENTS[formId]!
+              .config as Record<string, unknown>;
+            const request = {
+              paymentCode,
+              amount,
+              description,
+              customerEmail: textAt(
+                answers,
+                "applicant-details",
+                "applicant-email",
+              ),
+              customerName: textAt(
+                answers,
+                "applicant-details",
+                "applicant-first-name",
+              ),
+              apiKey: "test-department-key",
+            };
+            return (
+              sortedJson(fromV1) === sortedJson([request]) &&
+              sortedJson(fromV2) === "[]"
+            );
+          },
         },
       ],
       [
@@ -903,6 +999,26 @@ function payloadOf({ type, config }: { type: string; config?: unknown }) {
     : "notification";
 }
 
+/** Template → the context fields it shows. */
+const SHOWN: Record<string, string[]> = {
+  "submission-received": [
+    "formTitle",
+    "submissionId",
+    "trackable",
+    "departmentName",
+    "markdownHtml",
+  ],
+  "submission-confirmation": [
+    "formTitle",
+    "submissionId",
+    "submittedDate",
+    "submittedTime",
+    "payment",
+    "sections",
+    "fileLinks",
+  ],
+};
+
 const ROUTING = new CatchmentRoutingService(new CatchmentGeometryService());
 ROUTING.onModuleInit();
 
@@ -951,15 +1067,20 @@ function processing(forms: FormDefinitionsService) {
       from: "noreply@example.gov.bb",
     } as never,
     {
-      // The receipt shows no answers; the MDA's summary does.
-      render: (
-        template: string,
-        { sections, fileLinks }: { sections: unknown; fileLinks?: unknown },
-      ) => {
-        rendered =
-          template === "submission-received"
-            ? { template }
-            : { template, sections, fileLinks };
+      // What each template shows. The receipt's copy as it renders: v2's
+      // HTML escapes `'` and drops the newline after `<br>`.
+      render: (template: string, context: Record<string, unknown>) => {
+        rendered = Object.fromEntries([
+          ["template", template],
+          ...SHOWN[template]!.map((field) => [
+            field,
+            field === "markdownHtml"
+              ? (context[field] as string | undefined)
+                  ?.replaceAll("&#39;", "'")
+                  .replaceAll("<br>\n", "<br>")
+              : context[field],
+          ]),
+        ]);
         return template;
       },
     } as never,
@@ -1155,7 +1276,10 @@ describe("each recipe against its v2 conversion", () => {
           if (fromV1.entry) listed++;
           const key = `${formId} requiresPayment`;
           const row = ACCEPTED_PAYLOADS[key];
-          if (row?.holds(fromV1.requiresPayment, fromV2.requiresPayment, {})) {
+          if (
+            fromV1.requiresPayment !== fromV2.requiresPayment &&
+            row?.holds(fromV1.requiresPayment, fromV2.requiresPayment, {})
+          ) {
             used.add(key);
             fromV2.requiresPayment = fromV1.requiresPayment;
           }
@@ -1369,10 +1493,8 @@ describe("each recipe against its v2 conversion", () => {
       expect(stale(used, (key) => !key.endsWith(" requiresPayment"))).toEqual(
         [],
       );
-      // The number and blank-answer classes still occur.
-      expect(counts.shown).toBeGreaterThan(0);
       // Each comparison compares something: every form with processors in
-      // its recipe or form_config, and each payload, attachments included.
+      // its recipe or form_config.
       expect(
         FORMS.filter(
           (formId) =>
@@ -1381,12 +1503,18 @@ describe("each recipe against its v2 conversion", () => {
               PAYMENTS[formId]),
         ),
       ).toEqual([]);
-      expect([...seen].sort()).toEqual([
-        "attachments",
-        "cams",
-        "notification",
-        "receipt",
-      ]);
+      // Over every recipe: the number and blank-answer classes still occur,
+      // and each payload is compared, attachments included. A named list
+      // may hold none of them.
+      if (FORMS.length === ALL_FORMS.length) {
+        expect(counts.shown).toBeGreaterThan(0);
+        expect([...seen].sort()).toEqual([
+          "attachments",
+          "cams",
+          "notification",
+          "receipt",
+        ]);
+      }
     }, 60_000);
   });
 });
