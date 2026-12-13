@@ -56,6 +56,10 @@ function fail(message: string, blockId?: string, path: (string | number)[] = [])
   });
 }
 
+/** Why a question label with no answer right under it isn't saved: export refuses it, and its menu says so (#363). */
+export const strayLabel =
+  "This question has no answer right under it. Put one there, or undo your change.";
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -854,11 +858,11 @@ export function serializedToNativeForm(
         );
 
       // A hint sits between its question's label and its first answer: one moved out, into the form's text, is
-      // refused rather than saved in the hint (#349). The label is the one nearest the answer: an old label the
-      // question still owns can be outside the question on the canvas
+      // refused rather than saved in the hint (#349). With no label, the question starts at its answer, as on the
+      // canvas, so every line of its hint is outside it (#368)
       const at = (n?: NativeRawNode) => (n ? nodes.indexOf(n) : -1);
 
-      const start = members.filter((n) => rawNative(n).part === "label").at(-1);
+      const start = label ?? inputs[0];
 
       const away = hints.find((n) => at(n) < at(start) || at(n) > at(inputs[0]));
 
@@ -1110,10 +1114,7 @@ export function serializedToNativeForm(
         );
       } else if (native.content?.kind === "question-label") {
         // A label with no answer, typed alone or left by its answer, is refused rather than dropped (#363)
-        fail(
-          "This question has no answer. Add one under it, or undo your change.",
-          native.content.id,
-        );
+        fail(strayLabel, native.content.id);
       } else if (native.content || native.logic || native.calculated) {
         if (native.logic && native.logic.type !== "logic")
           fail(

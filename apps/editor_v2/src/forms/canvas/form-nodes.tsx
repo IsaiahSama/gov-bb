@@ -878,11 +878,12 @@ export function $turnInto(node: LexicalNode, kind: string) {
   if (!make || !$isElementNode(node)) return;
 
   // A content block keeps its id, so the rules and blocks that name it, where its new kind can hold it (#291). A
-  // list's id is its lines' and a question's comes from its label: into or out of a list, or into a question label,
-  // the block takes a new id, and export reports a rule still naming the old one.
+  // list's id is its lines' and a question's comes from its label: into or out of a list, or into or out of a question
+  // label left without an answer (#363), the block takes a new id, and export reports a rule still naming the old one.
   const retype = (content: NonNullable<NativeNodeData["content"]>) => {
     if (
       !into ||
+      content.kind === "question-label" ||
       into.kind === "question-label" ||
       (content.kind === "list") !== (into.kind === "list")
     )

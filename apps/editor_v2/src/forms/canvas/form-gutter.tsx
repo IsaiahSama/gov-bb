@@ -105,6 +105,7 @@ import { $fieldArrayMenu } from "../repetition/repetition-queries";
 import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
 import { $renameQuestion, $takenFieldIds } from "../formats/native/native-copy";
+import { strayLabel } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
 // Actions sit centred on each block's first line (the strip is 30px tall): the label's, the box's, the page line's
@@ -716,6 +717,7 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
+    problem: $native(node).content?.kind === "question-label" ? strayLabel : undefined,
     fieldId: question
       ? {
           id: question.id,

@@ -984,7 +984,7 @@ const labelled = (text: string) =>
 const noAnswer = (blockId = "question-label") =>
   expect.objectContaining({
     blockId,
-    message: "This question has no answer. Add one under it, or undo your change.",
+    message: "This question has no answer right under it. Put one there, or undo your change.",
   });
 
 // A list that isn't a hint's, put right after a label as pasting there puts it, doesn't make a hint (#341)
@@ -1475,4 +1475,80 @@ test.each([
   );
 
   expect(exported.diagnostics).toEqual([noAnswer()]);
+});
+
+// A label left without an answer, turned into text, is text with an id of its own, not the label's (#368)
+test.each([
+  ["paragraph", { id: "paragraph", kind: "paragraph" }],
+  ["h2", { id: "heading", kind: "heading", config: { level: 2 } }],
+])("a label whose answer is deleted, turned into %s, takes a new id (#368)", (kind, block) => {
+  const exported = turned(
+    [() => input("bare").remove(), () => $turnInto(labelled("Bare"), kind)],
+    neighbours(),
+  );
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)[3]).toEqual({ type: "content", content: "Bare", ...block });
+});
+
+// The menu of a label with no answer says why it won't save, as export does, before the author saves (#368)
+test("the menu of a label whose answer is deleted says why it won't save (#368)", () => {
+  const problems: Record<string, string | undefined> = {};
+
+  turned(
+    [
+      () => input("bare").remove(),
+      () => {
+        for (const text of ["Bare", "Texted"])
+          problems[text] = $describe(labelled(text).getKey())!.menu.problem;
+      },
+    ],
+    neighbours(),
+  );
+
+  expect(problems).toEqual({
+    Bare: "This question has no answer right under it. Put one there, or undo your change.",
+    Texted: undefined,
+  });
+});
+
+// With no label, a question starts at its answer, as the canvas shows it: a hint line or block before the answer is
+// loose text there, so export refuses it rather than saving it in the hint (#368)
+test.each<[string, Change[], string, string]>([
+  [
+    "a text hint left behind by its answer, then its label removed",
+    [() => content("after").insertAfter(input("texted")), () => labelled("Texted").remove()],
+    "hint:texted",
+    "block",
+  ],
+  ["a text hint whose label is removed", [() => label("texted").remove()], "hint:texted", "block"],
+  ["a list hint whose label is removed", [() => label("first").remove()], "f-l", "list"],
+])("%s is refused by name, not saved in the hint (#368)", (_, changes, blockId, name) => {
+  expect(turned(changes, neighbours()).diagnostics).toEqual([
+    expect.objectContaining({
+      blockId,
+      message: `This ${name} has moved out of its question's hint. Undo your change.`,
+    }),
+  ]);
+});
+
+// A question with no label and no hint saves, and so does one whose label is empty, hint and all (#368)
+test("a question with no label, or an empty one, still saves (#368)", () => {
+  const removed = turned(() => label("bare").remove(), neighbours());
+
+  expect(removed.diagnostics).toEqual([]);
+  expect(element(removed.schema, "bare")).toEqual({
+    id: "bare",
+    type: "question",
+    kind: "text",
+    label: "",
+  });
+
+  const empty = neighbours();
+
+  Object.assign(element(empty, "texted")!, { label: "" });
+  const exported = turned([], empty);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(exported.schema).toEqual(empty);
 });
