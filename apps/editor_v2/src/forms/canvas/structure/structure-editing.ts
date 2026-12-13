@@ -27,6 +27,7 @@ import {
   KEY_DOWN_COMMAND,
   mergeRegister,
   RootNode,
+  type BaseSelection,
   type ElementNode,
   type LexicalEditor,
   type LexicalNode,
@@ -81,6 +82,10 @@ export const $step = (block: LexicalNode, forward: boolean) =>
 /** An input whose caret sits in an empty, hidden slot beside its drawn box. */
 export const $isDrawnInput = (node: LexicalNode | null | undefined) =>
   $isElementNode(node) && $isInput(node) && !$isOptionNode(node);
+
+/** A drawn input or a context list's line, which a transform keeps empty: text put in it goes. */
+const $isKeptEmpty = (node: LexicalNode | null | undefined) =>
+  $isDrawnInput(node) || (!!node && $isContextLine(node));
 
 /**
  * Enter leaves an empty option as a text line. At a block's start it inserts above, except on the form title.
@@ -232,11 +237,14 @@ export function registerFormDeleteBehavior(editor: LexicalEditor) {
  * folds long lists; one that runs out of the options goes in as one line of text.
  */
 export function plainTextBlocks(editor: LexicalEditor) {
-  const $plain = (selection = $getSelection()) => {
-    // Where the selection starts, whichever way it was made (#313)
-    const block = $isRangeSelection(selection)
+  // Where the selection starts, whichever way it was made (#313)
+  const $start = (selection: BaseSelection | null) =>
+    $isRangeSelection(selection)
       ? (selection.isBackward() ? selection.focus : selection.anchor).getNode().getTopLevelElement()
       : null;
+
+  const $plain = (selection = $getSelection()) => {
+    const block = $start(selection);
 
     return $isRangeSelection(selection) &&
       ($isOptionNode(block) || $isShowHideNode(block) || $isPageHead(block))
@@ -313,18 +321,17 @@ export function plainTextBlocks(editor: LexicalEditor) {
       DROP_COMMAND,
       (event) => {
         const selection = $getSelection();
-
-        if (!$spansOptions(selection)) return false;
-        event.preventDefault();
         const hit = caretFromPoint(event.clientX, event.clientY, editor.getRootElement());
         const node = hit && $getNearestNodeFromDOMNode(hit.node);
 
-        // A drawn input and a context list's line are kept empty: neither is a line to take text
-        const target =
-          $isTextNode(node) ||
-          ($isElementNode(node) && node.isEmpty() && !$isDrawnInput(node) && !$isContextLine(node))
-            ? node
-            : null;
+        // A drawn input and a context list's line are kept empty: neither is a line to take text. Any drop there is
+        // refused, before Lexical's own drop takes the dragged text from where it was (#352)
+        if ($isKeptEmpty(node)) return (event.preventDefault(), true);
+
+        if (!$spansOptions(selection)) return false;
+        event.preventDefault();
+
+        const target = $isTextNode(node) || ($isElementNode(node) && node.isEmpty()) ? node : null;
 
         if (!target || !event.dataTransfer) return true;
 
@@ -351,10 +358,11 @@ export function plainTextBlocks(editor: LexicalEditor) {
     ),
     editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
     editor.registerCommand(FORMAT_TEXT_COMMAND, () => !!$plain(), COMMAND_PRIORITY_LOW),
-    // A paste or drop into a plain-text block goes in as text, so no block lands between options (#323)
+    // A paste or drop into a plain-text block goes in as text, so no block lands between options (#323). One into a
+    // block kept empty is refused: it would lose its first line there and leave the rest as a stray block after (#352)
     registerPlainInput(
       editor,
-      (selection, text) => $insert($plain(selection), text),
+      (selection, text) => $isKeptEmpty($start(selection)) || $insert($plain(selection), text),
       COMMAND_PRIORITY_LOW,
     ),
   );

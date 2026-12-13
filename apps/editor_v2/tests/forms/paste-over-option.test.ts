@@ -131,13 +131,16 @@ afterEach(() => {
 /** A point in a block's text. */
 type End = [block: () => LexicalNode, offset: number];
 
-const $point = ([block, offset]: End) => {
+const $point = ([block, offset]: End): [string, number, "text" | "element"] => {
   const node = block(),
     text = $isElementNode(node) ? node.getFirstDescendant() : null;
 
+  // An empty block, as a drawn input's hidden slot is, takes the caret at its start
+  if ($isElementNode(node) && node.isEmpty()) return [node.getKey(), 0, "element"];
+
   if (!$isTextNode(text)) throw Error("Not text");
 
-  return [text.getKey(), offset, "text"] as const;
+  return [text.getKey(), offset, "text"];
 };
 
 /**
@@ -661,8 +664,8 @@ test("a drag that spans options dropped on a block, not in its text, is refused 
   expect(dragged.drop.defaultPrevented).toBe(true);
 });
 
-// A drawn input's box and a context list's line are elements kept empty, but neither is a line to take the text
-test.each([
+/** Blocks a transform keeps empty: a drawn input's box and a context list's line. */
+const keptEmpty = [
   ["an input", (node: LexicalNode) => node instanceof InputNode],
   ["a long answer", (node: LexicalNode) => node instanceof LongAnswerNode],
   [
@@ -670,8 +673,10 @@ test.each([
     (node: LexicalNode) =>
       $native(node).content?.id === "contacts" && $native(node).part === "list-item",
   ],
-])("a drag that spans options dropped on %s is refused (#333)", (_, match) => {
-  const definition = form(
+] as const;
+
+const withKeptEmpty = () =>
+  form(
     { id: "story", type: "question", kind: "long-text", label: "Story" },
     {
       id: "contacts",
@@ -682,6 +687,9 @@ test.each([
     },
   );
 
+// They are elements, but neither is a line to take the text
+test.each(keptEmpty)("a drag that spans options dropped on %s is refused (#333)", (_, match) => {
+  const definition = withKeptEmpty();
   const box = () => find(match);
   const before = edited([option("one"), 0], [option("two"), 3], false, () => {}, definition);
   const dragged = draggedOut([option("one"), 0], [option("two"), 3], false, [box], definition);
@@ -818,5 +826,49 @@ test.each([
       // Plain labels and text: nothing turned bold, and no option or block removed
       expect(schema).toEqual(unchanged.schema);
     }
+  },
+);
+
+/*
+ * Text put in a block kept empty goes, as typed text does. Lines pasted or dropped there lost the first line to that
+ * and left the rest as a stray block after it, so a paste or drop there is refused (#352).
+ */
+test.each(
+  keptEmpty.flatMap(([name, match]) =>
+    (
+      [
+        ["lines pasted", $paste({ "text/plain": "One\nTwo" })],
+        ["HTML paragraphs pasted", $paste({ "text/html": "<p>One</p><p>Two</p>" })],
+        ["lines dropped from outside", $input("insertFromDrop", { "text/plain": "One\nTwo" })],
+        // As on the base, where one line went in and was cleared
+        ["one line pasted", $paste({ "text/plain": "One" })],
+        ["one line typed", $input("insertText", null, "One")],
+      ] as const
+    ).map(([change, $change]) => [`${change} into ${name}`, match, $change] as const),
+  ),
+)("%s changes nothing (#352)", (_, match, change) => {
+  const at: End = [() => find(match), 0];
+  const before = edited(at, at, false, () => {}, withKeptEmpty());
+  const { schema, diagnostics } = edited(at, at, false, change, withKeptEmpty());
+
+  expect(diagnostics).toEqual([]);
+  expect(schema).toEqual(before.schema);
+});
+
+// Lexical's own drop takes the text from where it was dragged before it puts it in, so the drop is refused first
+test.each(keptEmpty)(
+  "text dragged within the canvas onto %s stays where it was (#352)",
+  (_, match) => {
+    const from: [End, End] = [
+      [content("two-note"), 2],
+      [content("after"), 2],
+    ];
+
+    const before = edited(...from, false, () => {}, withKeptEmpty());
+    const dragged = draggedOut(...from, false, [() => find(match)], withKeptEmpty());
+
+    expect(dragged.diagnostics).toEqual([]);
+    expect(dragged.schema).toEqual(before.schema);
+    expect(dragged.drop.defaultPrevented).toBe(true);
   },
 );
