@@ -130,6 +130,88 @@ export function introParted<T>(nodes: readonly T[], node: T, native: (node: T) =
     return "A list's introduction has to sit right above its first item. Undo your change.";
 }
 
+/**
+ * The blocks each details or callout holds, by its id, and those it can't hold where they are, by its kind: between two
+ * held ones (#273), or at the end of a hint's, which can't place them under it (#350). Export and the block menu both
+ * ask, so they say the same.
+ */
+export function heldBlocks<T>(
+  nodes: readonly T[],
+  native: (node: T) => NativeNodeData,
+  depthOf: (node: T) => number,
+) {
+  const containers = new Map<T, string>(),
+    misplaced = new Map<T, string>();
+
+  const ancestors: {
+    id: string;
+    depth: number;
+    kind: string;
+    hint: boolean;
+    free: T[];
+    foreign: T[];
+  }[] = [];
+
+  for (const node of nodes) {
+    const depth = depthOf(node),
+      { content, part, container, hintOwner } = native(node),
+      // A question starts at its label line
+      label = part === "label";
+
+    while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
+
+    const holder = ancestors.at(-1),
+      holds =
+        !label &&
+        !!content &&
+        (holder?.kind === "callout"
+          ? ["paragraph"]
+          : ["paragraph", "heading", "list", "callout"]
+        ).includes(content.kind);
+
+    // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291).
+    // One a level deeper sits under another block, not in the container, even when Turn into made that block a kind
+    // that holds nothing (#340). A hint's callout or details holds its hint's lines under it, the last one too: a
+    // hint's block can't sit under another, so the line would leave it (#350)
+    if (holder && depth === holder.depth + 1 && (container || holder.hint) && holds) {
+      containers.set(node, holder.id);
+      // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
+      holder.free.forEach((line) => containers.set(line, holder.id));
+      holder.foreign.forEach((block) => misplaced.set(block, holder.kind));
+    } else if (holder && depth === holder.depth + 1 && (content || label)) {
+      if (holds) holder.free.push(node);
+      // A hint's callout or details can't hold it, nor place it under itself: refused, not moved out (#350). A label
+      // there is refused as a label with no answer (#339)
+      else if (holder.hint && !label && content?.kind !== "question-label")
+        misplaced.set(node, holder.kind);
+      else holder.foreign.push(node);
+    }
+
+    if (content?.kind === "expandable" || content?.kind === "callout")
+      ancestors.push({
+        id: content.id,
+        depth,
+        kind: content.kind,
+        hint: !!hintOwner,
+        free: [],
+        foreign: [],
+      });
+  }
+
+  return { containers, misplaced };
+}
+
+/** Why export refuses a block its details or callout (`holder`, by kind) can't hold where it is. */
+export function misplacedReason(holder: string | undefined, { content, part }: NativeNodeData) {
+  if (!holder) return;
+
+  const name = part === "label" ? "question" : (blockNames.get(content!.kind) ?? "block");
+
+  return holder === "callout"
+    ? `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`
+    : `Details can't hold ${name === "details block" ? "another" : "this"} ${name}. Move it below the details' last block.`;
+}
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -741,7 +823,6 @@ export function serializedToNativeForm(
     return fail("This draft needs native form bindings before JSON export");
   const consumed = new Set<NativeRawNode>();
   const blocks: AnyFormBlock[] = [];
-  const containers = new Map<NativeRawNode, string>();
 
   // A block belongs to the page boundary before it
   const addElement = (element: Exclude<AnyFormBlock, PageBlock>) => {
@@ -764,74 +845,13 @@ export function serializedToNativeForm(
     blocks.push(element);
   };
 
-  const ancestors: {
-    id: string;
-    depth: number;
-    kind: string;
-    hint: boolean;
-    free: NativeRawNode[];
-    foreign: NativeRawNode[];
-  }[] = [];
-
-  // A block between two held ones that its container can't hold, which a save would move below them (#273)
-  const misplaced = new Map<NativeRawNode, string>();
-
-  for (const node of nodes) {
-    const depth = Number(node.$?.depth ?? 0),
-      { content, part, container, hintOwner } = rawNative(node),
-      // A question starts at its label line
-      label = part === "label";
-
-    while (ancestors.length && ancestors.at(-1)!.depth >= depth) ancestors.pop();
-
-    const holder = ancestors.at(-1),
-      holds =
-        !label &&
-        !!content &&
-        (holder?.kind === "callout"
-          ? ["paragraph"]
-          : ["paragraph", "heading", "list", "callout"]
-        ).includes(content.kind);
-
-    // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291).
-    // One a level deeper sits under another block, not in the container, even when Turn into made that block a kind
-    // that holds nothing (#340). A hint's callout holds its hint's lines under it, the last one too: a hint's block
-    // can't sit under another, so the line would leave the callout (#350)
-    if (holder && depth === holder.depth + 1 && (container || holder.hint) && holds) {
-      containers.set(node, holder.id);
-      // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
-      holder.free.forEach((line) => containers.set(line, holder.id));
-      holder.foreign.forEach((block) => misplaced.set(block, holder.kind));
-    } else if (holder && depth === holder.depth + 1 && (content || label)) {
-      if (holds) holder.free.push(node);
-      else holder.foreign.push(node);
-    }
-
-    if (content?.kind === "expandable" || content?.kind === "callout")
-      ancestors.push({
-        id: content.id,
-        depth,
-        kind: content.kind,
-        hint: !!hintOwner,
-        free: [],
-        foreign: [],
-      });
-  }
+  const { containers, misplaced } = heldBlocks(nodes, rawNative, (n) => Number(n.$?.depth ?? 0));
 
   function refuseMisplaced(node: NativeRawNode) {
-    const holder = misplaced.get(node);
+    const native = rawNative(node),
+      reason = misplacedReason(misplaced.get(node), native);
 
-    if (!holder) return;
-
-    const { content, part, owner } = rawNative(node),
-      name = part === "label" ? "question" : (blockNames.get(content!.kind) ?? "block");
-
-    fail(
-      holder === "callout"
-        ? `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`
-        : `Details can't hold ${name === "details block" ? "another" : "this"} ${name}. Move it below the details' last block.`,
-      part === "label" ? owner : content!.id,
-    );
+    if (reason) fail(reason, native.part === "label" ? native.owner : native.content!.id);
   }
 
   /**

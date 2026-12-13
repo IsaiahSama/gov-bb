@@ -106,10 +106,12 @@ import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
 import { $renameQuestion, $takenFieldIds } from "../formats/native/native-copy";
 import {
+  heldBlocks,
   hintGone,
   hintLeft,
   hintMoved,
   introParted,
+  misplacedReason,
   strayLabel,
 } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
@@ -723,13 +725,18 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
         : (hintGone($getRoot().getChildren(), node, $native) ??
           hintMoved($getRoot().getChildren(), node, $native) ??
           hintLeft($getRoot().getChildren(), node, $native) ??
+          misplacedReason(
+            heldBlocks($getRoot().getChildren(), $native, $depth).misplaced.get(node),
+            $native(node),
+          ) ??
+          // Export refuses a held block before it writes the list it introduces
           introParted($getRoot().getChildren(), node, $native)),
     fieldId: question
       ? {

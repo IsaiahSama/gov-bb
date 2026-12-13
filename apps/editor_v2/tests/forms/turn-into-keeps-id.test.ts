@@ -1326,6 +1326,133 @@ test.each<[string, string, () => AnyFormDefinition, Change[], string, object[]]>
   },
 );
 
+/** The form with `question`'s hint set, in `fixture`. */
+const withHint =
+  (hint: unknown[], question = "email", fixture = form) =>
+  () => {
+    const definition = fixture();
+
+    Object.assign(element(definition, question)!, { hint });
+
+    return definition;
+  };
+
+const detailsHint = [
+  {
+    id: "h-d",
+    type: "content",
+    kind: "expandable",
+    content: "More",
+    config: { blocks: [further("h-d1", "Held")] },
+  },
+];
+
+// A line made inside a hint's details is held there too, as the canvas draws it (#350)
+test.each<[string, Change[], object[]]>([
+  [
+    "Enter at the end of the summary",
+    typeIn(() => content("h-d")),
+    [typed, further("h-d1", "Held")],
+  ],
+  [
+    "Enter at the end of the last held block",
+    typeIn(() => content("h-d1")),
+    [further("h-d1", "Held"), typed],
+  ],
+])("%s of a hint's details keeps the line in the details (#350)", (_, change, blocks) => {
+  const exported = turned(change, withHint(detailsHint)());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "email")).toEqual({
+    ...element(form(), "email"),
+    hint: [{ ...detailsHint[0], config: { blocks } }],
+  });
+
+  const again = turned(() => {}, exported.schema!);
+
+  expect(again.diagnostics).toEqual([]);
+  expect(again.schema).toEqual(exported.schema);
+});
+
+const nestedListHint = [
+  {
+    id: "h-l",
+    type: "content",
+    kind: "list",
+    content: "",
+    config: {
+      ordered: false,
+      items: [{ id: "a", content: "A", items: [{ id: "a1", content: "A1" }] }],
+    },
+  },
+];
+
+// A list's item holds no paragraph, so a line left under a hint list's nested item isn't taken into the hint: it is
+// refused by name, not moved out of the list (#350)
+test.each<[string, string, () => AnyFormDefinition]>([
+  ["a question's", "email", form],
+  ["a follow-up's", "follow", neighbours],
+])(
+  "a line typed under %s hint list's nested item is refused by name (#350)",
+  (_, question, fixture) => {
+    const exported = turned(
+      typeAfter(() => item("a1"), 2),
+      withHint(nestedListHint, question, fixture)(),
+    );
+
+    expect(exported.diagnostics).toEqual([
+      noAnswer(),
+      expect.objectContaining({ blockId: "h-l", message: movedHint("list") }),
+    ]);
+  },
+);
+
+const lineWith = (words: string) =>
+  $getRoot()
+    .getChildren()
+    .find((node) => node.getTextContent() === words)!;
+
+const calloutRefusal = (name: string) =>
+  `Inset and warning text hold only paragraphs. Move this ${name} below the last paragraph.`;
+
+// A block at the end of a hint's callout or details that it can't hold would leave it on save, and a hint has no
+// "under" to place it. It is refused by name, and its menu says the same (#350)
+test.each<[string, unknown[], Change[], string, string]>([
+  [
+    "the callout's last paragraph turned into a heading",
+    calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+    [() => $turnInto(content("h-c2"), "h2")],
+    "Last",
+    calloutRefusal("heading"),
+  ],
+  [
+    "the callout's last paragraph turned into a list",
+    calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+    [() => $turnInto(content("h-c2"), "bullet")],
+    "Last",
+    calloutRefusal("list"),
+  ],
+  [
+    "a line made with Enter in the callout, turned into a heading",
+    calloutHint([further("h-c1", "More")]),
+    [...typeIn(() => content("h-c1")), () => $turnInto(lineWith("Typed"), "h2")],
+    "Typed",
+    calloutRefusal("heading"),
+  ],
+  [
+    "a line made with Enter in the details, turned into details",
+    detailsHint,
+    [...typeIn(() => content("h-d1")), () => $turnInto(lineWith("Typed"), "show-hide")],
+    "Typed",
+    "Details can't hold another details block. Move it below the details' last block.",
+  ],
+])("%s, at the end of a hint's, is refused by name (#350)", (_, hint, changes, words, message) => {
+  const { problems, refused } = menuProblems(changes, withHint(hint)());
+
+  expect(refused).toEqual([message]);
+  expect(problems).toEqual({ [words]: message });
+});
+
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
 test.each<[string, Change[], unknown]>([
   ["one line", [], "We reply"],
