@@ -1,5 +1,6 @@
 import { serviceContractRecipeSchema, v2 } from "@govtech-bb/form-types";
 import { convertRecipe } from "@govtech-bb/recipe-converter";
+import { REGISTRY_COMPONENTS_V2 } from "@govtech-bb/registry";
 import { hydrateForm } from "@/registry/hydrate-form";
 import {
   readRecipeFolder,
@@ -130,7 +131,8 @@ function mappedV2Definition({
     parish: routing
       ? {
           gated: !parishPage?.visible || !parish?.visible,
-          required: parish?.validations.required?.value !== false,
+          // No `required` is optional in v2, unlike v1.
+          required: parish?.validations.required?.value === true,
         }
       : undefined,
     fieldIdsByStep: new Map(
@@ -286,7 +288,8 @@ describe("each rule fails when broken, on a v1 recipe and a v2 definition", () =
   const cases: {
     rule: string;
     problems: (recipes: MappedRecipe[]) => string[];
-    v1: (r: V1) => void;
+    // None where v1 has no counterpart.
+    v1?: (r: V1) => void;
     v2: (d: V2) => void;
   }[] = [
     {
@@ -354,6 +357,28 @@ describe("each rule fails when broken, on a v1 recipe and a v2 definition", () =
         });
       },
     },
+    {
+      // A v2 question with no `required` is optional (evaluate-logic.ts).
+      // A v1 field without one keeps its component's, so v1 has no case.
+      rule: "the parish is required, where none given means optional",
+      problems: gatedParishes,
+      v2: (d) => {
+        const { elements } = d.steps.find((p) =>
+          p.elements.some((e) => e.id === "home-parish"),
+        )!;
+        const parish: Record<string, unknown> = {
+          ...REGISTRY_COMPONENTS_V2["components/parish"],
+          type: "question",
+          id: "home-parish",
+        };
+        delete parish.required;
+        elements.splice(
+          elements.findIndex((e) => e.id === "home-parish"),
+          1,
+          parish as (typeof elements)[number],
+        );
+      },
+    },
   ];
 
   const broken = <T>(fixture: RecipeFile, change: (raw: T) => void) => {
@@ -365,7 +390,8 @@ describe("each rule fails when broken, on a v1 recipe and a v2 definition", () =
   it.each(cases)("$rule", ({ problems, v1, v2: change }) => {
     const mapped = (folder: RecipeFolder) => problems(mappedRecipes(folder));
     expect(mapped({ v1: [v1Fixture], v2: [v2Fixture] })).toEqual([]);
-    expect(mapped({ v1: [broken(v1Fixture, v1)], v2: [] })).not.toEqual([]);
+    if (v1)
+      expect(mapped({ v1: [broken(v1Fixture, v1)], v2: [] })).not.toEqual([]);
     expect(mapped({ v1: [], v2: [broken(v2Fixture, change)] })).not.toEqual([]);
   });
 });
