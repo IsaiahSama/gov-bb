@@ -16,7 +16,10 @@ import { exportNativeForm, prepareNativeImport } from "../../src/host/native-for
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { closedForm } from "../../src/forms/form-registry/validation";
-import { nativeStatementDiagnostics } from "../../src/forms/formats/native/native-bindings";
+import {
+  nativeStatementDiagnostics,
+  strayLabel,
+} from "../../src/forms/formats/native/native-bindings";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { $native } from "../../src/forms/formats/native/native-state";
 import {
@@ -591,7 +594,7 @@ test("a label left without an answer among the statements keeps its id and is re
     expect(draftExport(editor.getEditorState()).diagnostics).toEqual([
       expect.objectContaining({
         blockId: "question-label",
-        message: "This question has no answer. Add one under it, or undo your change.",
+        message: strayLabel,
       }),
     ]);
     expect(refused(editor)).toEqual([]);

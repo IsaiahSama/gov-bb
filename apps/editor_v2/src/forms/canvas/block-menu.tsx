@@ -14,7 +14,7 @@ import {
   TextOutdent,
   Trash,
 } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "../../cn";
 import { Menu, RowContent } from "../../ui/menu";
 import { TurnIntoSubmenu } from "../../ui/turn-into";
@@ -39,16 +39,26 @@ export function BlockMenu({
 }) {
   const definition = formDefinition(useEditorDefinition());
   const field = m.header ? definition.fields.find((field) => field.kind === m.kind) : undefined;
+  const problemId = useId();
 
   return (
     // Beside the grip, so it never covers the block it acts on; on a phone it takes at most half the width
     <Menu.Content
       aria-label="Block actions"
+      // A screen reader reads why the block won't save as the menu opens (#368)
+      aria-describedby={m.problem && !m.multi ? problemId : undefined}
       side="left"
       sideOffset={4}
       finalFocus={finalFocus}
       className="w-75 max-sm:max-w-[calc(50vw-10px)]"
     >
+      {m.problem && !m.multi && (
+        <div className={group}>
+          <p id={problemId} className="px-3.5 py-1.5 text-12 text-error">
+            {m.problem}
+          </p>
+        </div>
+      )}
       {!m.header && !m.multi && m.fieldId && (
         <div className={group}>
           <SsbField

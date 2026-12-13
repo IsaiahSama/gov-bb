@@ -30,6 +30,8 @@ type ContentProps = Pick<
   PopupName & {
     /** For the popup, such as its width. */
     className?: string;
+    /** A note that describes the whole menu, such as why its block won't save. */
+    "aria-describedby"?: string;
     children: ReactNode;
   };
 
@@ -41,6 +43,7 @@ function MenuContent({
   finalFocus,
   "aria-label": label,
   "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
   className,
   children,
   ...placement
@@ -58,6 +61,7 @@ function MenuContent({
           finalFocus={finalFocus}
           aria-label={label}
           aria-labelledby={labelledBy}
+          aria-describedby={describedBy}
           className={cn(listPopup, "min-w-48", className)}
         >
           {children}
