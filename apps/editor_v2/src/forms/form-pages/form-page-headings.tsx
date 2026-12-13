@@ -10,6 +10,7 @@ import {
 } from "lexical";
 import { $installedField } from "../canvas/field-context";
 import {
+  $answerHidden,
   $autoPageTitle,
   $blockGroup,
   $blockKind,
@@ -110,12 +111,11 @@ export function markPageHeads(editor: LexicalEditor) {
           const input = $blockGroup(block).find($isInput);
           const field = input && $installedField($blockKind(input));
           const canHideLabel = field?.capabilities.hideLabel ?? true;
-          editor
-            .getElementByKey(block.getKey())
-            ?.toggleAttribute(
-              "data-label-hidden",
-              !!input && $settings(input).hideLabel === true && canHideLabel,
-            );
+          editor.getElementByKey(block.getKey())?.toggleAttribute(
+            "data-label-hidden",
+            // A hidden question isn't shown at all, so its label isn't hidden on its own (#326)
+            !!input && $settings(input).hideLabel === true && !$answerHidden(input) && canHideLabel,
+          );
         }
       },
       { editor },

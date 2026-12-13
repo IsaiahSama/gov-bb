@@ -13,6 +13,7 @@ import {
   $isTextNode,
   $setState,
   ElementNode,
+  type LexicalEditor,
   type LexicalNode,
   type NodeKey,
   type RangeSelection,
@@ -163,8 +164,8 @@ function $receipt(withDefault: boolean) {
 }
 
 const $hiddenLabelTag = () =>
-  $stateTag("Hidden", "ms-1.5 hidden align-middle in-data-label-hidden:inline-flex", {
-    text: "Hidden on the page. Screen readers and Check your answers still use it",
+  $stateTag("Label not shown", "ms-1.5 hidden align-middle in-data-label-hidden:inline-flex", {
+    text: "Not shown on the page. Screen readers and Check your answers still use it",
     side: "top",
   });
 
@@ -317,6 +318,15 @@ export class QuestionNode extends ElementNode {
     dom.append(text, $logicMount());
 
     return dom;
+  }
+  override exportDOM(editor: LexicalEditor) {
+    const { element } = super.exportDOM(editor);
+
+    // Copied HTML is the question's words, not the editor's tag about its label (#326).
+    // SAFETY: the default export is createDOM's HTML element
+    (element as HTMLElement).querySelector(".state-tag")?.remove();
+
+    return { element };
   }
   override updateDOM() {
     return false;
@@ -842,6 +852,12 @@ export function $toggleHidden(node: LexicalNode) {
 /** One block's Hide/Show. */
 export const $setHidden = (block: LexicalNode, hidden: boolean) =>
   void $setSettings(block, { hidden });
+
+/** Every answer block of the question is hidden: the question itself (visible: false), or each of its options. */
+export const $answerHidden = (node: LexicalNode) =>
+  $blockGroup(node)
+    .filter($isInput)
+    .every((input) => $settings(input).hidden);
 
 export const $turnIntoGroups = (): [kind: string, label: string][][] => [
   $installedFields()

@@ -11,6 +11,7 @@ import {
 } from "lexical";
 import { $stateTag } from "@/editor/react";
 import {
+  $answerHidden,
   $blockGroup,
   $blockKind,
   $formBlocks,
@@ -22,6 +23,7 @@ import {
   $nested,
   $settings,
 } from "../form-nodes";
+import { $installedField } from "../field-context";
 import { $native } from "../../formats/native/native-state";
 import { $underItself } from "../nesting";
 import { fieldWidthOf } from "../preset-settings";
@@ -87,6 +89,27 @@ export function markBlocks(editor: LexicalEditor) {
               if ($isParagraphNode(inner)) hints.add(inner.getKey());
         }
 
+        // A wholly hidden question says Hidden once, on its first block, and a hidden answer once, on its first block.
+        // A title hidden alone is a label hidden on the page, which its own tag says (#326)
+        const quiet = new Set<string>();
+
+        for (const block of $formBlocks()) {
+          if (!$isInput(block)) continue;
+          const group = $blockGroup(block);
+          const inputs = group.filter($isInput);
+
+          if (group.every((inner) => $settings(inner).hidden))
+            for (const inner of group.slice(1)) quiet.add(inner.getKey());
+          else if ($answerHidden(block))
+            for (const inner of inputs.slice(1)) quiet.add(inner.getKey());
+          else if (
+            $isQuestionNode(group[0]) &&
+            $settings(inputs[0]!).hideLabel === true &&
+            ($installedField($blockKind(inputs[0]!))?.capabilities.hideLabel ?? true)
+          )
+            quiet.add(group[0].getKey());
+        }
+
         const widths = new Map<string, FieldWidth | undefined>();
 
         for (const block of $formBlocks()) {
@@ -112,7 +135,10 @@ export function markBlocks(editor: LexicalEditor) {
           // Hidden (#304) and Shown for every answer (#296) in words: real text after the block's own, which the editor
           // keeps its children before (data-block-tag). React draws a widget after whatever its block holds when it
           // renders, so a widget's tag goes first: the same place whichever is drawn first
-          const words = [hidden && "Hidden", everyAnswer && "Shown for every answer"]
+          const words = [
+            hidden && !quiet.has(block.getKey()) && "Hidden",
+            everyAnswer && "Shown for every answer",
+          ]
             .filter(Boolean)
             .join(". ");
 

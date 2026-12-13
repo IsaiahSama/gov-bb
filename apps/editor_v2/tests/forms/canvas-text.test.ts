@@ -14,8 +14,10 @@ import {
   $canHide,
   $formBlocks,
   $isOptionNode,
+  $isQuestionNode,
   $setHidden,
   $settings,
+  $toggleHidden,
 } from "../../src/forms/canvas/form-nodes";
 import { markBlocks } from "../../src/forms/canvas/structure/structure-projection";
 import { formTheme } from "../../src/forms/canvas/form-theme";
@@ -33,8 +35,8 @@ afterEach(() => {
   for (const done of cleanup.splice(0)) done();
 });
 
-/** The form's canvas DOM, as Lexical draws it, with block states projected. */
-function canvas(questions: AnyFormDefinition["steps"][number]["elements"]) {
+/** The form's canvas DOM, as Lexical draws it, with block states projected, and with page heads (markPageHeads) too. */
+function canvas(questions: AnyFormDefinition["steps"][number]["elements"], heads = false) {
   const imported = formSchemaToLexical(
     closedForm({
       ...emptyNativeForm,
@@ -49,10 +51,10 @@ function canvas(questions: AnyFormDefinition["steps"][number]["elements"]) {
   root.contentEditable = "true";
   document.body.append(root);
   editor.setRootElement(root);
-  const stop = markBlocks(editor);
+  const stop = [markBlocks(editor), ...(heads ? [markPageHeads(editor)] : [])];
   editor.update(() => $getRoot().getLastChild()!.markDirty(), { discrete: true });
   cleanup.push(() => {
-    stop();
+    for (const done of stop) done();
     editor.dispose();
     root.remove();
   });
@@ -121,16 +123,18 @@ test("Hidden and Disabled are words on the canvas, read out, with tips that open
   expect(disabled.hasAttribute("title")).toBe(false);
   expect(disabled.textContent).toContain("People cannot answer this field");
 
-  // Shown beside a question label hidden on the page (data-label-hidden, from markPageHeads)
+  // Shown beside a question label hidden on the page (data-label-hidden, from markPageHeads), in words of its own:
+  // the label is still read out, so it isn't Hidden (#326)
   const label = root.querySelector<HTMLElement>("h2 > .state-tag")!;
-  expect(label.firstChild?.textContent).toBe("Hidden");
+  expect(label.firstChild?.textContent).toBe("Label not shown");
+  expect(label.textContent).toContain("Not shown on the page. Screen readers");
+  expect(label.textContent).not.toContain("Hidden");
   expect(label.getAttribute("aria-hidden")).toBe("false");
 
-  // A block nobody sees yet keeps its contrast and says Hidden in real text (#304)
-  const hidden = root.querySelectorAll<HTMLElement>("[data-hidden]");
-  expect(hidden.length).toBeGreaterThan(0);
-
-  for (const block of hidden) expect(shownText(tagOf(block)!)).toBe("Hidden");
+  // A block nobody sees yet keeps its contrast and says Hidden in real text (#304). Colour's title is hidden for its
+  // label alone, which the label's tag says, not Hidden (#326)
+  const hidden = [...root.querySelectorAll<HTMLElement>("[data-hidden]")];
+  expect(hidden.map((block) => tagOf(block) && shownText(tagOf(block)!))).toEqual([null, "Hidden"]);
   expect(container).not.toContain("content-['Hidden']");
   expect(container).not.toContain("bg-white/70");
 
@@ -179,11 +183,13 @@ test("a hidden block of every kind says Hidden in real text, which export and co
     },
   ]);
 
+  // The file question's title stays shown, so its widget is the first hidden block of its group and says Hidden (#326)
   const hide = (hidden: boolean, kinds: (kind: string) => boolean) =>
     editor.update(
       () => {
         for (const block of $formBlocks())
-          if ($canHide(block) && kinds($blockKind(block))) $setHidden(block, hidden);
+          if ($canHide(block) && kinds($blockKind(block)) && block.getTextContent() !== "Documents")
+            $setHidden(block, hidden);
       },
       { discrete: true },
     );
@@ -218,6 +224,11 @@ test("a hidden block of every kind says Hidden in real text, which export and co
   expect(copied["text/plain"]).toContain("Before you start today");
   expect(copied["text/plain"]).not.toContain("Hidden");
   expect(copied["application/x-lexical-editor"]).not.toContain("Hidden");
+  // Nor the HTML: neither a block's tag nor the tag a question's label carries (#326)
+  expect(copied["text/html"]).toContain("Before you start today");
+
+  for (const words of ["Hidden", "Label not shown", "Screen readers", "state-tag"])
+    expect(copied["text/html"]).not.toContain(words);
 
   hide(true, (kind) => kind === "page-title");
 
@@ -244,7 +255,22 @@ test("a hidden block of every kind says Hidden in real text, which export and co
     ]),
   );
 
-  for (const [kind, dom] of blocks) {
+  // A question's blocks after its first hidden one don't say it again (#326)
+  const tagged = blocks.filter(([, dom]) => tagOf(dom));
+  expect(new Set(tagged.map(([kind]) => kind))).toEqual(
+    new Set([
+      "page-title",
+      "question",
+      "paragraph",
+      "file-upload",
+      "h2",
+      "warning",
+      "bullet",
+      "show-hide",
+    ]),
+  );
+
+  for (const [kind, dom] of tagged) {
     const tag = tagOf(dom);
 
     // Words in the DOM, read out and out of the editor's reach, not CSS generated content
@@ -293,6 +319,171 @@ test("a hidden block of every kind says Hidden in real text, which export and co
   // Shown again, a block's tag goes
   hide(false, () => true);
   expect(blocks.filter(([, dom]) => tagOf(dom))).toEqual([]);
+});
+
+/** Each hidden block, or title with its label hidden, and what it says: Label not shown, Hidden, or nothing. */
+const cues = ({ editor }: ReturnType<typeof canvas>) =>
+  editor.read(() =>
+    $formBlocks().flatMap((block) => {
+      const dom = editor.getElementByKey(block.getKey())!;
+      const label = dom.hasAttribute("data-label-hidden");
+
+      return dom.hasAttribute("data-hidden") || label
+        ? [
+            [
+              $blockKind(block),
+              ...(label ? ["Label not shown"] : []),
+              ...(tagOf(dom) ? [shownText(tagOf(dom)!)] : []),
+            ],
+          ]
+        : [];
+    }),
+  );
+
+/** Hide or show blocks from their own menus. */
+const toggle = (
+  { editor }: ReturnType<typeof canvas>,
+  which: (block: ReturnType<typeof $formBlocks>[number]) => boolean,
+) =>
+  editor.update(
+    () => {
+      for (const block of $formBlocks().filter(which)) $toggleHidden(block);
+    },
+    { discrete: true },
+  );
+
+test("a hidden question says Hidden once, on its first block; a block on its own still says it (#326)", () => {
+  const drawn = canvas(
+    [
+      { ...birth, visible: true, hint: "For example, 27 3 2007" },
+      { ...colour, parts: { label: { visible: true } } },
+      { id: "intro", type: "content", kind: "paragraph", content: "Before you start" },
+      {
+        id: "needs",
+        type: "content",
+        kind: "list",
+        content: "",
+        config: { items: [{ id: "id-card", content: "ID card" }] },
+      },
+    ],
+    true,
+  );
+
+  // Hidden from each block's menu: a question's title takes its whole question, and isn't a label hidden on its own
+  toggle(
+    drawn,
+    (block) =>
+      $isQuestionNode(block) || ["Before you start", "ID card"].includes(block.getTextContent()),
+  );
+
+  // Title, hint and date; title and two options; the paragraph; the list's item
+  expect(cues(drawn)).toEqual([
+    ["question", "Hidden"],
+    ["paragraph"],
+    ["date"],
+    ["question", "Hidden"],
+    ["multiple-choice"],
+    ["multiple-choice"],
+    ["paragraph", "Hidden"],
+    ["bullet", "Hidden"],
+  ]);
+  expect(drawn.root.textContent!.match(/Hidden/g)).toHaveLength(4);
+
+  // Its hint shown again, the question is no longer wholly hidden: each hidden block says so
+  toggle(drawn, (block) => block.getTextContent() === "For example, 27 3 2007");
+  expect(cues(drawn).slice(0, 2)).toEqual([
+    ["question", "Hidden"],
+    ["date", "Hidden"],
+  ]);
+});
+
+/** Colour with a third option, Green. */
+const colours = (question: Partial<QuestionBase> = {}): QuestionBase => ({
+  ...colour,
+  options: [...colour.options!, { id: "green", value: "green", label: "Green" }],
+  ...question,
+});
+
+test("blocks hidden under a shown title each say Hidden (#326)", () => {
+  const drawn = canvas(
+    [
+      { ...birth, visible: true, hint: "For example, 27 3 2007" },
+      colours({ parts: { label: { visible: true } } }),
+    ],
+    true,
+  );
+
+  // Two of three options: the question is still asked
+  toggle(
+    drawn,
+    (block) =>
+      ["For example, 27 3 2007", "Red", "Green"].includes(block.getTextContent()) ||
+      $blockKind(block) === "date",
+  );
+  expect(cues(drawn)).toEqual([
+    ["paragraph", "Hidden"],
+    ["date", "Hidden"],
+    ["multiple-choice", "Hidden"],
+    ["multiple-choice", "Hidden"],
+  ]);
+});
+
+test("a choice imported hidden says Hidden once, on its first option (#326)", () => {
+  // As the converter imports a question that logic shows: its title shown, every option hidden
+  const drawn = canvas([colours({ parts: { label: { visible: true } }, visible: false })], true);
+
+  expect(cues(drawn)).toEqual([
+    ["multiple-choice", "Hidden"],
+    ["multiple-choice"],
+    ["multiple-choice"],
+  ]);
+});
+
+test("a label-only choice with one option hidden still says Label not shown (#326)", () => {
+  const drawn = canvas([colours()], true);
+
+  toggle(drawn, (block) => block.getTextContent() === "Red");
+  expect(cues(drawn)).toEqual([
+    ["question", "Label not shown"],
+    ["multiple-choice", "Hidden"],
+  ]);
+});
+
+test("a file question with its label hidden says Hidden on its title, as it can't hide a label (#326)", () => {
+  const drawn = canvas(
+    [
+      {
+        id: "files",
+        type: "question",
+        kind: "file",
+        key: "files",
+        label: "Documents",
+        config: { multiple: true },
+        parts: { label: { visible: false } },
+        validation: [
+          { id: "types", type: "fileTypes", value: ["application/pdf"], message: "PDF" },
+        ],
+      },
+    ],
+    true,
+  );
+
+  expect(cues(drawn)).toEqual([["question", "Hidden"]]);
+});
+
+test("an answer without a title, wholly hidden, says Hidden once (#326)", () => {
+  const drawn = canvas([{ ...colour, parts: { label: { visible: true } } }]);
+
+  drawn.editor.update(() => $formBlocks().find($isQuestionNode)!.remove(), { discrete: true });
+  toggle(drawn, $isOptionNode);
+  expect(cues(drawn)).toEqual([["multiple-choice", "Hidden"], ["multiple-choice"]]);
+});
+
+test("a question with only its label hidden says Label not shown, once (#326)", () => {
+  const drawn = canvas([colour], true);
+
+  expect(cues(drawn)).toEqual([["question", "Label not shown"]]);
+  expect(drawn.root.textContent!.match(/Hidden/g)).toBeNull();
 });
 
 test("a disabled widget's tags read Disabled, Hidden, hidden at load or later (#304)", () => {
