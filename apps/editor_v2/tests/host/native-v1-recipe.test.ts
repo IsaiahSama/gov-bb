@@ -6,7 +6,11 @@ import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import { nativePlacementOrder, nativeSemanticEqual } from "../../src/forms/formats/native/schema";
+import {
+  nativePlacementOrder,
+  nativeSemanticDifference,
+  nativeSemanticEqual,
+} from "../../src/forms/formats/native/schema";
 import { DraftStore } from "../../src/persistence/draft-store";
 import { draftEditorConnection } from "../../src/host/draft-editor";
 import {
@@ -298,6 +302,52 @@ test("driver-licence-renewal, its block's upload now listing its file types, ope
     editor.dispose();
   }
 });
+
+// The programme's first page holds three pattern rules whose message is empty, as v1 has them; the canvas exports a
+// message nobody wrote worded from the label (#346). That canvas difference is outside #294, so it is pinned, not
+// compared.
+test.each([
+  [
+    "apply-for-national-summer-camp-programme",
+    ["steps", 0, "elements", 2, "validation", 0, "message"],
+  ],
+  [
+    "apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026",
+    undefined,
+  ],
+])(
+  "%s opens, and exports its declaration's bullets above the tick as it converts them (#294)",
+  (formId, difference) => {
+    const source = recipeFile(formId),
+      converted = convertRecipe(JSON.parse(source)).definition,
+      pending = open(source);
+
+    expect(pending.diagnostics).toEqual([]);
+    expect(pending.status).toBe("ready");
+
+    const editor = createHeadlessEditor(govbbFormEditor, pending.prepared!.state);
+
+    try {
+      const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+      expect(exported.diagnostics).toEqual([]);
+      expect(
+        nativeSemanticEqual(
+          exported.schema!.steps.find(({ id }) => id === "declaration"),
+          converted.steps.find(({ id }) => id === "declaration"),
+        ),
+      ).toBe(true);
+      expect(
+        nativeSemanticDifference(
+          nativePlacementOrder(exported.schema!),
+          nativePlacementOrder(converted),
+        ),
+      ).toEqual(difference);
+    } finally {
+      editor.dispose();
+    }
+  },
+);
 
 test("duties-performed-exam-claim's receipt goes to an email question, so the canvas opens it and exports its conversion (#322)", () => {
   const duties = recipeFile("duties-performed-exam-claim"),

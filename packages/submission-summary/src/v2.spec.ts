@@ -121,6 +121,100 @@ describe("buildSubmissionSectionsV2", () => {
     ]);
   });
 
+  it("lists a ticked one-option checkbox's statements, as v1's markdown label (#294)", () => {
+    const block = (id: string, kind: string, fields: object = {}) => ({
+      type: "content",
+      id,
+      kind,
+      content: `Text ${id}`,
+      ...fields,
+    });
+    const list = (id: string) =>
+      block(id, "list", {
+        content: "",
+        config: {
+          items: [
+            { id: "item-1", content: [{ text: "a", marks: ["bold"] }] },
+            {
+              id: "item-2",
+              content: "b",
+              items: [{ id: "item-3", content: "c" }],
+            },
+          ],
+        },
+      });
+    const sections = build(
+      [
+        page("declaration", [
+          block("confirm-statements", "paragraph"),
+          list("confirm-statements-2"),
+          block("confirm-statements-3", "callout", {
+            config: { blocks: [block("inner", "paragraph")] },
+          }),
+          block("confirm-statements-4", "expandable", {
+            config: { blocks: [block("body", "paragraph")] },
+          }),
+          block("confirm-statements-5", "list", {
+            config: {
+              ordered: true,
+              items: [
+                { id: "item-1", content: "one", visible: false },
+                { id: "item-2", content: "two" },
+                { id: "item-3", content: "three" },
+              ],
+            },
+          }),
+          block("confirm-statements-6", "paragraph", { visible: false }),
+          // Not the question's: another suffix, another question's.
+          block("confirm-statements-note", "paragraph"),
+          block("confirm-statementsx", "paragraph"),
+          block("other-statements", "paragraph"),
+          choice("confirm", "checkboxes", ["confirmed"], "single"),
+          choice("other", "checkboxes", ["confirmed"], "single"),
+          // Only a one-option checkbox's row is its statements.
+          block("colour-statements", "paragraph"),
+          block("pets-statements", "paragraph"),
+          block("size-statements", "paragraph"),
+          choice("colour", "radio", ["blue", "red"]),
+          choice("pets", "checkboxes", ["cat", "dog"]),
+          choice("size", "dropdown", ["small"]),
+        ]),
+        // Another page's block with the question's id isn't its.
+        page("other-page", [
+          block("confirm-statements-9", "paragraph"),
+          question("name"),
+        ]),
+      ],
+      {
+        declaration: {
+          confirm: "confirmed",
+          other: "confirmed",
+          colour: "blue",
+          pets: ["cat"],
+          size: "small",
+        },
+        "other-page": { name: "Ada" },
+      },
+    );
+
+    expect(sections[0]?.fields.map((f) => f.value)).toEqual([
+      [
+        "Text confirm-statements",
+        "* a\n* b\n  * c",
+        "Text confirm-statements-3",
+        "Text inner",
+        "Text confirm-statements-4",
+        "Text body",
+        "Text confirm-statements-5",
+        "1. two\n2. three",
+      ].join("\n\n"),
+      "Text other-statements",
+      "Label blue",
+      "Label cat",
+      "Label small",
+    ]);
+  });
+
   it("formats a date as today's answers read", () => {
     const [section] = build(
       [page("about", [question("dob", { kind: "date" })])],
@@ -245,6 +339,69 @@ describe("buildSubmissionSectionsV2", () => {
     expect(
       build([vehicles], { vehicles: [{ reg: "M 1" }] }).map((s) => s.title),
     ).toEqual(["Title vehicles"]);
+  });
+
+  it("lists each entry's statements as its own rules show them (#294)", () => {
+    const sections = build(
+      [
+        page(
+          "people",
+          [
+            question("mode"),
+            {
+              type: "content",
+              id: "ok-statements",
+              kind: "paragraph",
+              content: "I confirm that:",
+            },
+            {
+              type: "content",
+              id: "ok-statements-2",
+              kind: "list",
+              content: "",
+              config: {
+                ordered: true,
+                items: [
+                  { id: "item-1", content: "a" },
+                  { id: "item-2", content: "b" },
+                  { id: "item-3", content: "c" },
+                ],
+              },
+            },
+            choice("ok", "checkboxes", ["confirmed"], "single"),
+          ],
+          { repeat: { min: 1, addLabel: "Add another?" } },
+        ),
+      ],
+      {
+        people: [
+          { mode: "show", ok: "confirmed" },
+          { mode: "hide", ok: "confirmed" },
+        ],
+      },
+      [
+        {
+          id: "hide-statements",
+          scope: "people",
+          when: { op: "eq", left: { answer: "mode" }, right: "hide" },
+          actions: [
+            {
+              type: "setVisible",
+              targets: [
+                "ok-statements",
+                { list: "ok-statements-2", item: "item-1" },
+              ],
+              value: false,
+            },
+          ],
+        },
+      ],
+    );
+
+    expect(sections.map((s) => s.fields.at(-1)?.value)).toEqual([
+      "I confirm that:\n\n1. a\n2. b\n3. c",
+      "1. b\n2. c",
+    ]);
   });
 
   it("leaves out hidden questions, hidden pages and pages a goTo skips", () => {

@@ -109,7 +109,9 @@
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/temp-teacher-application-barbados.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/nhc-rental-application.json",
           "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-lodging-barracks-licence.json",
-          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/driver-licence-renewal.json"
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/driver-licence-renewal.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-national-summer-camp-programme.json",
+          "{workspaceRoot}/apps/api/src/forms/form-definitions/recipes/apply-for-national-summer-camp-programme-tropical-trails-and-tales-science-camp-2026.json"
         ]
       },
       "test:types": {

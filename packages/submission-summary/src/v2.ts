@@ -42,6 +42,7 @@ import type { SummarySection } from "./types";
  * | a date's parts as "5 June 2026"; an ISO string as is | an ISO date as "5 June 2026" | Kept: v2 stores every date as ISO (#7) |
  * | a number as typed                           | the parsed number (#106)             | Changed (#202, owner's decision on #117): a number whose `step` has decimals shows that many, never fewer than it has ('1250.50' stays; '2400' → '2400.00'). Any other number shows parsed ('07' → '7'; '3.0' → '3'). |
  * | file items without a storage `key` dropped  | the same                             | Kept |
+ * | a ticked one-option checkbox's markdown label | its `<id>-statements` blocks as text | Kept (owner decision on #294, 12 Dec 2026): the statements the converter moves above the tick, each list item a "* " line |
  * | a repeatable step's titles "(n)" when several | the same, per entry                | Kept |
  */
 
@@ -94,13 +95,80 @@ export function numberText(
     : text;
 }
 
+type Block = v2.ContentBlock;
+type Item = { id: string; content: v2.RichText; items?: Item[] };
+
+/**
+ * A one-option checkbox's statements as its ticked row (#294). The converter
+ * moves a list in the option label to content blocks `<id>-statements`,
+ * `<id>-statements-2`, … above the question on its page, and the option
+ * reads "I agree to the statements above". The row lists the statements, as
+ * v1's lists the label's markdown: blocks a blank line apart, each list item
+ * a "* " line ("- " in v1's source reads "* " here), or "1. " in an ordered
+ * list, and a callout's or expandable's body after its first paragraph.
+ * Only what logic shows is listed: a block or item that is `visible: false`
+ * stays off the page until a rule shows it, so the applicant didn't agree to
+ * it. That is how the email's confirmation copy reads blocks too. "" when
+ * it has none.
+ */
+function statementsText(
+  elements: readonly { type: string; id: string }[],
+  id: string,
+  shown: Pick<LogicResult, "visible" | "items">,
+  context: RichTextContext,
+): string {
+  const text = (content: v2.RichText) =>
+    segmentsToText(resolveRichText(content, context));
+  const lines = (
+    list: Extract<Block, { kind: "list" }>,
+    items: Item[],
+    indent: string,
+  ): string[] =>
+    items
+      .filter((item) => shown.items[list.id]?.[item.id])
+      .flatMap((item, i) => [
+        `${indent}${list.config.ordered ? `${i + 1}.` : "*"} ${text(item.content)}`,
+        ...lines(list, item.items ?? [], `${indent}  `),
+      ]);
+  const parts = (block: Block): string[] =>
+    shown.visible[block.id]
+      ? [
+          text(block.content),
+          ...(block.kind === "list" && Array.isArray(block.config.items)
+            ? [lines(block, block.config.items, "").join("\n")]
+            : []),
+          ...(block.kind === "callout" || block.kind === "expandable"
+            ? (block.config?.blocks ?? []).flatMap(parts)
+            : []),
+        ]
+      : [];
+  const prefix = `${id}-statements`;
+  return (elements as Block[])
+    .filter(
+      (block) =>
+        block.type === "content" &&
+        block.id.startsWith(prefix) &&
+        /^(-\d+)?$/.test(block.id.slice(prefix.length)),
+    )
+    .flatMap(parts)
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 // v1's `formatValue` by kind. "" means no row.
 function formatValue(
   question: v2.Question,
   answer: Value,
   context: RichTextContext,
+  statements: string,
 ): unknown {
   if (question.kind === "choice") {
+    if (
+      statements &&
+      question.config.presentation === "checkboxes" &&
+      question.options.length === 1
+    )
+      return statements;
     const display = resolveOptionDisplayV2(question, answer, context);
     return Array.isArray(display) ? display.join(", ") : display;
   }
@@ -151,6 +219,9 @@ export function buildSubmissionSectionsV2({
     ),
   );
   const question = (id: string) => questions.get(id) as v2.Question;
+  const elements = new Map(
+    definition.steps.map((page) => [page.id, page.elements]),
+  );
   const form: RichTextContext = {
     today: context.today,
     submittedAt: context.submittedAt,
@@ -183,7 +254,17 @@ export function buildSubmissionSectionsV2({
         .map(({ question: id, label, answer }) => ({
           fieldId: v2.effectiveKey(question(id)),
           label: segmentsToText(resolveRichText(label, context)),
-          value: formatValue(question(id), answer as Value, context),
+          value: formatValue(
+            question(id),
+            answer as Value,
+            context,
+            statementsText(
+              elements.get(page) ?? [],
+              id,
+              state ?? logic,
+              context,
+            ),
+          ),
         }))
         .filter((field) => field.value !== "");
       if (fields.length === 0) return [];
