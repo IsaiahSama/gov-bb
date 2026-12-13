@@ -13,10 +13,11 @@
  * `itemMaxSize` is deliberately NOT required here: an unbounded upload is a
  * judgment call about the service, not a defect that can strand an applicant.
  *
- * Only recipe `overrides` are inspected, because neither file component in the
- * registry ships a `fileTypes` default (`GenericFile` and `UploadDocument` both
- * omit it), so the override is the only place it can come from. If a component
- * ever gains one, this guard would need to resolve refs to stay accurate.
+ * For a top-level element only its recipe `overrides` are inspected, because
+ * neither file component in the registry ships a `fileTypes` default
+ * (`GenericFile` and `UploadDocument` both omit it), so the override is the
+ * only place it can come from. If a component ever gains one, this guard would
+ * need to resolve top-level refs to stay accurate.
  *
  * A block's file fields are checked too (#312): the block is resolved from the
  * registry and each file child merged with the recipe's override for it, keyed

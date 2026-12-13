@@ -2386,6 +2386,7 @@ describe("recipe converter over the recipe files", () => {
             was.filter((m) => !is.includes(m)),
             [MESSAGE],
           ) &&
+          is.every((m) => was.includes(m)) &&
           roomsFail
         ) {
           // A blank number of rooms: v1 compares it as 0, and v2 skips the
@@ -2398,6 +2399,7 @@ describe("recipe converter over the recipe files", () => {
             was.filter((m) => !is.includes(m)),
             [MESSAGE],
           ) &&
+          is.every((m) => was.includes(m)) &&
           roomsFail
         ) {
           // A number of rooms that isn't a number: v1 compares it as NaN,
