@@ -157,11 +157,10 @@ import { richTextSchema } from "./rich-text";
  *      maxYear's "cannot be in the future" to the pattern or in-full message.
  *      v2 drops it (owner decision on #309, 12 Dec, extending #116's of 10 Dec).
  * 3. v1 skips a rule only when its bound's answer is absent. A blank one is
- *    compared: a blank date fails the rule, and v1's API counts a blank
- *    number as 0. v1's browser holds a blank number as undefined, which
- *    compares as NaN, so even an answer of 0 fails the rule. v2 skips the
- *    rule. Every bound is required, so its own required message fails its
- *    page either way, except jobstart-plus-programme's
+ *    compared: a blank date fails the rule, and a blank number counts as 0.
+ *    v1's browser stores a cleared number as "", so it compares it as 0 too.
+ *    v2 skips the rule. Every bound is required, so its own required message
+ *    fails its page either way, except jobstart-plus-programme's
  *    `post-sec-start-year-1`, a year bounding a `gt`, where 0 and a skip give
  *    the same verdict for any year above 0000. A year below that fails its
  *    own rules in both, and v2 doesn't add the `gt` message. That year is in
