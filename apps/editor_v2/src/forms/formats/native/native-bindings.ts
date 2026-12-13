@@ -851,6 +851,21 @@ export function serializedToNativeForm(
           rawNative(block).content!.id,
         );
 
+      // A hint sits between its question's label and its first answer: one moved out, into the form's text, is
+      // refused rather than saved in the hint (#349). The label is the one nearest the answer: an old label the
+      // question still owns can be outside the question on the canvas
+      const at = (n?: NativeRawNode) => (n ? nodes.indexOf(n) : -1);
+
+      const start = members.filter((n) => rawNative(n).part === "label").at(-1);
+
+      const away = hints.find((n) => at(n) < at(start) || at(n) > at(inputs[0]));
+
+      if (away)
+        fail(
+          `This ${blockNames.get(rawNative(away).content?.kind ?? "") ?? "block"} has moved out of its question's hint. Undo your change.`,
+          rawNative(away).content?.id ?? String(away.$?.id ?? ""),
+        );
+
       // A block of the hint already written elsewhere has left it: refused rather than dropped (#321)
       const left = hints.find((n) => rawNative(n).content && consumed.has(n));
 
@@ -1066,6 +1081,15 @@ export function serializedToNativeForm(
 
         blocks.push(page);
       } else if (native.hintOwner) {
+        // A hint whose question has gone, its answer deleted or its id changed, is refused once rather than dropped (#349)
+        if (!nodes.some((n) => rawNative(n).question?.id === native.hintOwner)) {
+          for (const n of nodes) if (rawNative(n).hintOwner === native.hintOwner) consumed.add(n);
+          fail(
+            `This ${blockNames.get(native.content?.kind ?? "") ?? "block"} is the hint of a question that isn't on this form any more. Undo your change.`,
+            native.content?.id ?? String(node.$?.id ?? ""),
+          );
+        }
+
         continue;
       } else if (native.question) {
         const question: QuestionBase = { ...native.question, label: "" };

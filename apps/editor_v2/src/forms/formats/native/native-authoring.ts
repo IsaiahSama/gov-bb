@@ -247,8 +247,16 @@ export function $bindNativeAuthoring(root = $getRoot()) {
     // A line added to a hint of blocks is a block too, which authoring binds below (#321)
     const blocks = group.some((member) => $native(member).hintShape === "blocks");
 
-    for (const hint of group.filter((member) => member !== label && !answers.includes(member)))
-      if (!$native(hint).owner && !$native(hint).hintOwner)
+    for (const hint of group.filter((member) => member !== label && !answers.includes(member))) {
+      const { owner, part, hintOwner } = $native(hint);
+
+      // A hint is the hint of the question it sits in: one moved here, or one kept when the question's id
+      // changed, joins it (#349)
+      if (hintOwner) {
+        if (hintOwner !== metadata.id) $setNative(hint, { hintOwner: metadata.id });
+      } else if (part === "hint") {
+        if (owner !== metadata.id) $setNative(hint, { owner: metadata.id });
+      } else if (!owner)
         $setNative(
           hint,
           blocks
@@ -257,6 +265,7 @@ export function $bindNativeAuthoring(root = $getRoot()) {
             : // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- hintShape is a persisted Markdown metadata key; renaming would discard saved hint representation.
               { owner: metadata.id, part: "hint", hintShape: "rich" },
         );
+    }
 
     const values = answers.flatMap((answer) =>
       $native(answer).option ? [$native(answer).option!.value] : [],
