@@ -6,6 +6,7 @@ import {
   checkOverrideKeys,
   serializeRecipe,
   serviceContractRecipeSchema,
+  v2,
 } from "@govtech-bb/form-types";
 import { BUILTIN_REGISTRY } from "@govtech-bb/registry";
 import {
@@ -18,6 +19,7 @@ import {
 import { checkWebhookRecipe } from "./webhook-recipe-guards";
 import { checkFileFieldsDeclareTypes } from "./file-field-guards";
 import { checkRequiredErrorsAreSpecific } from "./required-error-guards";
+import { checkV2Definition } from "./v2-definition-guards";
 
 // Recipes live colocated with the API's form-definitions module — the same
 // path the API file loader, the dump script, the Dockerfile, and the form
@@ -55,10 +57,33 @@ async function main(): Promise<void> {
   }
 
   let recipeCount = 0;
+  let definitionCount = 0;
   const errors: string[] = [];
   const nonCanonical: string[] = [];
   const rewritten: string[] = [];
   const allRefs: RefLocation[] = [];
+
+  // Canonical serialization (#2487), for v1 and v2 alike. Deliberately
+  // compares the file's exact bytes, not just key order, so the trailing
+  // newline and 2-space indent are covered too — this is a formatter check,
+  // and `--write` is its fixer. Canonicalizes `parsed` (the raw JSON), never
+  // the schema's parse: Zod strips unknown keys, and dropping a field the
+  // schema does not enumerate is the #2397 data loss this must not cause.
+  const checkCanonical = async (
+    filePath: string,
+    relative: string,
+    raw: string,
+    parsed: unknown,
+  ): Promise<void> => {
+    const canonical = serializeRecipe(parsed);
+    if (canonical === raw) return;
+    if (WRITE) {
+      await fs.writeFile(filePath, canonical);
+      rewritten.push(relative);
+    } else {
+      nonCanonical.push(relative);
+    }
+  };
 
   for (const file of files) {
     const filePath = path.join(RECIPES_ROOT, file);
@@ -73,6 +98,17 @@ async function main(): Promise<void> {
       continue;
     }
 
+    const fileFormId = file.replace(/\.json$/, "");
+    // A v2 definition (#93) sits beside the v1 recipes during the migration.
+    if (v2.formSchemaVersion(parsed) === 2) {
+      const definitionErrors = checkV2Definition(parsed, fileFormId, relative);
+      errors.push(...definitionErrors);
+      if (definitionErrors.length > 0) continue;
+      definitionCount++;
+      await checkCanonical(filePath, relative, raw, parsed);
+      continue;
+    }
+
     const result = serviceContractRecipeSchema.safeParse(parsed);
     if (!result.success) {
       errors.push(
@@ -82,7 +118,6 @@ async function main(): Promise<void> {
     }
     const recipe = result.data;
 
-    const fileFormId = file.replace(/\.json$/, "");
     if (recipe.formId !== fileFormId) {
       errors.push(
         `${relative}: filename "${fileFormId}" does not match recipe.formId "${recipe.formId}"`,
@@ -91,21 +126,7 @@ async function main(): Promise<void> {
     }
     recipeCount++;
 
-    // Canonical serialization (#2487). Deliberately compares the file's exact
-    // bytes, not just key order, so the trailing newline and 2-space indent are
-    // covered too — this is a formatter check, and `--write` is its fixer.
-    // Canonicalizes `parsed` (the raw JSON), never `result.data`: Zod strips
-    // unknown keys, and dropping a field the schema does not enumerate is the
-    // #2397 data loss this must not cause.
-    const canonical = serializeRecipe(parsed);
-    if (canonical !== raw) {
-      if (WRITE) {
-        await fs.writeFile(filePath, canonical);
-        rewritten.push(relative);
-      } else {
-        nonCanonical.push(relative);
-      }
-    }
+    await checkCanonical(filePath, relative, raw, parsed);
 
     errors.push(...checkWebhookRecipe(recipe, relative));
     // The API's boot-time rule (#2877): a catchment-routed recipe with no
@@ -154,7 +175,9 @@ async function main(): Promise<void> {
     for (const f of nonCanonical) console.warn(`  - ${f}`);
   }
 
-  console.log(`Validated ${recipeCount} recipe file(s). OK.`);
+  console.log(
+    `Validated ${recipeCount} v1 recipe file(s) and ${definitionCount} v2 definition file(s). OK.`,
+  );
 }
 
 main().catch((err) => {
