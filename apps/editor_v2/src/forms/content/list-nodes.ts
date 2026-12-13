@@ -104,9 +104,14 @@ export class NumberNode extends ElementNode {
       extends: ElementNode,
       $transform: (node: NumberNode) => {
         $keepContextLineEmpty(node);
-        let index = 0;
 
+        let index = 0,
+          owner: string | undefined;
+
+        // A list's lines are numbered from 1: lines of another list touching them start again (#362)
         for (const next of $listRun(node)) {
+          if (index && $native(next).owner !== owner) index = 0;
+          owner = $native(next).owner;
           const at = index++;
           $setState(next, listIndexState, () => at);
         }

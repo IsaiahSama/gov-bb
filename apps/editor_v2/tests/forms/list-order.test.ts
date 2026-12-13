@@ -438,6 +438,31 @@ test.each<[unknown[], string[], unknown[]]>([
   expect(exported.schema!.logic).toEqual(hide(named));
 });
 
+// Export writes the lists apart, so the canvas numbers the lower one from 1, not on from the list above it
+test("a numbered line kept apart from the list it runs on from is numbered from 1 on the canvas (#362)", () => {
+  const numbered = (l: ReturnType<typeof list>) => ({
+    ...l,
+    config: { ...l.config, ordered: true },
+  });
+
+  let indexes: unknown[] = [];
+
+  const exported = saved(
+    [
+      () => introduction("m").remove(),
+      () => (indexes = ["a", "x", "y"].map((id) => $getState(item(id), listIndexState))),
+    ],
+    page([name, numbered(list("l", ["a"])), numbered(list("m", ["x", "y"]))], hide(["l"])),
+  );
+
+  expect(indexes).toEqual([0, 0, 1]);
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).slice(1)).toEqual([
+    numbered(list("l", ["a"])),
+    numbered(list("m", ["x", "y"])),
+  ]);
+});
+
 // Lines the canvas numbers apart, or shows in another place, stay lists of their own. One indented to a held
 // list's depth sits under its block, as any block does there.
 test.each<[string, unknown, number, Parameters<typeof list>[2]]>([

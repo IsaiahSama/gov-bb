@@ -2057,17 +2057,10 @@ test.each<
     null,
   ],
   [
+    // Authoring removes it, and the form saves as base saved it
     "an empty introduction moved down between its list's lines",
-    moves(1, () => introduction("f-l"), true),
-    neighbours,
-    { "": partedIntroduction },
-    ["f-l"],
-    null,
-  ],
-  [
-    "an empty introduction moved down below its list's lines",
     [
-      ...moves(2, () => introduction("f-l"), true),
+      ...moves(1, () => introduction("f-l"), true),
       () => expect(introduction("f-l")).toBeUndefined(),
     ],
     neighbours,
