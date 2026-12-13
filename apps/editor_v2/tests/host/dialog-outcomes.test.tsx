@@ -10,6 +10,10 @@ import { DraftStore } from "../../src/persistence";
 import { govbbPageCodec } from "../../src/presets/govbb-page";
 import { DraftProvider, SourceEditor } from "../../src/host/source-ui";
 import { govbbFormEditor, govbbFormCodec } from "../../src/presets/govbb-form";
+import { $refusedBlockName, prepareNativeImport } from "../../src/host/native-form-io";
+import { createHeadlessEditor } from "../../src/editor/core/create-editor";
+import { closedForm } from "../../src/forms/form-registry/validation";
+import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import pension from "../fixtures/forms/v2/pension.json";
 
 let root: Root;
@@ -158,4 +162,100 @@ test("an opened v1 recipe says it was converted, and names the ids that changed 
   expect(outcome("Converted from a v1 recipe")?.textContent).toContain(
     "The canvas can't open the converted form yet.",
   );
+});
+
+/** A form whose download refuses `intro`: it sits among the tick's statements, but isn't one. */
+function refusedIntro(content: string) {
+  const form: AnyFormDefinition = {
+    schemaVersion: 2,
+    id: "held",
+    title: "Held",
+    mode: "application",
+    locale: "en-BB",
+    timeZone: "America/Barbados",
+    settings: { visibility: "draft", hiddenAnswers: "retain" },
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "ok-statements", type: "content", kind: "paragraph", content: "I confirm that:" },
+          { id: "intro", type: "content", kind: "paragraph", content },
+          {
+            id: "ok",
+            type: "question",
+            kind: "choice",
+            label: "Confirmation",
+            config: { selection: "multiple", presentation: "checkboxes" },
+            options: [{ id: "yes", label: "I confirm", value: "yes" }],
+          },
+        ],
+      },
+    ],
+  };
+
+  const pending = prepareNativeImport(
+    JSON.stringify(closedForm(form)),
+    govbbFormEditor,
+    govbbFormCodec,
+  );
+
+  return new DraftStore(govbbFormCodec.encode(pending.prepared!.state), govbbFormCodec);
+}
+
+test.each([
+  [
+    "by its first words",
+    "Read these carefully before you go on to the next page",
+    "“Read these carefully before you go on to…”",
+  ],
+  ["by its kind when it has no words", "", "Text"],
+])(
+  "a refused download names its block on the canvas %s, not its place in the JSON (#374)",
+  async (_, content, name) => {
+    await act(async () =>
+      root.render(
+        <FormComposer definition={govbbFormEditor} store={refusedIntro(content)}>
+          <FormJsonDialog />
+        </FormComposer>,
+      ),
+    );
+    await act(async () => button("JSON")!.click());
+    await act(async () => button("Download JSON")!.click());
+
+    const refusals = document.querySelectorAll('ul[aria-label="JSON diagnostics"] > li');
+
+    expect([...refusals].map((item) => item.textContent)).toEqual([
+      `${name}: This block sits with the statements above the tick, but the email won’t list it. Undo your change.`,
+    ]);
+  },
+);
+
+test("a refusal without a place finds its question or page by its label or title (#374)", () => {
+  const editor = createHeadlessEditor(govbbFormEditor, refusedIntro("").initial.state);
+
+  const named = (blockId: string) =>
+    editor.getEditorState().read(
+      () =>
+        $refusedBlockName({
+          code: "native-binding",
+          severity: "error",
+          message: "",
+          path: [],
+          blockId,
+        }),
+      { editor },
+    );
+
+  try {
+    // The form's title block also carries the first page's id
+    expect(["ok", "details", "ok-statements"].map(named)).toEqual([
+      "“Confirmation”",
+      "“Details”",
+      "“I confirm that:”",
+    ]);
+  } finally {
+    editor.dispose();
+  }
 });

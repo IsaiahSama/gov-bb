@@ -9,7 +9,7 @@ import {
   UnsupportedConstructError,
   type Rename,
 } from "@govtech-bb/recipe-converter";
-import type { LexicalEditor } from "lexical";
+import { $getRoot, type LexicalEditor } from "lexical";
 import { createHeadlessEditor } from "@/editor";
 import type { FormEditorDefinition } from "../forms/definition";
 import { formSchemaToLexical } from "../converters/form-schema-to-lexical";
@@ -26,6 +26,9 @@ import {
   nativeKeptMessages,
   nativeStatementDiagnostics,
 } from "../forms/formats/native/native-bindings";
+import { $native, nativeBlockId } from "../forms/formats/native/native-state";
+import { $blockId, $blockKind } from "../forms/canvas/form-nodes";
+import { kindTitle } from "../forms/conditional-logic/logic-queries";
 import type { DraftStore } from "../persistence/draft-store";
 import type {
   DraftCodec,
@@ -267,4 +270,26 @@ export function exportNativeForm(
   return result.status === "ready" && !statements.length
     ? { source: JSON.stringify(result.schema, null, 2) + "\n", diagnostics: result.diagnostics }
     : { diagnostics: [...result.diagnostics, ...statements] };
+}
+
+/**
+ * The canvas block an export refusal is about, in words the author can find there (#374): its first words, or its
+ * kind when it has none. A question or page is found by its label or title, which carries its id as `owner`.
+ */
+export function $refusedBlockName({ path, blockId }: NativeDiagnostic) {
+  const blocks = $getRoot().getChildren();
+
+  const node =
+    (path[0] === "blocks" ? blocks[Number(path[1])] : undefined) ??
+    (blockId
+      ? (blocks.find((block) => $native(block).owner === blockId) ??
+        blocks.find((block) => [nativeBlockId($native(block)), $blockId(block)].includes(blockId)))
+      : undefined);
+
+  if (!node) return;
+  const text = node.getTextContent().trim();
+
+  return text
+    ? `“${text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text}”`
+    : kindTitle($blockKind(node));
 }

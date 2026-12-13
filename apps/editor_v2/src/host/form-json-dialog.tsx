@@ -17,6 +17,7 @@ import { useDraft, type DialogOutcome } from "./source-ui";
 import {
   applyNativeImport,
   beginNativeImport,
+  $refusedBlockName,
   exportNativeForm,
   nativeIOUnavailable,
   prepareNativeImport,
@@ -43,7 +44,8 @@ export function FormJsonDialog() {
     token?: DraftReplacementToken;
   }>();
 
-  const [diagnostics, setDiagnostics] = useState<NativeDiagnostic[]>([]);
+  // An export refusal names its block on the canvas; an import's names its place in the file
+  const [diagnostics, setDiagnostics] = useState<(NativeDiagnostic & { block?: string })[]>([]);
   const [outcome, setOutcome] = useState<DialogOutcome>();
   const sequence = useRef(0);
   const upload = useRef<HTMLInputElement>(null);
@@ -79,7 +81,17 @@ export function FormJsonDialog() {
               icon={<ArrowDown />}
               onClick={() => {
                 const result = exportNativeForm(draft.store, editor, definition);
-                setDiagnostics(result.diagnostics);
+                setDiagnostics(
+                  // The state the export read, so a refusal's block index is that state's
+                  editor.getEditorState().read(
+                    () =>
+                      result.diagnostics.map((issue) => ({
+                        ...issue,
+                        block: $refusedBlockName(issue),
+                      })),
+                    { editor },
+                  ),
+                );
 
                 if (result.source) {
                   downloadJson(result.source, "form.json");
@@ -199,7 +211,7 @@ export function FormJsonDialog() {
             >
               {diagnostics.map((issue, index) => (
                 <li key={`${issue.code}:${index}`}>
-                  {nativeDiagnosticPath(issue.path)}: {issue.message}
+                  {issue.block ?? nativeDiagnosticPath(issue.path)}: {issue.message}
                 </li>
               ))}
             </ul>
