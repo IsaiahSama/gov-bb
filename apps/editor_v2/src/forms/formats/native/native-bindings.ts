@@ -384,6 +384,15 @@ export function optionsHidden<T>(
     : "Every option of this question is hidden, so people would see it with nothing to choose. Show one of its options, or hide the question.";
 }
 
+/**
+ * Why export refuses a declaration with more than one option (#242): the contract allows single selection on checkboxes
+ * only with one. The block menu says the same, and Turn into offers Declaration only where it holds.
+ */
+export const oneCheckbox = (kind: string, options: number) =>
+  kind === "declaration" && options > 1
+    ? "A declaration has one checkbox. Use Checkboxes for more."
+    : undefined;
+
 const properties = (type: string, property?: string, value?: string) => ({
   type,
   ...(property && { [property]: value }),
@@ -1165,6 +1174,9 @@ export function serializedToNativeForm(
       empty = optionsHidden(nodes, node, rawNative);
 
     if (empty) fail(empty, question.id);
+    const many = oneCheckbox(fieldKind, inputs.length);
+
+    if (many) fail(many, question.id);
 
     if (field?.source.choice)
       result.options = inputs.map((input) => {

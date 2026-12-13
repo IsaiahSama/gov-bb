@@ -2,8 +2,12 @@ import { createEditor } from "../helpers/default-form";
 import { expect, test } from "vitest";
 import { HeadingNode } from "@lexical/rich-text";
 import { $getRoot } from "lexical";
-import { compileForm, preflight, type FormQuestion } from "../helpers/default-form";
-import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
+import {
+  $legacyDeclarationPage,
+  compileForm,
+  preflight,
+  type FormQuestion,
+} from "../helpers/default-form";
 import {
   DEFAULT_TIME_INCREMENT,
   positiveIncrementError,
@@ -113,7 +117,7 @@ test("preflight blocks malformed imported steps and a disabled declaration", () 
   const editor = editorFor();
   editor.update(
     () => {
-      const declaration = pageEntries.find((entry) => entry.id === "DECLARATION_PAGE")!.create();
+      const declaration = $legacyDeclarationPage();
       $setSettings(declaration.at(-1)!, { isDisabled: true });
       $getRoot().append(
         $createFormTitleNode(),

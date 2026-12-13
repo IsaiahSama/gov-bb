@@ -13,11 +13,12 @@ import {
 } from "lexical";
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
-import { compileForm, preflight } from "../helpers/default-form";
+import { $legacyDeclarationPage, compileForm, preflight } from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { $pageButtons } from "../../src/forms/form-pages/form-page-buttons";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {
+  $blockGroup,
   $canBeConfirmationPage,
   $createFormTitleNode,
   $createQuestionNode,
@@ -39,6 +40,8 @@ import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
 import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
+import { $statementLines } from "../../src/forms/canvas/nesting";
+import { $createBulletNode } from "../../src/forms/content/list-nodes";
 
 const newEditor = () =>
   createEditor({
@@ -142,6 +145,15 @@ test("declaration goes after check answers and before confirmation, with the car
   }
 });
 
+test("a list right under the Declaration page's checkbox is its statement, drawn as part of its label (#242)", () => {
+  run(newEditor(), () => {
+    const [page, title, checkbox] = $declaration();
+    const line = $createBulletNode().append($createTextNode("I am over 18"));
+    $getRoot().append($createFormTitleNode(), page!, title!, checkbox!, line, $confirmation());
+    expect($statementLines($blockGroup(checkbox!))).toEqual([line]);
+  });
+});
+
 test("each special catalog entry is available only while its page is absent", () => {
   const editor = newEditor();
   run(editor, () => $getRoot().append($createFormTitleNode()));
@@ -175,7 +187,7 @@ test("reserved IDs ignore their pins, protect their names, and flow into the com
     const input = $setSettings($createInputNode(), { fieldId: "declaration-confirmed" });
     const ordinary = $setSettings($createWidgetNode("page-break"), { name: "Declaration" });
     const check = $setSettings($checkAnswers(), { pageId: "my-review" });
-    const [declaration, title, checkbox] = $declaration();
+    const [declaration, title, checkbox] = $legacyDeclarationPage();
     $setSettings(declaration!, { pageId: "my-declaration" });
     $setSettings(checkbox!, { fieldId: "my-confirmation" });
     const thanks = $setSettings($confirmation(), { pageId: "my-thanks" });
@@ -317,7 +329,7 @@ test("preflight rejects any authored check-answers block", () => {
       $createFormTitleNode(),
       $checkAnswers(),
       $createParagraphNode(),
-      ...$declaration(),
+      ...$legacyDeclarationPage(),
       $confirmation(),
     ),
   );
@@ -407,7 +419,7 @@ test("preflight checks the final page order with optional check answers and flag
       for (const type of types)
         $getRoot().append(
           ...(type === "declaration"
-            ? $declaration()
+            ? $legacyDeclarationPage()
             : [
                 type === "check-answers"
                   ? $checkAnswers()
@@ -431,9 +443,9 @@ test("preflight checks the final page order with optional check answers and flag
     run(editor, () =>
       $getRoot().append(
         $createFormTitleNode(),
-        ...entry(id).create(),
+        ...(id === "DECLARATION_PAGE" ? $legacyDeclarationPage() : entry(id).create()),
         $checkAnswers(),
-        ...$declaration(),
+        ...$legacyDeclarationPage(),
         $confirmation(),
       ),
     );

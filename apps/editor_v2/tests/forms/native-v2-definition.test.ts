@@ -23,12 +23,19 @@ import {
   prepareNativeImport,
 } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
-import { $setSettings, $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $setSettings, $turnInto, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $createChoiceInput, $createFieldLabel } from "../../src/forms/canvas/field-nodes";
 import { declarationInsertion } from "../../src/forms/fields/declaration";
 import { $fillingLookup } from "../../src/forms/fields/hidden";
 import { $canHide } from "../../src/forms/canvas/form-nodes";
-import { $setFieldId } from "../../src/forms/canvas/form-gutter";
+import { $describe, $setFieldId } from "../../src/forms/canvas/form-gutter";
+import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
+import { $normalizePageHeads } from "../../src/forms/form-pages/form-page-headings";
+import {
+  nativeQuestions,
+  nativeRegistryEditor,
+  nativeRegistryForm,
+} from "../helpers/native-registry-editor";
 import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { $nativeTargets } from "../../src/forms/conditional-logic/logic-native-authoring";
 import pension from "../fixtures/forms/v2/pension.json";
@@ -278,20 +285,122 @@ test("the Declaration insertion makes a required one-option declaration that exp
   expect(placed).toHaveProperty("options.length", 1);
 });
 
-test("a declaration given a second option is refused at export: only one checkbox may submit one value (#190)", () => {
-  const exported = edited((node, native) => {
-    if (native.part === "option") node.insertAfter($createChoiceInput("declaration")[0]!);
-  });
+/** The worked example in the canvas, with its declaration's option and what the block menu says about it. */
+function declarationCanvas() {
+  const imported = formSchemaToLexical(keepable(), govbbFormEditor);
 
-  expect(exported.status).toBe("blocked");
-  expect(exported.diagnostics).toEqual([
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  const $option = () =>
+    $getRoot()
+      .getChildren()
+      .find((node) => $native(node).owner === "declaration-confirmed" && $native(node).option)!;
+
+  return {
+    editor,
+    $option,
+    menu: () => editor.read(() => $describe($option().getKey())!.menu),
+    change: (fn: () => void) => {
+      editor.update(fn, { discrete: true });
+
+      return lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+    },
+  };
+}
+
+test("a declaration given a second option is refused, in the block menu and at export in the same words (#190, #242)", () => {
+  const { editor, $option, menu, change } = declarationCanvas();
+
+  try {
+    expect(menu().problem).toBeUndefined();
+    const exported = change(() => $option().insertAfter($createChoiceInput("declaration")[0]!));
+    const words = "A declaration has one checkbox. Use Checkboxes for more.";
+
+    expect(exported.status).toBe("blocked");
     // On the question it is about (#120)
-    expect.objectContaining({
-      code: "schema",
-      path: ["steps", 7, "elements", 0],
-      blockId: "declaration-confirmed",
-    }),
-  ]);
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ message: words, blockId: "declaration-confirmed" }),
+    ]);
+    expect(menu().problem).toBe(words);
+    // Turn into still shows the declaration as what it is
+    expect(menu().turnInto!.value).toBe("declaration");
+    expect(menu().turnInto!.options.map(([kind]) => kind)).toContain("declaration");
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("Turn into makes a declaration one-option Checkboxes and back, and offers Declaration only for one option (#242)", () => {
+  const { editor, $option, menu, change } = declarationCanvas();
+  const offered = () => menu().turnInto!.options.map(([kind]) => kind);
+
+  try {
+    expect(offered()).toContain("checkboxes");
+    const checkboxes = change(() => $turnInto($option(), "checkboxes"));
+
+    expect(checkboxes.diagnostics).toEqual([]);
+    expect(declarationOf(checkboxes.schema)).toMatchObject({
+      config: { selection: "multiple", presentation: "checkboxes" },
+      options: [{ value: "confirmed" }],
+    });
+
+    expect(offered()).toContain("declaration");
+    const back = change(() => $turnInto($option(), "declaration"));
+
+    expect(back.diagnostics).toEqual([]);
+    expect(declarationOf(back.schema)).toEqual(declarationOf(keepable()));
+
+    // And by way of Radios: one radio submits a string too
+    const radios = change(() => $turnInto($option(), "multiple-choice"));
+
+    expect(radios.diagnostics).toEqual([]);
+    expect(declarationOf(radios.schema)).toMatchObject({
+      config: { selection: "single", presentation: "radio" },
+      options: [{ value: "confirmed" }],
+    });
+    expect(offered()).toContain("declaration");
+    expect(declarationOf(change(() => $turnInto($option(), "declaration")).schema)).toEqual(
+      declarationOf(keepable()),
+    );
+
+    // Checkboxes with two options can't become a declaration
+    change(() => {
+      $turnInto($option(), "checkboxes");
+      $option().insertAfter($createChoiceInput("checkboxes")[0]!);
+    });
+    expect(offered()).not.toContain("declaration");
+    expect(offered()).toContain("checkboxes");
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("the Declaration page exports a single-selection declaration, as the Declaration field does (#242)", () => {
+  const editor = nativeRegistryEditor();
+
+  try {
+    editor.update(
+      () => $getRoot().append(...pageEntries.find(({ id }) => id === "DECLARATION_PAGE")!.create()),
+      { discrete: true },
+    );
+    // As the canvas's root transform does once the page is bound: its name becomes its heading
+    editor.update(() => $normalizePageHeads($getRoot()), { discrete: true });
+    const [declaration] = nativeQuestions(nativeRegistryForm(editor));
+
+    expect(declaration).toMatchObject({
+      kind: "choice",
+      label: "Declaration",
+      config: { selection: "single", presentation: "checkboxes" },
+      options: [{ label: "I confirm that the information I have given is correct" }],
+      // The standard message, with its full stop (#2920)
+      required: { value: true, message: "You must confirm the declaration to continue." },
+    });
+    expect(declaration).toHaveProperty("options.length", 1);
+  } finally {
+    editor.dispose();
+  }
 });
 
 /** The worked example's hidden question: the coordinates its operator address lookup fills (#84). */

@@ -118,7 +118,7 @@ export function $pagePreview(start: LexicalNode) {
       !$isQuestionNode(content[0]) ||
       !$isOptionNode(option) ||
       content.at(-1) !== option ||
-      $blockKind(option) !== "checkboxes" ||
+      !["checkboxes", "declaration"].includes($blockKind(option)) ||
       !content.slice(1, -1).every($isParagraphNode)
     )
       warnings.push("Only the declaration checkbox belongs here");

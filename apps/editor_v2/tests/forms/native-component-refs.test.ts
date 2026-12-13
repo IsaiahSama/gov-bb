@@ -12,7 +12,7 @@ import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-mark
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { prepareNativeImport } from "../../src/host/native-form-io";
 import { $native, type NativeNodeData } from "../../src/forms/formats/native/native-state";
-import { $deepCopy, $updateSettings } from "../../src/forms/canvas/form-nodes";
+import { $deepCopy, $setSettings, $updateSettings } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 import { $renameNativeIds } from "../../src/forms/formats/native/native-copy";
 import {
@@ -470,6 +470,21 @@ test("renaming a ref moves a written key that matched its id to the new id", () 
 });
 
 test("an edit whose merge isn't a question blocks export at the ref's overrides", () => {
+  // Two parishes submitting the same value: each override is valid, the merged question isn't
+  const exported = edited("applicant-parish", (node, native) => {
+    if (native.option?.id === "st-lucy") $setSettings(node, { optionValue: "christ-church" });
+  });
+
+  expect(exported.status).toBe("blocked");
+  expect(exported.diagnostics).toContainEqual(
+    expect.objectContaining({
+      code: "invalid-override",
+      path: ["steps", 1, "elements", 8, "overrides"],
+    }),
+  );
+});
+
+test("a duplicated option on the declaration ref is refused in the canvas's words (#242)", () => {
   const editor = imported();
 
   try {
@@ -490,8 +505,8 @@ test("an edit whose merge isn't a question blocks export at the ref's overrides"
     expect(exported.status).toBe("blocked");
     expect(exported.diagnostics).toContainEqual(
       expect.objectContaining({
-        code: "invalid-override",
-        path: ["steps", 7, "elements", 0, "overrides"],
+        message: "A declaration has one checkbox. Use Checkboxes for more.",
+        blockId: "declaration-confirmed",
       }),
     );
   } finally {
