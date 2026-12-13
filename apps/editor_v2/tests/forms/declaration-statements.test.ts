@@ -41,7 +41,7 @@ import {
   type AnyFormDefinition,
 } from "../../src/forms/formats/native/schema";
 import { draftExport, draftImport } from "../helpers/native-form";
-import { $deepCopy } from "../../src/forms/canvas/form-nodes";
+import { $blockGroup, $deepCopy } from "../../src/forms/canvas/form-nodes";
 import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 
 /*
@@ -593,6 +593,80 @@ test("a copy of a later statement pasted above the first is plain text (#373)", 
       draftExport(editor.getEditorState()).schema!.steps[0]!.elements.map((e) => "id" in e && e.id),
     ).toEqual(["intro", "paragraph", "q-statements", "q-statements-2", "q"]);
     expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+/** A one-page form with a one-option checkbox `q`, its two statements above it, and `more` after it. */
+const declared = (more: AnyFormDefinition["steps"][number]["elements"]) =>
+  openDraft({
+    ...held,
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "other", type: "content", kind: "paragraph", content: "Other" },
+          { id: "q-statements", type: "content", kind: "paragraph", content: "One" },
+          { id: "q-statements-2", type: "content", kind: "paragraph", content: "Two" },
+          {
+            id: "q",
+            type: "question",
+            kind: "choice",
+            label: "Confirmation",
+            config: { selection: "multiple", presentation: "checkboxes" },
+            options: [{ id: "agree", value: "agree", label: "I agree to the statements above" }],
+          },
+          ...more,
+        ],
+      },
+    ],
+  });
+
+test("a declaration copied with its statements above the original takes them under the copy's id (#373)", () => {
+  const editor = declared([]);
+
+  try {
+    edit(editor, () => {
+      const at = lines("q-statements")[0]!,
+        pairs = [
+          ...lines("q-statements"),
+          ...lines("q-statements-2"),
+          ...$blockGroup(label("q")),
+        ].map((original): [LexicalNode, LexicalNode] => [
+          original,
+          at.insertBefore($deepCopy(original)),
+        ]);
+
+      $remapCopies(pairs);
+    });
+
+    expect(
+      draftExport(editor.getEditorState()).schema!.steps[0]!.elements.map((e) => "id" in e && e.id),
+    ).toEqual([
+      "other",
+      "q-2-statements",
+      "q-2-statements-2",
+      "q-2",
+      "q-statements",
+      "q-statements-2",
+      "q",
+    ]);
+    expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a question after a declaration doesn't count as its answer (#373)", () => {
+  const editor = declared([{ id: "r", type: "question", kind: "text", label: "Name" }]);
+
+  try {
+    edit(editor, () => label("q").insertBefore(lines("other")[0]!));
+
+    expect(refused(editor)).toEqual([["other", unlistedStatement("paragraph")]]);
   } finally {
     editor.dispose();
   }
