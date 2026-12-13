@@ -1195,6 +1195,137 @@ describe.each<[string, unknown[]]>([
   });
 });
 
+/** Enter with the caret `at` characters into a block, or at its end, then a typed word. */
+const typeIn = (line: () => LexicalNode, at?: number): Change[] => [
+  () => {
+    const selection = at === undefined ? line().selectEnd() : line().selectStart();
+
+    if (at)
+      for (const point of [selection.anchor, selection.focus]) point.set(point.key, at, "text");
+    enter();
+  },
+  () => $getSelection()!.insertText("Typed"),
+];
+
+const further = (id: string, content: string) => ({
+  id,
+  type: "content",
+  kind: "paragraph",
+  content,
+});
+
+// A line made inside a hint's callout is a line of that callout, in the hint, and saves there; saved again, it
+// doesn't move (#350)
+test.each<[string, string, () => AnyFormDefinition, Change[], string, object[]]>([
+  [
+    "Enter at the end of the callout's own line",
+    "email",
+    form,
+    typeIn(() => content("h-c")),
+    "Read",
+    [typed, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter in the middle of the callout's own line",
+    "email",
+    form,
+    typeIn(() => content("h-c"), 2),
+    "Re",
+    [{ ...typed, content: "Typedad" }, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1")),
+    "Read",
+    [further("h-c1", "More"), typed, further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the start of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1"), 0),
+    "Read",
+    [{ ...typed, content: "" }, further("h-c1", "TypedMore"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter in the middle of a further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c1"), 2),
+    "Read",
+    [further("h-c1", "Mo"), { ...typed, content: "Typedre" }, further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of the last further paragraph",
+    "email",
+    form,
+    typeIn(() => content("h-c2")),
+    "Read",
+    [further("h-c1", "More"), further("h-c2", "Last"), typed],
+  ],
+  [
+    "two paragraphs pasted at the end of the last further paragraph",
+    "email",
+    form,
+    [
+      () => {
+        content("h-c2").selectEnd();
+        $getSelection()!.insertNodes(
+          ["One", "Two"].map((words) => $createParagraphNode().append($createTextNode(words))),
+        );
+        $normalizeDepths($getRoot());
+      },
+    ],
+    "Read",
+    [further("h-c1", "More"), further("h-c2", "LastOne"), { ...typed, content: "Two" }],
+  ],
+  [
+    "Enter at the end of the callout's own line in a follow-up's hint",
+    "follow",
+    neighbours,
+    typeIn(() => content("h-c")),
+    "Read",
+    [typed, further("h-c1", "More"), further("h-c2", "Last")],
+  ],
+  [
+    "Enter at the end of a further paragraph in a follow-up's hint",
+    "follow",
+    neighbours,
+    typeIn(() => content("h-c1")),
+    "Read",
+    [further("h-c1", "More"), typed, further("h-c2", "Last")],
+  ],
+])(
+  "%s keeps the line in the hint's callout (#350)",
+  (_, question, fixture, change, words, blocks) => {
+    const definition = () => {
+      const withHint = fixture();
+
+      Object.assign(element(withHint, question)!, {
+        hint: calloutHint([further("h-c1", "More"), further("h-c2", "Last")]),
+      });
+
+      return withHint;
+    };
+
+    const exported = turned(change, definition());
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual(
+      elements(definition()).map((e) =>
+        e.id === question ? { ...e, hint: [{ ...calloutHint(blocks)[0], content: words }] } : e,
+      ),
+    );
+
+    const again = turned(() => {}, exported.schema!);
+
+    expect(again.diagnostics).toEqual([]);
+    expect(again.schema).toEqual(exported.schema);
+  },
+);
+
 // Turn into Text on a line that is already text, as Ctrl+Alt+0 sends it, changes nothing (#321)
 test.each<[string, Change[], unknown]>([
   ["one line", [], "We reply"],

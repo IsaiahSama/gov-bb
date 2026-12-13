@@ -391,9 +391,12 @@ const $isText = (node: LexicalNode, depth: number) =>
   $depth(node) === depth && ($isParagraphNode(node) || $isHeadingNode(node));
 
 // Text that can sit inside a question, between its title and its inputs, without breaking it up: a paragraph or
-// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341)
+// heading at its level, or a block of a hint of blocks, a list's or callout's nested lines too (#341). A paragraph
+// nested in one of those, such as one made with Enter in a callout, is the hint's too: authoring binds it (#350)
 const $isInner = (node: LexicalNode, depth: number) =>
-  $isText(node, depth) || ($depth(node) >= depth && !!$native(node).hintOwner);
+  $isText(node, depth) ||
+  ($depth(node) >= depth && !!$native(node).hintOwner) ||
+  ($isParagraphNode(node) && $depth(node) > depth);
 
 /** Finer than getType(): the widget, heading tag, or input/choice kind. */
 export function $blockKind(node: LexicalNode): string {

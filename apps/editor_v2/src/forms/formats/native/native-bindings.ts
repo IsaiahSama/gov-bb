@@ -768,6 +768,7 @@ export function serializedToNativeForm(
     id: string;
     depth: number;
     kind: string;
+    hint: boolean;
     free: NativeRawNode[];
     foreign: NativeRawNode[];
   }[] = [];
@@ -777,7 +778,7 @@ export function serializedToNativeForm(
 
   for (const node of nodes) {
     const depth = Number(node.$?.depth ?? 0),
-      { content, part, container } = rawNative(node),
+      { content, part, container, hintOwner } = rawNative(node),
       // A question starts at its label line
       label = part === "label";
 
@@ -794,8 +795,9 @@ export function serializedToNativeForm(
 
     // A held block that Turn into made a kind its container can't hold is placed like an unmarked one (#291).
     // One a level deeper sits under another block, not in the container, even when Turn into made that block a kind
-    // that holds nothing (#340)
-    if (holder && depth === holder.depth + 1 && container && holds) {
+    // that holds nothing (#340). A hint's callout holds its hint's lines under it, the last one too: a hint's block
+    // can't sit under another, so the line would leave the callout (#350)
+    if (holder && depth === holder.depth + 1 && (container || holder.hint) && holds) {
       containers.set(node, holder.id);
       // A line the author adds between two held ones, or the half of one split with Enter, is held too (#273)
       holder.free.forEach((line) => containers.set(line, holder.id));
@@ -806,7 +808,14 @@ export function serializedToNativeForm(
     }
 
     if (content?.kind === "expandable" || content?.kind === "callout")
-      ancestors.push({ id: content.id, depth, kind: content.kind, free: [], foreign: [] });
+      ancestors.push({
+        id: content.id,
+        depth,
+        kind: content.kind,
+        hint: !!hintOwner,
+        free: [],
+        foreign: [],
+      });
   }
 
   function refuseMisplaced(node: NativeRawNode) {
