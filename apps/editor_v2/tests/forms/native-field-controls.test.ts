@@ -610,3 +610,31 @@ test("Page ID renames a native page with the logic that goes to it (#41)", () =>
     editor.dispose();
   }
 });
+
+test("only a kept blank message notes why it is empty: not a default, the author's own or a kept placeholder (#346)", () => {
+  const question: QuestionBase = {
+    id: "amount",
+    type: "question",
+    kind: "number",
+    label: "Amount",
+    // Nobody wrote it: the default from the label
+    required: { value: true, message: "" },
+    validation: [
+      { id: "minimum", type: "minimum", value: 0, message: "Enter 0 or more" },
+      // Kept, as nativeKeptMessages holds a converted recipe's messages
+      { id: "maximum", type: "maximum", value: 9, message: ["Enter an answer"] },
+      { id: "integer", type: "integer", message: [""] },
+    ],
+  };
+
+  expect(
+    nativeErrorMessages(question, { kind: "number", label: "Amount", optionCount: 0 }).map(
+      ({ rule, note }) => [rule, note],
+    ),
+  ).toEqual([
+    ["required", undefined],
+    ["minimum", undefined],
+    ["maximum", undefined],
+    ["integer", "Empty, as the v1 form has it"],
+  ]);
+});

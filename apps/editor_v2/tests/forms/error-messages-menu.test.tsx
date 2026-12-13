@@ -138,3 +138,31 @@ test("a kept empty message says why it is empty, as the field's description (#34
     "Empty, as the v1 form has it",
   );
 });
+
+test("a field's error and its description are both read with it (#346)", async () => {
+  await act(async () =>
+    root.render(
+      <Menu.Root defaultOpen>
+        <Menu.Trigger>Error messages</Menu.Trigger>
+        <Menu.Content aria-label="Error messages">
+          <SsbField
+            label="Format"
+            value="Enter an answer"
+            pinned
+            onChange={vi.fn()}
+            validate={() => "Say what the format is"}
+            description="Empty, as the v1 form has it"
+            hasDefault
+          />
+        </Menu.Content>
+      </Menu.Root>,
+    ),
+  );
+
+  expect(
+    field()
+      .getAttribute("aria-describedby")!
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent),
+  ).toEqual(["Say what the format is", "Empty, as the v1 form has it"]);
+});
