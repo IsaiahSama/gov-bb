@@ -1033,6 +1033,86 @@ test.each(lists)(
   },
 );
 
+const indexesOf = (ids: string[], seen: unknown[]) => () => {
+  seen.push(...ids.map((id) => $getState(item(id), listIndexState)));
+};
+
+/** `documents` / (`id-card`, `permission`) / `fee` / (`receipt`) / `photo`, numbered. */
+const counted = (top: boolean) => ({
+  ...list("c", [], top ? undefined : { under: { block: "name" } }),
+  config: {
+    ordered: true,
+    items: [
+      {
+        id: "documents",
+        content: "Documents",
+        items: [
+          { id: "id-card", content: "ID card" },
+          { id: "permission", content: "Permission" },
+        ],
+      },
+      { id: "fee", content: "Fee", items: [{ id: "receipt", content: "Receipt" }] },
+      { id: "photo", content: "Photo" },
+    ],
+  },
+});
+
+const countedIds = ["documents", "id-card", "permission", "fee", "receipt", "photo"];
+
+// A line after nested items is numbered on from the line above them, as the export writes it; nested lines count from
+// 1 under each line (#429)
+test.each([true, false])(
+  "a numbered list counts on past its nested lines, at the top of the page %s (#429)",
+  (top) => {
+    const indexes: unknown[] = [],
+      exported = saved([indexesOf(countedIds, indexes)], page([name, counted(top)]));
+
+    expect(indexes).toEqual([0, 0, 1, 1, 0, 2]);
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema)).toEqual([name, counted(top)]);
+  },
+);
+
+// Tab on `fee` nests it, and `receipt` with it, under `documents`: `photo`, untouched, counts on from `documents`
+test.each([true, false])(
+  "a line nested by Tab renumbers the lines below it, at the top of the page %s (#429)",
+  (top) => {
+    const indexes: unknown[] = [];
+
+    saved(
+      [() => $setDepth(item("fee"), $depth(item("fee")) + 1), indexesOf(countedIds, indexes)],
+      page([name, counted(top)]),
+    );
+
+    expect(indexes).toEqual([0, 0, 1, 2, 3, 1]);
+  },
+);
+
+// Counting on past nested lines stops at another list's line: `x` touches `a1` once m's introduction is removed
+test("a numbered list touching another's nested item is numbered from 1 (#362, #429)", () => {
+  const touching = page([
+    name,
+    {
+      ...list("l", ["a"]),
+      config: {
+        ordered: true,
+        items: [{ id: "a", content: "A", items: [{ id: "a1", content: "A1" }] }],
+      },
+    },
+    { ...list("m", ["x", "y"]), config: { ...list("m", ["x", "y"]).config, ordered: true } },
+  ]);
+
+  const indexes: unknown[] = [],
+    exported = saved(
+      [() => introduction("m").remove(), indexesOf(["a", "a1", "x", "y"], indexes)],
+      touching,
+    );
+
+  expect(indexes).toEqual([0, 0, 0, 1]);
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(elements(touching));
+});
+
 const underHintList =
   "A hint's block can't sit under a list in the hint. Move it out from under the list, or undo your change.";
 

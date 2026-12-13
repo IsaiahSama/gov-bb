@@ -74,7 +74,7 @@ function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
 
 export class BulletNode extends ElementNode {
   override $config() {
-    return this.config("bullet", { extends: ElementNode, $transform: $keepContextLineEmpty });
+    return this.config("bullet", { extends: ElementNode, $transform: $keepLine });
   }
   override createDOM() {
     return $listLineDOM("bullet", 0, $sourceNote(this));
@@ -98,25 +98,43 @@ export const listIndexState = createState("listIndex", {
   parse: (v) => (typeof v === "number" ? v : 0),
 });
 
+/**
+ * Numbers the touching list lines a line is among, as a change to any of them can move the count of the rest. A
+ * numbered line counts on from the last of its list at its depth, past lines nested under them, and from 1 under each
+ * line it sits under (#429). A line of another kind, or of another list, starts the count again (#362).
+ */
+function $numberLines(line: BulletNode | NumberNode) {
+  let first: LexicalNode = line;
+
+  for (let prev = first.getPreviousSibling(); $isListLine(prev); prev = first.getPreviousSibling())
+    first = prev;
+  // The last numbered line at each depth, and its list
+  const last: ({ index: number; owner: string | undefined } | undefined)[] = [];
+
+  for (let next: LexicalNode | null = first; $isListLine(next); next = next.getNextSibling()) {
+    const depth = $depth(next),
+      { owner } = $native(next),
+      above = last[depth];
+
+    // A line ends the counts nested under the line above it
+    last.length = depth;
+
+    if (!(next instanceof NumberNode)) continue;
+    const index = above && above.owner === owner ? above.index + 1 : 0;
+
+    $setState(next, listIndexState, () => index);
+    last[depth] = { index, owner };
+  }
+}
+
+const $keepLine = (line: BulletNode | NumberNode) => {
+  $keepContextLineEmpty(line);
+  $numberLines(line);
+};
+
 export class NumberNode extends ElementNode {
   override $config() {
-    return this.config("number", {
-      extends: ElementNode,
-      $transform: (node: NumberNode) => {
-        $keepContextLineEmpty(node);
-
-        let index = 0,
-          owner: string | undefined;
-
-        // A list's lines are numbered from 1: lines of another list touching them start again (#362)
-        for (const next of $listRun(node)) {
-          if (index && $native(next).owner !== owner) index = 0;
-          owner = $native(next).owner;
-          const at = index++;
-          $setState(next, listIndexState, () => at);
-        }
-      },
-    });
+    return this.config("number", { extends: ElementNode, $transform: $keepLine });
   }
   override createDOM() {
     return $listLineDOM("number", $getState(this, listIndexState), $sourceNote(this));

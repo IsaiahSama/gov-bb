@@ -175,14 +175,14 @@ test("numbered runs retain root ordering, depth boundaries and derived numbering
           text($createNumberNode(), "One"),
           text($createNumberNode(), "Two"),
           $setDepth(text($createNumberNode(), "Nested"), 1),
-          text($createNumberNode(), "New run"),
+          text($createNumberNode(), "Three"),
           text($createBulletNode(), "Bullet"),
         ),
     );
     editor.getEditorState().read(
       () => {
         const blocks = $getRoot().getChildren();
-        expect(blocks.map((node) => $getState(node, listIndexState))).toEqual([0, 1, 0, 0, 0]);
+        expect(blocks.map((node) => $getState(node, listIndexState))).toEqual([0, 1, 0, 2, 0]);
         expect($listRun(blocks[1]!).map((node) => node.getTextContent())).toEqual(["One", "Two"]);
         expect($listRun(blocks[2]!).map((node) => node.getTextContent())).toEqual(["Nested"]);
       },
