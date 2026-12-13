@@ -492,18 +492,25 @@ function $runsOn(above: LexicalNode, line: LexicalNode) {
  * hidden or neither, and every rule naming both or neither. Otherwise they stay apart, as before. A rule naming a
  * list or its items follows its lines. An empty introduction not right above its list's first line, or whose lines have
  * all gone (#360), goes, leaving its place under a question to the block below it; export refuses one with text parted
- * from its lines. One with text whose lines have all gone stays as a paragraph, with the list's id (#360). A context's
+ * from its lines. One with text whose lines an edit took away stays as a paragraph, with the list's id (#360). A context's
  * list keeps its introduction with its line gone, so export refuses the list by name (#271).
  */
 function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
   // The list each item is in now, by the list it was in
   const was = new Map<string, Map<string, string>>(),
     seen = new Set<string>(),
-    listed = new Set(
-      nodes.flatMap((node) =>
-        $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+    withLines = (blocks: LexicalNode[]) =>
+      new Set(
+        blocks.flatMap((node) =>
+          $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+        ),
       ),
-    ),
+    listed = withLines(nodes),
+    // The lists that had lines before this edit. An introduction parted from its lines is a new list that never had
+    // any, and export refuses it by name where it stands (#380)
+    hadLines = $getEditor()
+      .getEditorState()
+      .read(() => withLines($formBlocks())),
     named = nodes.flatMap((node) =>
       ($native(node).logic?.rules ?? []).flatMap((rule) =>
         rule.actions.flatMap((action) => (action.type === "setVisible" ? [action.targets] : [])),
@@ -528,11 +535,12 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
       // SAFETY: a list's config is the one the contract checked on import.
       fromContext = !!(content?.config as { items?: unknown } | undefined)?.items;
 
-    // An introduction with text whose lines have all gone is text now, with the list's id (#360)
+    // An introduction with text whose lines this edit took away is text now, with the list's id (#360)
     if (
       part === "list-content" &&
       content &&
       !listed.has(list) &&
+      hadLines.has(list) &&
       !fromContext &&
       node.getTextContent()
     ) {
