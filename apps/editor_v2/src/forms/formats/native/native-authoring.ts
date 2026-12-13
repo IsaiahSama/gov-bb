@@ -491,8 +491,9 @@ function $runsOn(above: LexicalNode, line: LexicalNode) {
  * from another list's lines, numbered on from them on the canvas, join that list if the two are shown alike: both
  * hidden or neither, and every rule naming both or neither. Otherwise they stay apart, as before. A rule naming a
  * list or its items follows its lines. An empty introduction not right above its list's first line, or whose lines have
- * all gone (#360), goes, leaving its place under a question to the block below it; export refuses one with text, and a
- * context's list left without its line (#271).
+ * all gone (#360), goes, leaving its place under a question to the block below it; export refuses one with text parted
+ * from its lines. One with text whose lines have all gone stays as a paragraph, with the list's id (#360). A context's
+ * list keeps its introduction with its line gone, so export refuses the list by name (#271).
  */
 function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
   // The list each item is in now, by the list it was in
@@ -526,6 +527,25 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
     const next = node.getNextSibling(),
       // SAFETY: a list's config is the one the contract checked on import.
       fromContext = !!(content?.config as { items?: unknown } | undefined)?.items;
+
+    // An introduction with text whose lines have all gone is text now, with the list's id (#360)
+    if (
+      part === "list-content" &&
+      content &&
+      !listed.has(list) &&
+      !fromContext &&
+      node.getTextContent()
+    ) {
+      const { config: _, ...rest } = content;
+
+      $setNative(node, {
+        content: { ...rest, kind: "paragraph" },
+        owner: undefined,
+        part: undefined,
+      });
+      run = undefined;
+      continue;
+    }
 
     if (
       part === "list-content" &&
