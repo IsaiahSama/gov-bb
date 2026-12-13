@@ -536,6 +536,23 @@ test("a callout's last further paragraph turned into a list leaves the callout, 
   );
 });
 
+test("a callout's last further paragraph turned into a list and back is held again, as a heading is (#291, #356)", () => {
+  const exported = turned([
+    (block) => $turnInto(block("c-2"), "bullet"),
+    (block) => $turnInto(block("c-1").getNextSibling()!, "paragraph"),
+  ]);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "c")).toMatchObject({
+    config: {
+      blocks: [
+        expect.objectContaining({ id: "c-1" }),
+        expect.objectContaining({ kind: "paragraph", content: "Third" }),
+      ],
+    },
+  });
+});
+
 test.each([
   ["c-1", "its further paragraph"],
   ["c", "the warning text"],
