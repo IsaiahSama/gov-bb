@@ -614,12 +614,9 @@ function validateSemantics(
           blockId,
         );
 
-      // A read of an id the form doesn't hold is a registry entry's external reference, typed on insertion (#200)
+      // What reads an id the form doesn't hold, a registry entry's external reference, is typed on insertion (#200)
       const external =
-        typeof condition.left === "object" &&
-        !("op" in condition.left) &&
-        !("context" in condition.left) &&
-        !entries.has("answer" in condition.left ? condition.left.answer : condition.left.value);
+        left === "unknown" && expressionDependencies(condition.left).some((id) => !entries.has(id));
 
       if (
         ["contains", "startsWith", "endsWith"].includes(condition.op) &&

@@ -22,6 +22,7 @@ import {
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { question, content, option, rule } from "../../src/forms/form-registry/builders";
 import { validateFormDefinition } from "../../src/forms/formats/native/schema";
+import type { Expression } from "../../src/forms/formats/native/schema/types";
 import { validateRegistryEntry } from "../../src/forms/form-registry/validation";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
@@ -358,6 +359,51 @@ test("an external question, option, value, list item and block register when dec
   );
 
   expect(prepareRegistryEntry(entry, govbbFormEditor).blocks).toHaveLength(2);
+});
+
+// The text check skips only what reads an external id, through an operation too (#200)
+const textComparison = (
+  left: Expression,
+  right: Expression = "x",
+  blocks: Parameters<typeof fragment>[0] = [],
+) =>
+  fragment(
+    [
+      ...blocks,
+      content({ id: "summary", kind: "paragraph", content: "Summary" }),
+      rule({
+        id: "logic",
+        rules: [
+          {
+            id: "text",
+            when: { op: "contains", left, right },
+            actions: [{ type: "setVisible", targets: ["summary"], value: true }],
+          },
+        ],
+      }),
+    ],
+    ["outside", "outside-value"],
+  );
+
+test("a text comparison over an operation on an external read registers (#200)", () => {
+  for (const read of [
+    { answer: "outside", scope: "form" },
+    { value: "outside-value", scope: "form" },
+  ] as const)
+    expect(
+      prepareRegistryEntry(textComparison({ op: "coalesce", args: [read, ""] }), govbbFormEditor)
+        .blocks,
+    ).toHaveLength(2);
+});
+
+test("a text comparison over a local number is refused (#200)", () => {
+  const entry = textComparison({ answer: "count" }, 5, [
+    question({ id: "count", key: "count", kind: "number", label: "Count" }),
+  ]);
+
+  expect(() => prepareRegistryEntry(entry, govbbFormEditor)).toThrow(
+    "Text comparisons require text operands",
+  );
 });
 
 test("a block placed under a declared external block passes registry validation (#200)", () => {
