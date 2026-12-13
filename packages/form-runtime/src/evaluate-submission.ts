@@ -12,6 +12,7 @@ import {
   type PlacedPage,
   evaluateLogic,
 } from "./evaluate-logic";
+import { withoutNoise } from "./evaluate-expression";
 import { Invalid, Missing, type Value } from "./parse-answer";
 import {
   type RichTextContext,
@@ -63,8 +64,8 @@ import { validateQuestion } from "./validate-question";
  *   `_calculated` (#181, ids.ts), worked out here from the answers as logic
  *   leaves them. The client's own `_calculated` is never read. A missing or
  *   invalid value is left out, a repeating page's list when no entry has
- *   one, and `_calculated` when nothing is left. Numbers aren't rounded
- *   (#156).
+ *   one, and `_calculated` when nothing is left. A number loses its float
+ *   noise (#156, withoutNoise) and is otherwise not rounded.
  * - route and review: computeRoute's and reviewItems' (#111). The route is
  *   the audit trail's record of the pages and questions that were active.
  *
@@ -236,7 +237,8 @@ export const evaluateSubmission = (
         result !== Missing &&
         result !== Invalid
       )
-        kept[v2.effectiveKey(value)] = result;
+        kept[v2.effectiveKey(value)] =
+          typeof result === "number" ? withoutNoise(result) : result;
     }
     return kept;
   };

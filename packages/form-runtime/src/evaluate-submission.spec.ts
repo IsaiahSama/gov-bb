@@ -858,6 +858,45 @@ describe("evaluateSubmission on a small form", () => {
     expect(judge({}, form).answers).toEqual({ "crew-key": [] });
   });
 
+  it("submits nis.json's `stronger` without float noise (#156)", () => {
+    const form = {
+      ...small({
+        steps: [page("income", [question("average", { kind: "number" })])],
+      }),
+      calculated: [
+        {
+          id: "stronger",
+          valueType: "number",
+          submit: true,
+          expression: {
+            op: "min",
+            args: [
+              { op: "multiply", args: [5360, 0.1725] },
+              {
+                op: "max",
+                args: [
+                  225,
+                  {
+                    op: "round",
+                    args: [
+                      { op: "multiply", args: [{ answer: "average" }, 0.15] },
+                    ],
+                    increment: 10,
+                    ties: "towardPositiveInfinity",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    } as Parameters<typeof evaluateSubmission>[0];
+    expect(judge({ income: { average: 10000 } }, form).answers).toEqual({
+      income: { average: 10000 },
+      _calculated: { stronger: 924.6 },
+    });
+  });
+
   it('judges a page and a question with the id "constructor" as any other', () => {
     const required = { required: { value: true, message: "Answer it" } };
     const form = small({

@@ -37,11 +37,12 @@ import { idSchema, keySchema } from "./ids";
  *
  * Expression ops. Numbers in, a number out, unless said otherwise.
  * - add, subtract, multiply, divide, min, max: two or more arguments, left to
- *   right. Dividing by zero is invalid. A result that isn't a whole number
- *   is kept to 12 significant digits, which strips float noise: 5360 ×
- *   0.1725 is 924.6, not 924.5999999999999, wherever it goes, so a submitted
- *   calculated value and toText never carry noise (#156). This sets no
- *   precision: use round for cents. Cents are exact below 10 billion.
+ *   right. Dividing by zero is invalid. Results are plain floats, so 5360 ×
+ *   0.1725 is 924.5999999999999, and conditions and validation bounds see
+ *   that number. Two outlets strip the noise, keeping a number that isn't
+ *   whole to 12 significant digits: toText, and a submitted calculated value.
+ *   Both give 924.6 (#156). This sets no precision: use round for cents.
+ *   Cents are exact below 10 billion.
  * - round: the nearest multiple of `increment`, halves rounding up.
  * - coalesce: the first argument, or the second when the first is missing.
  * - concat: two or more strings joined. toText: its argument as a string.
@@ -248,7 +249,8 @@ export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
  * value sits in a list of entries under its repeating page's key, as that
  * page's answers do (ids.ts). The API computes it itself
  * (`evaluateSubmission`) and never takes the browser's. A missing or invalid
- * value is left out, as an answer is, and a number isn't rounded (#156).
+ * value is left out, as an answer is. A number loses its float noise and is
+ * otherwise not rounded (#156).
  * Otherwise it only feeds logic and display.
  */
 export const calculatedSchema = z.strictObject({

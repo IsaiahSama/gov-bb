@@ -107,18 +107,23 @@ describe("arithmetic", () => {
     expect(op("multiply", 1e308, 10)).toBe(Invalid);
   });
 
-  it("strips float noise to 12 significant digits, without rounding (#156)", () => {
-    // nis.json's `stronger`: 5360 × 0.1725 is 924.5999999999999 in floats.
-    const stronger = { op: "multiply", args: [5360, 0.1725] };
-    expect(run(stronger)).toBe(924.6);
-    expect(run({ op: "toText", args: [stronger] })).toBe("924.6");
-    expect(op("divide", 0.3, 0.1)).toBe(3);
-    expect(op("add", 0.1, 0.2)).toBe(0.3);
-    // Clean values, whole numbers and cents up to BBD 10 billion are kept.
-    expect(op("divide", 2, 3)).toBe(0.666666666667);
-    expect(op("multiply", 1e15, 1)).toBe(1e15);
-    expect(op("add", 1234567890123456, 1)).toBe(1234567890123457);
-    expect(op("add", 9999999999.98, 0.01)).toBe(9999999999.99);
+  it("keeps chains exact: only toText and submission strip float noise (#156)", () => {
+    // nis.json's path to `pension-weekly-monthly`, insurable earnings capped
+    // at 5360: trimming each step would give 2143.99999999.
+    const weeklyInsurable = {
+      op: "divide",
+      args: [{ op: "multiply", args: [5360, 12] }, 52],
+    };
+    const pensionWeekly = { op: "multiply", args: [weeklyInsurable, 0.4] };
+    expect(
+      run({
+        op: "divide",
+        args: [{ op: "multiply", args: [pensionWeekly, 52] }, 12],
+      }),
+    ).toBe(2144);
+    expect(run({ op: "multiply", args: [5360, 0.1725] })).toBe(
+      924.5999999999999,
+    );
   });
 
   it.each(["add", "subtract", "multiply", "divide", "min", "max"])(
@@ -216,6 +221,23 @@ describe("text", () => {
     expect(op("toText", -2.5)).toBe("-2.5");
     expect(op("toText", true)).toBe("true");
     expect(op("toText", "x")).toBe("x");
+  });
+
+  it("toText strips float noise to 12 significant digits, without rounding (#156)", () => {
+    const toText = (arg: unknown) => op("toText", arg);
+    // nis.json's `stronger`: 5360 × 0.1725 is 924.5999999999999 in floats.
+    expect(toText({ op: "multiply", args: [5360, 0.1725] })).toBe("924.6");
+    expect(toText({ op: "divide", args: [0.3, 0.1] })).toBe("3");
+    expect(
+      toText({ op: "multiply", args: [{ op: "divide", args: [100, 3] }, 3] }),
+    ).toBe("100");
+    // Whole numbers, and cents up to BBD 10 billion, are kept.
+    expect(toText({ op: "divide", args: [2, 3] })).toBe("0.666666666667");
+    expect(toText(1234567890123457)).toBe("1234567890123457");
+    expect(toText(1e15)).toBe("1000000000000000");
+    expect(toText({ op: "add", args: [9999999999.98, 0.01] })).toBe(
+      "9999999999.99",
+    );
   });
 
   it("toText is Invalid for a list or a file", () => {

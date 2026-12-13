@@ -127,14 +127,15 @@ const ARITHMETIC = {
 const numbers = (args: Value[]): args is number[] =>
   args.every((arg) => typeof arg === "number");
 
-// 12 significant digits strip float noise (#156): 5360 × 0.1725 is
-// 924.5999999999999. Whole numbers are kept as they are.
-const finite = (result: number) =>
-  !Number.isFinite(result)
-    ? Invalid
-    : Number.isInteger(result)
-      ? result
-      : Number(result.toPrecision(12));
+const finite = (result: number) => (Number.isFinite(result) ? result : Invalid);
+
+/**
+ * A number at 12 significant digits, which strips float noise (#156): 5360 ×
+ * 0.1725 is 924.5999999999999. For toText and submitted calculated values
+ * only, so a chain of ops stays exact. Whole numbers are kept as they are.
+ */
+export const withoutNoise = (n: number) =>
+  Number.isInteger(n) ? n : Number(n.toPrecision(12));
 
 const resolvers = (
   id: string,
@@ -215,7 +216,8 @@ export const evaluateExpression = (
         ? args.join("")
         : Invalid;
     case "toText":
-      return typeof a === "object" ? Invalid : String(a);
+      if (typeof a === "object") return Invalid;
+      return String(typeof a === "number" ? withoutNoise(a) : a);
     case "year":
       return isDate(a) ? Number(a.slice(0, 4)) : Invalid;
     case "addMonths": {
