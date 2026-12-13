@@ -1,5 +1,10 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { serviceContractRecipeSchema, type v2 } from "@govtech-bb/form-types";
+import { convertRecipe } from "@govtech-bb/recipe-converter";
+import {
+  readRecipeFolder,
+  v2Pages,
+  type RecipeFile,
+} from "./__fixtures__/recipe-folder";
 
 // Every form ends on the standard declaration agreed on #2920 and recorded on
 // #2957. Before that, 45 recipes carried a long sentence that bundled consent
@@ -8,7 +13,10 @@ import * as path from "node:path";
 // for something extra keeps it in a SEPARATE element on the declaration step
 // (see request-an-environmental-health-officer), never inside this checkbox —
 // so the checkbox itself can be checked exactly.
-const RECIPES_DIR = path.resolve(__dirname, "recipes");
+//
+// A v2 definition (#97) is read as its pages with refs placed: the
+// declaration page is the one with the declaration role, and a question's id
+// is its field id.
 
 const STANDARD = {
   title: "Confirm and submit your application",
@@ -60,32 +68,92 @@ const NO_DECLARATION: Record<string, string> = {
 };
 
 type Element = { ref?: string; fieldId?: string; overrides?: Element } & {
-  options?: { label: string }[];
+  options?: { label?: string }[];
   validations?: { required?: { error?: string } };
 };
-type Step = { stepId: string; title: string; elements?: Element[] };
+type Step = {
+  stepId: string;
+  role?: v2.Page["role"];
+  title?: string;
+  elements?: Element[];
+};
+type Form = { formId: string; steps: Step[] };
 
-const recipes = fs
-  .readdirSync(RECIPES_DIR)
-  .filter((f) => f.endsWith(".json"))
-  .map(
-    (file) =>
-      JSON.parse(fs.readFileSync(path.join(RECIPES_DIR, file), "utf8")) as {
-        formId: string;
-        steps: Step[];
-      },
-  );
+// A v2 page is the declaration page by its role, a v1 step by its id.
+const isDeclaration = (step: Step) =>
+  step.role ? step.role === "declaration" : step.stepId === "declaration";
 
+const v1Form = ({ raw }: RecipeFile) => raw as Form;
+const v2Form = ({ formId, raw }: RecipeFile): Form => ({
+  formId,
+  steps: v2Pages(raw),
+});
+
+const folder = readRecipeFolder();
+const recipes = [...folder.v1.map(v1Form), ...folder.v2.map(v2Form)];
+
+const declarationStepsOf = (recipe: Form) =>
+  recipe.steps.filter(isDeclaration).map((step) => ({
+    formId: recipe.formId,
+    step,
+  }));
 const declarationSteps = recipes
   .filter(({ formId }) => !(formId in EXEMPT))
-  .flatMap((recipe) =>
-    recipe.steps
-      .filter((step) => step.stepId === "declaration")
-      .map((step) => ({ formId: recipe.formId, step })),
-  );
+  .flatMap(declarationStepsOf);
 
 const fieldsOf = (step: Step) =>
   (step.elements ?? []).map((el) => ({ el, field: el.overrides ?? el }));
+
+// Each check below asserts one rule on one form, so the cases at the end can
+// break each rule on a v1 recipe and a v2 definition.
+function hasOneDeclarationStep(recipe: Form) {
+  expect(recipe.steps.filter(isDeclaration).length).toBe(
+    recipe.formId in NO_DECLARATION ? 0 : 1,
+  );
+}
+
+const declarationConfirmedOffStep = (recipe: Form) =>
+  recipe.steps
+    .filter((step) => !isDeclaration(step))
+    .filter((step) =>
+      fieldsOf(step).some(
+        ({ field }) => field.fieldId === "declaration-confirmed",
+      ),
+    )
+    .map((step) => `${recipe.formId}/${step.stepId}`);
+
+function usesStandardWording(step: Step) {
+  const el = fieldsOf(step).find(
+    ({ field }) => field.fieldId === "declaration-confirmed",
+  )?.field;
+  expect(el).toBeDefined(); // fails for an empty step or a different fieldId
+  expect({
+    title: step.title,
+    option: el?.options?.map((o) => o.label),
+    error: el?.validations?.required?.error,
+  }).toEqual({
+    title: STANDARD.title,
+    option: [STANDARD.option],
+    error: STANDARD.error,
+  });
+}
+
+function holdsNothingElse(formId: string, step: Step) {
+  expect(
+    fieldsOf(step)
+      .map(({ field }) => field.fieldId)
+      .sort(),
+  ).toEqual(
+    ["declaration-confirmed", ...(ACKNOWLEDGEMENTS[formId] ?? [])].sort(),
+  );
+}
+
+function keepsAcknowledgement(step: Step | undefined, fieldId: string) {
+  const ack =
+    step && fieldsOf(step).find(({ field }) => field.fieldId === fieldId);
+  expect(ack?.el.ref).toBe("components/confirmation");
+  expect(ack?.field.validations?.required).toBeDefined();
+}
 
 describe("standard declaration wording (#2957)", () => {
   it("finds declarations to check", () => {
@@ -103,55 +171,25 @@ describe("standard declaration wording (#2957)", () => {
     recipes
       .filter(({ formId }) => !(formId in EXEMPT))
       .map((r) => [r.formId, r] as const),
-  )("%s has exactly one declaration step", (formId, recipe) => {
-    expect(
-      recipe.steps.filter((step) => step.stepId === "declaration").length,
-    ).toBe(formId in NO_DECLARATION ? 0 : 1);
+  )("%s has exactly one declaration step", (_formId, recipe) => {
+    hasOneDeclarationStep(recipe);
   });
 
   it("keeps declaration-confirmed on the declaration step", () => {
-    const offStep = recipes.flatMap((recipe) =>
-      recipe.steps
-        .filter((step) => step.stepId !== "declaration")
-        .filter((step) =>
-          fieldsOf(step).some(
-            ({ field }) => field.fieldId === "declaration-confirmed",
-          ),
-        )
-        .map((step) => `${recipe.formId}/${step.stepId}`),
-    );
-    expect(offStep).toEqual([]);
+    expect(recipes.flatMap(declarationConfirmedOffStep)).toEqual([]);
   });
 
   it.each(declarationSteps.map((d) => [d.formId, d] as const))(
     "%s uses the standard heading, checkbox and error",
     (_formId, { step }) => {
-      const el = fieldsOf(step).find(
-        ({ field }) => field.fieldId === "declaration-confirmed",
-      )?.field;
-      expect(el).toBeDefined(); // fails for an empty step or a different fieldId
-      expect({
-        title: step.title,
-        option: el?.options?.map((o) => o.label),
-        error: el?.validations?.required?.error,
-      }).toEqual({
-        title: STANDARD.title,
-        option: [STANDARD.option],
-        error: STANDARD.error,
-      });
+      usesStandardWording(step);
     },
   );
 
   it.each(declarationSteps.map((d) => [d.formId, d] as const))(
     "%s has nothing else on the declaration step unless listed",
     (formId, { step }) => {
-      expect(
-        fieldsOf(step)
-          .map(({ field }) => field.fieldId)
-          .sort(),
-      ).toEqual(
-        ["declaration-confirmed", ...(ACKNOWLEDGEMENTS[formId] ?? [])].sort(),
-      );
+      holdsNothingElse(formId, step);
     },
   );
 
@@ -162,11 +200,112 @@ describe("standard declaration wording (#2957)", () => {
   )(
     "%s keeps its %s acknowledgement on the declaration step",
     (formId, fieldId) => {
-      const step = declarationSteps.find((d) => d.formId === formId)?.step;
-      const ack =
-        step && fieldsOf(step).find(({ field }) => field.fieldId === fieldId);
-      expect(ack?.el.ref).toBe("components/confirmation");
-      expect(ack?.field.validations?.required).toBeDefined();
+      keepsAcknowledgement(
+        declarationSteps.find((d) => d.formId === formId)?.step,
+        fieldId,
+      );
     },
   );
+});
+
+// Each rule fails when broken, on a real recipe and on its v2 definition from
+// the recipe converter (#31): no recipe file is v2 yet.
+describe("each rule fails when broken, on a v1 recipe and a v2 definition", () => {
+  const FIXTURE = "apply-for-food-business-licence";
+  const v1Fixture = folder.v1.find(({ formId }) => formId === FIXTURE)!;
+  const v2Fixture = {
+    ...v1Fixture,
+    raw: convertRecipe(serviceContractRecipeSchema.parse(v1Fixture.raw))
+      .definition,
+  };
+  const declarationOf = (recipe: Form) => recipe.steps.find(isDeclaration);
+
+  type V1 = { steps: (Step & { elements: Element[] })[] };
+  type Change<T> = (raw: T) => void;
+  const cases: {
+    rule: string;
+    check: (recipe: Form) => void;
+    v1: Change<V1>;
+    v2: Change<v2.FormDefinition>;
+  }[] = [
+    {
+      rule: "exactly one declaration step",
+      check: hasOneDeclarationStep,
+      v1: (r) => {
+        r.steps = r.steps.filter((s) => s.stepId !== "declaration");
+      },
+      v2: (d) => {
+        d.steps = d.steps.filter((p) => p.role !== "declaration");
+      },
+    },
+    {
+      rule: "declaration-confirmed on the declaration step",
+      check: (recipe) =>
+        expect(declarationConfirmedOffStep(recipe)).toEqual([]),
+      v1: (r) => {
+        const [declaration] = r.steps.filter((s) => s.stepId === "declaration");
+        r.steps[0].elements.push(declaration.elements.shift()!);
+      },
+      v2: (d) => {
+        const declaration = d.steps.find((p) => p.role === "declaration")!;
+        (d.steps[0].elements as v2.Element[]).push(
+          declaration.elements.shift()!,
+        );
+      },
+    },
+    {
+      rule: "the standard heading, checkbox and error",
+      check: (recipe) => usesStandardWording(declarationOf(recipe)!),
+      v1: (r) => {
+        r.steps.find((s) => s.stepId === "declaration")!.title = "Declaration";
+      },
+      v2: (d) => {
+        d.steps.find((p) => p.role === "declaration")!.title = "Declaration";
+      },
+    },
+    {
+      rule: "nothing else on the declaration step",
+      check: (recipe) =>
+        holdsNothingElse(recipe.formId, declarationOf(recipe)!),
+      v1: (r) =>
+        r.steps
+          .find((s) => s.stepId === "declaration")!
+          .elements.push({
+            ref: "components/confirmation",
+            overrides: { fieldId: "terms-confirmed" },
+          }),
+      v2: (d) =>
+        d.steps
+          .find((p) => p.role === "declaration")!
+          .elements.push({
+            type: "question",
+            ref: "components/confirmation",
+            id: "terms-confirmed",
+          }),
+    },
+    {
+      rule: "the listed acknowledgement",
+      check: (recipe) =>
+        keepsAcknowledgement(declarationOf(recipe), "authority-confirmed"),
+      v1: (r) => {
+        r.steps.find((s) => s.stepId === "declaration")!.elements.pop();
+      },
+      v2: (d) => {
+        d.steps.find((p) => p.role === "declaration")!.elements.pop();
+      },
+    },
+  ];
+
+  const broken = <T>(fixture: RecipeFile, change: Change<T>) => {
+    const raw = structuredClone(fixture.raw) as T;
+    change(raw);
+    return { ...fixture, raw };
+  };
+
+  it.each(cases)("$rule", ({ check, v1, v2: change }) => {
+    check(v1Form(v1Fixture));
+    check(v2Form(v2Fixture));
+    expect(() => check(v1Form(broken(v1Fixture, v1)))).toThrow();
+    expect(() => check(v2Form(broken(v2Fixture, change)))).toThrow();
+  });
 });
