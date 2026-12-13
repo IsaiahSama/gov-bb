@@ -67,13 +67,15 @@ const FORMS = formsNamed(process.env.PARITY_FORMS);
  * A difference in a 422 body that is accepted, and why. At one place, the
  * messages only one side gives must each match that side's pattern; a side
  * with no pattern may give none. `omitted`: only where the answers leave
- * the page out.
+ * the page out. `when`: only where it holds for the answer there and the
+ * entry (or page) holding it.
  */
 interface Accepted {
   why: string;
   v1Only?: RegExp;
   v2Only?: RegExp;
   omitted?: true;
+  when?: (value: unknown, entry: Entry) => boolean;
 }
 
 const MIN_OF_OMITTED_REPEAT: Accepted = {
@@ -87,13 +89,16 @@ const NOT_EQUAL_OMITTED: Accepted = {
   omitted: true,
 };
 const NOT_A_YEAR: Accepted = {
-  why: "a number that can't be a year, such as 0 or 2: v1 adds maxYear's 'cannot be in the future', which v2 drops, and v1 takes a 2-digit year, such as 18, which v2 refuses as not in full (validation.ts note 2; owner decisions on #116 and #309, pinned by #116's parity suite)",
+  why: "an answer that isn't 4 digits: v1 adds maxYear's 'cannot be in the future' to a number that can't be a year, such as 0 or 2, which v2 drops (validation.ts note 2, owner decision on #309). And v1 takes a 2-digit year, such as 18, which v2 refuses as not in full: pinned by #116's parity suite (packages/form-runtime/src/parity/parity.spec.ts:532), awaiting the owner's decision",
   v1Only: / cannot be in the future$/,
   v2Only: / in full, for example 2015$/,
+  when: (value) => !/^\d{4}$/.test(String(value)),
 };
 const BLANK_START_YEAR: Accepted = {
   why: "a rule bounded by an answer left blank: v1 compares the blank as 0 and fails; v2 skips the rule. The start year is required, so its own message refuses the entry either way (validation.ts note 3, pinned by #116's parity suite)",
   v1Only: /^End Year must be later than Start Year$/,
+  when: (_value, entry) =>
+    [undefined, ""].includes(entry["education-start-year"] as string),
 };
 
 /**
@@ -279,6 +284,8 @@ const NUMBERS = [
   "2010",
   "2015",
   "2020",
+  "2030",
+  "1985",
   "1.0",
   "01",
 ];
@@ -296,8 +303,12 @@ const PNG = {
 };
 const FILES = [[PDF], [PNG], [PDF, PNG], [PNG, PNG]];
 
-/** Draws seeded by the form, so another form or PARITY_FORMS moves none. */
-function drawsFor(formId: string) {
+/**
+ * Draws seeded by the form, so another form or PARITY_FORMS moves none.
+ * `v1Options`: `${stepId}.${fieldId}` → the recipe's option values, drawn as
+ * well as the conversion's so an option it drops is caught.
+ */
+function drawsFor(formId: string, v1Options: Map<string, string[]>) {
   let seed = [...formId].reduce(
     (hash, char) => (hash * 31 + char.charCodeAt(0)) % 2_147_483_648,
     407,
@@ -309,12 +320,18 @@ function drawsFor(formId: string) {
   const pick = <T>(values: readonly T[]): T =>
     values[Math.floor(random() * values.length)] as T;
 
+  const fromV1 = new Map<v2.Question, string[]>();
   /** The answers a citizen can give `q`, none blank. */
   const options = (q: v2.Question): unknown[] => {
     const one = (): unknown[] => {
       switch (q.kind) {
         case "choice": {
-          const values = q.options.map(({ value }) => value);
+          const values = [
+            ...new Set([
+              ...q.options.map(({ value }) => value),
+              ...(fromV1.get(q) ?? []),
+            ]),
+          ];
           return q.config.selection === "single"
             ? values
             : [...values.map((value) => [value]), values];
@@ -437,6 +454,8 @@ function drawsFor(formId: string) {
   return function* answerSets(
     definition: PlacedForm,
   ): Generator<[string, Answers]> {
+    for (const [key, q] of questionsByKey(definition))
+      fromV1.set(q, v1Options.get(key) ?? []);
     yield ["{}", {}];
     const whole = repaired(definition);
     for (const key of Object.keys(whole)) {
@@ -687,12 +706,17 @@ describe("each recipe against its v2 conversion", () => {
       ) => {
         const page = at.split(/[.#]/)[0]!;
         const question = at.replace(/#\d+/, "");
+        const [, n, id] = at.match(/^[^.#]+(?:#(\d+))?(?:\.(.+))?$/)!;
+        const held = answers[page];
+        const entry = ((n === undefined ? held : (held as Entry[])[+n]) ??
+          {}) as Entry;
         for (const key of [`${formId} ${question}`, `${formId} ${page}`])
           for (const [i, row] of (ACCEPTED_DIFFERENCES[key] ?? []).entries()) {
             const only = (these: string[], those: string[], allowed?: RegExp) =>
               beyond(these, those).every((m) => allowed?.test(m) ?? false);
             if (
               (!row.omitted || !(page in answers)) &&
+              (row.when?.(id && entry[id], entry) ?? true) &&
               only(fromV1, fromV2, row.v1Only) &&
               only(fromV2, fromV1, row.v2Only)
             ) {
@@ -711,7 +735,27 @@ describe("each recipe against its v2 conversion", () => {
             formId,
             bypassVisibility: true,
           }))!;
-          for (const [label, answers] of drawsFor(formId)(definition)) {
+          const recipe = await v1.forms.findByFormId({
+            formId,
+            bypassVisibility: true,
+          });
+          const v1Options = new Map(
+            recipe.steps.flatMap((step) =>
+              step.elements.map((e) => [
+                `${step.stepId}.${e.fieldId}`,
+                [
+                  ...(e.options ?? []),
+                  ...("groups" in e ? (e.groups ?? []) : []).flatMap(
+                    (g) => g.options,
+                  ),
+                ].map(({ value }) => value),
+              ]),
+            ),
+          );
+          for (const [label, answers] of drawsFor(
+            formId,
+            v1Options,
+          )(definition)) {
             const fromV1 = await verdictOf(
               pipeline.v1,
               formId,
