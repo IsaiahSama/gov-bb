@@ -136,6 +136,35 @@ export function introParted<T>(nodes: readonly T[], node: T, native: (node: T) =
 }
 
 /**
+ * Why export refuses a block right under a list's nested item (#392). Layout names only the list, and a block under a
+ * list sits a level under its first line, as under any block, so it would reload a level out. The block menu asks too,
+ * so it says the same.
+ */
+export function underNestedItem<T>(
+  nodes: readonly T[],
+  node: T,
+  native: (node: T) => NativeNodeData,
+  depthOf: (node: T) => number,
+) {
+  const depth = depthOf(node);
+
+  // A hint's line is written in its question's hint, not placed by layout
+  if (!depth || native(node).hintOwner || native(node).part === "hint") return;
+
+  const host = nodes.slice(0, nodes.indexOf(node)).findLast((n) => depthOf(n) < depth);
+
+  if (!host) return;
+
+  const list = native(host).content;
+
+  if (list?.kind !== "list" || native(host).hintOwner || native(node).content?.id === list.id)
+    return;
+
+  if (depthOf(host) > depthOf(nodes.find((n) => native(n).content?.id === list.id)!))
+    return "A block can't sit under a list's nested item. Move it out a level, under the list.";
+}
+
+/**
  * The blocks each details or callout holds, by its id, and those it can't hold where they are, by its kind: between two
  * held ones (#273), or at the end of a hint's, which can't place them under it (#350). Export and the block menu both
  * ask, so they say the same of a content block. A stray label between two held ones is refused as a label, which the
@@ -724,7 +753,11 @@ export function nativeBlocksToSerialized(
 
     if (!host || !own.length) continue;
 
-    const shift = Number(host.$?.depth ?? 0) + 1 - Number(own[0]?.$?.depth ?? 0),
+    // A block under a list sits a level under its first line, as under any block: its nested items are deeper (#392)
+    const list = rawNative(host).content?.kind === "list" && rawNative(host).content!.id,
+      head = (list && nodes.find((node) => rawNative(node).content?.id === list)) || host;
+
+    const shift = Number(head.$?.depth ?? 0) + 1 - Number(own[0]?.$?.depth ?? 0),
       // A choice's last option shows what sits under the question itself, after that option's own blocks (#296)
       itself = "block" in under && rawNative(host).option ? under.block : undefined;
 
@@ -737,7 +770,7 @@ export function nativeBlocksToSerialized(
 
     let at = nodes.indexOf(host) + 1;
 
-    const depth = Number(host.$?.depth ?? 0),
+    const depth = Number(head.$?.depth ?? 0),
       // An option's own block comes before those under its question itself
       before = (node: NativeRawNode) =>
         !itself &&
@@ -923,6 +956,9 @@ export function serializedToNativeForm(
     delete result.layout;
 
     if (!depth) return;
+    const nested = underNestedItem(nodes, node, rawNative, (n) => Number(n.$?.depth ?? 0));
+
+    if (nested) fail(nested, result.id);
     const at = nodes.indexOf(node);
 
     for (let index = at - 1; index >= 0; index--) {

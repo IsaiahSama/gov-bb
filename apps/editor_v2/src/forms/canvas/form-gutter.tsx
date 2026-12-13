@@ -115,6 +115,7 @@ import {
   misplacedReason,
   askedOnPage,
   strayLabel,
+  underNestedItem,
 } from "../formats/native/native-bindings";
 import { $hasConditionalLogic, $installedField } from "./field-context";
 
@@ -727,7 +728,7 @@ export function $describe(key: NodeKey) {
             : (kindIcon(kind) ?? <TextAlignLeft />),
         }
       : undefined,
-    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389)
+    // Why export won't save this block, in its words (#368, #376, #380, #362, #350, #390, #389, #392)
     problem:
       $native(node).content?.kind === "question-label"
         ? strayLabel
@@ -740,6 +741,7 @@ export function $describe(key: NodeKey) {
             heldBlocks($getRoot().getChildren(), $native, $depth).misplaced.get(node),
             $native(node),
           ) ??
+          underNestedItem($getRoot().getChildren(), node, $native, $depth) ??
           // Export refuses a held block before it writes the list it introduces
           introParted($getRoot().getChildren(), node, $native) ??
           hintNamed($getRoot().getChildren(), node, $native)),

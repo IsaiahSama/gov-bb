@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { $getRoot, $getState, type ElementNode, type RangeSelection } from "lexical";
+import {
+  $createTextNode,
+  $getRoot,
+  $getState,
+  type ElementNode,
+  type RangeSelection,
+} from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormCodec, govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -9,7 +15,8 @@ import type { VisibilityTarget } from "../../src/forms/formats/native/schema/typ
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $turnInto } from "../../src/forms/canvas/form-nodes";
 import { listIndexState } from "../../src/forms/content/list-nodes";
-import { $setDepth } from "../../src/forms/canvas/block-state";
+import { $depth, $setDepth } from "../../src/forms/canvas/block-state";
+import { $describe } from "../../src/forms/canvas/form-gutter";
 import { $enterList, $exitList } from "../../src/forms/content/lists";
 import { nativeDefinition } from "../helpers/native-definition";
 
@@ -776,3 +783,159 @@ test("a list a rule keeps apart stays apart when the list above it is split (#36
   ).toEqual(["l", "l-2", "m"]);
   expect(exported.schema!.logic).toEqual(hide(["l", "l-2"]));
 });
+
+/*
+ * A block under a list sits a level under its first line, as under any block, so one below a nested item, a level
+ * out from it, saves where the canvas shows it (#392). One a level under the nested item can't be written: layout
+ * names only the list.
+ */
+const nested = (ordered: boolean, top: boolean) => ({
+  ...list("n", ["na"], top ? undefined : { under: { block: "name" } }),
+  config: {
+    ordered,
+    items: [
+      {
+        id: "na",
+        content: "NA",
+        items: [
+          { id: "na-1", content: "NA1" },
+          { id: "na-2", content: "NA2" },
+        ],
+      },
+    ],
+  },
+});
+
+const typed = () =>
+  $getRoot()
+    .getChildren()
+    .find((node) => node.getTextContent() === "Typed")!;
+
+/** Enter at the end of the nested item, then Enter on the empty line it makes, then typing. */
+const enterTwice = [
+  () => {
+    // SAFETY: a list line is an element, and selectEnd makes a range selection.
+    (item("na-2") as ElementNode).selectEnd().insertParagraph();
+  },
+  () => {
+    // SAFETY: the line Enter made is a list line, an element.
+    const line = below("na-2") as ElementNode;
+
+    // SAFETY: selectStart makes a range selection.
+    $enterList(line, line.selectStart() as RangeSelection, true);
+  },
+  // SAFETY: the line left by Enter is a paragraph, an element.
+  () => (below("na-2") as ElementNode).append($createTextNode("Typed")),
+];
+
+/** Saves after the changes, with the typed line's depth, id and menu problem, then reloads the save and saves again. */
+function placed(changes: (() => void)[], definition: AnyFormDefinition) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state);
+
+  for (const change of changes) editor.update(change, { discrete: true });
+
+  const line = editor.getEditorState().read(
+    () => ({
+      depth: $depth(typed()),
+      id: $native(typed()).content!.id,
+      problem: $describe(typed().getKey())!.menu.problem,
+    }),
+    { editor },
+  );
+
+  const exported = lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor);
+
+  editor.dispose();
+
+  if (!exported.schema) return { line, exported };
+  const again = formSchemaToLexical(exported.schema, govbbFormEditor);
+
+  if (again.status !== "ready") throw Error(JSON.stringify(again.diagnostics));
+  const reloaded = createHeadlessEditor(govbbFormEditor, again.state);
+  const depth = reloaded.getEditorState().read(() => $depth(typed()), { editor: reloaded });
+
+  try {
+    return {
+      line,
+      exported,
+      reloaded: {
+        depth,
+        ...lexicalToFormSchema(reloaded.getEditorState(), govbbFormEditor, reloaded),
+      },
+    };
+  } finally {
+    reloaded.dispose();
+  }
+}
+
+const ways: [string, (() => void)[]][] = [
+  ["Enter twice at the end of the nested item", enterTwice],
+  [
+    "the last nested item turned into a paragraph",
+    [
+      () => $turnInto(item("na-2"), "paragraph"),
+      // SAFETY: the turned line is a paragraph, an element.
+      () => (below("na-1") as ElementNode).clear().append($createTextNode("Typed")),
+    ],
+  ],
+  [
+    "Shift+Tab on a line under the nested item",
+    [
+      ...enterTwice,
+      () => $setDepth(typed(), $depth(typed()) + 1),
+      () => $setDepth(typed(), $depth(typed()) - 1),
+    ],
+  ],
+];
+
+const lists = [false, true].flatMap((ordered) =>
+  [true, false].map(
+    (top) => [ordered ? "numbered" : "bulleted", top ? 1 : 2, ordered, top] as const,
+  ),
+);
+
+// At the top of the page its nested items are a level in; under a question, two
+test.each(ways.flatMap(([way, changes]) => lists.map((l) => [way, ...l, changes] as const)))(
+  "a line made by %s in a %s list nested %i deep saves and reloads where the canvas shows it (#392)",
+  (_, _kind, deep, ordered, top, changes) => {
+    const { line, exported, reloaded } = placed(changes, page([name, nested(ordered, top)]));
+
+    expect(line).toEqual({ depth: deep, id: expect.any(String), problem: undefined });
+    expect(exported.diagnostics).toEqual([]);
+    expect(elements(exported.schema).slice(1)).toEqual([
+      // Turn into took the second nested item
+      { ...nested(ordered, top), config: expect.objectContaining({ ordered }) },
+      {
+        id: line.id,
+        type: "content",
+        kind: "paragraph",
+        content: "Typed",
+        layout: { under: { block: "n" } },
+      },
+    ]);
+    // Reloaded where it was, and saved the same again
+    expect(reloaded!.depth).toBe(deep);
+    expect(reloaded!.diagnostics).toEqual([]);
+    expect(reloaded!.schema).toEqual(exported.schema);
+  },
+);
+
+// Tab puts the line under the nested item, which layout can't name: refused at the line, and its menu says so
+test.each(lists)(
+  "a line under a %s list's nested item, %i deep, is refused by name (#392)",
+  (_, deep, ordered, top) => {
+    const message =
+      "A block can't sit under a list's nested item. Move it out a level, under the list.";
+
+    const { line, exported } = placed(
+      [...enterTwice, () => $setDepth(typed(), $depth(typed()) + 1)],
+      page([name, nested(ordered, top)]),
+    );
+
+    expect(line).toEqual({ depth: deep + 1, id: expect.any(String), problem: message });
+    expect(exported.diagnostics).toEqual([expect.objectContaining({ blockId: line.id, message })]);
+  },
+);
