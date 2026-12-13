@@ -461,11 +461,7 @@ export function $blockGroup(block: LexicalNode): LexicalNode[] {
     for (; next && $isInner(next, $depth(title)); next = $nextBlock(next)) text.push(next);
 
     if (!next || !$isInput(next) || $depth(next) !== $depth(title)) return group;
-    const owners = [$native(title).owner, $native(next).owner];
-
-    // A block of another question's hint, moved in, splits the question, from either end (#341)
-    if (text.some((n) => !$isText(n, $depth(title)) && !owners.includes($native(n).hintOwner)))
-      return input ? $run(input) : group;
+    // A block of another question's hint, moved in, is this question's: authoring rebinds it (#349)
     group.push(...text);
     input = next;
   }

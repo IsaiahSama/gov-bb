@@ -1,18 +1,24 @@
 import { describe, expect, test } from "vitest";
 import {
+  $createNodeSelection,
   $createTextNode,
+  $getEditor,
   $getRoot,
   $getSelection,
   $isRangeSelection,
   type LexicalNode,
 } from "lexical";
+import {
+  $generateJSONFromSelectedNodes,
+  $generateNodesFromSerializedNodes,
+} from "@lexical/clipboard";
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
-import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
+import type { AnyFormDefinition, ContentBase } from "../../src/forms/formats/native/schema";
 import { $native, $setNative } from "../../src/forms/formats/native/native-state";
 import {
   $blockGroup,
@@ -22,7 +28,11 @@ import {
   $turnInto,
 } from "../../src/forms/canvas/form-nodes";
 import { $describe } from "../../src/forms/canvas/form-gutter";
-import { $removeBlocks } from "../../src/forms/canvas/structure/structure-blocks";
+import {
+  $blockZone,
+  $dropBlocks,
+  $moveBlocks,
+} from "../../src/forms/canvas/structure/structure-blocks";
 import { $createDrawnInput } from "../../src/forms/canvas/field-nodes";
 import { nativeDefinition } from "../helpers/native-definition";
 
@@ -972,16 +982,17 @@ test("a line typed after a list put right after a label stays out of the hint (#
   expect(elements(exported.schema)).toContainEqual(typed);
 });
 
-// Only a question's own hint blocks are its hint: one of another question's, moved in, isn't deleted with it (#341)
-test("deleting a question leaves another question's hint item moved into its hint (#341)", () => {
-  const exported = turned(
-    [() => item("b").insertAfter(item("a2")), () => $removeBlocks([label("second")])],
-    neighbours(),
-  );
+// A hint's list item moved into another question's hint is that question's, but its list stays in the first hint:
+// refused by name, not saved in the first hint (#349)
+test("a hint's list item moved into another question's hint list is refused by name (#349)", () => {
+  const exported = turned(() => item("b").insertAfter(item("a2")), neighbours());
 
-  expect(element(exported.schema, "first")).toMatchObject({
-    hint: [{ id: "f-l", config: { items: [{ id: "a" }, { id: "a2" }] } }],
-  });
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "f-l",
+      message: "This list has moved out of its question's hint. Undo your change.",
+    }),
+  ]);
 });
 
 const input = (id: string) =>
@@ -1032,21 +1043,22 @@ test("a question whose input is replaced is one question from either end, and sa
   );
 });
 
-// Authoring gives the label the input's question, so the hint is another question's, and both ends split (#341)
-test("a label and its hint, then another question's input, split the same from either end (#341)", () => {
-  const {
-    label: first,
-    input: answer,
-    fromLabel,
-    fromInput,
-  } = bothEnds([
+// Authoring gives the label the input's question, and the hint with it: one question from either end, saved whole (#349)
+test("a label and its hint, then another question's input, are one question, saved with the hint (#349)", () => {
+  const { exported, fromLabel, fromInput } = bothEnds([
     () => $hintBlocks(label("second"))!.forEach((block) => block.remove()),
     () => label("second").remove(),
     () => input("first").remove(),
   ]);
 
-  expect(fromLabel).toEqual([first]);
-  expect(fromInput).toEqual([answer]);
+  expect(fromLabel).toHaveLength(5);
+  expect(fromInput).toEqual(fromLabel);
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "first")).toBeUndefined();
+  expect(element(exported.schema, "second")).toMatchObject({
+    label: "First",
+    hint: [list("f-l", ["a", "a2"])],
+  });
 });
 
 // A new label isn't bound yet: the hint is still its input's question's, so the question stays whole (#341)
@@ -1173,6 +1185,108 @@ test("a paragraph turned into a question label, then given an answer, takes a ne
     expect.objectContaining({
       code: "unknown-reference",
       path: ["logic", 0, "actions", 0, "targets", 0],
+    }),
+  ]);
+});
+
+// A hint block moved into another question's hint is that question's hint; moved out of any hint, it's refused by
+// name. Never saved silently in its old question's hint (#349)
+const paragraph: ContentBase = { id: "f-p", type: "content", kind: "paragraph", content: "Moved" };
+
+const callout: ContentBase = { ...paragraph, kind: "callout", config: { tone: "warning" } };
+
+const movable = (hint: ContentBase) => () => {
+  const definition = neighbours();
+
+  Object.assign(element(definition, "first")!, { hint: [hint] });
+
+  return definition;
+};
+
+const moved = () => content("f-p");
+
+/** Cut a block and paste it after another: the same block, with what it's bound to, lands there. */
+const cutPaste =
+  (after: () => LexicalNode): Change =>
+  () => {
+    const selection = $createNodeSelection();
+
+    selection.add(moved().getKey());
+    const { nodes } = $generateJSONFromSelectedNodes($getEditor(), selection);
+
+    moved().remove();
+    after().insertAfter($generateNodesFromSerializedNodes(nodes)[0]!);
+  };
+
+// Down past the first question's input, then past the second question's label
+const keyedIn: Change[] = [() => $moveBlocks([moved()], true), () => $moveBlocks([moved()], true)];
+
+// A drag takes only a paragraph into another question: the canvas refuses a callout there
+test.each<[string, ContentBase, Change[]]>([
+  ["a paragraph", paragraph, [() => $dropBlocks(moved(), $blockZone(label("second")))]],
+  ["a paragraph", paragraph, keyedIn],
+  ["a paragraph", paragraph, [cutPaste(() => label("second"))]],
+  ["a callout", callout, keyedIn],
+  ["a callout", callout, [cutPaste(() => label("second"))]],
+])("%s moved into another question's hint is that question's hint (#349)", (_, hint, changes) => {
+  const definition = movable(hint);
+  const exported = turned(changes, definition());
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema)).toEqual(
+    elements(definition()).map((e) =>
+      e.id === "first"
+        ? { ...e, hint: undefined }
+        : e.id === "second"
+          ? { ...e, hint: [hint, list("s-l", ["b"])] }
+          : e,
+    ),
+  );
+});
+
+test.each<[string, ContentBase, string, Change[]]>([
+  ["a paragraph", paragraph, "block", [() => $dropBlocks(moved(), $blockZone(content("after")))]],
+  // Up past its question's label
+  ["a paragraph", paragraph, "block", [() => $moveBlocks([moved()], false)]],
+  ["a paragraph", paragraph, "block", [cutPaste(() => content("after"))]],
+  ["a callout", callout, "inset or warning text", [() => $moveBlocks([moved()], false)]],
+  ["a callout", callout, "inset or warning text", [cutPaste(() => content("after"))]],
+])("%s moved out into the form's text is refused by name (#349)", (_, hint, name, changes) => {
+  const exported = turned(changes, movable(hint)());
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "f-p",
+      message: `This ${name} has moved out of its question's hint. Undo your change.`,
+    }),
+  ]);
+});
+
+// A question takes a new id when its input is replaced and its id isn't its label's: its hint goes with it (#349)
+test.each<[string, unknown]>([
+  ["blocks", calloutHint()],
+  ["text", "We reply"],
+])("a question whose id changes keeps its hint of %s (#349)", (_, hint) => {
+  const definition = form();
+
+  Object.assign(element(definition, "email")!, { label: "Your email", hint });
+  const exported = turned(() => input("email").replace($createDrawnInput("text")), definition);
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).at(-1)).toMatchObject({
+    id: "your-email",
+    label: "Your email",
+    hint,
+  });
+});
+
+test("a hint whose question's answer is deleted is refused by name, not dropped (#349)", () => {
+  const exported = turned(() => input("first").remove(), neighbours());
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({
+      blockId: "f-l",
+      message: "This list is the hint of a question whose answer was deleted. Undo your change.",
     }),
   ]);
 });
