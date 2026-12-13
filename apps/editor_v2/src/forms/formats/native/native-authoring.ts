@@ -490,19 +490,27 @@ function $runsOn(above: LexicalNode, line: LexicalNode) {
  * the run above them, as Turn into or Enter leaves them, are a list of their own with a new id. Lines that run on
  * from another list's lines, numbered on from them on the canvas, join that list if the two are shown alike: both
  * hidden or neither, and every rule naming both or neither. Otherwise they stay apart, as before. A rule naming a
- * list or its items follows its lines. An empty introduction not right above its list's first line goes, leaving its
- * place under a question to the block below it; export refuses one with text. One whose lines have all gone is left for export, as
- * before (#360).
+ * list or its items follows its lines. An empty introduction not right above its list's first line, or whose lines have
+ * all gone (#360), goes, leaving its place under a question to the block below it; export refuses one with text parted
+ * from its lines. One with text whose lines an edit took away stays as a paragraph, with the list's id (#360). A context's
+ * list keeps its introduction with its line gone, so export refuses the list by name (#271).
  */
 function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
   // The list each item is in now, by the list it was in
   const was = new Map<string, Map<string, string>>(),
     seen = new Set<string>(),
-    listed = new Set(
-      nodes.flatMap((node) =>
-        $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+    withLines = (blocks: LexicalNode[]) =>
+      new Set(
+        blocks.flatMap((node) =>
+          $native(node).part === "list-item" ? ($native(node).owner ?? []) : [],
+        ),
       ),
-    ),
+    listed = withLines(nodes),
+    // The lists that had lines before this edit. An introduction parted from its lines is a new list that never had
+    // any, and export refuses it by name where it stands (#380)
+    hadLines = $getEditor()
+      .getEditorState()
+      .read(() => withLines($formBlocks())),
     named = nodes.flatMap((node) =>
       ($native(node).logic?.rules ?? []).flatMap((rule) =>
         rule.actions.flatMap((action) => (action.type === "setVisible" ? [action.targets] : [])),
@@ -523,12 +531,35 @@ function $keepListsWhole(nodes: LexicalNode[], taken: Set<string>) {
       continue;
     }
 
-    const next = node.getNextSibling();
+    const next = node.getNextSibling(),
+      // SAFETY: a list's config is the one the contract checked on import.
+      fromContext = !!(content?.config as { items?: unknown } | undefined)?.items;
+
+    // An introduction with text whose lines this edit took away is text now, with the list's id (#360)
+    if (
+      part === "list-content" &&
+      content &&
+      !listed.has(list) &&
+      hadLines.has(list) &&
+      !fromContext &&
+      node.getTextContent()
+    ) {
+      const { config: _, ...rest } = content;
+
+      $setNative(node, {
+        content: { ...rest, kind: "paragraph" },
+        owner: undefined,
+        part: undefined,
+      });
+      run = undefined;
+      continue;
+    }
 
     if (
       part === "list-content" &&
       !node.getTextContent() &&
-      listed.has(list) &&
+      // A context's list keeps it with its line gone, so export refuses the list by name (#271)
+      (listed.has(list) || !fromContext) &&
       !nodes.find((n) => $native(n).owner === list && $native(n).part === "list-item")?.is(next)
     ) {
       // Its place under the question itself is the list's, which the block below it takes (#296)
