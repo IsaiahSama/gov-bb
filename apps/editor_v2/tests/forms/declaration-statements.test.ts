@@ -39,6 +39,8 @@ import {
   type AnyFormDefinition,
 } from "../../src/forms/formats/native/schema";
 import { draftExport, draftImport } from "../helpers/native-form";
+import { $deepCopy } from "../../src/forms/canvas/form-nodes";
+import { $remapCopies } from "../../src/forms/mentions/mention-editor";
 
 /*
  * A ticked one-option checkbox's email row lists the blocks on its page named `<id>-statements` and
@@ -308,10 +310,10 @@ test("a statement's held block stays its own; one nested after it, or after the 
 });
 
 const away =
-  "This statement has moved away from its tick, but the email still lists it. Undo your change.";
+  "This statement is no longer above its declaration checkbox, but the submission email still lists it. Move it back above the checkbox, or delete it.";
 
 const unlisted =
-  "This block sits with the statements above the tick, but the email won’t list it. Undo your change.";
+  "This paragraph is among the statements above the declaration checkbox, but the submission email won't list it. Move it above the first statement or below the checkbox, or delete it.";
 
 /** What export refuses, by block. */
 const refused = (editor: ReturnType<typeof open>) =>
@@ -428,6 +430,82 @@ test("a statement moved below the tick is refused (#353)", () => {
     );
 
     expect(refused(editor)).toEqual([["ok-statements", away]]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a block among the statements is refused by its kind's name (#373)", () => {
+  const form = structuredClone(held);
+
+  form.steps[0]!.elements.splice(2, 0, {
+    id: "intro",
+    type: "content",
+    kind: "heading",
+    content: "Read these carefully",
+    config: { level: 2 },
+  });
+  const editor = openDraft(form);
+
+  try {
+    expect(refused(editor)).toEqual([
+      ["intro", unlisted.replace("This paragraph", "This heading")],
+    ]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("a statement's copy pasted above every statement is plain text, so nothing is refused (#373)", () => {
+  const form = structuredClone(held);
+
+  form.steps[0]!.elements.splice(1, 0, {
+    id: "intro",
+    type: "content",
+    kind: "paragraph",
+    content: "Read these carefully",
+  });
+  const editor = openDraft(form);
+
+  try {
+    edit(editor, () => {
+      const original = lines("ok-statements")[0]!,
+        copy = $deepCopy(original);
+
+      lines("intro")[0]!.insertBefore(copy);
+      $remapCopies([[original, copy]]);
+    });
+
+    expect(
+      draftExport(editor.getEditorState()).schema!.steps[0]!.elements.map((e) => "id" in e && e.id),
+    ).toEqual(["gone-statements", "paragraph", "intro", "ok-statements", "ok-statements-2", "ok"]);
+    expect(refused(editor)).toEqual([]);
+  } finally {
+    editor.dispose();
+  }
+});
+
+test("blocks named for a question whose email lists no statements aren't its statements (#373)", () => {
+  const editor = openDraft({
+    ...held,
+    steps: [
+      {
+        id: "details",
+        role: "questions",
+        title: "Details",
+        elements: [
+          { id: "other", type: "content", kind: "paragraph", content: "Other" },
+          { id: "r-statements", type: "content", kind: "paragraph", content: "Read this" },
+          { id: "r", type: "question", kind: "text", label: "Name" },
+        ],
+      },
+    ],
+  });
+
+  try {
+    edit(editor, () => label("r").insertBefore(lines("other")[0]!));
+
+    expect(refused(editor)).toEqual([]);
   } finally {
     editor.dispose();
   }

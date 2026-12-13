@@ -163,12 +163,7 @@ function formatValue(
   statements: string,
 ): unknown {
   if (question.kind === "choice") {
-    if (
-      statements &&
-      question.config.presentation === "checkboxes" &&
-      question.options.length === 1
-    )
-      return statements;
+    if (statements && v2.isOneOptionCheckbox(question)) return statements;
     const display = resolveOptionDisplayV2(question, answer, context);
     return Array.isArray(display) ? display.join(", ") : display;
   }

@@ -442,6 +442,21 @@ export type Question =
       label: RichText;
     };
 
+/**
+ * A one-option checkbox, such as a declaration: ticked, its row in the
+ * submission email lists the statements above it on its page (#294). It takes
+ * only what it reads, so the editor can ask it of a question on its canvas.
+ */
+export const isOneOptionCheckbox = (question: {
+  kind: string;
+  config?: unknown;
+  options?: readonly unknown[];
+}): boolean =>
+  question.kind === "choice" &&
+  question.options?.length === 1 &&
+  (question.config as { presentation?: unknown } | undefined)?.presentation ===
+    "checkboxes";
+
 /** An inline question. Its kind decides its config, options and default. */
 export const questionSchema: z.ZodType<Question> = z.discriminatedUnion(
   "kind",
