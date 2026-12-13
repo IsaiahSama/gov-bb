@@ -1695,25 +1695,31 @@ describe.each<[string, () => AnyFormDefinition, () => LexicalNode, object]>([
   });
 });
 
-// The rest of a hint's list, left under the label, is no longer the list it was in: refused by name too (#339)
+// The list's empty introduction, parted from its lines by the new label, is removed, so the rest of the list stays
+// the hint under that label (#339, #362)
 test("the first item of a hint's list turned into a question label labels the answer (#339)", () => {
   const problems: Record<string, string | undefined> = {},
     bound: string[] = [];
 
-  const exported = turned(
-    [() => $turnInto(item("a"), "question"), labels(problems, bound)],
-    hinted([list("h-l", ["a", "b"])])(),
-  );
+  const definition = hinted([list("h-l", ["a", "b"])]),
+    turn = () => $turnInto(item("a"), "question");
 
-  expect(exported.diagnostics).toEqual([
-    noAnswer(),
-    expect.objectContaining({
-      blockId: "h-l",
-      message: "This list has moved out of its question's hint. Undo your change.",
-    }),
-  ]);
+  const exported = turned([turn, labels(problems, bound)], definition());
+
+  expect(exported.diagnostics).toEqual([noAnswer()]);
   expect(problems).toEqual({ Name: undefined, Email: strayLabel, A: undefined });
   expect(bound).toEqual(["A"]);
+
+  const saved = turned([turn, () => labelled("Email").remove()], definition());
+
+  expect(saved.diagnostics).toEqual([]);
+  expect(element(saved.schema, "email")).toEqual({
+    id: "email",
+    type: "question",
+    kind: "text",
+    label: "A",
+    hint: [list("h-l", ["b"])],
+  });
 });
 
 // A hint's line before the turned one is left above a label, outside any hint: refused by name, not dropped (#339)
