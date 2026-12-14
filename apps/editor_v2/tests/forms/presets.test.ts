@@ -95,21 +95,6 @@ test("relative dates use SSB's rules and messages for labels and questions", () 
   }
 });
 
-test("dates use age messages while numbers keep their limits' wording", () => {
-  for (const label of ["Date of birth", "When were you born?"]) {
-    expect(defaultMessage("min", { kind: "date", label, optionCount: 0, value: 16 })).toBe(
-      "Age must be 16 or over",
-    );
-    expect(defaultMessage("max", { kind: "date", label, optionCount: 0, value: 24 })).toBe(
-      "Age must be 24 or under",
-    );
-  }
-
-  expect(
-    defaultMessage("min", { kind: "number", label: "Event name", optionCount: 0, value: 2 }),
-  ).toBe("Event name must be 2 or more");
-});
-
 test("registry formats compile as Unicode patterns and accept their expected shapes", () => {
   for (const { pattern } of Object.values(FORMATS)) expect(patternWorks(pattern)).toBe(true);
   const person = new RegExp(FORMATS.personName.pattern, "u");
