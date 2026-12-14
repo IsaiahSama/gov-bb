@@ -520,6 +520,7 @@ function assertOwnedRaw(node: NativeRawNode, settings: ReadonlySet<string>, bloc
         "settings",
         "index",
         "listIndex",
+        "listEnd",
         "sourceAnchor",
         "nativeSourceDepth",
       ].includes(key)

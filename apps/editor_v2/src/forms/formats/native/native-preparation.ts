@@ -176,7 +176,9 @@ export function prepareNativeBindings(
 
   const inspectState = (node: NativeRawNode) => {
     for (const key of Object.keys(node.$ ?? {}))
-      if (!["settings", "id", "depth", "sourceAnchor", "index", "listIndex"].includes(key))
+      if (
+        !["settings", "id", "depth", "sourceAnchor", "index", "listIndex", "listEnd"].includes(key)
+      )
         issue(node, `The legacy node state “${key}” requires a native mapping`);
     node.children?.forEach(inspectState);
   };

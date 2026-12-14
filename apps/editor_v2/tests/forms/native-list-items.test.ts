@@ -435,19 +435,33 @@ test.each([
     ],
     1,
   ],
-])("%s keeps its text, as a list of its own (#271)", (_, changes, side) => {
-  const editor = open(worked());
+])("%s keeps its text, as a list of its own, drawn apart (#271, #428)", (_, changes, side) => {
+  const editor = open(worked()),
+    root = document.createElement("div");
+
+  root.contentEditable = "true";
+  document.body.append(root);
 
   try {
+    editor.setRootElement(root);
+
     for (const change of changes) editor.update(change, { discrete: true });
 
     editor.read(() => {
       expect(lines("polyclinic-contact")).toHaveLength(1);
+
+      const added = $getRoot()
+        .getChildren()
+        .filter((node) => node.getTextContent() === "Call the office");
+
+      expect(added).toHaveLength(1);
+      // The upper list ends with the gap a list ends with, though a line of the other touches it
+      const upper = side > 0 ? contextLine() : added[0]!;
+
+      expect(editor.getElementByKey(upper.getKey())!.hasAttribute("data-list-end")).toBe(true);
       expect(
-        $getRoot()
-          .getChildren()
-          .filter((node) => node.getTextContent() === "Call the office"),
-      ).toHaveLength(1);
+        editor.getElementByKey(upper.getNextSibling()!.getKey())!.hasAttribute("data-list-end"),
+      ).toBe(false);
     });
 
     const exported = save(editor),
@@ -470,6 +484,7 @@ test.each([
     expect(nativeSemanticEqual(markdown.schema, exported.schema)).toBe(true);
   } finally {
     editor.dispose();
+    root.remove();
   }
 });
 
