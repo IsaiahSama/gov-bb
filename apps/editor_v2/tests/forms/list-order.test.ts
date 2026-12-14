@@ -1389,3 +1389,70 @@ test("a list a level under an inset's further paragraph is refused by name, and 
   expect(exported.schema).toBeNull();
   expect(exported.diagnostics).toContainEqual(expect.objectContaining({ blockId: "m", message }));
 });
+
+const aligned = "This block's text alignment or direction has no native form representation";
+
+/** A rule hides `target`. The page holds a paragraph `p`, a list `l`, and a choice `c` whose option is also `p`. */
+const hidden = (target: VisibilityTarget) =>
+  page(
+    [
+      name,
+      { id: "p", type: "content", kind: "paragraph", content: "Para" },
+      list("l", ["a", "b"]),
+      {
+        id: "c",
+        type: "question",
+        kind: "choice",
+        label: "Colour",
+        config: { selection: "single", presentation: "radio" },
+        options: [{ id: "p", value: "p", label: "P" }],
+      },
+    ],
+    [{ id: "r", when: true, actions: [{ type: "setVisible", targets: [target], value: false }] }],
+  );
+
+/** Centres the line that holds `id`, which export refuses. */
+const centre = (id: string) => () =>
+  // SAFETY: a paragraph's and a list item's lines are elements.
+  (
+    $getRoot()
+      .getChildren()
+      .find(
+        (node) => $native(node).content?.id === id || $native(node).listItem?.id === id,
+      ) as ElementNode
+  ).setFormat("center");
+
+// Export refused the block, so the author sees why once, not again at the rule that names it (#431)
+test.each<[string, string, VisibilityTarget]>([
+  ["a paragraph", "p", "p"],
+  ["a list, by its item's line,", "a", { list: "l", item: "a" }],
+])("%s refused at export isn't also reported at a rule that names it (#431)", (_, line, target) => {
+  const exported = saved([centre(line)], hidden(target));
+
+  expect(exported.schema).toBeNull();
+  expect(exported.diagnostics).not.toEqual([]);
+  expect(exported.diagnostics).toEqual(
+    exported.diagnostics.map(() =>
+      expect.objectContaining({ code: "native-binding", message: aligned }),
+    ),
+  );
+});
+
+// Only the id a reference names is excused, not its option, though that shares a refused block's id (#431)
+test("a question that has gone is still reported when its option shares a refused block's id (#431)", () => {
+  const exported = saved(
+    [
+      centre("p"),
+      () => {
+        for (const node of $getRoot().getChildren())
+          if ($native(node).question?.id === "c" || $native(node).owner === "c") node.remove();
+      },
+    ],
+    hidden({ question: "c", option: "p" }),
+  );
+
+  expect(exported.diagnostics).toEqual([
+    expect.objectContaining({ code: "native-binding", message: aligned, blockId: "p" }),
+    expect.objectContaining({ code: "unknown-reference", message: '"c" names no question' }),
+  ]);
+});
