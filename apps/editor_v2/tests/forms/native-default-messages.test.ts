@@ -1,12 +1,16 @@
 import { closedForm } from "../../src/forms/form-registry/validation";
-import { messagesFor } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
 import type { AnyFormDefinition, QuestionBase } from "../../src/forms/formats/native/schema/types";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
-import { $createDrawnInput, defineFormEditor, fieldModule, nativeField } from "../../src/forms";
-import { defineLegacyField } from "../../src/forms/legacy";
+import {
+  $createDrawnInput,
+  defineField,
+  defineFormEditor,
+  fieldModule,
+  nativeField,
+} from "../../src/forms";
 import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/native-form";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
@@ -232,19 +236,8 @@ test("an unlabelled dropdown's required message names the kind", () => {
   ).toEqual(["Select dropdown"]);
 });
 
-// Only the legacy-ssb path reaches this: native export writes a date's age limits as minAge and maxAge. Pinned
-// until the adapter goes (#40).
-test("a date's legacy minimum and maximum are worded as an age", () => {
-  const limits = { hasMinAge: true, minAge: 18, hasMaxAge: true, maxAge: 65 };
-
-  expect(messagesFor("date", limits, 0, "Date of birth").map(({ message }) => message)).toEqual([
-    "Age must be 18 or over",
-    "Age must be 65 or under",
-  ]);
-});
-
 test("an extension field's required message takes the general wording", () => {
-  const field = defineLegacyField({
+  const field = defineField({
     native: nativeField("account-code", { kind: "account-code", valueType: "string" }),
     kind: "account-code",
     label: "Account code",
@@ -256,7 +249,6 @@ test("an extension field's required message takes the general wording", () => {
       read: (raw) => ({ required: raw.required === true }),
     },
     capabilities: { hideLabel: true, repeat: false, comparisons: ["IS_EMPTY"], formula: false },
-    legacySsb: { ref: "components/account-code", settings: () => ({}), rules: () => [] },
   });
 
   const definition = defineFormEditor({
@@ -281,6 +273,5 @@ test("an extension field's required message takes the general wording", () => {
     definition,
   );
 
-  // legacySsb.message is gone, so an extension field takes the general wording
   expect(messages(exported)).toEqual({ code: ["Enter your account code"] });
 });

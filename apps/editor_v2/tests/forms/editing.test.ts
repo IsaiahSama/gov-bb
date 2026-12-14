@@ -1,12 +1,6 @@
 import { settingsObject, settingsArray } from "../helpers/serialized-test-data";
 import { createEditor } from "../helpers/default-form";
-import {
-  $createLinkNode,
-  $isLinkNode,
-  $toggleLink,
-  LinkNode,
-  TOGGLE_LINK_COMMAND,
-} from "@lexical/link";
+import { $isLinkNode, $toggleLink, LinkNode, TOGGLE_LINK_COMMAND } from "@lexical/link";
 import { $createHeadingNode, $isHeadingNode, HeadingNode } from "@lexical/rich-text";
 import { expect, test, vi } from "vitest";
 import {
@@ -43,7 +37,6 @@ import {
 } from "../../src/editor/core/history";
 import { registerLinkHistory } from "../../src/editor/modules/links/module";
 import { touchFirst } from "../../src/forms/canvas/structure/structure-rubber-band";
-import { $toMarkdown } from "../helpers/legacy-ssb";
 import { $createMentionNode, MentionNode } from "../../src/forms/mentions/mention-node";
 import {
   $mentionTargets,
@@ -76,27 +69,6 @@ const newEditor = () =>
 
 const run = (editor: ReturnType<typeof newEditor>, fn: () => void) =>
   editor.update(fn, { discrete: true });
-
-test("links travel as Markdown links; text colors drop", () => {
-  const editor = newEditor();
-  let markdown = "";
-  editor.update(
-    () => {
-      const line = $createParagraphNode().append(
-        $createTextNode("See "),
-        $createLinkNode("https://example.gov.bb/help (faq)").append(
-          $createTextNode("the help").toggleFormat("bold"),
-        ),
-        $createTextNode(" now").setStyle("color: #FF4444"),
-      );
-
-      $getRoot().append(line);
-      markdown = $toMarkdown(line);
-    },
-    { discrete: true },
-  );
-  expect(markdown).toBe("See [**the help**](https://example.gov.bb/help%20%28faq%29) now");
-});
 
 test("undo coalesces typing without losing its baseline, truncates redo branches and caps history at 50", () => {
   const states = (steps: Step<string>[]) => steps.map((step) => step.state);
@@ -492,22 +464,6 @@ test("mentions retain missing targets; a calculated field that loses its name st
       "@",
       "@Pasted",
     ]);
-  });
-});
-
-test("mentions travel as {{key}} tokens, with their default value", () => {
-  const editor = newEditor();
-  run(editor, () => {
-    const mention = $createMentionNode("age-key", "Age");
-
-    const line = $createParagraphNode().append(
-      $createTextNode("You are "),
-      mention,
-      $createTextNode(" years old"),
-    );
-
-    $getRoot().append(line);
-    expect($toMarkdown(line)).toBe("You are {{age-key}} years old");
   });
 });
 

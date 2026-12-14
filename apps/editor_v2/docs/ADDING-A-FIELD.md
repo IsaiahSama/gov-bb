@@ -41,7 +41,7 @@ Provide only the capabilities the control supports: comparisons, repetition, hid
 
 A `native` handler created with `defineNativeField<K, Config>` owns the JSON kind, value type, validation and references. Its import and export default to the question's settings, shared and own, as a built-in field's do, so a field whose settings are declared in `settings.own` writes neither. Write them only for a shape settings can't express: the import callback can use `context.importQuestion(block, editorKind)`, and the export callback `context.exportQuestion(editorKind)` and `context.nodes`. Either must preserve unknown draft data or report a located error; do not coerce an invalid draft into valid output.
 
-The Reference example declares its custom config and structured `peer` reference, and keeps `code` and `peer` in its config with `configSetting`, so edits reach its export with no import or export of its own. No SSB import or handler is required. Optional SSB mappings belong to the explicitly selected `forms/legacy` adapter, outside native declarations.
+The Reference example declares its custom config and structured `peer` reference, and keeps `code` and `peer` in its config with `configSetting`, so edits reach its export with no import or export of its own. No SSB import or handler is required.
 
 ## Declare the settings only your field has
 

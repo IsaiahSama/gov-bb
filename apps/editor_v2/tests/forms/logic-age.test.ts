@@ -2,14 +2,10 @@ import { jsonSettings } from "../helpers/serialized-test-data";
 import { dateInputField } from "../../src/forms/fields/date-input";
 import { expect, test } from "vitest";
 import { ageConditionError, conditionMode } from "../../src/forms/model/logic-age";
-import { logicAgeIssues } from "../../src/forms/formats/legacy-ssb/projection/logic-age";
 import { comparisons } from "../../src/forms/conditional-logic/logic-comparisons";
 import { conditionalLogic } from "../../src/forms/model/logic";
 import { type Field } from "../../src/forms/conditional-logic/logic-queries";
 import type { Condition } from "../helpers/default-form";
-import type { FormSchema } from "../helpers/legacy-ssb";
-
-import { logicIssues } from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
 
 const birth: Field = {
   key: "dob",
@@ -69,47 +65,6 @@ test("AND and OR age conditions preserve thresholds and missing references for r
   const logic = conditionalLogic(jsonSettings(settings));
   expect(logic).toEqual(settings);
 
-  const schema: FormSchema = {
-    title: "Age test",
-    formId: "age-test",
-    processors: [],
-    meta: { visibility: "public" },
-    pages: [
-      {
-        id: "page",
-        stepId: "page",
-        pageType: "questions",
-        confirmation: false,
-        blocks: [
-          {
-            type: "question",
-            id: "dob",
-            fieldId: "dob",
-            ref: "components/generic-date",
-            kind: "date",
-            title: "Date of birth",
-            placeholder: "",
-            options: [],
-            description: [],
-            settings: {},
-            errors: {},
-          },
-          { type: "logic", id: "logic", ...logic },
-        ],
-      },
-    ],
-  };
-
-  expect(logicAgeIssues(schema)).toEqual([
-    { code: "logic-age", message: "Age in years needs a date answer", where: "logic" },
-  ]);
-  expect(logicIssues(schema)).toEqual([
-    {
-      code: "missing-reference",
-      message: "Choose a field or block that still exists in this form.",
-      where: "logic",
-    },
-  ]);
   expect(logic.conditionals).toEqual(before.conditionals);
   expect(settings).toEqual(before);
 });
@@ -122,56 +77,4 @@ test("age conditions require a date and finite nonnegative whole-year literals",
     expect(ageConditionError({ ...adult, value }, "date")).toBeDefined();
   expect(ageConditionError(adult, "text")).toBe("Age in years needs a date answer");
   expect(ageConditionError({ ...adult, comparison: "IS_BEFORE" }, "date")).toBeDefined();
-
-  const schema: FormSchema = {
-    title: "Age test",
-    formId: "age-test",
-    processors: [],
-    meta: { visibility: "public" },
-    pages: [
-      {
-        id: "page",
-        stepId: "page",
-        pageType: "questions",
-        confirmation: false,
-        blocks: [
-          {
-            type: "question",
-            id: "dob",
-            kind: "date",
-            fieldId: "dob",
-            ref: "components/generic-date",
-            title: "Date of birth",
-            placeholder: "",
-            options: [],
-            description: [],
-            settings: {},
-            errors: {},
-          },
-          {
-            type: "logic",
-            id: "logic",
-            logicalOperator: "AND",
-            actions: [],
-            conditionals: [
-              {
-                id: "g",
-                type: "GROUP",
-                logicalOperator: "OR",
-                conditionals: [{ ...adult, value: -2 }],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-
-  expect(logicAgeIssues(schema)).toEqual([
-    {
-      code: "logic-age",
-      message: "Enter an age as a whole number of years, zero or more",
-      where: "logic",
-    },
-  ]);
 });

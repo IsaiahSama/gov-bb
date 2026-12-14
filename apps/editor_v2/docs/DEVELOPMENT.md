@@ -141,7 +141,6 @@ Paths below are relative to `src`. Symbols not listed as renamed keep their name
 | `converters/markdownToLexical/index.ts` | `converters/form-markdown-to-lexical.ts`: `markdownToLexical` → `formMarkdownToLexical` |
 | `converters/formSchemaToLexical/index.ts` | `converters/form-schema-to-lexical.ts` |
 | `converters/lexicalToFormSchema/index.ts` | `converters/lexical-to-form-schema.ts` |
-| `converters/lexicalToLegacySsb/index.ts` | `converters/lexical-to-legacy-ssb.ts` |
 | `converters/pageMarkdownToLexical/index.ts` | `converters/page-markdown-to-lexical.ts`; still re-exports the page implementation |
 | `converters/lexicalToPageMarkdown/index.ts` | `converters/lexical-to-page-markdown.ts`; still re-exports the page implementation |
 | `forms/canvas/form-codec.ts` | `createDraftCodec` → `createFormDraftCodec` |

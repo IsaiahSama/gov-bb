@@ -24,13 +24,6 @@ function kindMessage(
   { kind, label, optionCount, value }: MessageContext & { value?: Setting },
 ) {
   switch (kind) {
-    // Legacy-ssb only: a native date question takes minAge/maxAge, never min/max. Goes with the adapter (#40).
-    case "date":
-      return rule === "min"
-        ? `Age must be ${value} or over`
-        : rule === "max"
-          ? `Age must be ${value} or under`
-          : undefined;
     case "file-upload":
       return rule === "required" && !label.trim().endsWith("?")
         ? withVerb(

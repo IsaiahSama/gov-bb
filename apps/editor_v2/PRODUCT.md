@@ -74,7 +74,7 @@ When browser storage is available, the editor keeps a recovery copy of unsaved p
 
 Reusable JSON import validates and checks preservation before Apply. Failed imports retain the input in memory; stale asynchronous reads cannot replace newer edits. Invalid/unapplied source or read-only state blocks import/export. Replacement failure retains the prior and candidate inputs for in-session download, not durable recovery.
 
-Incomplete form content remains editable and saveable; JSON export reports what needs repair. Legacy SSB export uses a separate compatibility adapter. Converter changes must preserve authored values, references, unknown data and recovery paths.
+Incomplete form content remains editable and saveable; JSON export reports what needs repair. Converter changes must preserve authored values, references, unknown data and recovery paths.
 
 ## Interface
 

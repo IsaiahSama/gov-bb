@@ -15,7 +15,6 @@ The editor supports GovBB Markdown pages and native v2 forms. Start with the [ap
 | Use consistent authoring terms | [Terminology](TERMINOLOGY.md) |
 | Understand architectural choices | [Decision records](decisions/README.md) |
 | Check lint rules and validation exceptions | [Code quality](CODE-QUALITY.md) |
-| Work with the legacy export adapter | [SSB compatibility](ssb-capabilities.md) |
 
 ## Try the workspace
 
