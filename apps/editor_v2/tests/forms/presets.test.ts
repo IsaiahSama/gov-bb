@@ -10,20 +10,12 @@ import { fieldWidthOf } from "../helpers/default-form";
 import { createEditor, defaultMessage } from "../helpers/default-form";
 import { LinkNode } from "@lexical/link";
 import { HeadingNode } from "@lexical/rich-text";
-import {
-  rulesFor,
-  compileForm,
-  preflight,
-  type FormQuestion,
-  type FormSchema,
-} from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { $createTextNode, $getNodeByKey, $getRoot } from "lexical";
 import { $duplicateQuestion } from "../../src/forms/canvas/structure/structure-blocks";
 import { $registryBlocks as $govbbField } from "../../src/forms/canvas/form-registry-module";
 import { $insertionGroups } from "../helpers/insertion";
 import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
-import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {
   $blockGroup,
@@ -83,13 +75,7 @@ const run = (editor: ReturnType<typeof newEditor>, fn: () => void) =>
     { discrete: true },
   );
 
-const questions = (schema: FormSchema): FormQuestion[] =>
-  schema.pages.flatMap((page) => page.blocks.filter((block) => block.type === "question"));
-
 test("relative dates use SSB's rules and messages for labels and questions", () => {
-  expect(rulesFor("date", { relativeDate: "past" }, 0)).toEqual([
-    { rule: "past", label: "Today or later" },
-  ]);
   expect(relativeDateOf({ relativeDate: "toString" })).toBeUndefined();
 
   const cases: [RuleName, string][] = [
@@ -110,13 +96,6 @@ test("relative dates use SSB's rules and messages for labels and questions", () 
 });
 
 test("dates use age messages while numbers keep their limits' wording", () => {
-  expect(rulesFor("date", { hasMinAge: true, minAge: 16, hasMaxAge: true, maxAge: 24 }, 0)).toEqual(
-    [
-      { rule: "min", label: "Younger than the minimum age", value: 16 },
-      { rule: "max", label: "Older than the maximum age", value: 24 },
-    ],
-  );
-
   for (const label of ["Date of birth", "When were you born?"]) {
     expect(defaultMessage("min", { kind: "date", label, optionCount: 0, value: 16 })).toBe(
       "Age must be 16 or over",
@@ -153,10 +132,6 @@ test("registry formats compile as Unicode patterns and accept their expected sha
 
 test("only short answers use pattern rules, with known format messages or a labelled fallback", () => {
   const pattern = FORMATS.nationalId.pattern;
-  expect(rulesFor("text", { pattern }, 0)).toEqual([
-    { rule: "pattern", label: "Wrong format", value: pattern },
-  ]);
-  expect(rulesFor("long-answer", { pattern }, 0)).toEqual([]);
 
   for (const [label, subject] of [
     ["First name", "First name"],
@@ -417,30 +392,6 @@ test("National ID exports as a ref to the registry's format and width", () => {
   }
 });
 
-test("plain fields compile to generic refs and the declaration to confirmation", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $createInputNode(),
-      $createInputNode("time"),
-      $createInputNode("email"),
-    ),
-  );
-  expect(questions(compileForm(editor.getEditorState())).map(({ ref }) => ref)).toEqual([
-    "components/generic-text",
-    "components/generic-time",
-    "components/generic-email",
-  ]);
-  const demo = newEditor();
-  run(demo, $demo);
-  const schema = compileForm(demo.getEditorState());
-  expect(questions(schema).find(({ fieldId }) => fieldId === "declaration-confirmed")!.ref).toBe(
-    "components/confirmation",
-  );
-  expect(preflight(schema)).toEqual([]);
-});
-
 test("turning a preset into another kind drops unsupported compiled settings and keeps its stored settings", () => {
   const editor = newEditor();
   run(editor, () => {
@@ -452,12 +403,6 @@ test("turning a preset into another kind drops unsupported compiled settings and
     $setSettings(option, { width: "short" });
     $turnInto(option, "multiple-choice");
   });
-  const fields = questions(compileForm(editor.getEditorState()));
-  expect(fields[0]!.ref).toBe("components/generic-textarea");
-  expect(fields[0]!.settings.pattern).toBeUndefined();
-  expect(fields[0]!.settings.mask).toBeUndefined();
-  expect(fields[0]!.errors.pattern).toBeUndefined();
-  expect(fields[1]!.settings.width).toBeUndefined();
   editor.getEditorState().read(
     () => {
       const input = $getRoot().getChildren().find($isInput)!;
@@ -468,17 +413,4 @@ test("turning a preset into another kind drops unsupported compiled settings and
     },
     { editor: editor },
   );
-});
-
-test("preflight rejects a broken stored pattern and an invalid field width", () => {
-  const editor = newEditor();
-  run(editor, () => {
-    $demo();
-    $setSettings($getRoot().getChildren().find($isInput)!, { pattern: "[", width: "huge" });
-  });
-  const issues = preflight(compileForm(editor.getEditorState()));
-  expect(issues.map(({ code, message }) => ({ code, message }))).toEqual([
-    { code: "pattern", message: "This format’s pattern doesn’t work" },
-    { code: "field-width", message: "Field width must be short, medium or long" },
-  ]);
 });

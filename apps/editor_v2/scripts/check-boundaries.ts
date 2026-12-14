@@ -35,8 +35,6 @@ const genericBrowserLayer = (file: string) =>
 const formBrowserLayer = (file: string) =>
   within(file, "src/forms/canvas") ||
   (within(file, "src/forms/formats/native") && !within(file, "src/forms/formats/native/schema")) ||
-  (within(file, "src/forms/formats/legacy-ssb") &&
-    !within(file, "src/forms/formats/legacy-ssb/projection")) ||
   (within(file, "src/forms/content") && file !== "src/forms/content/define-content.ts") ||
   within(file, "src/forms/fields") ||
   (within(file, "src/forms/settings") && file !== "src/forms/settings/define-setting.ts") ||
@@ -47,7 +45,7 @@ const formBrowserLayer = (file: string) =>
   within(file, "src/forms/mentions");
 
 const formPublicLayer = (file: string) =>
-  ["src/forms/index.ts", "src/forms/modules.ts", "src/forms/legacy.ts"].includes(file);
+  ["src/forms/index.ts", "src/forms/modules.ts"].includes(file);
 
 const sharedUiLayer = (file: string) => within(file, "src/ui");
 
@@ -76,7 +74,6 @@ const checked = (file: string) =>
     within(file, "src/forms/form-registry") ||
     within(file, "src/forms/formats/markdown") ||
     file === "src/forms/native.ts" ||
-    within(file, "src/forms/formats/legacy-ssb/projection") ||
     within(file, "src/presets") ||
     hostLayer(file) ||
     within(file, "src/templates") ||
@@ -297,10 +294,6 @@ function permitted(from: string, to: string, typeOnly: boolean) {
       (typeOnly && ["lexical", "src/forms/definition.ts"].includes(to))
     );
 
-  // A field declares the native contract, never the legacy SSB one
-  if (within(from, "src/forms/fields") && within(to, "src/forms/formats/legacy-ssb/projection"))
-    return false;
-
   if (sharedUiLayer(from))
     return (
       sharedUiLayer(to) ||
@@ -439,21 +432,11 @@ function permitted(from: string, to: string, typeOnly: boolean) {
       (typeOnly && to === "lexical")
     );
 
-  if (
-    from === "src/converters/lexical-to-legacy-ssb.ts" &&
-    [
-      "src/forms/canvas/form-compile.ts",
-      "src/forms/formats/legacy-ssb/legacy-mappings.ts",
-    ].includes(to)
-  )
-    return true;
-
   if (within(from, "src/converters"))
     return (
       within(to, "src/forms/model") ||
       within(to, "src/forms/formats/native/schema") ||
       within(to, "src/forms/formats/markdown") ||
-      within(to, "src/forms/formats/legacy-ssb/projection") ||
       (typeOnly && (to === "lexical" || to === "src/forms/definition.ts"))
     );
 
@@ -500,7 +483,6 @@ function permitted(from: string, to: string, typeOnly: boolean) {
       within(to, "src/forms/formats/native/schema") ||
       formBrowserLayer(to) ||
       pureFeatureFiles.has(to) ||
-      within(to, "src/forms/formats/legacy-ssb/projection") ||
       within(to, "src/editor") ||
       within(to, "src/ui") ||
       [
@@ -511,7 +493,6 @@ function permitted(from: string, to: string, typeOnly: boolean) {
         "src/forms/native.ts",
         "src/cn.ts",
         "src/converters/lexical-to-form-schema.ts",
-        "src/converters/lexical-to-legacy-ssb.ts",
       ].includes(to) ||
       within(to, "src/forms/formats/markdown") ||
       [
@@ -537,9 +518,6 @@ function permitted(from: string, to: string, typeOnly: boolean) {
       within(to, "src/forms/model") ||
       (typeOnly && to === "lexical")
     );
-
-  if (within(from, "src/forms/formats/legacy-ssb/projection"))
-    return within(to, "src/forms/formats/legacy-ssb/projection") || within(to, "src/forms/model");
 
   if (within(from, "src/presets/form-registry"))
     return (

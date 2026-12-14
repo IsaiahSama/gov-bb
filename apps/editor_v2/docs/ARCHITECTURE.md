@@ -45,10 +45,9 @@ src/forms/form-registry          Form registry contracts and builders for reusab
 src/forms/canvas                 the editing surface: nodes, structure, block state, gutter, menus and runtime
 src/forms/formats/markdown       the form’s Markdown dialect, source model and frozen migration data
 src/forms/formats/native         binding the canvas to native FormDefinitionV2 JSON; its contract in native/schema
-src/forms/formats/legacy-ssb     the old SSB export; its projection contract in legacy-ssb/projection
 src/pages                    page composition, metadata, Markdown handlers, writing and preview
 src/pages/blocks             each page component a file of its own, made with defineBlock (see its README)
-src/converters               Markdown, native form import/export, explicit legacy SSB export
+src/converters               Markdown and native form import/export
 src/presets                  selected modules and built-in Form registry data
 src/persistence              storage-independent draft state machine
 src/host                     source controls, downloads and application binding
@@ -101,7 +100,7 @@ Form composition adds typed field/content/source capabilities. The default struc
 
 ## Persistence and conversion
 
-Form Markdown version 2 is the form draft format; service page drafts use ordinary Markdown and YAML frontmatter. Lexical is the editing representation; native FormDefinitionV2 JSON is the form definition exchanged with other systems. SSB is available through an explicit legacy converter. [Converters](CONVERTERS.md) receive the installed definition and never infer document kind from an ambiguous canvas.
+Form Markdown version 2 is the form draft format; service page drafts use ordinary Markdown and YAML frontmatter. Lexical is the editing representation; native FormDefinitionV2 JSON is the form definition exchanged with other systems. [Converters](CONVERTERS.md) receive the installed definition and never infer document kind from an ambiguous canvas.
 
 A `DraftStore` receives explicit source and a codec: `new DraftStore(source, codec)`. It has no storage interface, keys, timer, journal or browser-event listeners. Source changes pause the canvas until Apply or Discard. Apply validates before replacing the document. Asynchronous imports carry snapshot-bound tokens, so stale reads cannot overwrite newer work. Replacement is one undo step; failures retain available original/candidate data in memory for download.
 

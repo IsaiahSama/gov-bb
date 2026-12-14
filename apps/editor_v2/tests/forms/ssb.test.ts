@@ -1,10 +1,7 @@
-import { createEditor, defaultMessage } from "../helpers/default-form";
+import { createEditor } from "../helpers/default-form";
 import { $createHeadingNode, HeadingNode } from "@lexical/rich-text";
-import { messagesFor, rulesFor } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
-import { legacyFieldAdapter } from "../../src/forms/formats/legacy-ssb/legacy-mappings";
-import { govbbFormEditor } from "../../src/presets/govbb-form";
 import {
   $createFormTitleNode,
   $createQuestionNode,
@@ -93,89 +90,6 @@ test("SSB ID checks explain invalid, duplicate and reserved values", () => {
       `This ID is kept for SSB's ‘${id}’ page`,
     );
   expect(checkId("event-name-2", new Set())).toBeNull();
-});
-
-test("legacy required messages match the native default", () => {
-  for (const entry of govbbFormEditor.fields.filter(legacyFieldAdapter))
-    for (const label of ["Event name", "Which parish is the event in?", ""])
-      expect(messagesFor(entry.kind!, { required: true }, 2, label)[0]?.message).toBe(
-        defaultMessage("required", {
-          kind: entry.kind!,
-          label,
-          optionCount: 2,
-        }),
-      );
-
-  expect(messagesFor("text", { required: true, name: "Applicant name" }, 0, "")[0]?.message).toBe(
-    "Enter applicant name",
-  );
-});
-
-test("active rules follow settings, with a shared range message and blank pins falling back", () => {
-  const names = (kind: string, settings: Parameters<typeof rulesFor>[1]) =>
-    rulesFor(kind, settings, 2).map(({ rule }) => rule);
-
-  expect(
-    names("text", {
-      required: true,
-      hasMinCharacters: true,
-      minCharacters: 0,
-      hasMaxCharacters: true,
-      maxCharacters: 20,
-    }),
-  ).toEqual(["required", "minLength", "maxLength"]);
-  expect(names("long-answer", { hasMinCharacters: true, minCharacters: 5 })).toEqual(["minLength"]);
-  expect(
-    names("number", { hasMinNumber: true, minNumber: 0, hasMaxNumber: true, maxNumber: 10 }),
-  ).toEqual(["min", "max"]);
-  expect(names("email", {})).toEqual(["email"]);
-  expect(names("phone", {})).toEqual(["phone"]);
-  expect(names("date", { beforeDate: "2026-03-27" })).toEqual(["before"]);
-  expect(names("date", { afterDate: "2026-03-27" })).toEqual(["after"]);
-  expect(names("date", { specificDates: ["2026-03-27"] })).toEqual([]);
-  const choices = { hasMinChoices: true, minChoices: 1, hasMaxChoices: true, maxChoices: 3 };
-  expect(names("checkboxes", choices)).toEqual(["minSelection", "maxSelection"]);
-
-  for (const kind of ["multiple-choice", "dropdown"]) {
-    expect(names(kind, choices)).toEqual([]);
-    expect(names(kind, { ...choices, allowMultiple: true })).toEqual([]);
-  }
-
-  expect(
-    names("file-upload", {
-      hasMaxFileSize: true,
-      maxFileSize: 10,
-      hasMinFiles: true,
-      minFiles: 1,
-      hasMaxFiles: true,
-      maxFiles: 3,
-    }),
-  ).toEqual(["fileTypes", "itemMaxSize", "minItems", "maxItems"]);
-
-  const range = {
-    dateRange: { from: "2026-03-27", to: "2026-04-03" },
-    errors: { onOrAfter: "Choose a date in the event week" },
-  };
-
-  const messages = messagesFor("date", range, 0, "Event date");
-  expect(messages.map(({ rule }) => rule)).toEqual(["onOrAfter", "onOrBefore"]);
-  expect(
-    messages.every(({ message, pinned }) => pinned && message === range.errors.onOrAfter),
-  ).toBe(true);
-  expect(
-    messagesFor("date", { dateRange: { from: "2026-03-27" } }, 0, "Event date").map(
-      ({ message }) => message,
-    ),
-  ).toEqual(["Event date must be on or after 27 March 2026"]);
-  expect(messagesFor("text", { required: true, errors: { required: "  " } }, 0, "Name")[0]).toEqual(
-    {
-      rule: "required",
-      label: "When it's empty",
-      message: "Enter name",
-      default: "Enter name",
-      pinned: false,
-    },
-  );
 });
 
 test("file types map old groups and fall back to the standard MIME list", () => {

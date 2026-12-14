@@ -111,26 +111,6 @@
       }
     },
     {
-      "files": ["src/forms/formats/legacy-ssb/projection/capabilities.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unsafe-dictionary-type": "off"
-      }
-    },
-    {
-      "files": ["src/forms/formats/legacy-ssb/projection/logic-rules.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off"
-      }
-    },
-    {
-      "files": ["src/forms/formats/legacy-ssb/projection/validation.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off"
-      }
-    },
-    {
       "files": ["src/forms/model/dates.ts"],
       "rules": {
         "anti-slop/no-runtime-typeof": "off",
@@ -194,18 +174,6 @@
       "rules": {
         "anti-slop/no-runtime-typeof": "off",
         "anti-slop/no-unknown-parameters": "off"
-      }
-    },
-    {
-      "files": ["src/forms/canvas/form-compile.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off"
-      }
-    },
-    {
-      "files": ["src/forms/formats/legacy-ssb/legacy-field-mappings.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off"
       }
     },
     {
@@ -325,10 +293,7 @@
       }
     },
     {
-      "files": [
-        "src/forms/formats/legacy-ssb/legacy-ssb-rules.ts",
-        "src/forms/canvas/readable-ids.ts"
-      ],
+      "files": ["src/forms/canvas/readable-ids.ts"],
       "rules": {
         "anti-slop/no-runtime-typeof": "off"
       }
@@ -660,13 +625,6 @@
       "files": ["tests/helpers/native-fixture-interpreter.ts"],
       "rules": {
         "anti-slop/no-runtime-typeof": "off"
-      }
-    },
-    {
-      "files": ["tests/helpers/registry-preservation.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-parameters": "off"
       }
     },
     {

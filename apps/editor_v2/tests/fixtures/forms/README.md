@@ -10,7 +10,7 @@ These fixtures cover native schema validation, editor conversion, draft recovery
 | `v2/capabilities.json` | Maps supported capabilities to their owners, tests and fixture evidence. |
 | `v2/manifest.json` | Records form expectations and SHA-256 hashes of native definitions and source evidence. |
 | `source/` | Independently captured source controls, branch cases and expected calculator results. |
-| `*.canonical.md`, `*.legacy-ssb.json` | Expected Markdown and legacy SSB projections for the demo, legacy drafts and field-logic input. SSB projections include readiness issues, logic issues and compatibility warnings. |
+| `*.canonical.md` | Expected Markdown for the demo, legacy drafts and field-logic input. |
 | `field-logic-draft.md`, `native-upgrade-v2.md` | Inputs covering incomplete authored data, field settings, rules, formulas and native conversion. |
 | `insertion-order.json`, `registry-entry-baseline.json` | Fixed ordered action IDs for insertion and registry checks. |
 

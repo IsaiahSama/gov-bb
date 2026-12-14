@@ -117,10 +117,6 @@ export { lexicalToFormMarkdown } from "../converters/lexical-to-form-markdown";
 
 export { formMarkdownToLexical } from "../converters/form-markdown-to-lexical";
 
-export { lexicalToLegacySsb } from "../converters/lexical-to-legacy-ssb";
-
-export type { LegacySsbFormSchema } from "./formats/legacy-ssb/projection/schema";
-
 export { lexicalToFormSchema } from "../converters/lexical-to-form-schema";
 
 export { formSchemaToLexical, type NativeImportResult } from "../converters/form-schema-to-lexical";

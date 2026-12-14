@@ -102,7 +102,6 @@ import {
 } from "./form-nodes";
 import { kindIcon } from "../conditional-logic/logic-icons";
 import { $fieldArrayMenu } from "../repetition/repetition-queries";
-import { messagesFor } from "../formats/legacy-ssb/legacy-ssb-rules";
 import { $ssbIds } from "./readable-ids";
 import { $renameQuestion, $takenFieldIds } from "../formats/native/native-copy";
 import {
@@ -772,9 +771,7 @@ export function $describe(key: NodeKey) {
           label: title?.getTextContent() ?? "",
           optionCount: options.length,
         })
-      : $isInput(holder)
-        ? messagesFor(kind, $settings(holder), options.length, title?.getTextContent() ?? "")
-        : [],
+      : [],
     optionValues: options.map((option) => {
       const native = $native(option).option;
       const legacy = ids.options.get(option.getKey())!;

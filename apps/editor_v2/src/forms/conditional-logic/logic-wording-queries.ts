@@ -15,7 +15,6 @@ import {
   $questionKey,
   $settings,
 } from "../canvas/form-nodes";
-import { $installedField } from "../canvas/field-context";
 import { $pageRepeat } from "../repetition/repetition-queries";
 import { $ssbIds } from "../canvas/readable-ids";
 
@@ -69,12 +68,13 @@ export function $wordingChoices(title: LexicalNode): Choice[] {
       if (!fieldId || !stepId) return [];
 
       const options =
-        legacyFieldAdapter($installedField(field.kind))?.project?.($settings(input)).options ??
-        (field.options ?? []).map(([id]) => {
-          const node = blocks.find((block) => $blockId(block) === id);
+        field.kind === "checkbox-accordion"
+          ? compileGroups(groupedChoices($settings(input))).options
+          : (field.options ?? []).map(([id]) => {
+              const node = blocks.find((block) => $blockId(block) === id);
 
-          return { id, value: node ? (ids.options.get(node.getKey())?.id ?? id) : id };
-        });
+              return { id, value: node ? (ids.options.get(node.getKey())?.id ?? id) : id };
+            });
 
       return [
         {
@@ -130,4 +130,4 @@ export function $ruleLinkSources(): RuleLinkSource[] {
   return sources;
 }
 
-import { legacyFieldAdapter } from "../formats/legacy-ssb/legacy-mappings";
+import { compileGroups, groupedChoices } from "../fields/grouped-checkboxes-groups";

@@ -224,20 +224,6 @@ test("migrated form editor and React owners reject canvas dependencies without b
   }
 });
 
-test("pure stored form models cannot depend on the legacy output target", () => {
-  expect(
-    boundaryIssues(
-      new Map([
-        [
-          "src/forms/model/example.ts",
-          'import type { LegacySsbFormSchema } from "../formats/legacy-ssb/projection/schema";',
-        ],
-        ["src/forms/formats/legacy-ssb/projection/schema.ts", ""],
-      ]),
-    ),
-  ).toHaveLength(1);
-});
-
 test("native schema has no editor, browser, preset or legacy dependencies even as types", () => {
   const check = (source: string) =>
     boundaryIssues(
@@ -246,7 +232,6 @@ test("native schema has no editor, browser, preset or legacy dependencies even a
         ["src/forms/formats/native/schema/types.ts", ""],
         ["src/forms/native.ts", ""],
         ["src/forms/model/settings.ts", ""],
-        ["src/forms/formats/legacy-ssb/projection/schema.ts", ""],
       ]),
     );
 
@@ -261,7 +246,6 @@ test("native schema has no editor, browser, preset or legacy dependencies even a
     'import type { EditorState } from "lexical";',
     'import type { ReactNode } from "react";',
     'import type { NativeFieldHandler } from "../../../native";',
-    'import type { LegacySsbFormSchema } from "../../legacy-ssb/projection/schema";',
     'import type { Settings } from "../../../model/settings";',
     "export const storage = localStorage;",
   ])
@@ -287,28 +271,6 @@ test("native module contracts permit serialized types without constructing edito
   expect(check("export const element = document.body;")).toHaveLength(1);
 });
 
-test("native declarations cannot import compatibility schema types", () => {
-  for (const file of [
-    "src/forms/field.ts",
-    "src/forms/content/define-content.ts",
-    "src/forms/fields/text-input.tsx",
-  ]) {
-    const source =
-      file.includes("content/") || file.includes("fields/")
-        ? 'import type { Rule } from "../formats/legacy-ssb/projection/rules";'
-        : 'import type { Rule } from "./formats/legacy-ssb/projection/rules";';
-
-    expect(
-      boundaryIssues(
-        new Map([
-          [file, source],
-          ["src/forms/formats/legacy-ssb/projection/rules.ts", ""],
-        ]),
-      ),
-    ).toHaveLength(1);
-  }
-});
-
 test("native converters can use their configured bridge without importing concrete field UI", () => {
   const check = (file: string, source: string) =>
     boundaryIssues(
@@ -317,7 +279,6 @@ test("native converters can use their configured bridge without importing concre
         ["src/forms/formats/native/native-bindings.ts", ""],
         ["src/forms/fields/number.tsx", ""],
         ["src/forms/formats/native/schema/types.ts", ""],
-        ["src/forms/formats/legacy-ssb/projection/schema.ts", ""],
       ]),
     );
 
@@ -332,12 +293,6 @@ test("native converters can use their configured bridge without importing concre
       ),
     ).toEqual([]);
     expect(check(file, 'import { NumberInput } from "../forms/fields/number";')).toHaveLength(1);
-    expect(
-      check(
-        file,
-        'import type { LegacySsbFormSchema } from "../forms/formats/legacy-ssb/projection/schema";',
-      ),
-    ).toHaveLength(1);
   }
 });
 
@@ -356,30 +311,13 @@ test("persistence accepts the serialized document type but no editor runtime, fo
   expect(check('export const stored = localStorage.getItem("draft");')).toHaveLength(1);
 });
 
-test("legacy SSB transformation remains independent of Lexical, concrete features and browser UI", () => {
-  const check = (source: string) =>
-    boundaryIssues(
-      new Map([
-        ["src/forms/formats/legacy-ssb/projection/example.ts", source],
-        ["src/forms/fields/grouped-checkboxes-groups.ts", ""],
-      ]),
-    );
-
-  expect(check('import type { EditorState } from "lexical";')).toHaveLength(1);
-  expect(check('import { $getRoot } from "lexical";')).toHaveLength(1);
-  expect(
-    check('import type { FormGroup } from "../../fields/grouped-checkboxes-groups";'),
-  ).toHaveLength(1);
-  expect(check("export const body = document.body;")).toHaveLength(1);
-});
-
 test("public conversion permits only its declared configured editor bridge", () => {
   const check = (file: string, source: string) =>
     boundaryIssues(
       new Map([
         [file, source],
         ["src/forms/canvas/form-runtime.ts", ""],
-        ["src/forms/canvas/form-compile.ts", ""],
+        ["src/forms/canvas/form-nodes.ts", ""],
         ["src/forms/form-pages/form-page-presentation.tsx", ""],
       ]),
     );
@@ -392,14 +330,8 @@ test("public conversion permits only its declared configured editor bridge", () 
   ).toEqual([]);
   expect(
     check(
-      "src/converters/lexical-to-legacy-ssb.ts",
-      'import { compileForm } from "../forms/canvas/form-compile";',
-    ),
-  ).toEqual([]);
-  expect(
-    check(
       "src/converters/lexical-to-form-schema.ts",
-      'import { compileForm } from "../forms/canvas/form-compile";',
+      'import { $formBlocks } from "../forms/canvas/form-nodes";',
     ),
   ).toHaveLength(1);
   expect(
@@ -632,7 +564,6 @@ test("pure converters and workspace modules reject browser globals while browser
     "src/converters/form-schema-to-lexical.ts",
     "src/converters/lexical-to-form-markdown.ts",
     "src/converters/lexical-to-form-schema.ts",
-    "src/converters/lexical-to-legacy-ssb.ts",
     "src/converters/lexical-to-page-markdown.ts",
     "src/converters/page-markdown-to-lexical.ts",
     "src/pages/markdown.ts",
