@@ -132,7 +132,13 @@ export function markBlocks(editor: LexicalEditor) {
           let host = $isListLine(block) && $depth(block) ? block.getPreviousSibling() : null;
 
           while (host && $depth(host) >= $depth(block)) host = host.getPreviousSibling();
-          const underHidden = $isListLine(host) && !!$settings(host).hidden;
+
+          // Only a line of its own list: a list placed under another list's last line (#392) isn't one of its items
+          const underHidden =
+            $isListLine(host) &&
+            $native(host).owner === $native(block).owner &&
+            !!$settings(host).hidden;
+
           const hidden = !!$settings(block).hidden || underHidden;
           const said = underHidden || quiet.has(block.getKey());
           dom.toggleAttribute("data-hidden", hidden);

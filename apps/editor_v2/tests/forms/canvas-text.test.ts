@@ -503,6 +503,44 @@ test("an item nested under a hidden item is hidden with it, which that item's ta
   expect(lines().filter(([, hidden]) => hidden)).toEqual([]);
 });
 
+test("a list placed under a hidden list item isn't hidden with it (#430)", () => {
+  const drawn = canvas([
+    {
+      id: "a",
+      type: "content",
+      kind: "list",
+      content: "",
+      config: {
+        items: [
+          { id: "first", content: "First" },
+          { id: "last", content: "Last" },
+        ],
+      },
+    },
+    {
+      id: "b",
+      type: "content",
+      kind: "list",
+      content: "",
+      layout: { under: { block: "a" } },
+      config: { items: [{ id: "other", content: "Other" }] },
+    },
+  ]);
+
+  toggle(drawn, (block) => block.getTextContent() === "Last");
+
+  const other = drawn.editor.read(() =>
+    drawn.editor.getElementByKey(
+      $formBlocks()
+        .find((block) => block.getTextContent() === "Other")!
+        .getKey(),
+    )!,
+  );
+
+  expect(other.hasAttribute("data-hidden")).toBe(false);
+  expect(other.getAttribute("aria-description")).toBeNull();
+});
+
 test("a canvas tip stays open while pointed at, and Escape hides it until the pointer moves on (#384)", () => {
   const { editor, root } = canvas([email]);
   cleanup.push(dismissTips(editor));
