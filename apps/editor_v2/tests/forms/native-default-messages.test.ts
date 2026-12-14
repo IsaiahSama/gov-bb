@@ -1,4 +1,5 @@
 import { closedForm } from "../../src/forms/form-registry/validation";
+import { messagesFor } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { formSchemaToLexical } from "../../src/converters/form-schema-to-lexical";
@@ -7,7 +8,6 @@ import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form"
 import { $createDrawnInput, defineFormEditor, fieldModule, nativeField } from "../../src/forms";
 import { defineLegacyField } from "../../src/forms/legacy";
 import { emptyNativeForm, nativeOutput, withDefaultMessages } from "../helpers/native-form";
-import { messagesFor } from "../helpers/default-form";
 import { nativeBlocks } from "../../src/forms/formats/native/schema/references";
 
 const form = (questions: QuestionBase[]): AnyFormDefinition =>

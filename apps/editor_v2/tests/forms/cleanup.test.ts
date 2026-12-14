@@ -1,7 +1,8 @@
-import { createEditor, rulesFor } from "../helpers/default-form";
+import { createEditor } from "../helpers/default-form";
 import { legacyFieldAdapter } from "../../src/forms/formats/legacy-ssb/legacy-mappings";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { HeadingNode } from "@lexical/rich-text";
+import { rulesFor, compileForm, type FormQuestion, type FormSchema } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import {
   $createTextNode,
@@ -11,7 +12,6 @@ import {
   $isRangeSelection,
 } from "lexical";
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
-import { compileForm, type FormQuestion, type FormSchema } from "../helpers/default-form";
 import { $describe } from "../../src/forms/canvas/form-gutter";
 import { $fields } from "../../src/forms/conditional-logic/logic-queries";
 import { $mentionTargets } from "../../src/forms/mentions/mention-editor";

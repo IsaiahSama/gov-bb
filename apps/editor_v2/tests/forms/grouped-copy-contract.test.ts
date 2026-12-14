@@ -1,5 +1,4 @@
 import { settingsObject, settingsArray } from "../helpers/serialized-test-data";
-import { legacyFieldAdapter } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalNode } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -20,7 +19,11 @@ import {
 } from "../../src/forms/canvas/form-nodes";
 import { $createWidgetNode } from "../../src/forms/canvas/answer-nodes";
 import { groupedCheckboxesField } from "../../src/forms/fields/grouped-checkboxes";
-import { groupedChoices, type GroupDraft } from "../../src/forms/fields/grouped-checkboxes-groups";
+import {
+  compileGroups,
+  groupedChoices,
+  type GroupDraft,
+} from "../../src/forms/fields/grouped-checkboxes-groups";
 import type { Settings } from "../../src/forms/model/settings";
 
 const groups: GroupDraft[] = [
@@ -224,11 +227,12 @@ function assertCopy(nodes: LexicalNode[]) {
     errors: { required: "Choose at least one service" },
     opaque: literal,
   });
-  expect(
-    legacyFieldAdapter(groupedCheckboxesField)!.project!($settings(answer)).options.map(
-      (option) => option.value,
-    ),
-  ).toEqual(["approved", "declined", "advice-option", "guidance"]);
+  expect(compileGroups(copied).options.map((option) => option.value)).toEqual([
+    "approved",
+    "declined",
+    "advice-option",
+    "guidance",
+  ]);
   expect($fields().find((row) => row.key === field)).toMatchObject({
     multiple: true,
     options: copied.flatMap((group) => group.options.map((option) => [option.id, option.label])),

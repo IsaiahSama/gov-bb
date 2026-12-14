@@ -3,18 +3,29 @@ import { LinkNode } from "@lexical/link";
 import { HeadingNode } from "@lexical/rich-text";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
-import { compileForm } from "../helpers/default-form";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {
+  $blockGroup,
+  $blockKind,
   $createFormTitleNode,
   $createPageTitleNode,
   $createQuestionNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
+  $isInput,
+  $isPageTitleNode,
+  $isQuestionNode,
   $questionKey,
 } from "../../src/forms/canvas/form-nodes";
-import { $createInputNode, $createWidgetNode } from "../../src/forms/canvas/answer-nodes";
-import { $setSettings } from "../../src/forms/canvas/block-state";
+import {
+  $createInputNode,
+  $createWidgetNode,
+  $isOptionNode,
+} from "../../src/forms/canvas/answer-nodes";
+import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
+import { conditionalLogic } from "../../src/forms/model/logic";
 import { formNodes } from "../helpers/default-form";
 import { newGroup } from "../../src/forms/fields/grouped-checkboxes-groups";
 import { fromEditor, readMarkdown, toEditor, writeMarkdown } from "../helpers/default-form";
@@ -28,6 +39,42 @@ const makeEditor = () =>
     onError: (error) => {
       throw error;
     },
+  });
+
+/** The canvas's questions, with their options' submitted values, and its logic blocks. */
+const canvas = (editor: ReturnType<typeof makeEditor>) =>
+  editor.read(() => {
+    const ids = $ssbIds(),
+      seen = new Set<string>(),
+      blocks = $formBlocks();
+
+    const questions = blocks.filter($isInput).flatMap((input) => {
+      const id = $questionKey(input);
+
+      if (seen.has(id)) return [];
+      seen.add(id);
+      const group = $blockGroup(input);
+
+      return [
+        {
+          id,
+          kind: $blockKind(input),
+          fieldId: ids.fields.get(id)?.id,
+          title: group.find($isQuestionNode)?.getTextContent() ?? "",
+          settings: $settings(input),
+          options: group.filter($isOptionNode).map((option) => ({
+            label: option.getTextContent(),
+            value: ids.options.get(option.getKey())?.id,
+          })),
+        },
+      ];
+    });
+
+    const logic = blocks
+      .filter((block) => $blockKind(block) === "conditional-logic")
+      .map((block) => conditionalLogic($settings(block)));
+
+    return { questions, logic };
   });
 
 test("canonical markdown keeps new field settings, grouped option references, conditional labels and age rules together", () => {
@@ -102,38 +149,44 @@ test("canonical markdown keeps new field settings, grouped option references, co
     },
     { discrete: true },
   );
-  const before = compileForm(editor.getEditorState());
+  const before = canvas(editor);
   const source = writeMarkdown(fromEditor(editor.getEditorState().toJSON()));
   const parsed = readMarkdown(source);
   expect(parsed.diagnostics.filter((issue) => issue.severity === "fatal")).toEqual([]);
   const hydrated = makeEditor();
   hydrated.setEditorState(hydrated.parseEditorState(toEditor(parsed.document!)));
-  const after = compileForm(hydrated.getEditorState());
-  const beforeFields = before.pages[0]!.blocks.filter((block) => block.type === "question");
-  const afterFields = after.pages[0]!.blocks.filter((block) => block.type === "question");
-  expect(afterFields.map((field) => field.kind)).toEqual(["checkbox-accordion", "date", "time"]);
-  expect(afterFields[0]!.options.map((option) => [option.label, option.value])).toEqual(
-    beforeFields[0]!.options.map((option) => [option.label, option.value]),
-  );
-  expect(afterFields[0]!.groups?.[0]!.higherRisk).toBe(true);
-  expect(
-    afterFields.every(
-      (field) =>
-        field.settings.sourceKey === undefined && field.settings.sourceExplicit === undefined,
-    ),
-  ).toBe(true);
-  expect(afterFields[2]!.settings.step).toBe(90);
-  expect(afterFields[2]!.settings.isDisabled).toBe(true);
-  expect(beforeFields[2]!.conditionalLabel?.[0]?.label).toBe("Kitchen closing time");
-  expect(beforeFields[2]!.conditionalLabel?.[0]?.value).toEqual(["food-business"]);
-  expect(afterFields[2]!.conditionalLabel).toEqual(beforeFields[2]!.conditionalLabel);
-  const logic = after.pages[0]!.blocks.find((block) => block.type === "logic")!;
-  expect(logic.conditionals[0]).toMatchObject({
-    field: afterFields[1]!.id,
+  const after = canvas(hydrated);
+  const [choices, date, time] = after.questions;
+  expect(after.questions.map((field) => field.kind)).toEqual([
+    "checkbox-accordion",
+    "date",
+    "time",
+  ]);
+  expect(choices!.settings.groups).toEqual(before.questions[0]!.settings.groups);
+  expect(choices!.settings.groups).toMatchObject([
+    {
+      higherRisk: true,
+      options: [{ label: "Food", optionValue: "food-business" }, { label: "Option 2" }],
+    },
+  ]);
+  expect(time!.settings.step).toBe(90);
+  expect(time!.settings.isDisabled).toBe(true);
+  const wording = after.logic.find((rule) => rule.actions[0]!.type === "CHANGE_LABEL")!;
+  expect(wording.actions[0]!.changeLabel).toEqual({
+    target: time!.id,
+    text: "Kitchen closing time",
+  });
+  expect(wording.conditionals[0]).toMatchObject({
+    field: choices!.id,
+    comparison: "CONTAINS",
+  });
+  const age = after.logic.find((rule) => rule.actions[0]!.type === "REQUIRE_ANSWER")!;
+  expect(age.conditionals[0]).toMatchObject({
+    field: date!.id,
     transform: "yearsSince",
     value: 18,
   });
-  expect(logic.actions[0]!.requireAnswer).toBe(afterFields[2]!.id);
+  expect(age.actions[0]!.requireAnswer).toBe(time!.id);
   expect(writeMarkdown(fromEditor(hydrated.getEditorState().toJSON()))).toBe(source);
 });
 
@@ -175,34 +228,34 @@ test("version 1 followups and wording migrate once; deleting the new rules survi
   expect(prepared.source).not.toContain('"conditionalTitle"');
   const loaded = makeEditor();
   loaded.setEditorState(loaded.parseEditorState(prepared.state));
-  const schema = compileForm(loaded.getEditorState());
-
-  const rules = schema.pages
-    .flatMap((page) => page.blocks)
-    .filter((block) => block.type === "logic");
-
-  expect(rules).toHaveLength(3);
-  expect(
-    rules
-      .flatMap((rule) => rule.actions)
-      .map((action) => action.type)
-      .sort(),
-  ).toEqual(["CHANGE_LABEL", "CHANGE_PAGE_TITLE", "SHOW_BLOCKS"]);
-  expect(
-    schema.pages[0]!.blocks.find(
-      (block) => block.type === "question" && block.title === "Application type",
-    ),
-  ).toMatchObject({
-    conditionalLabel: [{ label: "Business application type", value: "business" }],
-  });
-  expect(schema.pages[1]!.conditionalTitle).toMatchObject([
-    { title: "Business details", value: "business" },
+  const { questions, logic } = canvas(loaded);
+  const [type, trading] = questions;
+  const actions = logic.flatMap((rule) => rule.actions);
+  expect(logic).toHaveLength(3);
+  expect(actions.map((action) => action.type).sort()).toEqual([
+    "CHANGE_LABEL",
+    "CHANGE_PAGE_TITLE",
+    "SHOW_BLOCKS",
   ]);
+  expect(type!.title).toBe("Application type");
+  expect(actions.find((action) => action.type === "CHANGE_LABEL")?.changeLabel).toEqual({
+    target: type!.id,
+    text: "Business application type",
+  });
   expect(
-    schema.pages[0]!.blocks.find(
-      (block) => block.type === "question" && block.title === "Trading name",
+    actions.find((action) => action.type === "CHANGE_PAGE_TITLE")?.changePageTitle,
+  ).toMatchObject({ text: "Business details" });
+  expect(trading!.title).toBe("Trading name");
+  expect(actions.find((action) => action.type === "SHOW_BLOCKS")?.showBlocks).toContain(
+    trading!.id,
+  );
+  expect(
+    new Set(
+      logic.flatMap((rule) =>
+        rule.conditionals.map((row) => ("field" in row ? row.field : undefined)),
+      ),
     ),
-  ).toMatchObject({ shownWhen: [{ type: "fieldConditionalOn", value: "business" }] });
+  ).toEqual(new Set([type!.id]));
   expect(prepareSource(prepared.source).source).toBe(prepared.source);
 
   for (const page of migrated.pages)
@@ -213,16 +266,19 @@ test("version 1 followups and wording migrate once; deleting the new rules survi
   expect(prepareSource(withoutRules.source).source).toBe(withoutRules.source);
   const noRules = makeEditor();
   noRules.setEditorState(noRules.parseEditorState(withoutRules.state));
-  const after = compileForm(noRules.getEditorState());
+  const after = canvas(noRules);
+  expect(after.logic).toHaveLength(0);
+  expect(after.questions[1]).toMatchObject({
+    title: "Trading name",
+    settings: { hidden: true },
+  });
   expect(
-    after.pages.flatMap((page) => page.blocks).filter((block) => block.type === "logic"),
-  ).toHaveLength(0);
-  expect(
-    after.pages[0]!.blocks.find(
-      (block) => block.type === "question" && block.title === "Trading name",
+    noRules.read(() =>
+      $formBlocks()
+        .filter($isPageTitleNode)
+        .map((title) => $settings(title).conditionalTitle),
     ),
-  ).toMatchObject({ hidden: true });
-  expect(after.pages[1]!.conditionalTitle).toBeUndefined();
+  ).toEqual([undefined, undefined]);
 });
 
 test("both source versions expand Team shorthand from frozen defaults despite registry changes", () => {
@@ -248,9 +304,7 @@ test("both source versions expand Team shorthand from frozen defaults despite re
       const editor = makeEditor();
       editor.setEditorState(editor.parseEditorState(prepared.state));
 
-      const field = compileForm(editor.getEditorState()).pages[0]!.blocks.find(
-        (block) => block.type === "question",
-      )!;
+      const field = canvas(editor).questions[0]!;
 
       expect(field.fieldId).toBe("country");
       expect(
@@ -280,9 +334,7 @@ test("Team shorthand keeps edited labels and explicit removal of inherited snaps
   const editor = makeEditor();
   editor.setEditorState(editor.parseEditorState(prepared.state));
 
-  const field = compileForm(editor.getEditorState()).pages[0]!.blocks.find(
-    (block) => block.type === "question",
-  )!;
+  const field = canvas(editor).questions[0]!;
 
   expect(field.fieldId).toBe("identity");
   expect(field.title).toBe("National Identification (ID) number");
@@ -296,9 +348,8 @@ test("Team shorthand keeps edited labels and explicit removal of inherited snaps
 
   const renamedEditor = makeEditor();
   renamedEditor.setEditorState(renamedEditor.parseEditorState(renamed.state));
-  expect(
-    compileForm(renamedEditor.getEditorState()).pages[0]!.blocks.find(
-      (block) => block.type === "question",
-    ),
-  ).toMatchObject({ fieldId: "national-id-number", title: "Your identification number" });
+  expect(canvas(renamedEditor).questions[0]).toMatchObject({
+    fieldId: "national-id-number",
+    title: "Your identification number",
+  });
 });

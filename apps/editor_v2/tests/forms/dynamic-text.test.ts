@@ -3,7 +3,6 @@ import { conditionalLogic } from "../../src/forms/model/logic";
 import { createEditor } from "../helpers/default-form";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
-import { compileForm } from "../helpers/default-form";
 import {
   compileWording,
   wordingComparisons,
@@ -23,6 +22,7 @@ import {
   $formBlocks,
   $isInput,
   $isPageTitleNode,
+  $isQuestionNode,
   $questionKey,
   $shareQuestionSettings,
   $updateSettings,
@@ -37,7 +37,6 @@ import { formNodes } from "../helpers/default-form";
 import { $normalizePageHeads } from "../../src/forms/form-pages/form-page-headings";
 import { $duplicateBlocks } from "../../src/forms/canvas/structure/structure-blocks";
 import { $migrateLegacyConditions } from "../../src/forms/conditional-logic/logic-migration";
-import { logicIssues } from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
 
 const targets = [
   {
@@ -190,24 +189,22 @@ test("missing targets/options, incomplete values and blank replacements have tar
   expect(compileWording([null], targets, "page").issues).toHaveLength(1);
 });
 
-test("compiler keeps static fallback and one field identity while resolving migrated wording rules", () => {
-  const { editor } = setup(true);
-  const form = compileForm(editor.getEditorState());
-  expect(form.pages[1]?.title).toBe("Tell us about the person");
-  expect(form.pages[1]?.conditionalTitle?.[0]).toMatchObject({
-    targetFieldId: "application-for",
-    value: "myself",
-    title: "Tell us about yourself",
+test("migrated wording rules keep the static page title and question label as fallbacks", () => {
+  const { editor, page, question } = setup(true);
+  editor.read(() => {
+    const blocks = $formBlocks();
+    expect(blocks.find((node) => node.getKey() === page)?.getTextContent()).toBe(
+      "Tell us about the person",
+    );
+    expect(blocks.find((node) => node.getKey() === question)?.getTextContent()).toBe("Their name");
+    expect(blocks.filter($isQuestionNode).map((node) => node.getTextContent())).toEqual([
+      "Application for",
+      "Their name",
+    ]);
   });
-  const question = form.pages[1]!.blocks.find((block) => block.type === "question")!;
-  expect(question.title).toBe("Their name");
-  expect(question.conditionalLabel?.[0]).toMatchObject({ label: "Tell us about yourself" });
-  expect(question.settings.conditionalLabel).toBeUndefined();
-  expect(form.dynamicTextIssues).toBeUndefined();
-  expect(form.pages[1]!.blocks).toHaveLength(1);
 });
 
-test("deleting a source keeps repairable logic conditions and surfaces a reference issue", () => {
+test("deleting a source keeps repairable logic conditions", () => {
   const { editor, field } = setup(true);
   editor.update(
     () =>
@@ -216,8 +213,6 @@ test("deleting a source keeps repairable logic conditions and surfaces a referen
         .forEach((node) => node.remove()),
     { discrete: true },
   );
-  const form = compileForm(editor.getEditorState());
-  expect(logicIssues(form).filter((issue) => issue.code === "missing-reference")).toHaveLength(2);
   editor.getEditorState().read(
     () => {
       const conditions = $formBlocks().flatMap((node) =>
@@ -403,10 +398,6 @@ test("grouped choices resolve pinned and generated values in wording pickers and
     },
     { discrete: true },
   );
-  expect(compileForm(editor.getEditorState()).pages[1]?.conditionalTitle?.[0]?.value).toEqual([
-    "amplified-music",
-    "road-closure",
-  ]);
   editor.update(
     () => {
       const grouped = $formBlocks().find(
@@ -428,10 +419,14 @@ test("grouped choices resolve pinned and generated values in wording pickers and
     },
     { discrete: true },
   );
-  expect(compileForm(editor.getEditorState()).pages[1]?.conditionalTitle?.[0]?.value).toEqual([
-    "live-music",
-    "roads",
-  ]);
+  editor.read(() => {
+    const title = $formBlocks().find(
+      (node) => $isPageTitleNode(node) && node.getTextContent() === "About the permit",
+    )!;
+
+    const choice = $wordingChoices(title).find((field) => field.key === sourceKey)!;
+    expect(choice.options.map(({ value }) => value)).toEqual(["live-music", "roads"]);
+  });
   expect(wordingComparisons("opening-hours", true)).toEqual(["exists"]);
   expect(wordingComparisons("address-lookup")).toEqual(["equal", "notEqual", "exists"]);
 });

@@ -1,4 +1,3 @@
-import { legacyFieldAdapter } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import { $getRoot, type LexicalNode } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -7,18 +6,12 @@ import { $settings, $setSettings } from "../../src/forms/canvas/block-state";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { createFormRuntime } from "../../src/forms/canvas/form-runtime";
 import { createFormDraftCodec, readMarkdown, toEditor } from "../helpers/default-form";
-import { lexicalToLegacySsb } from "../../src/converters/lexical-to-legacy-ssb";
 import { openingHoursField } from "../../src/forms/fields/opening-hours";
 import {
   OPENING_HOURS_PATTERN,
   OPENING_HOURS_ERROR,
 } from "../../src/forms/fields/opening-hours-defaults";
-import { groupedCheckboxesField } from "../../src/forms/fields/grouped-checkboxes";
-import {
-  newGroup,
-  copyGroups,
-  groupedChoices,
-} from "../../src/forms/fields/grouped-checkboxes-groups";
+import { groupedChoices } from "../../src/forms/fields/grouped-checkboxes-groups";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $setFormSettings } from "../../src/forms/formats/native/native-settings";
 import { serializedToNativeForm } from "../../src/forms/formats/native/native-bindings";
@@ -57,75 +50,12 @@ test("opening hours owns its complete copied defaults, pattern validation and li
     mention: true,
     comparisons: ["IS_EMPTY", "IS_NOT_EMPTY"],
   });
-  expect(legacyFieldAdapter(openingHoursField)!.rules(openingHoursField.defaults)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "pattern", label: "Wrong format", value: OPENING_HOURS_PATTERN },
-  ]);
   expect(openingHoursField.validate({ pattern: "[" }, "hours")).toEqual([
     expect.objectContaining({ code: "pattern", where: "hours" }),
   ]);
-  expect(
-    legacyFieldAdapter(openingHoursField)!.settings({
-      pattern: "custom",
-      step: 60,
-      width: "short",
-      mask: "99",
-      isDisabled: true,
-    }),
-  ).toEqual({ pattern: "custom", isDisabled: true });
 });
 
-test("grouped field projection preserves category and local option IDs, risk and pinned values", () => {
-  const group = newGroup();
-  group.label = "Regulated services";
-  group.higherRisk = true;
-  group.options[0]!.label = "Advice";
-  group.options[0]!.optionValue = "approved";
-  group.options[1]!.label = "Training";
-
-  const raw = {
-    required: true,
-    groups: [group],
-    hasMinChoices: true,
-    minChoices: 1,
-    hasMaxChoices: true,
-    maxChoices: 2,
-  };
-
-  const projected = legacyFieldAdapter(groupedCheckboxesField)!.project!(raw);
-  expect(projected.groups).toEqual([
-    {
-      id: group.id,
-      label: group.label,
-      higherRisk: true,
-      optionIds: group.options.map((option) => option.id),
-    },
-  ]);
-  expect(projected.options.map((option) => [option.id, option.value])).toEqual([
-    [group.options[0]!.id, "approved"],
-    [group.options[1]!.id, "training"],
-  ]);
-  expect(
-    legacyFieldAdapter(groupedCheckboxesField)!
-      .rules(raw)
-      .map((rule) => [rule.rule, rule.value]),
-  ).toEqual([
-    ["required", undefined],
-    ["minSelection", 1],
-    ["maxSelection", 2],
-  ]);
-  expect(legacyFieldAdapter(groupedCheckboxesField)!.settings(raw).groups).toBeUndefined();
-  const duplicate = copyGroups([group]);
-  expect(duplicate[0]!.id).not.toBe(group.id);
-  expect(duplicate[0]!.options[0]!.id).not.toBe(group.options[0]!.id);
-  expect(
-    legacyFieldAdapter(groupedCheckboxesField)!.project!({ groups: duplicate }).options.map(
-      (option) => option.value,
-    ),
-  ).toEqual(["approved", "training"]);
-});
-
-test("specialized module insertions survive canonical source reload and legacy projection", () => {
+test("specialized module insertions survive canonical source reload", () => {
   const editor = legacyEditorFor();
 
   try {
@@ -198,81 +128,23 @@ test("specialized module insertions survive canonical source reload and legacy p
             .find((node) => field(node, "checkbox-accordion"))!;
 
           expect(groupedChoices($settings(accordion))).toEqual(groups);
+          expect($settings(accordion)).toMatchObject({
+            isDisabled: true,
+            minChoices: 1,
+          });
+          expect(
+            $settings(
+              $getRoot()
+                .getChildren()
+                .find((node) => field(node, "opening-hours"))!,
+            ),
+          ).toMatchObject({ pattern: OPENING_HOURS_PATTERN });
         },
         { editor: restored },
       );
-      const output = lexicalToLegacySsb(restored.getEditorState(), govbbFormEditor, restored);
-      expect(
-        output.diagnostics.filter((issue) =>
-          ["choice-group", "unsupported-field-output"].includes(issue.code),
-        ),
-      ).toEqual([]);
-
-      const questions = output.schema!.pages[0]!.blocks.filter(
-        (block) => block.type === "question",
-      );
-
-      expect(questions.find((question) => question.kind === "opening-hours")).toMatchObject({
-        ref: "components/opening-hours",
-        settings: { pattern: OPENING_HOURS_PATTERN },
-        errors: { required: "Add hours for at least one day", pattern: OPENING_HOURS_ERROR },
-      });
-      expect(questions.find((question) => question.kind === "checkbox-accordion")).toMatchObject({
-        ref: "components/generic-checkbox-accordion",
-        groups: [{ id: groups[0]!.id, higherRisk: true }],
-        options: [
-          { id: groups[0]!.options[0]!.id, value: "approved" },
-          { id: groups[0]!.options[1]!.id, value: "option-2" },
-        ],
-        settings: { isDisabled: true, minChoices: 1 },
-      });
     } finally {
       restored.dispose();
     }
-  } finally {
-    editor.dispose();
-  }
-});
-
-test("group validation runs after projection and unsupported answer repetition remains a publish issue", () => {
-  const editor = legacyEditorFor();
-
-  try {
-    const anchor = editor.getEditorState().read(
-      () =>
-        $getRoot()
-          .getChildren()
-          .find((node) => node.getType() === "paragraph")!
-          .getKey(),
-      { editor },
-    );
-
-    expect(
-      executeAction(editor, govbbFormEditor, "question_CHECKBOX_ACCORDION", { targetKey: anchor })
-        .executed,
-    ).toBe(true);
-    const group = newGroup();
-    group.label = "";
-    editor.update(
-      () => {
-        const accordion = $getRoot()
-          .getChildren()
-          .find((node) => field(node, "checkbox-accordion"))!;
-
-        $setSettings(accordion, { groups: [group], fieldArray: { minItems: 1 } });
-      },
-      { discrete: true },
-    );
-    const result = lexicalToLegacySsb(editor.getEditorState(), govbbFormEditor, editor);
-    expect(result.schema).not.toBeNull();
-    expect(result.diagnostics).toContainEqual({
-      code: "choice-group",
-      where: group.id,
-      message: "Enter a category label",
-    });
-    expect(result.diagnostics.some((issue) => issue.code === "field-array-kind")).toBe(true);
-    const canonical = codec.encode(editor.getEditorState().toJSON());
-    expect(codec.encode(codec.prepare(canonical).state)).toBe(canonical);
   } finally {
     editor.dispose();
   }

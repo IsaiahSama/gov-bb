@@ -1,4 +1,3 @@
-import { legacyFieldAdapter } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import { textareaField } from "../../src/forms/fields/textarea";
 import { emailAddressField } from "../../src/forms/fields/email-address";
@@ -11,76 +10,21 @@ import { checkboxesField } from "../../src/forms/fields/checkboxes";
 import { declarationField } from "../../src/forms/fields/declaration";
 import { selectField } from "../../src/forms/fields/select";
 import { addressLookupField } from "../../src/forms/fields/address-lookup";
-import type { Settings } from "../../src/forms/model/settings";
-import { defaultMessage } from "../../src/forms/formats/native/native-field-controls";
+import { defaultMessage } from "../helpers/default-form";
+import { govbbFormEditor } from "../../src/presets/govbb-form";
+import { DEFAULT_FILE_TYPES } from "../../src/forms/fields/file-upload-file-types";
+import { isFieldless, type RuleName } from "../../src/forms/model/validation-messages";
 
-test("written fields retain raw unfinished limits and project only their existing SSB rules", () => {
-  const raw: Settings = {
-    required: true,
-    hasMinCharacters: true,
-    minCharacters: 0,
-    hasMaxCharacters: true,
-    maxCharacters: "unfinished",
-    future: { enabled: false },
-    step: 17,
-    pattern: "[",
-    mask: "999",
-    ref: "components/old",
-    width: "medium",
-    relativeDate: "unrecognised",
-    isDisabled: false,
-  };
-
-  const before = JSON.stringify(raw);
-  expect(legacyFieldAdapter(textareaField)!.rules(raw)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "minLength", label: "Too few characters", value: 0 },
-    { rule: "maxLength", label: "Too many characters", value: "unfinished" },
-  ]);
-  expect(legacyFieldAdapter(emailAddressField)!.rules(raw)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "email", label: "Invalid email address" },
-  ]);
-  expect(legacyFieldAdapter(phoneNumberField)!.rules(raw)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "phone", label: "Invalid telephone number" },
-  ]);
-
+test("written fields check their width", () => {
   for (const field of [textareaField, emailAddressField, phoneNumberField]) {
-    const projected = legacyFieldAdapter(field)!.settings(raw);
-
-    for (const key of ["step", "pattern", "mask", "ref", "relativeDate", "isDisabled"])
-      expect(projected[key]).toBeUndefined();
-    expect(projected).toMatchObject({
-      minCharacters: 0,
-      maxCharacters: "unfinished",
-      width: "medium",
-      future: { enabled: false },
-    });
     expect(field.validate({ width: ["short"] }, "draft")).toEqual([
       { code: "field-width", message: "Field width must be short, medium or long", where: "draft" },
     ]);
     expect(field.validate({ width: "medium" }, "draft")).toEqual([]);
   }
-
-  expect(JSON.stringify(raw)).toBe(before);
-  expect(
-    legacyFieldAdapter(textareaField)!.rules({
-      hasMinCharacters: false,
-      minCharacters: 3,
-      hasMaxCharacters: true,
-      maxCharacters: "",
-    }),
-  ).toEqual([]);
 });
 
-test("email and phone retain their native format rules when optional and their existing messages", () => {
-  expect(legacyFieldAdapter(emailAddressField)!.rules({ required: false })).toEqual([
-    { rule: "email", label: "Invalid email address" },
-  ]);
-  expect(legacyFieldAdapter(phoneNumberField)!.rules({ required: false })).toEqual([
-    { rule: "phone", label: "Invalid telephone number" },
-  ]);
+test("email and phone keep their existing messages", () => {
   expect(
     defaultMessage("email", { kind: emailAddressField.kind, label: "Work email", optionCount: 0 }),
   ).toBe("Enter an email address in the correct format, like name@example.com");
@@ -92,11 +36,6 @@ test("email and phone retain their native format rules when optional and their e
 test("number and time preserve absent increments, malformed drafts and their distinct native validation", () => {
   for (const field of [numberField, timeField]) {
     expect(field.defaults).toEqual({ required: true });
-    expect(legacyFieldAdapter(field)!.settings({}).step).toBeUndefined();
-    expect(legacyFieldAdapter(field)!.settings({ step: 0, future: false })).toEqual({
-      step: 0,
-      future: false,
-    });
     expect(field.validate({ step: 0 }, "field")).toEqual([
       { code: "field-step", message: "Enter a number greater than 0", where: "field" },
     ]);
@@ -110,56 +49,13 @@ test("number and time preserve absent increments, malformed drafts and their dis
     { code: "field-step", message: "Enter a whole number of seconds", where: "field" },
   ]);
   expect(timeField.validate({ step: 1800 }, "field")).toEqual([]);
-  expect(
-    legacyFieldAdapter(numberField)!.rules({
-      hasMinNumber: true,
-      minNumber: 0,
-      hasMaxNumber: true,
-      maxNumber: "unfinished",
-    }),
-  ).toEqual([
-    { rule: "min", label: "Below the minimum", value: 0 },
-    { rule: "max", label: "Above the maximum", value: "unfinished" },
-  ]);
 });
 
-test("date field retains simultaneous imported date constraints and age limits without enabling repetition", () => {
-  const raw: Settings = {
-    required: true,
-    relativeDate: "pastOrToday",
-    beforeDate: "2040-01-01",
-    afterDate: "1900-01-01",
-    dateRange: { from: "2000-01-01", to: "2030-01-01" },
-    hasMinAge: true,
-    minAge: 0,
-    hasMaxAge: true,
-    maxAge: "unfinished",
-    step: 60,
-    width: "short",
-    pattern: "[",
-    mask: "99",
-  };
-
-  const before = JSON.stringify(raw);
-  expect(legacyFieldAdapter(dateInputField)!.rules(raw)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "pastOrToday", label: "After today" },
-    { rule: "before", label: "After the allowed date", value: "2040-01-01" },
-    { rule: "after", label: "Before the allowed date", value: "1900-01-01" },
-    { rule: "onOrAfter", label: "Outside the date range", value: "2000-01-01" },
-    { rule: "onOrBefore", label: "Outside the date range", value: "2030-01-01" },
-    { rule: "min", label: "Younger than the minimum age", value: 0 },
-    { rule: "max", label: "Older than the maximum age", value: "unfinished" },
-  ]);
-  const projected = legacyFieldAdapter(dateInputField)!.settings(raw);
-
-  for (const key of ["step", "width", "pattern", "mask"]) expect(projected[key]).toBeUndefined();
-  expect(projected.relativeDate).toBe("pastOrToday");
+test("the date field doesn't repeat", () => {
   expect(dateInputField.capabilities.repeat).toBe(false);
-  expect(JSON.stringify(raw)).toBe(before);
 });
 
-test("choice modules retain declaration and question-shaped required wording plus incomplete choice limits", () => {
+test("choice modules retain declaration and question-shaped required wording", () => {
   expect(
     defaultMessage("required", { kind: checkboxesField.kind, label: "Agree?", optionCount: 1 }),
   ).toBe("You must confirm the declaration to continue");
@@ -181,59 +77,12 @@ test("choice modules retain declaration and question-shaped required wording plu
     expect(field.capabilities.repeat).toBe(false);
   }
 
-  expect(
-    legacyFieldAdapter(checkboxesField)!.rules({
-      hasMinChoices: true,
-      minChoices: 0,
-      hasMaxChoices: true,
-      maxChoices: "unfinished",
-    }),
-  ).toEqual([
-    { rule: "minSelection", label: "Too few choices", value: 0 },
-    { rule: "maxSelection", label: "Too many choices", value: "unfinished" },
-  ]);
-
-  const raw = {
-    optionValue: "Keep My Value",
-    sourceOptionValue: "Old Value",
-    hasOtherOption: false,
-    width: "medium",
-  };
-
-  expect(legacyFieldAdapter(selectField)!.settings(raw)).toEqual(raw);
-  expect(legacyFieldAdapter(radiosField)!.settings(raw)).toEqual({
-    optionValue: "Keep My Value",
-    sourceOptionValue: "Old Value",
-    hasOtherOption: false,
-  });
-
-  const staleSettings = {
-    hasDefaultAnswer: true,
-    defaultAnswer: "unused",
-    hasMinChoices: true,
-    minChoices: 2,
-    hasMaxChoices: true,
-    maxChoices: 3,
-  };
-
-  expect(legacyFieldAdapter(radiosField)!.settings(staleSettings)).toEqual({});
-  expect(legacyFieldAdapter(selectField)!.settings(staleSettings)).toEqual({});
-  expect(legacyFieldAdapter(checkboxesField)!.settings(staleSettings)).toEqual({
-    hasMinChoices: true,
-    minChoices: 2,
-    hasMaxChoices: true,
-    maxChoices: 3,
-  });
-  expect(legacyFieldAdapter(selectField)!.placeholder!({ placeholder: "Choose a parish" })).toBe(
-    "Choose a parish",
-  );
-  expect(legacyFieldAdapter(selectField)!.placeholder!({})).toBe("");
   expect(radiosField.choice!.multiple).toBe(false);
   expect(checkboxesField.choice!.multiple).toBe(true);
   expect(selectField.choice!.multiple).toBe(false);
 });
 
-test("address lookup retains its registry provenance, pinned messages and native draft limits", () => {
+test("address lookup retains its registry provenance and pinned messages", () => {
   const defaults = addressLookupField.defaults;
   expect(defaults).toEqual({
     width: "long",
@@ -246,39 +95,186 @@ test("address lookup retains its registry provenance, pinned messages and native
     required: true,
   });
   expect(addressLookupField.capabilities.repeat).toBe(false);
-  expect(legacyFieldAdapter(addressLookupField)!.rules(defaults)).toEqual([
-    { rule: "required", label: "When it's empty" },
-    { rule: "minLength", label: "Too few characters", value: 5 },
-  ]);
-
-  const draft: Settings = {
-    ...structuredClone(defaults),
-    minCharacters: "unfinished",
-    step: 3,
-    mask: "999",
-    pattern: "[",
-    hasDefaultAnswer: true,
-    defaultAnswer: "Bridgetown",
-    future: { enabled: false },
-  };
-
-  const before = JSON.stringify(draft);
-  const projected = legacyFieldAdapter(addressLookupField)!.settings(draft);
-  expect(projected).toMatchObject({
-    sourceFieldId: "address-lookup",
-    sourceLabel: "Address",
-    errors: defaults.errors,
-    minCharacters: "unfinished",
-    width: "long",
-    hasDefaultAnswer: true,
-    defaultAnswer: "Bridgetown",
-    future: { enabled: false },
-  });
-
-  for (const key of ["ref", "step", "pattern", "mask"]) expect(projected[key]).toBeUndefined();
-  expect(legacyFieldAdapter(addressLookupField)!.rules(draft)[1]!.value).toBe("unfinished");
   expect(addressLookupField.validate({ width: ["short"] }, "address")).toEqual([
     { code: "field-width", message: "Field width must be short, medium or long", where: "address" },
   ]);
-  expect(JSON.stringify(draft)).toBe(before);
+});
+
+// Moved from ssb.test.ts (#432): the wording export gives a message nobody wrote (#129).
+test("default messages follow GovBB wording for every active rule", () => {
+  const cases: [RuleName, string, Parameters<typeof defaultMessage>[1]["value"], string, string][] =
+    [
+      ["required", "text", undefined, "Enter event name", "Answer “Which parish is the event in?”"],
+      [
+        "required",
+        "multiple-choice",
+        undefined,
+        "Select event name",
+        "Answer “Which parish is the event in?”",
+      ],
+      [
+        "required",
+        "file-upload",
+        undefined,
+        "Upload event name",
+        "Answer “Which parish is the event in?”",
+      ],
+      [
+        "minLength",
+        "text",
+        3,
+        "Event name must be 3 characters or more",
+        "Your answer must be 3 characters or more",
+      ],
+      [
+        "maxLength",
+        "long-answer",
+        10,
+        "Event name must be 10 characters or less",
+        "Your answer must be 10 characters or less",
+      ],
+      ["min", "number", 2, "Event name must be 2 or more", "Your answer must be 2 or more"],
+      ["max", "number", 8, "Event name must be 8 or less", "Your answer must be 8 or less"],
+      [
+        "email",
+        "email",
+        undefined,
+        "Enter an email address in the correct format, like name@example.com",
+        "Enter an email address in the correct format, like name@example.com",
+      ],
+      [
+        "phone",
+        "phone",
+        undefined,
+        "Enter a telephone number, like 246 123 4567",
+        "Enter a telephone number, like 246 123 4567",
+      ],
+      [
+        "before",
+        "date",
+        "2026-03-27",
+        "Event name must be before 27 March 2026",
+        "The date must be before 27 March 2026",
+      ],
+      [
+        "after",
+        "date",
+        "2026-03-27",
+        "Event name must be after 27 March 2026",
+        "The date must be after 27 March 2026",
+      ],
+      [
+        "onOrAfter",
+        "date",
+        { from: "2026-03-27", to: "2026-04-03" },
+        "Event name must be between 27 March 2026 and 3 April 2026",
+        "The date must be between 27 March 2026 and 3 April 2026",
+      ],
+      [
+        "onOrBefore",
+        "date",
+        { from: "2026-03-27", to: "2026-04-03" },
+        "Event name must be between 27 March 2026 and 3 April 2026",
+        "The date must be between 27 March 2026 and 3 April 2026",
+      ],
+      ["minSelection", "checkboxes", 2, "Select at least 2", "Select at least 2"],
+      ["maxSelection", "checkboxes", 3, "Select no more than 3", "Select no more than 3"],
+      [
+        "fileTypes",
+        "file-upload",
+        DEFAULT_FILE_TYPES,
+        "The file must be a .pdf, .jpg or .png",
+        "The file must be a .pdf, .jpg or .png",
+      ],
+      [
+        "itemMaxSize",
+        "file-upload",
+        10,
+        "The file must be smaller than 10MB",
+        "The file must be smaller than 10MB",
+      ],
+      ["minItems", "file-upload", 2, "Upload at least 2 files", "Upload at least 2 files"],
+      ["maxItems", "file-upload", 4, "Upload no more than 4 files", "Upload no more than 4 files"],
+    ];
+
+  for (const [rule, kind, value, noun, question] of cases) {
+    expect(
+      defaultMessage(rule, {
+        kind,
+        value,
+        optionCount: 2,
+        label: "Event name",
+      }),
+    ).toBe(noun);
+    expect(
+      defaultMessage(rule, {
+        kind,
+        value,
+        optionCount: 2,
+        label: "Which parish is the event in?",
+      }),
+    ).toBe(question);
+  }
+
+  for (const label of ["Declaration", "Do you confirm?"])
+    expect(defaultMessage("required", { kind: "checkboxes", label, optionCount: 1 })).toBe(
+      "You must confirm the declaration to continue",
+    );
+  expect(
+    defaultMessage("required", {
+      kind: "text",
+      label: "VAT number:",
+      optionCount: 0,
+    }),
+  ).toBe("Enter VAT number");
+});
+
+test("required defaults name titled, question-shaped and untitled inputs of every kind", () => {
+  for (const entry of govbbFormEditor.fields) {
+    for (const label of ["Event name", "Which parish is the event in?", ""]) {
+      const message = defaultMessage("required", {
+        kind: entry.kind!,
+        label,
+        optionCount: 2,
+      });
+
+      expect(message.trim()).not.toBe("");
+      expect(isFieldless(message)).toBe(false);
+    }
+  }
+
+  for (const label of ["Yes or no", "An option", "An answer", "At least one option"]) {
+    for (const kind of ["multiple-choice", "dropdown", "checkboxes"]) {
+      const message = defaultMessage("required", {
+        kind,
+        label,
+        optionCount: 2,
+      });
+
+      expect(message).toBe(`Answer “${label}”`);
+      expect(isFieldless(message)).toBe(false);
+    }
+  }
+
+  expect(defaultMessage("required", { kind: "text", label: ":", optionCount: 0 })).toBe(
+    "Enter text input",
+  );
+  expect(
+    defaultMessage("minLength", {
+      kind: "text",
+      label: "?",
+      optionCount: 0,
+      value: 3,
+    }),
+  ).toBe("Your answer must be 3 characters or more");
+
+  for (const text of [
+    "This field is required",
+    "Select an option",
+    "Select an answer",
+    "Select yes or no",
+    "Select at least one option",
+  ])
+    expect(isFieldless(`  ${text.toUpperCase()}.!!  `)).toBe(true);
+  expect(isFieldless("Select your parish")).toBe(false);
 });

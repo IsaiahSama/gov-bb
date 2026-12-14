@@ -3,12 +3,6 @@ import { expect, test } from "vitest";
 import { HeadingNode } from "@lexical/rich-text";
 import { $getRoot } from "lexical";
 import {
-  $legacyDeclarationPage,
-  compileForm,
-  preflight,
-  type FormQuestion,
-} from "../helpers/default-form";
-import {
   DEFAULT_TIME_INCREMENT,
   positiveIncrementError,
   timeIncrementError,
@@ -18,6 +12,8 @@ import {
   $createFormTitleNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
+  $isInput,
   $turnInto,
 } from "../../src/forms/canvas/form-nodes";
 import { $createInputNode } from "../../src/forms/canvas/answer-nodes";
@@ -38,8 +34,10 @@ const settle = () => {
 };
 
 const fields = (editor: ReturnType<typeof editorFor>) =>
-  compileForm(editor.getEditorState()).pages.flatMap((page) =>
-    page.blocks.filter((block): block is FormQuestion => block.type === "question"),
+  editor.read(() =>
+    $formBlocks()
+      .filter($isInput)
+      .map((input) => $settings(input)),
   );
 
 test("native increments accept positive decimals for numbers and whole seconds for time", () => {
@@ -84,18 +82,17 @@ test("disabled preserves validation and increments survive JSON without writing 
   const restored = editorFor();
   restored.setEditorState(restored.parseEditorState(saved));
   expect(fields(restored)).toEqual(fields(editor));
-  expect(fields(restored)[0]!.settings.step).toBeUndefined();
-  expect(fields(restored)[1]!.settings).toMatchObject({
+  expect(fields(restored)[0]!.step).toBeUndefined();
+  expect(fields(restored)[1]!).toMatchObject({
     isDisabled: true,
     step: 0.5,
     required: true,
     minNumber: 2,
     defaultAnswer: 3,
   });
-  expect(fields(restored)[1]!.errors.min).toBeTruthy();
 });
 
-test("conversion prunes only exported increment and false removes disabled", () => {
+test("conversion keeps the increment in settings", () => {
   const editor = editorFor();
   editor.update(
     () => {
@@ -109,27 +106,5 @@ test("conversion prunes only exported increment and false removes disabled", () 
     },
     { discrete: true },
   );
-  expect(fields(editor)[0]!.settings.step).toBeUndefined();
-  expect(fields(editor)[0]!.settings.isDisabled).toBeUndefined();
-});
-
-test("preflight blocks malformed imported steps and a disabled declaration", () => {
-  const editor = editorFor();
-  editor.update(
-    () => {
-      const declaration = $legacyDeclarationPage();
-      $setSettings(declaration.at(-1)!, { isDisabled: true });
-      $getRoot().append(
-        $createFormTitleNode(),
-        $setSettings($createInputNode("time"), { step: 0.5 }),
-        ...declaration,
-      );
-      settle();
-    },
-    { discrete: true },
-  );
-  const issues = preflight(compileForm(editor.getEditorState()));
-  expect(
-    issues.filter((issue) => ["field-step", "declaration-disabled"].includes(issue.code)),
-  ).toHaveLength(2);
+  expect(fields(editor)[0]!.step).toBe(0.5);
 });

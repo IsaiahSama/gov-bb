@@ -7,21 +7,22 @@ import { $native } from "../../src/forms/formats/native/native-state";
 import { validateRegistryEntry } from "../../src/forms/form-registry/validation";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
 import { fieldWidthOf } from "../helpers/default-form";
-import { createEditor, defaultMessage, rulesFor } from "../helpers/default-form";
+import { createEditor, defaultMessage } from "../helpers/default-form";
 import { LinkNode } from "@lexical/link";
 import { HeadingNode } from "@lexical/rich-text";
+import {
+  rulesFor,
+  compileForm,
+  preflight,
+  type FormQuestion,
+  type FormSchema,
+} from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { $createTextNode, $getNodeByKey, $getRoot } from "lexical";
 import { $duplicateQuestion } from "../../src/forms/canvas/structure/structure-blocks";
 import { $registryBlocks as $govbbField } from "../../src/forms/canvas/form-registry-module";
 import { $insertionGroups } from "../helpers/insertion";
 import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
-import {
-  compileForm,
-  preflight,
-  type FormQuestion,
-  type FormSchema,
-} from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {

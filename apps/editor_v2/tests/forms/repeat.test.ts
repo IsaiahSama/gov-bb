@@ -13,12 +13,6 @@ import {
 } from "lexical";
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
-import {
-  compileForm,
-  preflight,
-  type FormQuestion,
-  type FormSchema,
-} from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { $pageButtons } from "../../src/forms/form-pages/form-page-buttons";
 import { $describe } from "../../src/forms/canvas/form-gutter";
@@ -30,8 +24,11 @@ import {
   $deepCopy,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
+  $isInput,
   $isPageBreak,
   $pageType,
+  $questionKey,
   $shareQuestionSettings,
 } from "../../src/forms/canvas/form-nodes";
 import {
@@ -68,6 +65,7 @@ import {
   withText,
 } from "../../src/forms/model/repetition";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 
 const newEditor = () =>
   createEditor({
@@ -91,9 +89,6 @@ const run = (editor: ReturnType<typeof newEditor>, fn: () => void) =>
     },
     { discrete: true },
   );
-
-const questions = (schema: FormSchema): FormQuestion[] =>
-  schema.pages.flatMap((page) => page.blocks.filter((block) => block.type === "question"));
 
 test("repeat readers clamp finite bounds, reject other shapes and omit blank labels", () => {
   const invalid: Setting[] = [
@@ -212,32 +207,54 @@ test("repeated answer drawings show numbered legends, only a visible last Remove
   });
 });
 
-test("the demo compiles only its sound-system page and speaker-brand answer behaviours and passes preflight", () => {
+test("the demo has only its sound-system page and speaker-brand answer behaviours", () => {
   const editor = newEditor();
   run(editor, $demo);
-  const schema = compileForm(editor.getEditorState());
-  expect(schema.pages[2]!.behaviours).toEqual([
-    {
-      type: "repeatable",
-      min: 1,
-      max: 5,
-      addAnotherLabel: "Do you need to add another sound system?",
-      instanceLabel: "Sound system",
-    },
-  ]);
+  editor.read(() => {
+    const [title, ...blocks] = $formBlocks();
+    const pages = [title!, ...blocks.filter($isPageBreak)].map($pageBehaviours);
+    expect(pages[2]).toEqual([
+      {
+        type: "repeatable",
+        min: 1,
+        max: 5,
+        addAnotherLabel: "Do you need to add another sound system?",
+        instanceLabel: "Sound system",
+      },
+    ]);
 
-  for (const page of schema.pages.filter((_, i) => i !== 2))
-    expect(page).not.toHaveProperty("behaviours");
-  const fields = questions(schema);
-  const brand = fields.find((field) => field.fieldId === "speaker-brand")!;
-  expect(brand.behaviours).toEqual([
-    { type: "fieldArray", min: 1, max: 4, addAnotherLabel: "Add another speaker brand" },
-  ]);
-  expect(brand.settings.fieldArray).toEqual(DEFAULT_FIELD_ARRAY);
+    for (const behaviours of pages.filter((_, i) => i !== 2)) expect(behaviours).toBeUndefined();
+    const ids = $ssbIds();
 
-  for (const field of fields.filter((field) => field !== brand))
-    expect(field).not.toHaveProperty("behaviours");
-  expect(preflight(schema)).toEqual([]);
+    const repeating = blocks.filter($isInput).flatMap((input) => {
+      const behaviours = $questionBehaviours(input);
+
+      return behaviours
+        ? [
+            {
+              fieldId: ids.fields.get($questionKey(input))?.id,
+              behaviours,
+              fieldArray: $settings(input).fieldArray,
+            },
+          ]
+        : [];
+    });
+
+    expect(repeating).toEqual([
+      {
+        fieldId: "speaker-brand",
+        behaviours: [
+          {
+            type: "fieldArray",
+            min: 1,
+            max: 4,
+            addAnotherLabel: "Add another speaker brand",
+          },
+        ],
+        fieldArray: DEFAULT_FIELD_ARRAY,
+      },
+    ]);
+  });
 });
 
 test("repeatable counts on page one and question pages, and is ignored on every special page", () => {
@@ -264,12 +281,14 @@ test("repeatable counts on page one and question pages, and is ignored on every 
 
     expect($pageRepeat($getRoot().getChildren()[1]!)).toBeUndefined();
   });
-  const schema = compileForm(editor.getEditorState());
-  expect(schema.pages[0]!.behaviours).toEqual([
-    { type: "repeatable", min: 1, max: 5, addAnotherLabel: "Add another?" },
-  ]);
+  editor.read(() => {
+    const [title, ...blocks] = $formBlocks();
+    expect($pageBehaviours(title!)).toEqual([
+      { type: "repeatable", min: 1, max: 5, addAnotherLabel: "Add another?" },
+    ]);
 
-  for (const page of schema.pages.slice(1)) expect(page).not.toHaveProperty("behaviours");
+    for (const page of blocks.filter($isPageBreak)) expect($pageBehaviours(page)).toBeUndefined();
+  });
 });
 
 test("field arrays count only on supported kinds, use label fallbacks and keep a pinned button", () => {
@@ -308,11 +327,13 @@ test("field arrays count only on supported kinds, use label fallbacks and keep a
     });
     expect($questionBehaviours(email)?.[0]?.addAnotherLabel).toBe("Another address");
   });
-  const fields = questions(compileForm(editor.getEditorState()));
-  expect(fields.find((field) => field.kind === "email")?.behaviours?.[0]?.addAnotherLabel).toBe(
-    "Another address",
-  );
-  expect(fields.find((field) => field.kind === "dropdown")).not.toHaveProperty("behaviours");
+  editor.read(() => {
+    const input = (kind: string) =>
+      $formBlocks().find((block) => $isInput(block) && $blockKind(block) === kind)!;
+
+    expect($questionBehaviours(input("email"))?.[0]?.addAnotherLabel).toBe("Another address");
+    expect($questionBehaviours(input("dropdown"))).toBeUndefined();
+  });
 });
 
 test("page questions use pinned text and fixed totals compile without an add-another label", () => {
@@ -501,48 +522,5 @@ test("repeat configuration survives duplicate helpers and serialized editor stat
   restored.setEditorState(
     restored.parseEditorState(JSON.stringify(editor.getEditorState().toJSON())),
   );
-  expect(compileForm(restored.getEditorState())).toEqual(compileForm(editor.getEditorState()));
-});
-
-test("preflight checks repeat types, empty pages and bounds in page and question order", () => {
-  const editor = newEditor();
-  run(editor, $demo);
-  const schema = compileForm(editor.getEditorState());
-  const road = questions(schema).find((field) => field.fieldId === "which-roads")!;
-  road.kind = "date";
-  road.behaviours = [{ type: "fieldArray", min: 2, max: 1 }];
-  const sound = schema.pages[2]!;
-  sound.behaviours![0]!.min = 0;
-  sound.blocks = [];
-  const check = schema.pages.find((page) => page.pageType === "check-answers")!;
-  check.behaviours = [{ type: "repeatable", ...DEFAULT_REPEATABLE }];
-  expect(preflight(schema)).toEqual([
-    {
-      code: "field-array-kind",
-      message:
-        "Answer more than once is available for Text input, Textarea, Number, Email address, Phone number and Time",
-      where: road.id,
-    },
-    {
-      code: "repeat-bounds",
-      message: "Start with 1 or more, and allow at least as many as you start with",
-      where: road.id,
-    },
-    {
-      code: "repeat-empty",
-      message: "A repeating page needs a question for people to answer",
-      where: sound.id,
-    },
-    {
-      code: "repeat-bounds",
-      message: "Start with 1 or more, and allow at least as many as you start with",
-      where: sound.id,
-    },
-    { code: "repeat-page-type", message: "Only question pages can repeat", where: check.id },
-    {
-      code: "repeat-empty",
-      message: "A repeating page needs a question for people to answer",
-      where: check.id,
-    },
-  ]);
+  expect(restored.getEditorState().toJSON()).toEqual(editor.getEditorState().toJSON());
 });

@@ -1,5 +1,6 @@
-import { createEditor, defaultMessage, messagesFor, rulesFor } from "../helpers/default-form";
+import { createEditor, defaultMessage } from "../helpers/default-form";
 import { $createHeadingNode, HeadingNode } from "@lexical/rich-text";
+import { messagesFor, rulesFor } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
 import { legacyFieldAdapter } from "../../src/forms/formats/legacy-ssb/legacy-mappings";
@@ -31,7 +32,6 @@ import {
   FILE_TYPES,
   fileTypesOf,
 } from "../../src/forms/fields/file-upload-file-types";
-import { isFieldless, type RuleName } from "../../src/forms/model/validation-messages";
 
 test("SSB slugs normalise labels, shorten at a boundary, and prefix numbers", () => {
   expect(slug("Event name")).toBe("event-name");
@@ -95,156 +95,20 @@ test("SSB ID checks explain invalid, duplicate and reserved values", () => {
   expect(checkId("event-name-2", new Set())).toBeNull();
 });
 
-test("SSB default messages follow GovBB wording for every active rule", () => {
-  const cases: [RuleName, string, Parameters<typeof defaultMessage>[1]["value"], string, string][] =
-    [
-      ["required", "text", undefined, "Enter event name", "Answer “Which parish is the event in?”"],
-      [
-        "required",
-        "multiple-choice",
-        undefined,
-        "Select event name",
-        "Answer “Which parish is the event in?”",
-      ],
-      [
-        "required",
-        "file-upload",
-        undefined,
-        "Upload event name",
-        "Answer “Which parish is the event in?”",
-      ],
-      [
-        "minLength",
-        "text",
-        3,
-        "Event name must be 3 characters or more",
-        "Your answer must be 3 characters or more",
-      ],
-      [
-        "maxLength",
-        "long-answer",
-        10,
-        "Event name must be 10 characters or less",
-        "Your answer must be 10 characters or less",
-      ],
-      ["min", "number", 2, "Event name must be 2 or more", "Your answer must be 2 or more"],
-      ["max", "number", 8, "Event name must be 8 or less", "Your answer must be 8 or less"],
-      [
-        "email",
-        "email",
-        undefined,
-        "Enter an email address in the correct format, like name@example.com",
-        "Enter an email address in the correct format, like name@example.com",
-      ],
-      [
-        "phone",
-        "phone",
-        undefined,
-        "Enter a telephone number, like 246 123 4567",
-        "Enter a telephone number, like 246 123 4567",
-      ],
-      [
-        "before",
-        "date",
-        "2026-03-27",
-        "Event name must be before 27 March 2026",
-        "The date must be before 27 March 2026",
-      ],
-      [
-        "after",
-        "date",
-        "2026-03-27",
-        "Event name must be after 27 March 2026",
-        "The date must be after 27 March 2026",
-      ],
-      [
-        "onOrAfter",
-        "date",
-        { from: "2026-03-27", to: "2026-04-03" },
-        "Event name must be between 27 March 2026 and 3 April 2026",
-        "The date must be between 27 March 2026 and 3 April 2026",
-      ],
-      [
-        "onOrBefore",
-        "date",
-        { from: "2026-03-27", to: "2026-04-03" },
-        "Event name must be between 27 March 2026 and 3 April 2026",
-        "The date must be between 27 March 2026 and 3 April 2026",
-      ],
-      ["minSelection", "checkboxes", 2, "Select at least 2", "Select at least 2"],
-      ["maxSelection", "checkboxes", 3, "Select no more than 3", "Select no more than 3"],
-      [
-        "fileTypes",
-        "file-upload",
-        DEFAULT_FILE_TYPES,
-        "The file must be a .pdf, .jpg or .png",
-        "The file must be a .pdf, .jpg or .png",
-      ],
-      [
-        "itemMaxSize",
-        "file-upload",
-        10,
-        "The file must be smaller than 10MB",
-        "The file must be smaller than 10MB",
-      ],
-      ["minItems", "file-upload", 2, "Upload at least 2 files", "Upload at least 2 files"],
-      ["maxItems", "file-upload", 4, "Upload no more than 4 files", "Upload no more than 4 files"],
-    ];
-
-  for (const [rule, kind, value, noun, question] of cases) {
-    expect(defaultMessage(rule, { kind, value, optionCount: 2, label: "Event name" })).toBe(noun);
-    expect(
-      defaultMessage(rule, { kind, value, optionCount: 2, label: "Which parish is the event in?" }),
-    ).toBe(question);
-  }
-
-  for (const label of ["Declaration", "Do you confirm?"])
-    expect(defaultMessage("required", { kind: "checkboxes", label, optionCount: 1 })).toBe(
-      "You must confirm the declaration to continue",
-    );
-  expect(defaultMessage("required", { kind: "text", label: "VAT number:", optionCount: 0 })).toBe(
-    "Enter VAT number",
-  );
-});
-
-test("required defaults name titled, question-shaped and untitled inputs of every kind", () => {
-  for (const entry of govbbFormEditor.fields.filter(legacyFieldAdapter)) {
-    for (const label of ["Event name", "Which parish is the event in?", ""]) {
-      const message = defaultMessage("required", { kind: entry.kind!, label, optionCount: 2 });
-      expect(message.trim()).not.toBe("");
-      expect(isFieldless(message)).toBe(false);
-      expect(messagesFor(entry.kind!, { required: true }, 2, label)[0]?.message).toBe(message);
-    }
-  }
+test("legacy required messages match the native default", () => {
+  for (const entry of govbbFormEditor.fields.filter(legacyFieldAdapter))
+    for (const label of ["Event name", "Which parish is the event in?", ""])
+      expect(messagesFor(entry.kind!, { required: true }, 2, label)[0]?.message).toBe(
+        defaultMessage("required", {
+          kind: entry.kind!,
+          label,
+          optionCount: 2,
+        }),
+      );
 
   expect(messagesFor("text", { required: true, name: "Applicant name" }, 0, "")[0]?.message).toBe(
     "Enter applicant name",
   );
-
-  for (const label of ["Yes or no", "An option", "An answer", "At least one option"]) {
-    for (const kind of ["multiple-choice", "dropdown", "checkboxes"]) {
-      const message = defaultMessage("required", { kind, label, optionCount: 2 });
-      expect(message).toBe(`Answer “${label}”`);
-      expect(isFieldless(message)).toBe(false);
-    }
-  }
-
-  expect(defaultMessage("required", { kind: "text", label: ":", optionCount: 0 })).toBe(
-    "Enter text input",
-  );
-  expect(defaultMessage("minLength", { kind: "text", label: "?", optionCount: 0, value: 3 })).toBe(
-    "Your answer must be 3 characters or more",
-  );
-
-  for (const text of [
-    "This field is required",
-    "Select an option",
-    "Select an answer",
-    "Select yes or no",
-    "Select at least one option",
-  ])
-    expect(isFieldless(`  ${text.toUpperCase()}.!!  `)).toBe(true);
-  expect(isFieldless("Select your parish")).toBe(false);
 });
 
 test("active rules follow settings, with a shared range message and blank pins falling back", () => {

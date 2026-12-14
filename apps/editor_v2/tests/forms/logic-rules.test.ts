@@ -1,13 +1,13 @@
 import { createEditor } from "../helpers/default-form";
 import { LinkNode } from "@lexical/link";
 import { HeadingNode } from "@lexical/rich-text";
+import { compileForm, type FormLogic, type FormBlock } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { $createTextNode, $getRoot } from "lexical";
 import {
   capabilityWarnings,
   logicIssues,
 } from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
-import { compileForm, type FormLogic, type FormBlock } from "../helpers/default-form";
 import { $migrateLegacyConditions } from "../../src/forms/conditional-logic/logic-migration";
 import {
   logicActionKey,

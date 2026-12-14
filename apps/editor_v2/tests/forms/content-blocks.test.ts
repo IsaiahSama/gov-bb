@@ -20,12 +20,14 @@ import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { $insertionGroups } from "../helpers/insertion";
 import { $executeAction } from "../../src/editor/core/actions";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { compileForm, preflight, type FormSchema } from "../helpers/default-form";
 import { $describe } from "../../src/forms/canvas/form-gutter";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
-import { $normalizeDepths } from "../../src/forms/canvas/nesting";
-import { $migrateLegacyConditions } from "../../src/forms/conditional-logic/logic-migration";
-import { logicIssues } from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
+import {
+  $nestPaths,
+  $normalizeDepths,
+  $sectionKind,
+  $statementLines,
+} from "../../src/forms/canvas/nesting";
 import {
   $blockId,
   $depth,
@@ -34,6 +36,7 @@ import {
   $settings,
 } from "../../src/forms/canvas/block-state";
 import {
+  $blockGroup,
   $blockKind,
   $canBeConfirmationPage,
   $createFormTitleNode,
@@ -41,9 +44,11 @@ import {
   $deepCopy,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
   $isFoldedAway,
+  $isInput,
+  $isQuestionNode,
   $normalizePages,
-  $questionKey,
   $shareQuestionSettings,
   $turnInto,
 } from "../../src/forms/canvas/form-nodes";
@@ -93,14 +98,6 @@ const run = (editor: ReturnType<typeof newEditor>, fn: () => void) =>
     { discrete: true },
   );
 
-const migrate = (editor: ReturnType<typeof newEditor>) =>
-  editor.update($migrateLegacyConditions, { discrete: true });
-
-const blocks = (schema: FormSchema) => schema.pages.flatMap((page) => page.blocks);
-
-const questions = (schema: FormSchema) =>
-  blocks(schema).filter((block) => block.type === "question");
-
 const $text = <T extends ElementNode>(node: T, text: string) => node.append($createTextNode(text));
 
 const $top = <T extends LexicalNode>(node: T) => $setDepth(node, 0);
@@ -140,13 +137,15 @@ test("insertion completes an existing title and hint without introducing another
     expect($insertionGroups(title)[0]![0]).toBe("Questions");
     expect($insertionGroups(hint)[0]![0]).toBe("Questions");
   });
-  const compiled = questions(compileForm(editor.getEditorState()));
-  expect(compiled).toHaveLength(1);
-  expect(compiled[0]!.title).toBe("Contact email");
-  expect(compiled[0]!.description).toMatchObject([
-    { type: "text", markdown: "Use an address you check regularly" },
-  ]);
-  expect(compiled[0]!.kind).toBe("email");
+  editor.read(() => {
+    const inputs = $formBlocks().filter($isInput);
+    expect(inputs).toHaveLength(1);
+    expect($blockKind(inputs[0]!)).toBe("email");
+    const [title, hint, answer] = $blockGroup(inputs[0]!);
+    expect($isQuestionNode(title) && title.getTextContent()).toBe("Contact email");
+    expect(hint!.getTextContent()).toBe("Use an address you check regularly");
+    expect(answer).toBe(inputs[0]);
+  });
 });
 
 test("contextual inputs do not cross a page, existing answer or nesting boundary", () => {
@@ -256,31 +255,7 @@ test("Confirmation pages accept lists, but neither warnings nor numeric inputs",
   }
 });
 
-test("lists compile once with rich text and each item's hidden state", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $createBulletNode().append($createTextNode("one").toggleFormat("bold")),
-      $setSettings($text($createBulletNode(), "two"), { hidden: true }),
-      $text($createBulletNode(), "three"),
-    ),
-  );
-  const list = blocks(compileForm(editor.getEditorState()))[0]!;
-  expect(list.type).toBe("list");
-
-  if (list.type !== "list") throw new Error("Expected a list");
-  expect(list.ordered).toBe(false);
-  expect(list.id).toBe(list.items[0]!.id);
-  expect(list.items.map(({ markdown, hidden }) => ({ markdown, hidden }))).toEqual([
-    { markdown: "**one**", hidden: undefined },
-    { markdown: "two", hidden: true },
-    { markdown: "three", hidden: undefined },
-  ]);
-  expect(blocks(compileForm(editor.getEditorState()))).toHaveLength(1);
-});
-
-test("a list inside a content disclosure compiles with its section and depth", () => {
+test("a list inside a content disclosure sits under its details section at depth 1", () => {
   const editor = newEditor();
   run(editor, () =>
     $getRoot().append(
@@ -289,10 +264,14 @@ test("a list inside a content disclosure compiles with its section and depth", (
       $text($setDepth($createNumberNode(), 1), "Bring your ID."),
     ),
   );
-  const [section, list] = blocks(compileForm(editor.getEditorState()));
-  expect(section).toMatchObject({ type: "section", ssb: "details", summary: "Documents" });
-  expect(list).toMatchObject({ type: "list", ordered: true, depth: 1, under: section!.id });
-  expect(list!.shownWhen).toBeUndefined();
+  editor.read(() => {
+    const [, section, list] = $formBlocks();
+    expect($sectionKind(section!)).toBe("details");
+    expect(section!.getTextContent()).toBe("Documents");
+    expect(list!.getType()).toBe("number");
+    expect($depth(list!)).toBe(1);
+    expect($nestPaths().get(list!.getKey())).toEqual([section]);
+  });
 });
 
 test("show/hide and callout IDs use summaries, four words and shared field uniqueness", () => {
@@ -346,108 +325,8 @@ test("a disclosure's contents decide whether it is content details or a show-hid
         $setDepth($make(), 1),
       ),
     );
-    expect(blocks(compileForm(editor.getEditorState()))[0]).toMatchObject({ type: "section", ssb });
+    expect(editor.read(() => $sectionKind($formBlocks()[1]!))).toBe(ssb);
   }
-});
-
-test("dropdown and checkbox follow-ups use the right condition and lone-checkbox rail", () => {
-  for (const [kind, count, operator, value, indent] of [
-    ["dropdown", 2, "equal", "yes", undefined],
-    ["checkboxes", 2, "in", ["yes"], undefined],
-    ["checkboxes", 1, "in", ["yes"], true],
-  ] as const) {
-    const editor = newEditor();
-    run(editor, () =>
-      $getRoot().append(
-        $createFormTitleNode(),
-        $text($createQuestionNode(), "Permission"),
-        $text($createOptionNode(kind), "Yes"),
-        $text($setDepth($createParagraphNode(), 1), "Follow-up"),
-        ...(count === 2 ? [$text($top($createOptionNode(kind)), "No")] : []),
-      ),
-    );
-    migrate(editor);
-    const [question, followUp] = blocks(compileForm(editor.getEditorState()));
-    expect(question!.type).toBe("question");
-
-    if (question!.type !== "question") throw new Error("Expected a question");
-    expect(followUp!.under).toBe(question!.options[0]!.id);
-    expect(followUp!.shownWhen).toEqual([
-      {
-        type: "fieldConditionalOn",
-        targetFieldId: "permission",
-        operator,
-        value: value === "yes" ? value : [...value],
-      },
-    ]);
-    expect(followUp!.indent).toBe(indent);
-  }
-});
-
-test("an option inside a show-hide carries the option then section condition and an indent", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $text($createShowHideNode(), "Extra questions"),
-      $text($setDepth($createQuestionNode(), 1), "Permission"),
-      $text($setDepth($createOptionNode("multiple-choice"), 1), "Yes"),
-      $text($setDepth($createParagraphNode(), 2), "Follow-up"),
-      $text($setDepth($createOptionNode("multiple-choice"), 1), "No"),
-    ),
-  );
-  migrate(editor);
-  const [, question, followUp] = blocks(compileForm(editor.getEditorState()));
-  expect(question!.shownWhen).toEqual([
-    {
-      type: "fieldConditionalOn",
-      targetFieldId: "extra-questions",
-      operator: "equal",
-      value: true,
-    },
-  ]);
-  expect(followUp!.shownWhen).toEqual([
-    { type: "fieldConditionalOn", targetFieldId: "permission", operator: "equal", value: "yes" },
-    {
-      type: "fieldConditionalOn",
-      targetFieldId: "extra-questions",
-      operator: "equal",
-      value: true,
-    },
-  ]);
-  expect(followUp!.indent).toBe(true);
-});
-
-test("a migrated deeper reveal carries every ancestor answer condition", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $text($createQuestionNode(), "First"),
-      $text($createOptionNode("multiple-choice"), "Yes"),
-      $text($setDepth($createQuestionNode(), 1), "Second"),
-      $text($setDepth($createOptionNode("multiple-choice"), 1), "Yes"),
-      $text($setDepth($createQuestionNode(), 2), "Third"),
-      $text($setDepth($createOptionNode("multiple-choice"), 2), "Yes"),
-      $text($setDepth($createParagraphNode(), 3), "Deepest"),
-    ),
-  );
-  migrate(editor);
-
-  const last = blocks(compileForm(editor.getEditorState())).find(
-    (block) => block.type === "text" && block.markdown === "Deepest",
-  )!;
-
-  expect(last.depth).toBe(3);
-  expect(last.shownWhen).toEqual(
-    ["first", "second", "third"].map((targetFieldId) => ({
-      type: "fieldConditionalOn",
-      targetFieldId,
-      operator: "equal",
-      value: "yes",
-    })),
-  );
-  expect(last.indent).toBeUndefined();
 });
 
 test("a declaration's list joins its checkbox statement and its preview accepts it", () => {
@@ -466,136 +345,14 @@ test("a declaration's list joins its checkbox statement and its preview accepts 
       $settle();
       expect($pagePreview(page).warnings).toEqual([]);
     });
-    const schema = compileForm(editor.getEditorState());
-    expect(questions(schema)[0]!.options[0]!.label).toBe(
-      kind === "bullet" ? "I confirm that:\n\n- one\n- two" : "I confirm that:\n\n1. one\n2. two",
-    );
-    expect(preflight(schema).some(({ code }) => code === "declaration-content")).toBe(false);
-  }
-});
-
-test("preflight reports empty summaries, disclosures and callouts", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $createShowHideNode(),
-      $text($createShowHideNode(), "No content"),
-      $createWarningNode(),
-      $createInsetNode(),
-    ),
-  );
-  const issues = preflight(compileForm(editor.getEditorState()));
-  expect(
-    issues.filter(({ code }) => code === "section-summary").map(({ message }) => message),
-  ).toEqual(["Write the show/hide’s summary: name what it reveals, like ‘What is a parish?’"]);
-  expect(issues.filter(({ code }) => code === "section-empty")).toHaveLength(2);
-  expect(
-    issues.filter(({ code }) => code === "callout-empty").map(({ message }) => message),
-  ).toEqual(["Write the warning, or delete it", "Write the inset text, or delete it"]);
-});
-
-test("preflight traces a nested disclosure through an option and its owning question", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $text($createShowHideNode(), "Outer"),
-      $text($setDepth($createQuestionNode(), 1), "Permission"),
-      $text($setDepth($createOptionNode("multiple-choice"), 1), "Yes"),
-      $text($setDepth($createShowHideNode(), 2), "Inner"),
-      $text($setDepth($createParagraphNode(), 3), "Contents"),
-    ),
-  );
-  expect(
-    preflight(compileForm(editor.getEditorState())).filter(
-      ({ code }) => code === "nested-show-hide",
-    ),
-  ).toHaveLength(1);
-});
-
-test("preflight validates content field IDs against questions and other content blocks", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $text($createQuestionNode(), "Question"),
-      $createInputNode(),
-      $text($createInsetNode(), "A note"),
-      $text($createWarningNode(), "A warning"),
-    ),
-  );
-  const schema = compileForm(editor.getEditorState());
-  const callouts = blocks(schema).filter((block) => block.type === "callout");
-  callouts[0]!.fieldId = questions(schema)[0]!.fieldId;
-  callouts[1]!.fieldId = "Invalid ID";
-  expect(
-    preflight(schema)
-      .filter(({ code }) => code === "field-id")
-      .map(({ message }) => message),
-  ).toEqual([
-    "Another block already uses this ID",
-    "Use lowercase letters, numbers, and hyphens only (e.g. birth-registration)",
-  ]);
-});
-
-test("logic can target nested questions, hints, options and list items without competing ownership", () => {
-  const editor = newEditor();
-  run(editor, () => {
-    const host = $text($createOptionNode("multiple-choice"), "Yes");
-    const title = $text($setDepth($createQuestionNode(), 1), "Follow-up");
-    const hint = $text($setDepth($createParagraphNode(), 1), "Help");
-    const answer = $text($setDepth($createOptionNode(), 1), "Confirm");
-    const item = $text($setDepth($createBulletNode(), 1), "Document");
-    const logic = $top($createWidgetNode("conditional-logic"));
-    $getRoot().append(
-      $createFormTitleNode(),
-      $text($createQuestionNode(), "Permission"),
-      host,
-      title,
-      hint,
-      answer,
-      item,
-      logic,
-    );
-    $settle();
-    const key = $questionKey(answer);
-
-    const ids = [
-      key,
-      `${key}:${key}`,
-      $blockId(title),
-      $blockId(hint),
-      $blockId(answer),
-      $blockId(item),
-    ];
-
-    $setSettings(logic, {
-      actions: ids.map((id, i) => ({
-        id: String(i),
-        type: i % 2 ? "HIDE_BLOCKS" : "SHOW_BLOCKS",
-        ...(i % 2 ? { hideBlocks: [id] } : { showBlocks: [id] }),
-      })),
+    editor.read(() => {
+      const option = $formBlocks().find($isOptionNode)!;
+      const lines = $statementLines($blockGroup(option));
+      expect(lines.map((line) => [line.getType(), line.getTextContent()])).toEqual([
+        [kind, "one"],
+        [kind, "two"],
+      ]);
     });
-  });
-  const schema = compileForm(editor.getEditorState());
-  const logic = blocks(schema).find((block) => block.type === "logic")!;
-
-  if (logic.type !== "logic") throw new Error("Expected logic");
-
-  for (const action of logic.actions) {
-    const one = {
-      ...schema,
-      pages: schema.pages.map((page) => ({
-        ...page,
-        blocks: page.blocks.map((block) =>
-          block === logic ? { ...logic, actions: [action] } : block,
-        ),
-      })),
-    };
-
-    expect(preflight(one).filter(({ code }) => code === "logic-owned-block")).toEqual([]);
-    expect(logicIssues(one).filter(({ code }) => code === "missing-reference")).toEqual([]);
   }
 });
 

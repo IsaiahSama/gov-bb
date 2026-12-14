@@ -1,8 +1,7 @@
 import { jsonSettings, serializedNodes, settingsObject } from "../helpers/serialized-test-data";
-import { defineLegacyField, type LegacyFieldDefinition } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import { InputNode } from "../../src/forms/canvas/answer-nodes";
-import { defineField } from "../../src/forms/field";
+import { defineField, type FieldDefinition } from "../../src/forms/field";
 import { defineFormEditor } from "../../src/forms/definition";
 import type { FieldStorage } from "../../src/forms/model/fields";
 import type { Settings } from "../../src/forms/model/settings";
@@ -55,9 +54,7 @@ test("field declarations snapshot callbacks and deeply detach mutable defaults a
       attributes,
       properties: ["ledger"],
       fromNode: (
-        _node: Parameters<
-          NonNullable<LegacyFieldDefinition<CodeSettings>["source"]["fromNode"]>
-        >[0],
+        _node: Parameters<NonNullable<FieldDefinition<CodeSettings>["source"]["fromNode"]>>[0],
         question: SourceQuestion,
       ): SourceQuestion => ({
         ...question,
@@ -74,18 +71,9 @@ test("field declarations snapshot callbacks and deeply detach mutable defaults a
     validate: (settings: CodeSettings, _raw: Settings, where: string) => [
       { code: "original", message: settings.code, where },
     ],
-    legacySsb: {
-      ref: "components/account-code",
-      settings: (settings: CodeSettings, _raw: Settings): Settings => ({
-        submitted: settings.code,
-      }),
-      rules: (settings: CodeSettings, _raw: Settings) => [
-        { rule: "pattern" as const, label: "Original rule", value: settings.code },
-      ],
-    },
-  } satisfies LegacyFieldDefinition<CodeSettings>;
+  } satisfies FieldDefinition<CodeSettings>;
 
-  const resolved = defineLegacyField(declaration);
+  const resolved = defineField(declaration);
   defaults.nested.values[0] = "changed";
   declaration.settings.read = () => ({ code: "changed" });
   declaration.source.storage.value = "changed";
@@ -99,8 +87,6 @@ test("field declarations snapshot callbacks and deeply detach mutable defaults a
 
   declaration.redraw = () => false;
   declaration.validate = () => [];
-  declaration.legacySsb.settings = () => ({ changed: true });
-  declaration.legacySsb.rules = () => [];
   expect(resolved.defaults).toEqual({ nested: { values: ["original"] } });
   expect(Object.isFrozen(settingsObject(resolved.defaults.nested).values)).toBe(true);
   expect(resolved.source.storage.value).toBe("account-code");
@@ -113,10 +99,6 @@ test("field declarations snapshot callbacks and deeply detach mutable defaults a
   expect(resolved.redraw!({ code: "006" }, { code: "007" })).toBe(true);
   expect(resolved.validate({ code: "007" }, "Account")).toEqual([
     { code: "original", message: "007", where: "Account" },
-  ]);
-  expect(resolved.legacySsb!.settings({ code: "007" })).toEqual({ submitted: "007" });
-  expect(resolved.legacySsb!.rules({ code: "007" })).toEqual([
-    { rule: "pattern", label: "Original rule", value: "007" },
   ]);
   expect(
     resolved.source.fromNode!(
