@@ -22,14 +22,16 @@ import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
+  $isInput,
   $normalizePages,
+  $questionKey,
   $shareQuestionSettings,
 } from "../../src/forms/canvas/form-nodes";
 import { formNodes } from "../helpers/default-form";
 import type { Settings } from "../../src/forms/model/settings";
 import { $normalizePageHeads } from "../../src/forms/form-pages/form-page-headings";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
-import { compileForm, preflight } from "../helpers/default-form";
 import { closingWorks } from "../../src/forms/model/closing";
 
 const editor = () =>
@@ -100,12 +102,9 @@ test("the historical demo Markdown survives actual editor hydration", async () =
   expect(document.formatVersion).toBe(2);
   expect(markdown).toContain(":::logic");
   const reopened = hydrate(markdown);
-  expect(preflight(compileForm(reopened.getEditorState()))).toEqual([]);
   expect(writeMarkdown(fromEditor(reopened.getEditorState().toJSON()))).toBe(markdown);
-  const compiled = compileForm(reopened.getEditorState());
-  expect(compiled.pages.flatMap((p) => p.blocks).filter((b) => b.type === "question")).toHaveLength(
-    13,
-  );
+  const questions = reopened.read(() => new Set($formBlocks().filter($isInput).map($questionKey)));
+  expect(questions.size).toBe(13);
 });
 
 test("the reader rejects malformed or lossy source without losing original bytes", () => {

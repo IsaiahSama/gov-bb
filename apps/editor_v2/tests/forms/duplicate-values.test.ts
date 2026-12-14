@@ -14,7 +14,6 @@ import {
   $duplicateQuestion,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { registerEditorHistory } from "../../src/editor/core/history";
-import { compileForm } from "../helpers/default-form";
 import { fromEditor, readMarkdown, toEditor, writeMarkdown } from "../helpers/default-form";
 import {
   $createMentionNode,
@@ -24,12 +23,14 @@ import {
 } from "../../src/forms/mentions/mention-node";
 import { $blockId, $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import {
+  $blockGroup,
   $blockKind,
   $createFormTitleNode,
   $createPageTitleNode,
   $createQuestionNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
   $isQuestionNode,
   $questionKey,
   $shareQuestionSettings,
@@ -57,10 +58,34 @@ const settle = () => {
   $ensureQuestionFields($getRoot());
 };
 
+/** Each choice question's key, field ID and options' block IDs and submitted values. */
 const fields = (editor: ReturnType<typeof makeEditor>) =>
-  compileForm(editor.getEditorState())
-    .pages.flatMap((page) => page.blocks)
-    .filter((block) => block.type === "question");
+  editor.read(() => {
+    const ids = $ssbIds(),
+      seen = new Set<string>();
+
+    return $formBlocks()
+      .filter($isOptionNode)
+      .flatMap((first) => {
+        const id = $questionKey(first);
+
+        if (seen.has(id)) return [];
+        seen.add(id);
+
+        return [
+          {
+            id,
+            fieldId: ids.fields.get(id)!.id,
+            options: $blockGroup(first)
+              .filter($isOptionNode)
+              .map((option) => ({
+                id: $blockId(option),
+                value: ids.options.get(option.getKey())!.id,
+              })),
+          },
+        ];
+      });
+  });
 
 function $question(kind: ChoiceKind = "multiple-choice") {
   const title = $createQuestionNode().append($createTextNode("Permission"));

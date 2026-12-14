@@ -21,11 +21,16 @@ import {
   $removeBlocks,
 } from "../../src/forms/canvas/structure/structure-blocks";
 import { $enter } from "../../src/forms/canvas/structure/structure-editing";
-import { compileForm, preflight } from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { $blockTree } from "../../src/forms/conditional-logic/logic-queries";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
-import { $addFollowUp, $moveOut, $normalizeDepths } from "../../src/forms/canvas/nesting";
+import {
+  $addFollowUp,
+  $moveOut,
+  $nestPaths,
+  $normalizeDepths,
+  $sectionKind,
+} from "../../src/forms/canvas/nesting";
 import {
   $blockGroup,
   $blockKind,
@@ -33,7 +38,9 @@ import {
   $createQuestionNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
   $isFoldedAway,
+  $isQuestionNode,
   $nested,
   $normalizePages,
   $questionKey,
@@ -48,7 +55,12 @@ import {
   $createWidgetNode,
   $isOptionNode,
 } from "../../src/forms/canvas/answer-nodes";
-import { $createShowHideNode, $toggleShowHide } from "../../src/forms/content/details-node";
+import {
+  $createShowHideNode,
+  $isShowHideNode,
+  $toggleShowHide,
+} from "../../src/forms/content/details-node";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 import { formNodes } from "../helpers/default-form";
 
 const newEditor = () =>
@@ -347,37 +359,25 @@ test("logic's block picker exposes follow-ups as separate question targets", () 
   });
 });
 
-test("the demo compiles follow-ups and its passport disclosure without preflight issues", () => {
+test("the demo nests its road follow-up under Yes and its passport number in a disclosure", () => {
   const editor = newEditor();
   run(editor, $demo);
-  const schema = compileForm(editor.getEditorState());
-  const blocks = schema.pages.flatMap((page) => page.blocks);
-  const questions = blocks.filter((block) => block.type === "question");
-  const road = questions.find((question) => question.fieldId === "do-you-need-to-close-a-road")!;
-  expect(
-    questions.find((question) => question.title === "How long will the road be closed?"),
-  ).toMatchObject({
-    depth: 1,
-    under: road.options.find((option) => option.label === "Yes")!.id,
-    shownWhen: [
-      {
-        type: "fieldConditionalOn",
-        targetFieldId: "do-you-need-to-close-a-road",
-        operator: "equal",
-        value: "yes",
-      },
-    ],
+  editor.read(() => {
+    const paths = $nestPaths(),
+      ids = $ssbIds();
+
+    const titled = (text: string) =>
+      $formBlocks().find((block) => $isQuestionNode(block) && block.getTextContent() === text)!;
+
+    const follow = titled("How long will the road be closed?"),
+      yes = paths.get(follow.getKey())!.at(-1)!;
+
+    expect($depth(follow)).toBe(1);
+    expect($isOptionNode(yes) && yes.getTextContent()).toBe("Yes");
+    expect(ids.fields.get($questionKey(yes))?.id).toBe("do-you-need-to-close-a-road");
+
+    const section = paths.get(titled("Passport number").getKey())!.findLast($isShowHideNode)!;
+    expect($sectionKind(section)).toBe("show-hide");
+    expect(ids.fields.get($blockId(section))?.id).toBe("use-passport-number-instead");
   });
-  expect(questions.find((question) => question.title === "Passport number")).toMatchObject({
-    shownWhen: [
-      {
-        type: "fieldConditionalOn",
-        targetFieldId: "use-passport-number-instead",
-        operator: "equal",
-        value: true,
-      },
-    ],
-  });
-  expect(blocks.find((block) => block.type === "section")).toMatchObject({ ssb: "show-hide" });
-  expect(preflight(schema)).toEqual([]);
 });

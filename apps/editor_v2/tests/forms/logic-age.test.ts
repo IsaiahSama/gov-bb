@@ -6,7 +6,8 @@ import { logicAgeIssues } from "../../src/forms/formats/legacy-ssb/projection/lo
 import { comparisons } from "../../src/forms/conditional-logic/logic-comparisons";
 import { conditionalLogic } from "../../src/forms/model/logic";
 import { type Field } from "../../src/forms/conditional-logic/logic-queries";
-import type { Condition, FormSchema } from "../helpers/default-form";
+import type { Condition } from "../helpers/default-form";
+import type { FormSchema } from "../helpers/legacy-ssb";
 
 import { logicIssues } from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
 

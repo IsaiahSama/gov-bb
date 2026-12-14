@@ -45,7 +45,8 @@ import { $registryBlocks as $govbbField } from "../../src/forms/canvas/form-regi
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { $duplicateQuestion } from "../../src/forms/canvas/structure/structure-blocks";
 import { registerEditorHistory } from "../../src/editor/core/history";
-import { compileForm, type Action } from "../helpers/default-form";
+import type { Action } from "../helpers/default-form";
+import { conditionalLogic } from "../../src/forms/model/logic";
 import { $blockTree, $fields } from "../../src/forms/conditional-logic/logic-queries";
 
 const editorForTest = () =>
@@ -89,10 +90,15 @@ function optionNode(key: string): OptionNode {
 
 test("selecting a Show target hides its whole question and immediately projects native visibility", () => {
   const editor = editorForTest();
-  let target = "";
+
+  let target = "",
+    rule: LexicalNode | undefined,
+    yesId = "";
+
   editor.update(
     () => {
       const { title, yes, no } = setup();
+      yesId = $blockId(yes);
       const detailTitle = $createQuestionNode().append($createTextNode("Which road?"));
       const hint = $createParagraphNode().append($createTextNode("Use the full name."));
       const answer = $createInputNode();
@@ -101,7 +107,7 @@ test("selecting a Show target hides its whole question and immediately projects 
       $ensureQuestionFields($getRoot());
       target = $questionKey(answer);
 
-      const rule = $createLogic(
+      rule = $createLogic(
         yes,
         { id: "show", type: "SHOW_BLOCKS" },
         {
@@ -124,11 +130,9 @@ test("selecting a Show target hides its whole question and immediately projects 
     { discrete: true },
   );
 
-  const field = compileForm(editor.getEditorState()).pages[0]!.blocks.find(
-    (block) => block.id === target,
-  );
-
-  expect(field?.shownWhen).toMatchObject([{ operator: "equal", value: "yes" }]);
+  const logic = editor.read(() => conditionalLogic($settings(rule!.getLatest())));
+  expect(logic.actions).toEqual([{ id: "show", type: "SHOW_BLOCKS", showBlocks: [target] }]);
+  expect(logic.conditionals).toMatchObject([{ comparison: "IS", value: yesId }]);
 });
 
 test("Show edits preserve existing visibility and other rules; removing a target never unhides it", () => {

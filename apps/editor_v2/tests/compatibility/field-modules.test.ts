@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { defineLegacyField } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import { $getRoot, $isElementNode, REDO_COMMAND, UNDO_COMMAND, type LexicalNode } from "lexical";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
@@ -16,7 +15,7 @@ import { $fields } from "../../src/forms/conditional-logic/logic-queries";
 import { comparisons } from "../../src/forms/conditional-logic/logic-comparisons";
 import { $mentionable } from "../../src/forms/mentions/mention-editor";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
-import { lexicalToLegacySsb } from "../../src/converters/lexical-to-legacy-ssb";
+import { lexicalToFormSchema } from "../../src/converters/lexical-to-form-schema";
 import { formMarkdownToLexical } from "../../src/converters/form-markdown-to-lexical";
 import { lexicalToFormMarkdown } from "../../src/converters/lexical-to-form-markdown";
 import { createFormDraftCodec, initialDraft, DraftStore } from "../helpers/default-form";
@@ -147,10 +146,6 @@ test("configured conversion reads existing nodes without changing keys, bytes or
     "utf8",
   );
 
-  const baseline = JSON.parse(
-    await readFile(new URL("../fixtures/forms/demo.legacy-ssb.json", import.meta.url), "utf8"),
-  );
-
   const runtime = createFormRuntime(govbbFormEditor),
     codec = createFormDraftCodec(runtime);
 
@@ -168,10 +163,8 @@ test("configured conversion reads existing nodes without changing keys, bytes or
     expect(() => readFormState(state, govbbFormEditor, keys, other)).toThrow(
       "installed definition",
     );
-    const standalone = lexicalToLegacySsb(state, govbbFormEditor);
-    const live = lexicalToLegacySsb(state, govbbFormEditor, editor);
-    expect(standalone.diagnostics).toEqual([]);
-    expect(JSON.parse(JSON.stringify(standalone.schema))).toEqual(baseline.schema);
+    const standalone = lexicalToFormSchema(state, govbbFormEditor);
+    const live = lexicalToFormSchema(state, govbbFormEditor, editor);
     expect(live).toEqual(standalone);
     expect(lexicalToFormMarkdown(state.toJSON(), govbbFormEditor)).toBe(source);
     expect(state.read(keys)).toEqual(originalKeys);
@@ -184,49 +177,8 @@ test("configured conversion reads existing nodes without changing keys, bytes or
   }
 });
 
-test("an installed field without a legacy SSB adapter saves source and reports unavailable output explicitly", () => {
+test("a host-defined field inserts through a registered action, retains typed source and settings, and undoes once", async () => {
   const custom = defineField({
-    kind: "account-code",
-    label: "Account code",
-    untitled: "Untitled account code",
-    gutterOffset: 11,
-    source: { storage: { type: "input", property: "kind", value: "account-code" } },
-    settings: { defaults: {}, read: (raw) => ({ code: String(raw.code ?? "") }) },
-    capabilities: { hideLabel: true, repeat: false, comparisons: [], formula: false },
-  });
-
-  const definition = defineFormEditor({
-    modules: [...govbbFormModules, { key: "field:account-code", fields: [custom] }],
-  });
-
-  const source =
-    "---\nformat: govbb-form\nformatVersion: 2\ntitle: Accounts\n---\n\n# Account\n\n::page{#account-page}\n\n::account-code[Account code]{#account}\n";
-
-  const runtime = createFormRuntime(definition),
-    codec = createFormDraftCodec(runtime);
-
-  const prepared = codec.prepare(source),
-    editor = createHeadlessEditor(definition, prepared.state, { prepare: false });
-
-  try {
-    expect(codec.encode(prepared.state)).toContain("::account-code[Account code]");
-    const result = lexicalToLegacySsb(editor.getEditorState(), definition, editor);
-    expect(result.schema).toBeNull();
-    expect(result.diagnostics).toEqual([
-      expect.objectContaining({
-        code: "unsupported-field-output",
-        where: "account",
-        message: expect.stringContaining("Account code"),
-      }),
-    ]);
-    expect(editor.getEditorState().toJSON()).toEqual(prepared.state);
-  } finally {
-    editor.dispose();
-  }
-});
-
-test("a host-defined field inserts through a registered action, retains typed source and SSB settings, and undoes once", async () => {
-  const custom = defineLegacyField({
     kind: "account-code",
     label: "Account code",
     untitled: "Untitled account code",
@@ -240,11 +192,6 @@ test("a host-defined field inserts through a registered action, retains typed so
       read: (raw) => ({ code: String(raw.code ?? ""), enabled: raw.enabled === true }),
     },
     capabilities: { hideLabel: true, repeat: false, comparisons: ["IS_EMPTY"], formula: false },
-    legacySsb: {
-      ref: "components/account-code",
-      settings: (settings) => ({ accountCode: settings.code, accountEnabled: settings.enabled }),
-      rules: () => [],
-    },
   });
 
   const module = fieldModule({
@@ -311,14 +258,9 @@ test("a host-defined field inserts through a registered action, retains typed so
     expect(emitted).toContain('enabled="false"');
     const prepared = codec.prepare(emitted);
     expect(codec.encode(prepared.state)).toBe(emitted);
-    const result = lexicalToLegacySsb(editor.getEditorState(), definition, editor);
-    expect(result.diagnostics).toEqual([]);
-    expect(
-      result.schema!.pages[0]!.blocks.find((block) => block.type === "question"),
-    ).toMatchObject({
+    expect(inserted.root.children.find((node) => node.type === "input")).toMatchObject({
       kind: "account-code",
-      ref: "components/account-code",
-      settings: { accountCode: "007", accountEnabled: false },
+      $: { settings: { code: "007", enabled: false } },
     });
     const logicField = editor.getEditorState().read(() => $fields()[0]!, { editor });
     // Menus call this after the editor read has ended; captured capabilities must survive that boundary.

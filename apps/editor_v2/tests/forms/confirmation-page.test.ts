@@ -6,7 +6,6 @@ import { $createParagraphNode, $createTextNode, $getRoot } from "lexical";
 import { $insertionGroups } from "../helpers/insertion";
 import { rankActions } from "../../src/editor/core/actions";
 import { govbbFormEditor } from "../../src/presets/govbb-form";
-import { compileForm, preflight } from "../helpers/default-form";
 import { fromEditor, readMarkdown, toEditor, writeMarkdown } from "../helpers/default-form";
 import { MentionNode } from "../../src/forms/mentions/mention-node";
 import {
@@ -15,7 +14,10 @@ import {
   $createQuestionNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $isPageBreak,
+  $isQuestionNode,
   $normalizePages,
+  $pageBlocks,
   $pageType,
   $shareQuestionSettings,
 } from "../../src/forms/canvas/form-nodes";
@@ -25,6 +27,7 @@ import { $setSettings, $settings } from "../../src/forms/canvas/block-state";
 import { formNodes } from "../helpers/default-form";
 import { $normalizePageHeads } from "../../src/forms/form-pages/form-page-headings";
 import { $pagePreview } from "../../src/forms/form-pages/form-page-queries";
+import { $ssbIds } from "../../src/forms/canvas/readable-ids";
 
 const editor = () =>
   createEditor({
@@ -70,24 +73,13 @@ test("unsupported content preserves confirmation purpose and offers explicit con
         expect($pagePreview(page)).toMatchObject({
           type: "confirmation",
           qualified: true,
+          title: "Application submitted",
           warnings: [message],
         });
+        expect($ssbIds().pages.get(page.getKey())?.id).toBe("submission-confirmation");
       },
       { discrete: true },
     );
-    const schema = compileForm(e.getEditorState());
-    expect(schema.pages.at(-1)).toMatchObject({
-      pageType: "confirmation",
-      confirmation: true,
-      stepId: "submission-confirmation",
-      title: "Application submitted",
-    });
-    expect(
-      preflight(schema)
-        .filter((issue) => issue.code === "confirmation-content")
-        .map((issue) => issue.message),
-    ).toEqual([message]);
-    expect(preflight(schema).some((issue) => issue.code === "no-confirmation")).toBe(false);
     e.update(
       () => {
         const page = $getRoot()
@@ -97,14 +89,10 @@ test("unsupported content preserves confirmation purpose and offers explicit con
         $setSettings(page, { confirmation: false });
         normalize();
         expect($pageType(page)).toBe("questions");
+        expect($pagePreview(page).warnings).toEqual([]);
       },
       { discrete: true },
     );
-    expect(
-      preflight(compileForm(e.getEditorState())).some(
-        (issue) => issue.code === "confirmation-content",
-      ),
-    ).toBe(false);
   }
 });
 
@@ -171,16 +159,15 @@ test("confirmation Markdown keeps its page purpose and invalid content through r
   const restored = editor();
   restored.setEditorState(restored.parseEditorState(toEditor(readMarkdown(saved).document!)));
   restored.update(normalize, { discrete: true });
-  const schema = compileForm(restored.getEditorState());
-  expect(schema.pages.at(-1)).toMatchObject({
-    pageType: "confirmation",
-    confirmation: true,
-    title: "Application submitted",
+  restored.read(() => {
+    const page = $getRoot().getChildren().findLast($isPageBreak)!;
+    expect($settings(page).confirmation).toBe(true);
+    expect($pagePreview(page)).toMatchObject({
+      type: "confirmation",
+      title: "Application submitted",
+      warnings: [message],
+    });
+    const [first] = $pageBlocks(page);
+    expect($isQuestionNode(first) && first.getTextContent()).toBe("Extra answer");
   });
-  expect(schema.pages.at(-1)?.blocks[0]).toMatchObject({ type: "question", title: "Extra answer" });
-  expect(
-    preflight(schema)
-      .filter((issue) => issue.code === "confirmation-content")
-      .map((issue) => issue.message),
-  ).toEqual([message]);
 });

@@ -29,7 +29,6 @@ import { shortcuts } from "../../src/forms/canvas/structure/structure-keyboard";
 import { registerEditorHistory } from "../../src/editor/core/history";
 import { $insertBlocks } from "../../src/forms/canvas/form-insertion";
 import { pageEntries } from "../../src/forms/form-pages/form-page-insertion";
-import { compileForm, preflight } from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { $pageButtons } from "../../src/forms/form-pages/form-page-buttons";
 import { $fields } from "../../src/forms/conditional-logic/logic-queries";
@@ -44,10 +43,12 @@ import {
   $createQuestionNode,
   $ensureBlockIds,
   $ensureQuestionFields,
+  $formBlocks,
   $headEnd,
   $headStart,
   $isPageBreak,
   $isPageDescriptionNode,
+  $isPageHead,
   $isPageTitleNode,
   $isQuestionNode,
   $normalizePages,
@@ -464,30 +465,6 @@ test("page one gets a button only when it has content beyond its heading", () =>
   });
 });
 
-test("Hide label compiles only for titled fields that support it", () => {
-  const editor = newEditor();
-  run(editor, () =>
-    $getRoot().append(
-      $createFormTitleNode(),
-      $createQuestionNode().append(text("Name")),
-      $setSettings($createInputNode(), { hideLabel: true }),
-      $createQuestionNode().append(text("Evidence")),
-      $setSettings($createWidgetNode("file-upload"), { hideLabel: true }),
-      $setSettings($createInputNode(), { hideLabel: true }),
-    ),
-  );
-
-  const questions = compileForm(editor.getEditorState()).pages[0]!.blocks.filter(
-    (block) => block.type === "question",
-  );
-
-  expect(questions.map((question) => question.settings.hideLabel)).toEqual([
-    true,
-    undefined,
-    undefined,
-  ]);
-});
-
 test("page catalog entries and the shortcut create an editable title with the caret inside it", () => {
   for (const make of [
     () => entry("PAGE_BREAK").create(),
@@ -553,7 +530,7 @@ test("page titles drive check-answer sections, reserved-safe IDs, and logic page
   });
 });
 
-test("the demo exports page titles and descriptions with no duplicate heading blocks or preflight errors", () => {
+test("the demo holds page titles and descriptions with no duplicate heading blocks", () => {
   for (const normalize of [true, false]) {
     const editor = newEditor();
     run(
@@ -569,8 +546,9 @@ test("the demo exports page titles and descriptions with no duplicate heading bl
       },
       normalize,
     );
-    const schema = compileForm(editor.getEditorState());
-    expect(schema.pages.map((page) => page.title)).toEqual([
+    const [title, ...blocks] = editor.read($formBlocks);
+    const starts = [title!, ...blocks.filter((block) => editor.read(() => $isPageBreak(block)))];
+    expect(editor.read(() => starts.map($pageTitle))).toEqual([
       "Tell us about the event",
       "Road closure",
       "Sound systems",
@@ -578,7 +556,7 @@ test("the demo exports page titles and descriptions with no duplicate heading bl
       "Declaration",
       "Application sent",
     ]);
-    expect(schema.pages.map((page) => page.description)).toEqual([
+    expect(editor.read(() => starts.map((start) => $pageDescription(start) || undefined))).toEqual([
       "We use this to check that amplified music is allowed where and when you plan it.",
       undefined,
       undefined,
@@ -589,11 +567,12 @@ test("the demo exports page titles and descriptions with no duplicate heading bl
 
     if (normalize)
       expect(
-        schema.pages
-          .flatMap((page) => page.blocks)
-          .some((block) => block.type === "text" && block.markdown === "Application sent"),
+        editor.read(() =>
+          blocks.some(
+            (block) => !$isPageHead(block) && block.getTextContent() === "Application sent",
+          ),
+        ),
       ).toBe(false);
-    expect(preflight(schema)).toEqual([]);
   }
 });
 

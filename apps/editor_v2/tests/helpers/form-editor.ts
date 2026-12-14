@@ -1,40 +1,9 @@
 import { type SerializedEditorState } from "lexical";
-import {
-  capabilityWarnings,
-  logicIssues,
-} from "../../src/forms/formats/legacy-ssb/legacy-ssb-capabilities";
-import { compileForm, preflight } from "./default-form";
-import { prepareSource } from "./default-form";
 import { createHeadlessEditor } from "../../src/editor/core/create-editor";
 import { govbbFormEditor as legacyFormDefinition } from "../../src/presets/govbb-form";
 
 export function createFormEditor(state?: SerializedEditorState) {
   return createHeadlessEditor(legacyFormDefinition, state, { prepare: false });
-}
-
-export function inspectFormSource(source: string) {
-  const prepared = prepareSource(source);
-  const editor = createFormEditor(prepared.state);
-
-  try {
-    const state = editor.getEditorState();
-    const schema = compileForm(state);
-
-    return {
-      source: prepared.source,
-      // This is the existing SSB compatibility contract, not the future form schema.
-      legacySsb: JSON.parse(
-        JSON.stringify({
-          schema,
-          readiness: preflight(schema),
-          logic: logicIssues(schema, state),
-          compatibility: capabilityWarnings(schema, state),
-        }),
-      ),
-    };
-  } finally {
-    editor.dispose();
-  }
 }
 
 /** Migration creates fresh row IDs; only those declarations vary between identical runs. */

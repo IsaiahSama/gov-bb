@@ -1,9 +1,10 @@
+import { inspectFormSource } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import { readFile } from "node:fs/promises";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { prepareSource, draftCodec } from "../helpers/default-form";
 import { govbbFormRuntime } from "../../src/presets/govbb-form";
-import { inspectFormSource, normalizeMigrationRowIds } from "../helpers/form-editor";
+import { normalizeMigrationRowIds } from "../helpers/form-editor";
 
 const fixture = (name: string) =>
   readFile(new URL(`../fixtures/forms/${name}`, import.meta.url), "utf8");

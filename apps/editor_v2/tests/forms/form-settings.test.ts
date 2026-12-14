@@ -1,6 +1,7 @@
 import { createEditor } from "../helpers/default-form";
 import { LinkNode } from "@lexical/link";
 import { HeadingNode } from "@lexical/rich-text";
+import { compileForm, preflight } from "../helpers/legacy-ssb";
 import { expect, test } from "vitest";
 import {
   $createTextNode,
@@ -11,7 +12,6 @@ import {
   UNDO_COMMAND,
 } from "lexical";
 import { registerEditorHistory } from "../../src/editor/core/history";
-import { compileForm, preflight } from "../helpers/default-form";
 import { $legacyDemo as $demo } from "../helpers/legacy-demo";
 import { $formSettings, $setFormSettings } from "../../src/forms/canvas/form-metadata";
 import {

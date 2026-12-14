@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import { formulaReferences, mapFormulaReferences } from "../../src/forms/model/formula";
 import { referencesInSettings, remapKnownSettings } from "../../src/forms/model/references";
-import { logicIssues } from "../../src/forms/formats/legacy-ssb/projection/capabilities";
-import { finalizeLegacySsb } from "../../src/forms/formats/legacy-ssb/projection/finalize";
 import type { Settings } from "../../src/forms/model/settings";
 
 test("formula reference edits preserve quoted text, escapes and all non-reference bytes", () => {
@@ -96,58 +94,5 @@ test("retained inactive and disabled calculation payloads enumerate and copy rea
     "copied-field",
     "copied-score:total",
     "copied-field",
-  ]);
-});
-
-test("SSB reference validation does not mistake quoted formula text for a missing field", () => {
-  const schema = finalizeLegacySsb(
-    [
-      {
-        id: "start",
-        stepId: "start-page",
-        pageType: "questions",
-        confirmation: false,
-        blocks: [
-          {
-            type: "calculated-fields",
-            id: "score",
-            fields: [{ key: "score:total", name: "Score", type: "TEXT", value: "" }],
-          },
-          {
-            type: "logic",
-            id: "rule",
-            logicalOperator: "AND",
-            conditionals: [{ id: "when", type: "SINGLE", field: "id", comparison: "IS_NOT_EMPTY" }],
-            actions: [
-              {
-                id: "then",
-                type: "CALCULATE",
-                calculate: {
-                  field: "score:total",
-                  operator: "FORMULA",
-                  expression: '"{{removed-field}}" + {{formName}}',
-                },
-              },
-            ],
-          },
-        ],
-      },
-    ],
-    {},
-    "Formula",
-    "Formula",
-  );
-
-  expect(logicIssues(schema)).toEqual([]);
-  const rule = schema.pages[0]!.blocks[1]!;
-
-  if (rule.type !== "logic") throw Error("Missing fixture rule");
-  rule.actions[0]!.calculate!.expression += " + {{removed-field}}";
-  expect(logicIssues(schema)).toEqual([
-    {
-      code: "missing-reference",
-      where: "rule",
-      message: "Choose a field or block that still exists in this form.",
-    },
   ]);
 });

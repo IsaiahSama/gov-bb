@@ -43,7 +43,7 @@ import {
 } from "../../src/editor/core/history";
 import { registerLinkHistory } from "../../src/editor/modules/links/module";
 import { touchFirst } from "../../src/forms/canvas/structure/structure-rubber-band";
-import { $toMarkdown } from "../helpers/default-form";
+import { $toMarkdown } from "../helpers/legacy-ssb";
 import { $createMentionNode, MentionNode } from "../../src/forms/mentions/mention-node";
 import {
   $mentionTargets,

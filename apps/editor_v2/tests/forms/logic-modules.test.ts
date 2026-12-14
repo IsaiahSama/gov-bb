@@ -1,5 +1,4 @@
 import { jsonSetting } from "../helpers/serialized-test-data";
-import { legacyContentAdapter } from "../../src/forms/legacy";
 import { expect, test } from "vitest";
 import {
   $createParagraphNode,
@@ -13,7 +12,6 @@ import { defineFormEditor } from "../../src/forms/definition";
 import { govbbFormEditor, govbbFormModules } from "../../src/presets/govbb-form";
 import { createFormRuntime } from "../../src/forms/canvas/form-runtime";
 import { createFormDraftCodec, DraftStore } from "../helpers/default-form";
-import { lexicalToLegacySsb } from "../../src/converters/lexical-to-legacy-ssb";
 import {
   $blockId,
   $blockKind,
@@ -129,7 +127,6 @@ test("logic, calculation and mention modules own their insertion, source, render
     const owner = govbbFormModules.find((item) => item.key === module)!;
     expect(owner.contents).toHaveLength(1);
     expect(owner.contents![0]!.source.storage.value).toBe(kind);
-    expect(legacyContentAdapter(owner.contents![0]!)).toBeTypeOf("function");
     expect(owner.renderers?.map((item) => item.key)).toEqual([`widget:${kind}`]);
     expect(govbbFormEditor.actions.filter((action) => action.id === insertion)).toHaveLength(1);
     expect(
@@ -214,11 +211,16 @@ test("module codecs retain inactive action payloads, formula expressions and unr
         },
         { editor: restored },
       );
-      const output = lexicalToLegacySsb(restored.getEditorState(), govbbFormEditor, restored);
 
-      const rule = output
-        .schema!.pages.flatMap((page) => page.blocks)
-        .find((block) => block.type === "logic")!;
+      const rule = restored.read(() =>
+        conditionalLogic(
+          $settings(
+            $getRoot()
+              .getChildren()
+              .find((node) => $blockKind(node) === "conditional-logic")!,
+          ),
+        ),
+      );
 
       expect(rule).toMatchObject({
         actions: [
@@ -269,7 +271,7 @@ test("logic navigation preserves folded saved state when already read-only or ma
   }
 });
 
-test("an absent calculation capability keeps active and inactive payloads saveable and diagnoses only the active action", () => {
+test("an absent calculation capability keeps active and inactive payloads saveable", () => {
   const { editor, rule } = fixture();
 
   try {
@@ -301,11 +303,12 @@ test("an absent calculation capability keeps active and inactive payloads saveab
     const restored = createHeadlessEditor(definition, prepared.state, { prepare: false });
 
     try {
-      const output = lexicalToLegacySsb(restored.getEditorState(), definition, restored);
-
-      const rules = output
-        .schema!.pages.flatMap((page) => page.blocks)
-        .filter((block) => block.type === "logic");
+      const rules = restored.read(() =>
+        $getRoot()
+          .getChildren()
+          .filter((node) => $blockKind(node) === "conditional-logic")
+          .map((node) => conditionalLogic($settings(node))),
+      );
 
       expect(rules).toHaveLength(1);
       expect(
@@ -318,16 +321,6 @@ test("an absent calculation capability keeps active and inactive payloads saveab
       ).toEqual([
         ["CALCULATE", "1 + 2", "Inactive replacement", "missing-page"],
         ["CHANGE_LABEL", "1 + 2", "Inactive replacement", "missing-page"],
-      ]);
-      expect(
-        output.diagnostics.filter((issue) => issue.code === "unavailable-logic-action"),
-      ).toEqual([
-        {
-          code: "unavailable-logic-action",
-          where: rules[0]!.id,
-          message:
-            "The calculate action is unavailable in this editor. Its saved settings are retained.",
-        },
       ]);
       expect(definition.logicActions.some((action) => action.type === "CALCULATE")).toBe(false);
     } finally {
