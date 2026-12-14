@@ -455,6 +455,54 @@ test("every hidden block has a gutter cue, and one without its tag says Hidden t
   expect(said()).toEqual([["question", null, null]]);
 });
 
+test("an item nested under a hidden item is hidden with it, which that item's tag says (#430)", () => {
+  const drawn = canvas([
+    {
+      id: "needs",
+      type: "content",
+      kind: "list",
+      content: "Bring:",
+      config: {
+        items: [
+          { id: "id-card", content: "ID card", items: [{ id: "copy", content: "A copy" }] },
+          { id: "fee", content: "The fee" },
+        ],
+      },
+    },
+  ]);
+
+  // Each list line's text, gutter cue, tag and description
+  const lines = () =>
+    drawn.editor.read(() =>
+      $formBlocks()
+        .filter((block) =>
+          ["Bring:", "ID card", "A copy", "The fee"].includes(block.getTextContent()),
+        )
+        .map((block) => {
+          const dom = drawn.editor.getElementByKey(block.getKey())!;
+
+          return [
+            block.getTextContent(),
+            dom.hasAttribute("data-hidden"),
+            tagOf(dom) ? shownText(tagOf(dom)!) : null,
+            dom.getAttribute("aria-description"),
+          ];
+        }),
+    );
+
+  toggle(drawn, (block) => block.getTextContent() === "ID card");
+  expect(lines()).toEqual([
+    ["Bring:", false, null, null],
+    ["ID card", true, "Hidden", null],
+    ["A copy", true, null, "Hidden"],
+    ["The fee", false, null, null],
+  ]);
+
+  // Shown again, so is its nested item
+  toggle(drawn, (block) => block.getTextContent() === "ID card");
+  expect(lines().filter(([, hidden]) => hidden)).toEqual([]);
+});
+
 test("a canvas tip stays open while pointed at, and Escape hides it until the pointer moves on (#384)", () => {
   const { editor, root } = canvas([email]);
   cleanup.push(dismissTips(editor));

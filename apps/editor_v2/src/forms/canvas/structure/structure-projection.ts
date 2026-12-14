@@ -14,6 +14,7 @@ import {
   $answerHidden,
   $blockGroup,
   $blockKind,
+  $depth,
   $formBlocks,
   $isFoldedAway,
   $isInput,
@@ -24,6 +25,7 @@ import {
   $settings,
 } from "../form-nodes";
 import { $installedField } from "../field-context";
+import { $isListLine } from "../../content/list-nodes";
 import { $native } from "../../formats/native/native-state";
 import { $underItself } from "../nesting";
 import { fieldWidthOf } from "../preset-settings";
@@ -125,7 +127,14 @@ export function markBlocks(editor: LexicalEditor) {
           if (!dom) continue;
 
           if (!$isPageBreak(block)) dom.hidden = $isFoldedAway(block);
-          const hidden = !!$settings(block).hidden;
+          // A list's nested item is hidden with the item it sits under, as form-runtime hides it, which that item's
+          // tag says (#430)
+          let host = $isListLine(block) && $depth(block) ? block.getPreviousSibling() : null;
+
+          while (host && $depth(host) >= $depth(block)) host = host.getPreviousSibling();
+          const underHidden = $isListLine(host) && !!$settings(host).hidden;
+          const hidden = !!$settings(block).hidden || underHidden;
+          const said = underHidden || quiet.has(block.getKey());
           dom.toggleAttribute("data-hidden", hidden);
           dom.toggleAttribute("data-hint", hints.has(block.getKey()));
 
@@ -135,16 +144,13 @@ export function markBlocks(editor: LexicalEditor) {
           // Hidden (#304) and Shown for every answer (#296) in words: real text after the block's own, which the editor
           // keeps its children before (data-block-tag). React draws a widget after whatever its block holds when it
           // renders, so a widget's tag goes first: the same place whichever is drawn first
-          const words = [
-            hidden && !quiet.has(block.getKey()) && "Hidden",
-            everyAnswer && "Shown for every answer",
-          ]
+          const words = [hidden && !said && "Hidden", everyAnswer && "Shown for every answer"]
             .filter(Boolean)
             .join(". ");
 
           // A hidden block whose question says Hidden on an earlier block says it to a screen reader that lands on it, as
           // a description, which reading through the question skips (#384). A label hidden alone has its own tag
-          if (hidden && quiet.has(block.getKey()) && !$isQuestionNode(block))
+          if (hidden && said && !$isQuestionNode(block))
             dom.setAttribute("aria-description", "Hidden");
           else dom.removeAttribute("aria-description");
 
