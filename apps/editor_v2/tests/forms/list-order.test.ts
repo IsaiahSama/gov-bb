@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  $createParagraphNode,
   $createTextNode,
   $getRoot,
   $getState,
@@ -14,7 +15,7 @@ import type { AnyFormDefinition } from "../../src/forms/formats/native/schema";
 import type { VisibilityTarget } from "../../src/forms/formats/native/schema/types";
 import { $native } from "../../src/forms/formats/native/native-state";
 import { $turnInto } from "../../src/forms/canvas/form-nodes";
-import { listIndexState } from "../../src/forms/content/list-nodes";
+import { $createListLine, listIndexState } from "../../src/forms/content/list-nodes";
 import { $depth, $setDepth } from "../../src/forms/canvas/block-state";
 import { $describe } from "../../src/forms/canvas/form-gutter";
 import { $normalizeDepths } from "../../src/forms/canvas/nesting";
@@ -1454,5 +1455,97 @@ test("a question that has gone is still reported when its option shares a refuse
   expect(exported.diagnostics).toEqual([
     expect.objectContaining({ code: "native-binding", message: aligned, blockId: "p" }),
     expect.objectContaining({ code: "unknown-reference", message: '"c" names no question' }),
+  ]);
+});
+
+/*
+ * A block put between a list's lead-in and its items (#427). The list is written where its lead-in is, so a typed
+ * lead-in parted from its items is refused by name, at the list and in the lead-in's menu. An empty one is removed, and
+ * a line of the same kind joins the list as its first item, so either way the block exports where it was put.
+ */
+const contacts = {
+  id: "c",
+  type: "content",
+  kind: "list",
+  content: "",
+  config: { items: { context: "polyclinicContact" } },
+};
+
+const leadIns = (bring: string, ask: string) =>
+  page([name, { ...list("t", ["ta", "tb"]), content: bring }, { ...contacts, content: ask }]);
+
+/** Puts `block` right under list `owner`'s lead-in, then saves and reads the lead-in's menu. */
+function putUnderLeadIn(owner: string, block: () => ElementNode, definition: AnyFormDefinition) {
+  const imported = formSchemaToLexical(definition, govbbFormEditor);
+
+  if (imported.status !== "ready") throw Error(JSON.stringify(imported.diagnostics));
+
+  const editor = createHeadlessEditor(govbbFormEditor, imported.state),
+    leadIn = () =>
+      $getRoot()
+        .getChildren()
+        .find((node) => $native(node).owner === owner && $native(node).part === "list-content");
+
+  try {
+    editor.update(() => void leadIn()!.insertAfter(block().append($createTextNode("Put"))), {
+      discrete: true,
+    });
+
+    return {
+      exported: lexicalToFormSchema(editor.getEditorState(), govbbFormEditor, editor),
+      problem: editor.read(() => {
+        const node = leadIn();
+
+        return node && $describe(node.getKey())!.menu.problem;
+      }),
+    };
+  } finally {
+    editor.dispose();
+  }
+}
+
+const parted = "A list's introduction has to sit right above its first item. Undo your change.";
+
+test.each<[string, string, () => ElementNode]>([
+  ["a paragraph", "t", $createParagraphNode],
+  ["a numbered line", "t", () => $createListLine("number")],
+  ["a paragraph", "c", $createParagraphNode],
+  ["a bullet", "c", () => $createListLine("bullet")],
+])(
+  "%s between list %s's typed lead-in and its items is refused by name, and its menu says so (#427)",
+  (_, owner, block) => {
+    const { exported, problem } = putUnderLeadIn(owner, block, leadIns("Bring:", "Ask:"));
+
+    expect(exported.diagnostics).toEqual([
+      expect.objectContaining({ blockId: owner, message: parted }),
+    ]);
+    expect(problem).toBe(parted);
+  },
+);
+
+test("a bullet under a list's lead-in exports as its first item (#427)", () => {
+  const { exported } = putUnderLeadIn("t", () => $createListLine("bullet"), leadIns("Bring:", ""));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(element(exported.schema, "t")).toEqual({
+    ...list("t", ["ta", "tb"]),
+    content: "Bring:",
+    config: {
+      items: [
+        { id: expect.any(String), content: "Put" },
+        { id: "ta", content: "TA" },
+        { id: "tb", content: "TB" },
+      ],
+    },
+  });
+});
+
+test("a paragraph under the contact list's empty lead-in exports above the list (#427)", () => {
+  const { exported } = putUnderLeadIn("c", $createParagraphNode, leadIns("Bring:", ""));
+
+  expect(exported.diagnostics).toEqual([]);
+  expect(elements(exported.schema).slice(2)).toEqual([
+    { id: expect.any(String), type: "content", kind: "paragraph", content: "Put" },
+    contacts,
   ]);
 });
