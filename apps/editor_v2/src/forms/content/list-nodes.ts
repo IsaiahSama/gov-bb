@@ -35,10 +35,15 @@ function $keepContextLineEmpty(line: ElementNode) {
 }
 
 /** GovBB's list line: one root block per item, so the gutter and selection work per line. */
-function $listLineDOM(kind: "bullet" | "number", index = 0, note?: string) {
-  const dom = el("div", cn(container, "relative py-1 pl-6 [&:not(:has(+[data-list]))]:pb-2"), {
-    "data-list": kind,
-  });
+function $listLineDOM(line: BulletNode | NumberNode, kind: "bullet" | "number", index = 0) {
+  const note = $sourceNote(line),
+    dom = el(
+      "div",
+      cn(container, "relative py-1 pl-6 [&:not(:has(+[data-list]))]:pb-2 data-list-end:pb-2"),
+      { "data-list": kind },
+    );
+
+  dom.toggleAttribute("data-list-end", $getState(line, listEndState));
 
   const noteId = note && `list-note-${crypto.randomUUID()}`;
 
@@ -77,9 +82,11 @@ export class BulletNode extends ElementNode {
     return this.config("bullet", { extends: ElementNode, $transform: $keepLine });
   }
   override createDOM() {
-    return $listLineDOM("bullet", 0, $sourceNote(this));
+    return $listLineDOM(this, "bullet");
   }
-  override updateDOM() {
+  override updateDOM(prev: this, dom: HTMLElement) {
+    $updateListEnd(this, prev, dom);
+
     return false;
   }
   override getDOMSlot(dom: HTMLElement) {
@@ -98,10 +105,23 @@ export const listIndexState = createState("listIndex", {
   parse: (v) => (typeof v === "number" ? v : 0),
 });
 
+/** Whether the line touches a line of another list below it, so the canvas draws the gap a list ends with (#428). */
+export const listEndState = createState("listEnd", { parse: (v) => v === true });
+
+function $updateListEnd(
+  line: BulletNode | NumberNode,
+  prev: BulletNode | NumberNode,
+  dom: HTMLElement,
+) {
+  if ($getStateChange(line, prev, listEndState))
+    dom.toggleAttribute("data-list-end", $getState(line, listEndState));
+}
+
 /**
  * Numbers the touching list lines a line is among, as a change to any of them can move the count of the rest. A
  * numbered line counts on from the last of its list at its depth, past lines nested under them, and from 1 under each
- * line it sits under (#429). A line of another kind, or of another list, starts the count again (#362).
+ * line it sits under (#429). A line of another kind, or of another list, starts the count again (#362), and the line
+ * above it ends its list (#428).
  */
 function $numberLines(line: BulletNode | NumberNode) {
   let first: LexicalNode = line;
@@ -114,7 +134,10 @@ function $numberLines(line: BulletNode | NumberNode) {
   for (let next: LexicalNode | null = first; $isListLine(next); next = next.getNextSibling()) {
     const depth = $depth(next),
       { owner } = $native(next),
-      above = last[depth];
+      above = last[depth],
+      below = next.getNextSibling();
+
+    $setState(next, listEndState, () => $isListLine(below) && $native(below).owner !== owner);
 
     // A line ends the counts nested under the line above it
     last.length = depth;
@@ -137,9 +160,11 @@ export class NumberNode extends ElementNode {
     return this.config("number", { extends: ElementNode, $transform: $keepLine });
   }
   override createDOM() {
-    return $listLineDOM("number", $getState(this, listIndexState), $sourceNote(this));
+    return $listLineDOM(this, "number", $getState(this, listIndexState));
   }
   override updateDOM(prev: this, dom: HTMLElement) {
+    $updateListEnd(this, prev, dom);
+
     if ($getStateChange(this, prev, listIndexState))
       dom.querySelector("[data-marker]")!.textContent = `${$getState(this, listIndexState) + 1}.`;
 

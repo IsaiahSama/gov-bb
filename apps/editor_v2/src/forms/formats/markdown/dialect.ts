@@ -521,7 +521,10 @@ export function createFormSourceDialect(
     // Unknown authoring state may contain opaque identity dependencies. Preserve identities conservatively.
     const opaqueState = (node: RawNode): boolean =>
       Object.keys(rawState(node)).some(
-        (key) => !["settings", "depth", "id", "sourceAnchor", "index", "listIndex"].includes(key),
+        (key) =>
+          !["settings", "depth", "id", "sourceAnchor", "index", "listIndex", "listEnd"].includes(
+            key,
+          ),
       ) || (node.children ?? []).some(opaqueState);
 
     const opaque = flat.some(
@@ -748,7 +751,9 @@ export function createFormSourceDialect(
       const state = Object.fromEntries(
         Object.entries(rawState(node)).filter(
           ([key]) =>
-            !["settings", "depth", "id", "sourceAnchor", "index", "listIndex"].includes(key),
+            !["settings", "depth", "id", "sourceAnchor", "index", "listIndex", "listEnd"].includes(
+              key,
+            ),
         ),
       );
 
