@@ -785,7 +785,7 @@ describe("evaluateSubmission on a small form", () => {
         ],
       }),
       calculated: [
-        // Unscoped, by key. Not rounded (#156): 0.1 × 3 is 0.30000000000000004.
+        // Unscoped, by key. 0.1 × 3 is 0.30000000000000004 in floats (#156).
         {
           id: "total",
           key: "total-fee",
@@ -846,7 +846,7 @@ describe("evaluateSubmission on a small form", () => {
       fees: { base: 0.1 },
       "crew-key": [{ days: 2, shown: "yes" }, { shown: "no" }],
       _calculated: {
-        "total-fee": 0.30000000000000004,
+        "total-fee": 0.3,
         "crew-key": [{ fee: 20, flat: 5 }, { flat: 5 }],
       },
     });
@@ -856,6 +856,45 @@ describe("evaluateSubmission on a small form", () => {
     ).toEqual({ fees: { base: 0 }, _calculated: { "total-fee": 0 } });
     // Nothing worked out, nothing added.
     expect(judge({}, form).answers).toEqual({ "crew-key": [] });
+  });
+
+  it("submits nis.json's `stronger` without float noise (#156)", () => {
+    const form = {
+      ...small({
+        steps: [page("income", [question("average", { kind: "number" })])],
+      }),
+      calculated: [
+        {
+          id: "stronger",
+          valueType: "number",
+          submit: true,
+          expression: {
+            op: "min",
+            args: [
+              { op: "multiply", args: [5360, 0.1725] },
+              {
+                op: "max",
+                args: [
+                  225,
+                  {
+                    op: "round",
+                    args: [
+                      { op: "multiply", args: [{ answer: "average" }, 0.15] },
+                    ],
+                    increment: 10,
+                    ties: "towardPositiveInfinity",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    } as Parameters<typeof evaluateSubmission>[0];
+    expect(judge({ income: { average: 10000 } }, form).answers).toEqual({
+      income: { average: 10000 },
+      _calculated: { stronger: 924.6 },
+    });
   });
 
   it('judges a page and a question with the id "constructor" as any other', () => {
